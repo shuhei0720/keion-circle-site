@@ -13,8 +13,8 @@ export default function RichTextEditor({ value, onChange, placeholder, minHeight
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full px-4 py-3 focus:outline-none resize-none"
-        style={{ minHeight }}
+        className="w-full px-4 py-3 focus:outline-none resize-none text-gray-900 bg-white placeholder-gray-400"
+        style={{ minHeight, WebkitTextFillColor: '#111827' }}
         placeholder={placeholder || 'ここに入力してください...'}
       />
     </div>

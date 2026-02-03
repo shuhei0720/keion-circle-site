@@ -24,6 +24,7 @@ export default function EditPostPage({ params }: { params: Promise<{ id: string 
   const [deletingVideoIndex, setDeletingVideoIndex] = useState<number | null>(null)
   const [postId, setPostId] = useState<string>('')
   const contentTextareaRef = useRef<HTMLTextAreaElement>(null)
+  const hasFetchedRef = useRef(false)
   const supabase = getSupabaseClient()
 
   const [formData, setFormData] = useState({
@@ -46,11 +47,13 @@ export default function EditPostPage({ params }: { params: Promise<{ id: string 
         return
       }
 
-      if (postId) {
+      // 初回のみfetchPostを実行（セッション更新時の再取得を防止）
+      if (postId && !hasFetchedRef.current) {
+        hasFetchedRef.current = true
         fetchPost()
       }
     }
-  }, [status, session, router, postId])
+  }, [status, postId])
 
   const fetchPost = async () => {
     try {
