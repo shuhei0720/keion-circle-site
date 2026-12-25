@@ -1,6 +1,25 @@
 import type { NextConfig } from "next";
 
-const isDev = process.env.NODE_ENV !== 'production'
+/**
+ * 写真の保存先（Supabase Storage）。ここに置かれた写真だけを、小さく変換して配る。
+ * 環境変数から決めるので、独自ドメインやローカルの代役（scripts/dev-storage.js）でもそのまま動く。
+ */
+function imageSource(): { protocol: 'http' | 'https'; hostname: string; port: string; local: boolean } | null {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return {
+      protocol: url.protocol === 'http:' ? 'http' : 'https',
+      hostname: url.hostname,
+      port: url.port,
+      local: ['localhost', '127.0.0.1'].includes(url.hostname),
+    }
+  } catch {
+    return null
+  }
+}
+
+const source = imageSource()
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -20,12 +39,12 @@ const nextConfig: NextConfig = {
         hostname: '*.supabase.co',
         pathname: '/storage/v1/object/public/**',
       },
-      // ローカル開発では scripts/dev-storage.js が写真を配る
-      ...(isDev
-        ? [{ protocol: 'http' as const, hostname: 'localhost', pathname: '/storage/v1/object/public/**' }]
+      ...(source
+        ? [{ protocol: source.protocol, hostname: source.hostname, port: source.port, pathname: '/storage/v1/object/public/**' }]
         : []),
     ],
-    dangerouslyAllowLocalIP: isDev,
+    // 保存先がローカルの代役のとき（開発・テスト）だけ、ローカルのアドレスからの取得を許す
+    dangerouslyAllowLocalIP: source?.local ?? false,
   },
 };
 

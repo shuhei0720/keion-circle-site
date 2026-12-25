@@ -152,8 +152,16 @@ jobs:
       AUTH_URL: http://localhost:3000
       AUTH_TRUST_HOST: true
       RESEND_API_KEY: re_test_dummy_key_for_ci
-      NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+      # 写真と動画の保存先は、ローカルの代役（scripts/dev-storage.js）を使う。外部のサービスには接続しない
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:3901
       NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
+      R2_ENDPOINT: http://localhost:3901/s3
+      R2_ACCOUNT_ID: test
+      R2_ACCESS_KEY_ID: test
+      R2_SECRET_ACCESS_KEY: test-secret
+      R2_BUCKET_NAME: test-videos
+      NEXT_PUBLIC_R2_PUBLIC_URL: http://localhost:3901/r2
+      DEV_STORAGE_PORT: 3901
     steps:
       - uses: actions/checkout@v4
       
@@ -171,22 +179,17 @@ jobs:
       
       - name: Generate Prisma Client
         run: npx prisma generate
-        env:
-          DATABASE_URL: ${{ env.DATABASE_URL }}
       
-      - name: Run database migrations
+      - name: Create database tables
         run: npx prisma db push --skip-generate
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test
-      
-      - name: Create test admin user
-        run: node scripts/create-admin.js admin@example.com password123 "Test Admin"
-        env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/test
       
       - name: Build application
         run: npm run build
       
+      - name: Start local storage stand-in
+        run: node scripts/dev-storage.js > dev-storage.log 2>&1 &
+      
+      # テスト用の利用者は e2e/global-setup.ts が作る。アプリは Playwright が npm run start で起動する
       - name: Run E2E tests (Chromium, Firefox, Mobile Chrome)
         run: npm run test:e2e
         env:

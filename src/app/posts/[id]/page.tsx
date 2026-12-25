@@ -105,7 +105,7 @@ export default async function PostPage({ params }: Props) {
             <span className="sep">|</span>
             <form action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
               <SubmitButton className="linklike danger" confirm="この活動報告を削除しますか？写真・動画・コメント・いいねも消えます。元に戻せません。">
-                削除
+                この報告を削除
               </SubmitButton>
             </form>
           </>

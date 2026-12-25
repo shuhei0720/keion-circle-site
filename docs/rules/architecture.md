@@ -10,16 +10,17 @@ paths:
 ```
 src/
 ├── app/                              # ルーティングだけを置く。ロジックを書かない
-│   ├── **/page.tsx                   # 画面の組み立て。features のコンポーネントを並べるだけ
-│   └── api/**/route.ts               # リクエストの受け口。ロジックを書かない
+│   ├── **/page.tsx                   # 画面の組み立て。service から読み、features のコンポーネントを並べるだけ
+│   └── api/**/route.ts               # URL で直接呼ばれる受け口だけ（下の「受け口」を参照）
 ├── features/<機能名>/                 # ロジックの本体。機能単位で区切る
+│   ├── <機能名>.actions.ts            # 画面からの更新の受け口（Server Actions）。ロジックを書かない
 │   ├── <機能名>.service.ts            # ユースケース（業務の手順・認可の判断）
 │   ├── <機能名>.repository.ts         # Prisma によるデータベースの読み書き
-│   ├── <機能名>.logic.ts              # 純粋関数（判定・集計・変換）
+│   ├── <機能名>.logic.ts              # 純粋関数（判定・集計・変換・入力の検証）
 │   ├── <機能名>.types.ts              # 型定義
 │   └── components/                   # その機能専用の UI
-├── components/                       # 機能横断の UI 部品のみ（ボタン、アバター、モーダルなど）
-└── lib/                              # 機能横断の基盤のみ（auth、prisma、permissions、logging、email、storage）
+├── components/                       # 機能横断の UI 部品のみ（アバター、コメント欄、送信ボタンなど）
+└── lib/                              # 機能横断の基盤のみ（auth、session、authorize、roles、prisma、wallclock、logging、保存先）
 ```
 
 迷ったらこの順で問う：
@@ -38,21 +39,26 @@ src/
 
 - 他機能のテーブルへ直接クエリしない。所有機能の service 関数を経由する
   （例：イベントの報告作成が投稿を作るときは post の関数を呼ぶ）
-- `route.ts` に業務ロジック・クエリを直書きしない。やることは次の4つだけにする
+- 受け口（`*.actions.ts` と `route.ts`）に業務ロジック・クエリを直書きしない。やることは次の4つだけにする
   1. セッションの取得
   2. 入力の取り出しと検証
   3. service の関数を1つ呼ぶ
-  4. 結果を HTTP レスポンスに変換する
-- API の受け口は `route.ts` に統一する。Server Actions を導入する場合はプランで決める
+  4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
+- 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
+- `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`）、
+  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索。画面の更新のために `route.ts` を増やさない
+- メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
 - barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する
 - `new PrismaClient()` を書いてよいのは `src/lib/prisma.ts` だけ
 
 ## 認可
 
-- データを変更する API は、service を呼ぶ前に必ず「ログイン済みか」「その操作をしてよいロールか」を確かめる
-- 本人のデータだけを操作できる API（コメント削除など）は、対象行の所有者とセッションのユーザーを照合する
-- ロールの判定は `src/lib/permissions.ts` の関数を使う。`role === 'admin'` のような文字列比較を各所に直書きしない（画面の出し分けも同じ）
-- 画面でボタンを隠すだけでは認可にならない。必ず API 側でも拒否する
+- 認可は service で行う。データを変更する service の関数は、第1引数に操作する人（`Actor = { id, role }`、`src/lib/session.ts`）を受け取り、
+  許されない操作は `ForbiddenError` を投げる（`src/lib/authorize.ts` の `assertAdmin` など）
+- 本人のデータだけを操作できる処理（コメント削除など）は、対象行の所有者と Actor を照合する
+- ロールの判定は `src/lib/roles.ts` の関数を使う。`role === 'admin'` のような文字列比較を各所に直書きしない（画面の出し分けも同じ）
+- 画面でボタンを隠すだけでは認可にならない。必ず service でも拒否する
+- ログインが必要な画面は、`page.tsx` の先頭で `requireUser()` / `requireAdminUser()`（`src/lib/session.ts`）を呼ぶ
 
 ## クライアントへ返すデータ
 
@@ -63,8 +69,24 @@ src/
 
 - `page.tsx` は原則 Server Component にする。`'use client'` は操作を受ける末端のコンポーネントだけに付ける
 - 一覧の初期表示はサーバーで取得して描画する。表示後に `fetch` して読み込み中を出す作りにしない
-- `dangerouslySetInnerHTML` 禁止。利用者が入力した文字列を HTML として描画しない
+- `dangerouslySetInnerHTML` 禁止。利用者が入力した文字列を HTML として描画しない（本文は `src/components/RichText.tsx` で描く）
 - 一覧の項目・詳細・フォームは別ファイルに分ける。個別の URL を持つべき画面（詳細・編集）は一覧に埋め込まず、ルートを分ける
+- クライアント部品から、サーバー専用のファイル（`@/lib/action`、`*.service.ts`、`*.repository.ts`）を import しない。
+  フォームの状態の型は `@/lib/form-state` から取る
+
+## 日時
+
+- 予定の日時（`ActivitySchedule.date`、`Event.date`、`PollOption.startsAt`、`Poll.deadline`）は、
+  「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
+- 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
+- `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
+
+## 見た目
+
+- 昔のブログのような素朴な見た目にする（`docs/requirements/2026-12-renewal.md` の 6章）。
+  角丸・影・グラデーション・動きの演出・装飾アイコンを足さない
+- スタイルは `src/app/globals.css` の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+  色や余白を画面ごとに書き足さない
 
 ## 副作用の分離（Functional Core / Imperative Shell）
 
@@ -72,18 +94,6 @@ src/
 - DB の読み書き・外部 API・時刻・乱数・環境変数の参照は外側（service / repository）に置き、logic が返した結果を実行するだけに近づける
 - 狙いは、複雑なロジックを外部依存なしでテストできる形にすること。現在時刻は引数で渡す
 
-## 既存コードの扱い
-
-既存コードの多くはこの構造になっていない（`page.tsx` が 1000 行前後、`route.ts` にクエリとロジックが直書き）。
-
-- 一括で書き直さない。変更する機能から順に、`docs/development-flow.md` の「テスト駆動リファクタリング」で移す
-- リファクタリングと機能変更を同じ PR に混ぜない
-- 新規に書くコードは、周囲の既存コードではなく本ルールに合わせる
-
 ## 既知の乖離（解消したらこの節から消す）
 
-- `src/app/page.tsx` が独自に `new PrismaClient()` を生成している
-- `src/app/posts/page.tsx`、`events/page.tsx`、`activity-schedules/page.tsx` が本文を `dangerouslySetInnerHTML` で描画している
-- `src/middleware.ts` は何も保護していない（素通し）。認可は各 `route.ts` と `DashboardLayout` が担っている
-- 画面側のロール判定が文字列比較の直書きになっている
-- 一部の API がエラーレスポンスに `details: error.message` を載せている
+- `src/features/schedule/components/ScheduleForm.tsx` などの入力フォームが 300 行に近い。項目が増えるときは分割する

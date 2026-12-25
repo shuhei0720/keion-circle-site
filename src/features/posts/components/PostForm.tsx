@@ -54,7 +54,8 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
   return (
     <form action={formAction}>
       <FormError message={state.error} />
-      {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
+      {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
+      {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
       {defaults.source && (
         <>
           <input type="hidden" name="sourceKind" value={defaults.source.kind} />

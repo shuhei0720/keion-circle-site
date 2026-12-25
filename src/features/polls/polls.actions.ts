@@ -23,7 +23,7 @@ import {
 /** 日程調整の作成・更新 */
 export async function savePollAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser('/polls')
-  const id = formText(formData, 'id')
+  const id = formText(formData, 'targetId')
   const raw = {
     title: formText(formData, 'title'),
     description: formText(formData, 'description'),

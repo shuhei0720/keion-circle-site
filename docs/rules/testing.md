@@ -23,9 +23,11 @@ paths:
 
 ## 接続先の確認（テストを流す前に必ず）
 
-`e2e/global-setup.ts` は固定パスワードの管理者ユーザーを作成・更新する。本番 DB に向けて流すと、既知のパスワードのサイト管理者ができてしまう。
+E2E と結合テストは、固定パスワードのユーザーを作り、テスト用のデータを書き込んで消す。本番 DB に向けて流してはいけない。
 
 - テストは `localhost` の PostgreSQL にだけ接続する。`DATABASE_URL` のホストが `localhost` / `127.0.0.1` 以外なら実行しない
+- この確認はコードにも入っている（`scripts/lib/assert-local-database.js`）。`e2e/global-setup.ts`・`e2e/global-teardown.ts`・
+  `jest.integration.setup.js` が最初に呼び、ローカル以外なら例外で止まる。新しくテストの土台を足すときも必ず呼ぶ
 - 環境変数が無いときに黙ってスキップせず、失敗させる
 
 ## 単体とE2Eの切り分け
@@ -49,18 +51,32 @@ E2E で検証する：
 
 ## E2Eのシードデータ
 
-E2E は、固定のシードデータを入れたデータベースに対して走らせる。シードの定義は `e2e/global-setup.ts` の1か所に集約し、テスト内で独自のマジック値を作らない。
+E2E は、固定のシードデータを入れたデータベースに対して走らせる。シードの定義は `e2e/users.ts` の1か所に集約し、テスト内で独自のマジック値を作らない。
 
-| メール | ロール | 用途 | ログイン関数（`e2e/helpers.ts`） |
+| キー（`E2E_USERS`） | メール | ロール | 用途 |
 | --- | --- | --- | --- |
-| `admin@example.com` | site_admin | サイト管理者の操作 | `loginAsSiteAdmin` |
-| `admin-role@example.com` | admin | 管理者の操作（ユーザー管理は不可） | `loginAsAdminRole` |
-| `test@example.com` | member | 一般メンバーの操作 | `loginAsMember` |
-| `unverified@example.com` | member（メール未検証） | 未検証ユーザーのログイン拒否 | — |
+| `siteAdmin` | `admin@example.com` | site_admin | サイト管理者の操作 |
+| `admin` | `admin-role@example.com` | admin | 管理者の操作（ユーザー管理は不可） |
+| `member` | `test@example.com` | member | 一般メンバーの操作 |
+| `member2` | `member2@example.com` | member | 2人目のメンバー（ほかの人からの見え方） |
+| `roleTarget` | `role-target@example.com` | member | 役割を変えられる側（テスト内で元に戻す） |
+| `profile` | `profile@example.com` | member | プロフィールを書き換えるテスト専用 |
+| `unverified` | `unverified@example.com` | member（メール未確認） | 未確認ユーザーのログイン拒否 |
 
-- ログインは `e2e/helpers.ts` の関数を使う。テスト内にメールアドレスやパスワードを直書きしない
-- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `npm run test:e2e`（シード投入とアプリ起動は Playwright が行う）
-- 読み取り専用のテストは既存シードを使う。変更を伴うテストは専用データをそのテスト内で作り、後始末する（共有シードを書き換えると並列実行で他のテストが壊れる）
+- ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
+  2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
+- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先の代役）→ `npm run test:e2e`
+  （シード投入とアプリ起動は Playwright が行う）
+- 読み取り専用のテストは既存シードを使う。変更を伴うテストは専用データをそのテスト内で作る。
+  題名は `uniqueTitle('<内容>')` で付ける（「E2E 」で始まる）。`e2e/global-teardown.ts` が、終了時に「E2E 」で始まるデータだけを消す
+- 共有シードの利用者の役割やプロフィールを書き換えるテストは、専用の利用者（`roleTarget`・`profile`）を使う
+  （共有の利用者を書き換えると、並列で走るほかのテストが壊れる）
+
+## 結合テストのデータ
+
+- 利用者は `src/test-support/integration.ts` の `createTestUser(役割)` で作る（メールアドレスは `@integration.test` で終わる）
+- `afterAll` で `cleanUpTestData()` を呼ぶ。作った利用者と、その利用者にひもづくデータだけを消す
+- 外部サービス（メール送信・保存先）へは実際に出ていかない設定で走る。出ていく処理を足したら、結合テストでは差し替える
 
 ## 骨抜き禁止
 
@@ -96,10 +112,3 @@ expect(countAvailable([], 'ok')).toBe(0)
 - 他のテストが作ったデータ・実行順序に依存しない
 - `waitForTimeout` で待たず、`expect(...).toPass()` やロケータの自動待機を使う
 - セレクタは role / label / testid を優先し、CSS クラスに依存しない（Tailwind のクラスは見た目の変更で変わる）
-
-## 既知の乖離（解消したらこの節から消す）
-
-- 既存の E2E（`e2e/*.spec.ts`）には、条件付きの素通り・`waitForTimeout`・CSS クラスのセレクタが多く残っている。リファクタリングの安全網としては弱い。画面を作り直す前に、その画面の E2E を上のルールに沿って書き直す
-- `src/app/api/__tests__/posts.test.ts` は `expect(true).toBe(true)` だけの空テスト
-- 結合テストの基盤が無い。`jest.setup.js` が Prisma を全体でモックしているため、実 DB に対する Jest テストを書けない。整備するまでは、DB をまたぐ検証は E2E で行う
-- `e2e/global-setup.ts` に接続先のガード（`localhost` 以外なら例外で止める）が無い

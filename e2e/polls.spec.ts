@@ -6,9 +6,9 @@ import { E2E_USERS } from './users'
 async function createPoll(page: Page, title: string): Promise<string> {
   await page.goto('/polls/new')
   await page.getByLabel('題名').fill(title)
-  await page.getByLabel('候補 1').fill('2031-02-07T19:00')
+  await page.getByLabel('候補 1', { exact: true }).fill('2031-02-07T19:00')
   await page.getByRole('button', { name: '1週間後の同じ時刻を追加' }).click()
-  await expect(page.getByLabel('候補 2')).toHaveValue('2031-02-14T19:00')
+  await expect(page.getByLabel('候補 2', { exact: true })).toHaveValue('2031-02-14T19:00')
   await page.getByLabel('場所').fill('スタジオ梅田')
   await page.getByLabel('説明').fill('新曲を合わせます')
   await page.getByRole('button', { name: '日程調整を始める' }).click()
@@ -17,12 +17,16 @@ async function createPoll(page: Page, title: string): Promise<string> {
   return page.url()
 }
 
+const MARK_NAME = { yes: '参加', maybe: '未定', no: '不参加' } as const
+type Mark = keyof typeof MARK_NAME
+
 /** 候補ごとに ○△× を選んで回答する。marks は候補の並び順 */
-async function answer(page: Page, pollUrl: string, marks: ('yes' | 'maybe' | 'no')[], comment = ''): Promise<void> {
+async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''): Promise<void> {
   await page.goto(pollUrl)
-  const rows = page.locator('form table.grid-table tbody tr')
+  const groups = page.getByRole('radiogroup')
+  await expect(groups).toHaveCount(marks.length)
   for (const [index, mark] of marks.entries()) {
-    await rows.nth(index).locator(`label.${mark}`).click()
+    await groups.nth(index).getByRole('radio', { name: MARK_NAME[mark], exact: true }).check()
   }
   if (comment) await page.getByLabel(/ひとこと/).fill(comment)
   await page.getByRole('button', { name: /^(回答する|回答を更新する)$/ }).click()
@@ -46,9 +50,9 @@ test.describe('日程調整', () => {
 
     // みんなの回答が集計されている
     await page.goto(pollUrl)
-    const results = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'みんなの回答' }) }).last()
-    await expect(results).toContainText('20時から参加します')
-    await expect(page.getByText('まだ答えていない人')).toBeVisible()
+    await expect(page.getByRole('heading', { name: /みんなの回答/ })).toBeVisible()
+    await expect(page.getByRole('row').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
+    await expect(page.getByText(/まだ答えていない人/)).toBeVisible()
 
     // 作成者が、2つ目の候補で確定する
     await page.getByRole('link', { name: /2月14日.*に決める/ }).click()
@@ -75,8 +79,8 @@ test.describe('日程調整', () => {
 
     // 一覧では「終わったもの」に入る
     await page.goto('/polls')
-    const finished = page.locator('h2:has-text("終わったもの") ~ ul').first()
-    await expect(finished.getByRole('link', { name: title })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /終わったもの/ })).toBeVisible()
+    await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('決定')
 
     await other.context().close()
     await admin.context().close()
@@ -94,9 +98,12 @@ test.describe('日程調整', () => {
     await expect(other.getByRole('link', { name: /に決める$/ })).toHaveCount(0)
     await expect(other.getByRole('link', { name: '編集', exact: true })).toHaveCount(0)
     await expect(other.getByRole('button', { name: '中止する' })).toHaveCount(0)
-    // 確定のページを直接開いても、進めない
-    const response = await other.goto(`${pollUrl}/decide`)
-    expect(response?.status()).toBe(404)
+    // 確定・編集のページを直接開いても、日程調整のページへ戻される
+    for (const path of ['decide', 'edit']) {
+      await other.goto(`${pollUrl}/${path}`)
+      await expect(other).toHaveURL(pollUrl)
+      await expect(other.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    }
 
     // 管理者には、ほかの人が作った日程調整でも操作が出る
     const admin = await newPageAs(browser, 'admin')
@@ -116,9 +123,9 @@ test.describe('日程調整', () => {
     await answer(page, pollUrl, ['no', 'maybe'])
 
     await page.reload()
-    const rows = page.locator('form table.grid-table tbody tr')
-    await expect(rows.nth(0).getByRole('radio', { checked: true })).toHaveValue('no')
-    await expect(rows.nth(1).getByRole('radio', { checked: true })).toHaveValue('maybe')
+    const groups = page.getByRole('radiogroup')
+    await expect(groups.nth(0).getByRole('radio', { name: '不参加', exact: true })).toBeChecked()
+    await expect(groups.nth(1).getByRole('radio', { name: '未定', exact: true })).toBeChecked()
 
     acceptDialogs(page)
     await page.getByRole('button', { name: '回答を取り消す' }).click()
@@ -138,7 +145,7 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '受付を再開する' }).click()
     await expect(page.getByRole('button', { name: '回答する', exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: '削除', exact: true }).click()
+    await page.getByRole('button', { name: 'この日程調整を削除' }).click()
     await page.waitForURL('/polls')
     await expect(page.getByRole('link', { name: title })).toHaveCount(0)
     const response = await page.goto(pollUrl)

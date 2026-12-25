@@ -49,7 +49,7 @@ export function AnswerForm({ action, options, current, currentComment, answered 
                     {ATTENDANCE_STATUSES.map((value) => {
                       const id = `answer-${option.id}-${value}`
                       return (
-                        <span key={value} style={{ display: 'contents' }}>
+                        <span key={value} className="opt">
                           <input type="radio" id={id} name={`answer:${option.id}`} value={value} defaultChecked={current[option.id] === value} />
                           <label htmlFor={id} className={value} title={STATUS_LABEL[value]}>
                             <span aria-hidden="true">{STATUS_MARK[value]}</span>

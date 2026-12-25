@@ -54,7 +54,7 @@ test.describe('活動報告', () => {
     await expect(page.getByText('書き直しました')).toBeVisible()
 
     acceptDialogs(page)
-    await page.locator('.entry-footer').getByRole('button', { name: '削除', exact: true }).click()
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
     await page.waitForURL('/posts')
     expect((await page.goto(postUrl))?.status()).toBe(404)
   })

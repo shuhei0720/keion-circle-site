@@ -203,7 +203,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
           <span className="sep">|</span>
           <form action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
             <SubmitButton className="linklike danger" confirm="この予定を削除しますか？出欠とコメントも消えます。">
-              削除
+              この予定を削除
             </SubmitButton>
           </form>
         </div>

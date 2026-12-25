@@ -21,7 +21,7 @@ import type { ScheduleKind } from './schedule.types'
 /** 予定の作成・更新（管理者） */
 export async function saveScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser('/schedule')
-  const id = formText(formData, 'id')
+  const id = formText(formData, 'targetId')
   const raw = {
     kind: formText(formData, 'kind'),
     title: formText(formData, 'title'),

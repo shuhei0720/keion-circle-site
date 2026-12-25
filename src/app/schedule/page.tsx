@@ -22,12 +22,17 @@ export default async function SchedulePage({ searchParams }: Props) {
   const all = await listSchedules(user)
   const month = isMonthKey(params.month) ? params.month : null
 
-  const adminLinks = admin && (
+  // 日程調整は、メンバーならだれでも始められる。予定を直接登録できるのは管理者だけ
+  const actionLinks = (
     <p className="note-plain">
-      <Link href="/activity-schedules/new">活動の予定を登録する</Link>
-      <span className="sep">|</span>
-      <Link href="/events/new">イベントを登録する</Link>
-      <span className="sep">|</span>
+      {admin && (
+        <>
+          <Link href="/activity-schedules/new">活動の予定を登録する</Link>
+          <span className="sep">|</span>
+          <Link href="/events/new">イベントを登録する</Link>
+          <span className="sep">|</span>
+        </>
+      )}
       <Link href="/polls/new">日程調整から決める</Link>
     </p>
   )
@@ -40,7 +45,7 @@ export default async function SchedulePage({ searchParams }: Props) {
         <h1 className="page-title">
           {year}年{m}月の予定
         </h1>
-        {adminLinks}
+        {actionLinks}
         <p className="meta" style={{ marginBottom: 12 }}>
           <Link href={`/schedule?month=${shiftMonth(month, -1)}`}>« 前の月</Link>
           <span className="sep">|</span>
@@ -71,7 +76,7 @@ export default async function SchedulePage({ searchParams }: Props) {
   return (
     <>
       <h1 className="page-title">予定</h1>
-      {adminLinks}
+      {actionLinks}
 
       <h2 className="section-title">これからの予定</h2>
       {unanswered > 0 && (

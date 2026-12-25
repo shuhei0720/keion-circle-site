@@ -31,7 +31,7 @@ export function CommentList({ comments, viewer, deleteAction }: Props) {
             {viewer && (viewer.id === comment.user.id || isAdminRole(viewer.role)) && (
               <form action={deleteAction.bind(null, comment.id)} style={{ display: 'inline' }}>
                 <span className="sep">|</span>
-                <SubmitButton className="linklike danger" confirm="このコメントを削除しますか？">
+                <SubmitButton className="linklike danger" confirm="このコメントを削除しますか？" ariaLabel={`${displayName(comment.user)}のコメントを削除`}>
                   削除
                 </SubmitButton>
               </form>

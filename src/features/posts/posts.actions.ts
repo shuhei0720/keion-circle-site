@@ -20,7 +20,7 @@ import {
 /** 活動報告の作成・更新（管理者）。押したボタンで「公開」か「下書き保存」かが決まる */
 export async function savePostAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser('/posts')
-  const id = formText(formData, 'id')
+  const id = formText(formData, 'targetId')
   const raw = {
     title: formText(formData, 'title'),
     content: formText(formData, 'content'),

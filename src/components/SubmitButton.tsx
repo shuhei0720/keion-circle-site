@@ -12,10 +12,12 @@ type Props = {
   name?: string
   value?: string
   disabled?: boolean
+  /** 見た目の文字だけでは何のボタンか分からないときの、読み上げ用の名前 */
+  ariaLabel?: string
 }
 
 /** フォームの送信ボタン。送信中は押せなくして、二重送信を防ぐ */
-export function SubmitButton({ children, className = 'btn', pendingLabel, confirm, name, value, disabled }: Props) {
+export function SubmitButton({ children, className = 'btn', pendingLabel, confirm, name, value, disabled, ariaLabel }: Props) {
   const { pending } = useFormStatus()
   return (
     <button
@@ -24,6 +26,7 @@ export function SubmitButton({ children, className = 'btn', pendingLabel, confir
       name={name}
       value={value}
       disabled={pending || disabled}
+      aria-label={ariaLabel}
       onClick={(event) => {
         if (confirm && !window.confirm(confirm)) event.preventDefault()
       }}

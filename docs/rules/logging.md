@@ -42,13 +42,6 @@ console.log('[NextAuth JWT] Token:', JSON.stringify(token))
 log.info('auth.sendResetLink', { userId })
 ```
 
-例外：ローカル開発（`NODE_ENV=development`）に限り、メール送信の代わりに検証リンクを標準出力へ出してよい。
+例外：ローカル開発（`NODE_ENV=development`）に限り、メール送信の代わりに検証リンクを標準出力へ出してよい
+（`src/features/auth/auth.mail.ts`。ここだけは共通ロガーを通さない）。
 本番で送信に失敗したときにリンクをログへ出すのは禁止する。
-
-## 既知の乖離（解消したらこの節から消す）
-
-- `src/lib/logging/` はまだ無い。作成するまでの間も、秘密値をログに出さないルールは守る
-- `src/lib/auth.ts` が JWT・セッション・ユーザーのメールアドレスを丸ごとログに出している
-- `src/lib/email.ts` は本番で送信に失敗したとき、検証リンク・再設定リンクをログに出す
-- `src/lib/email-notifications.ts` が通知先の氏名とメールアドレスの一覧をログに出している
-- `next.config.ts` の `compiler.removeConsole` が本番ビルドで `console.*` を除去する設定になっている。サーバー側のエラーログまで消えていないかは未確認。共通ロガーを入れるときに見直す

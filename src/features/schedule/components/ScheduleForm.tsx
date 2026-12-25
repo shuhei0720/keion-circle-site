@@ -30,7 +30,8 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
   return (
     <form action={formAction}>
       <FormError message={state.error} />
-      {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
+      {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
+      {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
       <input type="hidden" name="kind" value={defaults.kind} />
       <table className="form-table">
         <tbody>

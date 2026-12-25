@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// 別の場所に入っている Chromium を使うときに指定する（版の違うブラウザしか無い環境向け）
+const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -20,7 +23,7 @@ export default defineConfig({
     // 常にChromiumで実行
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
     },
     // CI拡張モードまたはローカル環境で追加ブラウザをテスト
     ...(!process.env.CI || process.env.CI_EXTENDED_BROWSERS ? [
@@ -35,7 +38,8 @@ export default defineConfig({
     ] : []),
   ],
   webServer: {
-    command: 'npm run dev',
+    // CI では、本番と同じビルド済みのアプリに対して流す（先に npm run build が必要）
+    command: process.env.CI ? 'npm run start' : 'npm run dev',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI,
     timeout: 120000, // 2分でタイムアウト

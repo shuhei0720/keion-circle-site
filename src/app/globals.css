@@ -547,6 +547,17 @@
     display: inline-flex;
   }
 
+  /* 選択肢1つ分。ラジオボタンは透明にして、マス目の全面に重ねる（押す場所とキーボード操作の対象を一致させる） */
+  .choice .opt {
+    position: relative;
+    display: inline-flex;
+    margin-left: -1px;
+  }
+
+  .choice .opt:first-child {
+    margin-left: 0;
+  }
+
   .choice label {
     display: inline-flex;
     align-items: center;
@@ -554,21 +565,18 @@
     min-width: 46px;
     min-height: 42px;
     border: 1px solid #777777;
-    margin-left: -1px;
     background: #ffffff;
     font-size: 18px;
-    cursor: pointer;
-  }
-
-  .choice label:first-of-type {
-    margin-left: 0;
   }
 
   .choice input {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
     opacity: 0;
-    width: 1px;
-    height: 1px;
+    cursor: pointer;
   }
 
   .choice input:focus-visible + label {

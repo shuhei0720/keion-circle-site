@@ -153,7 +153,7 @@ export async function PollDetailPage({ id }: { id: string }) {
           )}
           <form action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
             <SubmitButton className="linklike danger" confirm="この日程調整を削除しますか？回答もすべて消えます。（作った予定は消えません）">
-              削除
+              この日程調整を削除
             </SubmitButton>
           </form>
         </div>

@@ -17,7 +17,8 @@ paths:
 - 本番の接続文字列を、ローカルの `.env*` やエージェントの実行環境に置かない
 - 次のコマンドは、実行前に `DATABASE_URL` のホストを確認する。`localhost` / `127.0.0.1` 以外なら実行しない
   - `prisma db push`、`prisma migrate dev`、`prisma migrate reset`、`prisma db seed`
-  - `node scripts/create-admin.js`
+  - `node scripts/create-admin.js`、`npm run dev:seed`
+  - `node scripts/optimize-videos.js --apply`（動画の一括変換。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `npm run test:e2e`、`npm run test:integration`
 - `prisma migrate reset`、`prisma db push --accept-data-loss`、`--force-reset` は本番に対して決して実行しない
 - `README.md` の「データベース初期化 SQL」は先頭で全テーブルを `DROP` する。空の新規プロジェクト専用であり、データのある DB で実行しない
@@ -26,7 +27,9 @@ paths:
 
 ## マイグレーション規律
 
-- スキーマ変更は、`prisma/schema.prisma` の変更と、`prisma migrate dev --name <内容>` で生成したマイグレーションファイルをセットでコミットする
+- スキーマ変更は、`prisma/schema.prisma` の変更と、本番に適用する SQL（`prisma/sql/<日付>-<内容>.sql`）をセットでコミットする。
+  SQL は `prisma migrate diff` で作り、何度流しても同じ結果になる形（`IF NOT EXISTS`）に整える。
+  マイグレーションの履歴を取り直したあとは、`prisma migrate dev --name <内容>` で生成したファイルに切り替える（下の「既知の乖離」）
 - 適用済みのマイグレーションファイルは編集しない。修正は新しいマイグレーションで行う
 - 本番はロールバックせず、前進のみ（forward-only）で修正する。開発 DB だけはリセットしてよい
 - 1回のリリースで許可する変更は追加だけにする
@@ -56,5 +59,4 @@ paths:
 - `prisma/migrations/` が現行スキーマと一致していない。`0_init` は空で、`Post.videoUrls` や `User.emailNotifications` を追加するマイグレーションが無い（スキーマは手動 SQL や `db push` で育ってきた）。
   ベースラインを取り直すまで、本番で `prisma migrate deploy` を実行しない
 - 本番 DB の実際の構造と `schema.prisma` が一致しているかは未確認（スキーマ内に「本番DBに存在」というコメントがあり、過去にずれがあった形跡がある）
-- `.env.example` に `DIRECT_URL` が無い（`schema.prisma` は必須としている）
 - CI は `prisma db push` で DB を作っており、マイグレーションファイルを検証していない
