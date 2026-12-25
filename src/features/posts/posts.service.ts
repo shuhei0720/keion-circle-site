@@ -1,0 +1,144 @@
+// 活動報告に関するユースケース（手順と認可）。
+import { NotFoundError, ValidationError } from '@/lib/errors'
+import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
+import { sendNotice } from '@/lib/notifications'
+import { isAdminRole } from '@/lib/roles'
+import type { Actor } from '@/lib/session'
+import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
+import { listNotificationRecipients } from '@/features/members/members.service'
+import { getSchedule } from '@/features/schedule/schedule.service'
+import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { buildReportDraft, excerpt, monthRange, parsePostInput } from './posts.logic'
+import {
+  addLike,
+  countPostsByMonth,
+  createPost,
+  createPostComment,
+  deletePost,
+  deletePostComment,
+  findDraftPosts,
+  findPostComment,
+  findPostDetail,
+  findPostForEdit,
+  findPostsOfMember,
+  findPublishedPosts,
+  postStatus,
+  removeLike,
+  updatePost,
+} from './posts.repository'
+import type { MonthCount, PostDetail, PostSource, PostSummary } from './posts.types'
+
+export const POSTS_PER_PAGE = 8
+
+type RawPostInput = Parameters<typeof parsePostInput>[0]
+
+/** 公開済みの活動報告（未ログインでも見られる） */
+export async function listPosts(options: { month?: string | null; page?: number; perPage?: number } = {}): Promise<{ items: PostSummary[]; total: number; page: number; pages: number }> {
+  const perPage = options.perPage ?? POSTS_PER_PAGE
+  const page = Number.isInteger(options.page) && options.page! > 0 ? options.page! : 1
+  const { items, total } = await findPublishedPosts({ range: monthRange(options.month), skip: (page - 1) * perPage, take: perPage })
+  return { items, total, page, pages: Math.max(1, Math.ceil(total / perPage)) }
+}
+
+export function listPostMonths(): Promise<MonthCount[]> {
+  return countPostsByMonth()
+}
+
+/** 下書きの一覧（管理者だけ） */
+export async function listDrafts(actor: Actor): Promise<PostSummary[]> {
+  assertAdmin(actor)
+  return findDraftPosts()
+}
+
+/** 活動報告を1件返す。下書きは管理者にしか見せない（存在も知らせない） */
+export async function getPost(viewer: Actor | null, id: string): Promise<PostDetail> {
+  const post = await findPostDetail(id, viewer?.id ?? null)
+  if (!post || (post.status === 'draft' && !isAdminRole(viewer?.role))) throw new NotFoundError('活動報告が見つかりませんでした')
+  return post
+}
+
+export function listPostsOfMember(userId: string) {
+  return findPostsOfMember(userId)
+}
+
+/** 開催した予定から、報告の下書きを組み立てる（保存はしない） */
+export async function getReportDraft(actor: Actor, kind: ScheduleKind, id: string): Promise<{ title: string; content: string; participantIds: string[]; source: PostSource; existingPostId: string | null }> {
+  assertAdmin(actor)
+  const schedule = await getSchedule(actor, kind, id)
+  return { ...buildReportDraft(schedule), source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId }
+}
+
+/** 活動報告を作成する。公開したら newlyPublished が true になる（お知らせメールの判断に使う） */
+export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promise<{ id: string; newlyPublished: boolean }> {
+  assertAdmin(actor)
+  const input = parsePostInput(raw, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
+  if (input.source) {
+    const schedule = await getSchedule(actor, input.source.kind, input.source.id)
+    if (schedule.reportPostId || schedule.draftPostId) throw new ValidationError('この予定の活動報告は、すでに作られています。そちらを編集してください。')
+  }
+  const id = await createPost(input, actor.id)
+  return { id, newlyPublished: input.status === 'published' }
+}
+
+export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostInput, now: Date): Promise<{ id: string; newlyPublished: boolean }> {
+  assertAdmin(actor)
+  const current = await findPostForEdit(id)
+  if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
+  const input = parsePostInput(raw, {
+    imageBase: imagePublicBase(),
+    videoBase: videoPublicBase(),
+    existing: [...current.images, ...current.videoUrls],
+  })
+  // いちど公開した報告は、下書きに戻さない（メンバーが開いていたページが消えるのを避ける）
+  const status = current.status === 'draft' ? input.status : 'published'
+  const newlyPublished = current.status === 'draft' && status === 'published'
+  await updatePost(id, { ...input, status }, newlyPublished, now)
+  return { id, newlyPublished }
+}
+
+export async function deletePostAsAdmin(actor: Actor, id: string): Promise<void> {
+  assertAdmin(actor)
+  if ((await postStatus(id)) === null) throw new NotFoundError('活動報告が見つかりませんでした')
+  await deletePost(id)
+}
+
+async function assertPublished(id: string): Promise<void> {
+  if ((await postStatus(id)) !== 'published') throw new NotFoundError('活動報告が見つかりませんでした')
+}
+
+export async function setLike(actor: Actor, postId: string, liked: boolean): Promise<void> {
+  await assertPublished(postId)
+  if (liked) await addLike(postId, actor.id)
+  else await removeLike(postId, actor.id)
+}
+
+export async function addPostComment(actor: Actor, postId: string, content: unknown): Promise<void> {
+  const text = typeof content === 'string' ? content.trim() : ''
+  if (!text) throw new ValidationError('コメントを入力してください')
+  if (text.length > 1000) throw new ValidationError('コメントは1000文字以内で入力してください')
+  await assertPublished(postId)
+  await createPostComment(postId, actor.id, text)
+}
+
+/** コメントを削除する。書いた本人と管理者だけ */
+export async function removePostComment(actor: Actor, commentId: string): Promise<string> {
+  const comment = await findPostComment(commentId)
+  if (!comment?.postId) throw new NotFoundError('コメントが見つかりませんでした')
+  assertOwnerOrAdmin(actor, comment.userId)
+  await deletePostComment(commentId)
+  return comment.postId
+}
+
+/** 公開のお知らせメールを送る。公開した本人には送らない */
+export async function notifyPostPublished(actorId: string, postId: string): Promise<void> {
+  const post = await findPostDetail(postId, null)
+  if (!post || post.status !== 'published') return
+  const recipients = await listNotificationRecipients(actorId)
+  const summary = excerpt(post.content, 150)
+  await sendNotice(recipients, {
+    subject: `【BOLD軽音】活動報告「${post.title}」`,
+    lines: ['新しい活動報告が公開されました。', ...(summary ? [summary] : [])],
+    linkLabel: '活動報告を読む',
+    path: `/posts/${post.id}`,
+  })
+}

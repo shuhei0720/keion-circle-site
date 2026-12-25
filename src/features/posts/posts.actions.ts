@@ -1,0 +1,76 @@
+'use server'
+
+import { after } from 'next/server'
+import { redirect } from 'next/navigation'
+import { actionError, formText, formTexts, refreshSite } from '@/lib/action'
+import type { FormState } from '@/lib/form-state'
+import { log } from '@/lib/logging/logger'
+import { requireUser } from '@/lib/session'
+import {
+  addPostComment,
+  createPostAsAdmin,
+  deletePostAsAdmin,
+  notifyPostPublished,
+  removePostComment,
+  setLike,
+  updatePostAsAdmin,
+} from './posts.service'
+
+/** 活動報告の作成・更新（管理者）。押したボタンで「公開」か「下書き保存」かが決まる */
+export async function savePostAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const actor = await requireUser('/posts')
+  const id = formText(formData, 'id')
+  const raw = {
+    title: formText(formData, 'title'),
+    content: formText(formData, 'content'),
+    youtubeUrls: formText(formData, 'youtubeUrls').split('\n'),
+    videoUrls: formTexts(formData, 'videoUrls'),
+    images: formTexts(formData, 'images'),
+    participantIds: formTexts(formData, 'participantIds'),
+    status: formText(formData, 'intent') === 'publish' ? 'published' : 'draft',
+    sourceKind: formText(formData, 'sourceKind'),
+    sourceId: formText(formData, 'sourceId'),
+  }
+  let saved: { id: string; newlyPublished: boolean }
+  try {
+    saved = id ? await updatePostAsAdmin(actor, id, raw, new Date()) : await createPostAsAdmin(actor, raw)
+  } catch (err) {
+    return actionError('post.save', err)
+  }
+  if (saved.newlyPublished) {
+    // お知らせメールは応答を返したあとに送る。失敗しても報告の保存は成功のままにする
+    after(() => notifyPostPublished(actor.id, saved.id).catch((err) => log.error('post.notify', err, { postId: saved.id })))
+  }
+  refreshSite()
+  redirect(`/posts/${saved.id}`)
+}
+
+export async function deletePostAction(id: string): Promise<void> {
+  const actor = await requireUser('/posts')
+  await deletePostAsAdmin(actor, id)
+  refreshSite()
+  redirect('/posts')
+}
+
+export async function setLikeAction(postId: string, liked: boolean): Promise<void> {
+  const actor = await requireUser(`/posts/${postId}`)
+  await setLike(actor, postId, liked)
+  refreshSite()
+}
+
+export async function addPostCommentAction(postId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const actor = await requireUser(`/posts/${postId}`)
+  try {
+    await addPostComment(actor, postId, formText(formData, 'content'))
+  } catch (err) {
+    return actionError('post.comment', err)
+  }
+  refreshSite()
+  return { error: null }
+}
+
+export async function deletePostCommentAction(commentId: string): Promise<void> {
+  const actor = await requireUser('/posts')
+  await removePostComment(actor, commentId)
+  refreshSite()
+}
