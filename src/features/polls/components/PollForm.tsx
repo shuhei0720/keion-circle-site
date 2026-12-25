@@ -1,0 +1,152 @@
+'use client'
+
+import Link from 'next/link'
+import { useActionState, useState } from 'react'
+import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { FormError } from '@/components/FormError'
+import { SubmitButton } from '@/components/SubmitButton'
+import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { savePollAction } from '../polls.actions'
+import { MAX_OPTIONS } from '../polls.logic'
+
+export type PollFormDefaults = {
+  /** 編集のときだけ入る */
+  id: string | null
+  title: string
+  description: string
+  kind: ScheduleKind
+  location: string
+  locationUrl: string
+  /** `2027-01-05` 形式。なければ空文字 */
+  deadline: string
+  /** `2027-01-11T19:00` 形式 */
+  options: string[]
+}
+
+type Row = { key: number; value: string }
+
+/** `2027-01-11T19:00` に日数を足す（入力欄の文字列のまま計算する。時刻は変えない） */
+function shiftDays(value: string, days: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(value)
+  if (!match) return ''
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days))
+  return `${date.toISOString().slice(0, 10)}T${match[4]}`
+}
+
+/** 日程調整の作成・編集フォーム */
+export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults; cancelHref: string }) {
+  const [state, formAction] = useActionState(savePollAction, EMPTY_FORM_STATE)
+  const [rows, setRows] = useState<Row[]>(() => (defaults.options.length > 0 ? defaults.options : ['']).map((value, key) => ({ key, value })))
+  const [nextKey, setNextKey] = useState(Math.max(1, defaults.options.length))
+  const editing = defaults.id !== null
+  const last = rows.at(-1)?.value ?? ''
+  const full = rows.length >= MAX_OPTIONS
+
+  function add(value: string) {
+    setRows((current) => [...current, { key: nextKey, value }])
+    setNextKey((n) => n + 1)
+  }
+
+  return (
+    <form action={formAction}>
+      <FormError message={state.error} />
+      {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
+      <table className="form-table">
+        <tbody>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-title">題名</label>
+              <span className="required">必須</span>
+            </th>
+            <td>
+              <input id="poll-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 2月の練習" />
+              <span className="hint">決まったら、この題名のまま予定になります。</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              候補の日時<span className="required">必須</span>
+            </th>
+            <td>
+              {rows.map((row, index) => (
+                <div key={row.key} style={{ display: 'flex', gap: 6, marginBottom: 6, alignItems: 'center' }}>
+                  <input
+                    type="datetime-local"
+                    name="options"
+                    aria-label={`候補 ${index + 1}`}
+                    value={row.value}
+                    step={300}
+                    onChange={(event) => setRows((current) => current.map((r) => (r.key === row.key ? { ...r, value: event.target.value } : r)))}
+                    style={{ width: 'auto', flex: '0 1 auto', minWidth: 0 }}
+                  />
+                  {rows.length > 1 && (
+                    <button type="button" className="btn btn-small" onClick={() => setRows((current) => current.filter((r) => r.key !== row.key))} aria-label={`候補 ${index + 1} を外す`}>
+                      外す
+                    </button>
+                  )}
+                </div>
+              ))}
+              <div className="button-row">
+                <button type="button" className="btn btn-small" onClick={() => add('')} disabled={full}>
+                  候補を追加
+                </button>
+                <button type="button" className="btn btn-small" onClick={() => add(shiftDays(last, 1))} disabled={full || !last}>
+                  翌日の同じ時刻を追加
+                </button>
+                <button type="button" className="btn btn-small" onClick={() => add(shiftDays(last, 7))} disabled={full || !last}>
+                  1週間後の同じ時刻を追加
+                </button>
+              </div>
+              {editing && <span className="hint">候補を外すと、その候補への回答も消えます。残した候補への回答は、そのまま残ります。</span>}
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">決まったら作る予定</th>
+            <td>
+              <label style={{ marginRight: 16 }}>
+                <input type="radio" name="kind" value="activity" defaultChecked={defaults.kind === 'activity'} /> 活動（練習など）
+              </label>
+              <label>
+                <input type="radio" name="kind" value="event" defaultChecked={defaults.kind === 'event'} /> イベント（発表会など）
+              </label>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-location">場所</label>
+            </th>
+            <td>
+              <input id="poll-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空のまま）" />
+              <input type="hidden" name="locationUrl" value={defaults.locationUrl} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-deadline">回答の締切</label>
+            </th>
+            <td>
+              <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
+              <span className="hint">空のままでも作れます。締切を過ぎても、決めるまでは回答できます。</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-description">説明</label>
+            </th>
+            <td>
+              <textarea id="poll-description" name="description" rows={5} maxLength={5000} defaultValue={defaults.description} />
+              <span className="hint">やる内容や持ち物など。決まったあと、予定の内容にもそのまま入ります。</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="button-row">
+        <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+          {editing ? '更新する' : '日程調整を始める'}
+        </SubmitButton>
+        <Link href={cancelHref}>やめる</Link>
+      </div>
+      {!editing && <p className="meta">始めると、メール通知を受け取る設定のメンバーに「回答してください」のお知らせが届きます。</p>}
+    </form>
+  )
+}

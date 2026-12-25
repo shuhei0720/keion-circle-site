@@ -1,0 +1,230 @@
+import { ValidationError } from '@/lib/errors'
+import {
+  attendanceFromAnswers,
+  buildPollCopyText,
+  buildReminderText,
+  canManagePoll,
+  isPastDeadline,
+  parseAnswers,
+  parsePollInput,
+  tallyPoll,
+  toPollStatus,
+  unansweredMembers,
+} from '../polls.logic'
+
+const person = (id: string) => ({ id, name: `${id}さん`, avatarUrl: null })
+const at = (iso: string) => new Date(`${iso}:00.000Z`)
+const option = (id: string, iso: string) => ({ id, startsAt: at(iso) })
+
+const rawInput = (over: Record<string, unknown> = {}) => ({
+  title: ' 1月の練習 ',
+  description: '',
+  kind: 'activity',
+  location: '',
+  locationUrl: '',
+  deadline: '',
+  options: ['2027-01-11T19:00', '2027-01-18T19:00'],
+  ...over,
+})
+
+describe('parsePollInput', () => {
+  it('前後の空白を取り、候補を日時の順に並べる', () => {
+    const input = parsePollInput(rawInput({ options: ['2027-01-18T19:00', '2027-01-11T19:00'] }))
+    expect(input.title).toBe('1月の練習')
+    expect(input.options).toEqual([at('2027-01-11T19:00'), at('2027-01-18T19:00')])
+    expect(input.description).toBeNull()
+    expect(input.deadline).toBeNull()
+  })
+
+  it('同じ日時の候補は1つにまとめ、空の行は無視する', () => {
+    const input = parsePollInput(rawInput({ options: ['2027-01-11T19:00', '', '2027-01-11T19:00', '  '] }))
+    expect(input.options).toHaveLength(1)
+  })
+
+  it('候補の日時は、入力した数字のまま保存する（19:00 と入れたら 19:00）', () => {
+    expect(parsePollInput(rawInput({ options: ['2027-01-11T19:00'] })).options[0].toISOString()).toBe('2027-01-11T19:00:00.000Z')
+  })
+
+  it('締切は日付だけで受け取り、その日の終わりまで有効にする', () => {
+    expect(parsePollInput(rawInput({ deadline: '2027-01-05' })).deadline?.toISOString()).toBe('2027-01-05T23:59:00.000Z')
+  })
+
+  it('場所だけ入れたら、地図のリンクを自動で付ける', () => {
+    const input = parsePollInput(rawInput({ location: 'スタジオ梅田' }))
+    expect(input.locationUrl).toContain('google.com/maps')
+    expect(input.locationUrl).toContain(encodeURIComponent('スタジオ梅田'))
+  })
+
+  it.each([
+    ['題名が空', { title: '  ' }, '題名を入力してください'],
+    ['題名が長すぎる', { title: 'あ'.repeat(101) }, '100文字以内'],
+    ['種類が不明', { kind: 'party' }, '予定の種類'],
+    ['候補が無い', { options: [] }, '候補の日時を1つ以上'],
+    ['候補が配列でない', { options: '2027-01-11T19:00' }, '候補の日時を1つ以上'],
+    ['候補の日時が読めない', { options: ['来週の月曜'] }, '候補の日時が正しくありません'],
+    ['候補が多すぎる', { options: Array.from({ length: 31 }, (_, i) => `2027-01-${String((i % 28) + 1).padStart(2, '0')}T${String(10 + Math.floor(i / 28)).padStart(2, '0')}:00`) }, '30個まで'],
+    ['地図の URL が http でない', { locationUrl: 'javascript:alert(1)' }, 'http://'],
+    ['締切が読めない', { deadline: 'あした' }, '締切の日付'],
+  ])('%s ときはエラー', (_name, over, message) => {
+    expect(() => parsePollInput(rawInput(over))).toThrow(ValidationError)
+    expect(() => parsePollInput(rawInput(over))).toThrow(message)
+  })
+})
+
+describe('parseAnswers', () => {
+  it('候補ごとの回答とコメントを取り出す', () => {
+    expect(parseAnswers({ a: 'yes', b: 'no' }, ['a', 'b'], ' 遅れます ')).toEqual({ answers: { a: 'yes', b: 'no' }, comment: '遅れます' })
+  })
+
+  it('この日程調整に無い候補への回答や、知らない値は捨てる', () => {
+    const parsed = parseAnswers({ a: 'yes', other: 'yes', b: 'always' }, ['a', 'b'], '')
+    expect(parsed.answers).toEqual({ a: 'yes' })
+    expect(parsed.comment).toBeNull()
+  })
+
+  it('1つも選んでいなければエラー', () => {
+    expect(() => parseAnswers({}, ['a'], '')).toThrow('1つ以上の候補で選んでください')
+  })
+
+  it('コメントが長すぎればエラー', () => {
+    expect(() => parseAnswers({ a: 'yes' }, ['a'], 'あ'.repeat(301))).toThrow('300文字以内')
+  })
+})
+
+describe('tallyPoll', () => {
+  const options = [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00'), option('c', '2027-01-25T19:00')]
+
+  it('候補ごとに ○ △ × を数える（答えていない候補は数えない）', () => {
+    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'maybe' } }, { answers: { a: 'yes', b: 'no', c: 'no' } }])
+    expect(tallies.map((t) => t.counts)).toEqual([
+      { yes: 2, maybe: 0, no: 0 },
+      { yes: 0, maybe: 1, no: 1 },
+      { yes: 0, maybe: 0, no: 1 },
+    ])
+  })
+
+  it('○ がいちばん多い候補に印を付ける', () => {
+    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes' } }, { answers: { a: 'no', b: 'yes' } }])
+    expect(tallies.map((t) => t.best)).toEqual([false, true, false])
+  })
+
+  it('○ が同数なら △ が多いほうに印を付ける', () => {
+    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes' } }, { answers: { a: 'no', b: 'maybe' } }])
+    expect(tallies.map((t) => t.best)).toEqual([false, true, false])
+  })
+
+  it('完全に同点の候補には、すべて印を付ける', () => {
+    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes', c: 'no' } }])
+    expect(tallies.map((t) => t.best)).toEqual([true, true, false])
+  })
+
+  it('回答が無いとき・全員 × のときは、どれにも印を付けない', () => {
+    expect(tallyPoll(options, []).some((t) => t.best)).toBe(false)
+    expect(tallyPoll(options, [{ answers: { a: 'no', b: 'no', c: 'no' } }]).some((t) => t.best)).toBe(false)
+  })
+})
+
+describe('unansweredMembers', () => {
+  it('回答していないメンバーだけを返す', () => {
+    const members = [person('u1'), person('u2'), person('u3')]
+    expect(unansweredMembers(members, [{ user: { id: 'u2' } }]).map((m) => m.id)).toEqual(['u1', 'u3'])
+  })
+})
+
+describe('canManagePoll', () => {
+  const poll = { createdBy: person('u1') }
+
+  it('作った本人は管理できる', () => {
+    expect(canManagePoll({ id: 'u1', role: 'member' }, poll)).toBe(true)
+  })
+
+  it('ほかのメンバーは管理できない', () => {
+    expect(canManagePoll({ id: 'u2', role: 'member' }, poll)).toBe(false)
+  })
+
+  it.each(['admin', 'site_admin'])('%s は誰の日程調整でも管理できる', (role) => {
+    expect(canManagePoll({ id: 'u9', role }, poll)).toBe(true)
+  })
+
+  it('作った人が退会していても、管理者は管理できる（メンバーはできない）', () => {
+    expect(canManagePoll({ id: 'u9', role: 'admin' }, { createdBy: null })).toBe(true)
+    expect(canManagePoll({ id: 'u9', role: 'member' }, { createdBy: null })).toBe(false)
+  })
+})
+
+describe('attendanceFromAnswers', () => {
+  it('確定した候補への回答を、そのまま出欠にする', () => {
+    const responses: { user: ReturnType<typeof person>; answers: Record<string, 'yes' | 'maybe' | 'no'> }[] = [
+      { user: person('u1'), answers: { a: 'yes', b: 'no' } },
+      { user: person('u2'), answers: { a: 'maybe' } },
+      { user: person('u3'), answers: { a: 'no' } },
+    ]
+    expect(attendanceFromAnswers(responses, 'a')).toEqual([
+      { userId: 'u1', status: 'yes' },
+      { userId: 'u2', status: 'maybe' },
+      { userId: 'u3', status: 'no' },
+    ])
+  })
+
+  it('その候補に答えていない人は、出欠に入れない（未回答のままにする）', () => {
+    const responses = [{ user: person('u1'), answers: { b: 'yes' as const } }]
+    expect(attendanceFromAnswers(responses, 'a')).toEqual([])
+  })
+})
+
+describe('isPastDeadline', () => {
+  const deadline = at('2027-01-05T23:59')
+
+  it('締切の日のうちは、過ぎていない', () => {
+    expect(isPastDeadline(deadline, at('2027-01-05T23:30'))).toBe(false)
+  })
+
+  it('翌日になったら過ぎている', () => {
+    expect(isPastDeadline(deadline, at('2027-01-06T00:01'))).toBe(true)
+  })
+
+  it('締切なしは、過ぎない', () => {
+    expect(isPastDeadline(null, at('2030-01-01T00:00'))).toBe(false)
+  })
+})
+
+describe('toPollStatus', () => {
+  it('知らない値は受付中として扱う', () => {
+    expect(toPollStatus('decided')).toBe('decided')
+    expect(toPollStatus('canceled')).toBe('canceled')
+    expect(toPollStatus('???')).toBe('open')
+    expect(toPollStatus(null)).toBe('open')
+  })
+})
+
+describe('文面', () => {
+  const poll = {
+    title: '1月の練習',
+    description: '新曲を合わせます',
+    location: 'スタジオ梅田',
+    deadline: at('2027-01-05T23:59'),
+    options: [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00')],
+  }
+
+  it('回答のお願いには、候補・締切・URL が入る', () => {
+    const text = buildPollCopyText(poll, 'https://example.com/polls/p1')
+    expect(text).toContain('【日程調整】1月の練習')
+    expect(text).toContain('・1月11日(月) 19:00')
+    expect(text).toContain('・1月18日(月) 19:00')
+    expect(text).toContain('■ 締切: 1月5日(火)')
+    expect(text).toContain('■ 場所: スタジオ梅田')
+    expect(text.endsWith('https://example.com/polls/p1')).toBe(true)
+  })
+
+  it('締切・場所・説明が無ければ、その行を出さない', () => {
+    const text = buildPollCopyText({ ...poll, description: null, location: null, deadline: null }, 'https://example.com/polls/p1')
+    expect(text).not.toContain('締切')
+    expect(text).not.toContain('場所')
+  })
+
+  it('催促には、まだ答えていない人の名前が入る', () => {
+    const text = buildReminderText(poll, ['佐藤', '鈴木'], 'https://example.com/polls/p1')
+    expect(text).toContain('佐藤さん、鈴木さん')
+    expect(text).toContain('締切: 1月5日(火)')
+  })
+})
