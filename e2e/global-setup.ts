@@ -1,125 +1,40 @@
-import { chromium, FullConfig } from '@playwright/test'
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import dotenv from 'dotenv'
 import path from 'path'
+import { assertLocalDatabase } from '../scripts/lib/assert-local-database.js'
 
-// .env.localを読み込む
-dotenv.config({ path: path.resolve(process.cwd(), '.env.local') })
+dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), quiet: true })
+
+/** E2E で使う固定ユーザー。ログインは e2e/helpers.ts の関数を使う */
+export const E2E_PASSWORD = 'password123'
+export const E2E_USERS = [
+  { email: 'admin@example.com', name: 'サイト管理者テスト', role: 'site_admin', verified: true },
+  { email: 'admin-role@example.com', name: '管理者テスト', role: 'admin', verified: true },
+  { email: 'test@example.com', name: 'メンバーテスト', role: 'member', verified: true },
+  { email: 'member2@example.com', name: 'メンバーテスト2', role: 'member', verified: true },
+  { email: 'unverified@example.com', name: '未確認テスト', role: 'member', verified: false },
+] as const
 
 /**
- * E2Eテストのグローバルセットアップ
- * - site_adminユーザーの作成（存在しない場合）
+ * E2E テストの準備。固定パスワードのユーザーを作るため、接続先がローカルでなければ止める。
  */
-async function globalSetup(config: FullConfig) {
-  console.log('[Global Setup] Starting...')
-  
+async function globalSetup() {
+  assertLocalDatabase(process.env.DATABASE_URL)
+
   const prisma = new PrismaClient()
-  
   try {
-    // admin@example.comが存在するか確認
-    let adminUser = await prisma.user.findUnique({
-      where: { email: 'admin@example.com' }
-    })
-    
-    if (!adminUser) {
-      // 存在しない場合は作成
-      console.log('[Global Setup] Creating admin@example.com...')
-      const hashedPassword = await bcrypt.hash('password123', 10)
-      
-      adminUser = await prisma.user.create({
-        data: {
-          email: 'admin@example.com',
-          name: 'Test Site Admin',
-          password: hashedPassword,
-          role: 'site_admin',
-          emailVerified: new Date(), // テスト用なので検証済み
-        }
-      })
-      console.log('[Global Setup] Created site_admin user:', adminUser.email)
-    } else {
-      // 存在する場合はsite_adminに昇格し、パスワードを更新
-      console.log('[Global Setup] Updating existing user to site_admin...')
-      const hashedPassword = await bcrypt.hash('password123', 10)
-      
-      await prisma.user.update({
-        where: { email: 'admin@example.com' },
-        data: { 
-          role: 'site_admin',
-          password: hashedPassword, // テスト用パスワードに更新
-          emailVerified: adminUser.emailVerified || new Date() // 検証済みでなければ検証する
-        }
-      })
-      console.log('[Global Setup] Updated to site_admin with test password')
+    const password = await bcrypt.hash(E2E_PASSWORD, 10)
+    for (const user of E2E_USERS) {
+      const data = {
+        name: user.name,
+        role: user.role,
+        password,
+        emailVerified: user.verified ? new Date() : null,
+        emailNotifications: false,
+      }
+      await prisma.user.upsert({ where: { email: user.email }, update: data, create: { email: user.email, ...data } })
     }
-    
-    // テスト用の一般ユーザーも作成（オプション）
-    const testUser = await prisma.user.findUnique({
-      where: { email: 'test@example.com' }
-    })
-    
-    if (!testUser) {
-      console.log('[Global Setup] Creating test@example.com...')
-      const hashedPassword = await bcrypt.hash('password123', 10)
-      
-      await prisma.user.create({
-        data: {
-          email: 'test@example.com',
-          name: 'Test User',
-          password: hashedPassword,
-          role: 'member',
-          emailVerified: new Date(),
-        }
-      })
-      console.log('[Global Setup] Created member user: test@example.com')
-    }
-    
-    // テスト用のadminロールユーザーも作成
-    const adminRoleUser = await prisma.user.findUnique({
-      where: { email: 'admin-role@example.com' }
-    })
-    
-    if (!adminRoleUser) {
-      console.log('[Global Setup] Creating admin-role@example.com...')
-      const hashedPassword = await bcrypt.hash('password123', 10)
-      
-      await prisma.user.create({
-        data: {
-          email: 'admin-role@example.com',
-          name: 'Admin Role User',
-          password: hashedPassword,
-          role: 'admin',
-          emailVerified: new Date(),
-        }
-      })
-      console.log('[Global Setup] Created admin role user: admin-role@example.com')
-    }
-    
-    // テスト用の未検証ユーザーを作成
-    const unverifiedUser = await prisma.user.findUnique({
-      where: { email: 'unverified@example.com' }
-    })
-    
-    if (!unverifiedUser) {
-      console.log('[Global Setup] Creating unverified@example.com...')
-      const hashedPassword = await bcrypt.hash('password123', 10)
-      
-      await prisma.user.create({
-        data: {
-          email: 'unverified@example.com',
-          name: 'Unverified User',
-          password: hashedPassword,
-          role: 'member',
-          emailVerified: null, // メール未検証
-        }
-      })
-      console.log('[Global Setup] Created unverified user: unverified@example.com')
-    }
-    
-    console.log('[Global Setup] Complete!')
-  } catch (error) {
-    console.error('[Global Setup] Error:', error)
-    throw error
   } finally {
     await prisma.$disconnect()
   }

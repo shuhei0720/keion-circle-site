@@ -1,0 +1,113 @@
+/**
+ * 予定の日時（壁時計時刻）を扱う。
+ *
+ * ActivitySchedule.date / Event.date / PollOption.startsAt / Poll.deadline は、
+ * 「日本時刻の数字を、そのまま UTC として保存」している（19:00 開始の予定は 19:00Z で入っている）。
+ * 本番の既存データがこの形なので、意味を変えずに使い続ける。
+ *
+ * そのため、これらの値は必ずこのファイルの関数で読み書きする。
+ * `new Date(入力文字列)` や `toLocaleString()` を直接使うと、実行環境のタイムゾーンによって 9 時間ずれる。
+ *
+ * 作成日時（createdAt など）は本来の時刻で保存されている。表示するときは `instantToWallClock` で変換してから整形する。
+ */
+
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
+
+export type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'time'
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** 入力欄の値（`2027-01-11T18:00`）を保存用の値にする。読めない文字列は null */
+export function parseWallClock(input: string | null | undefined): Date | null {
+  if (!input) return null
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(input.trim())
+  if (!m) return null
+  const [year, month, day, hour, minute, second] = m.slice(1).map((v) => (v === undefined ? 0 : Number(v)))
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second))
+  // 2月30日のような存在しない日付は、繰り上がって別の日になるので弾く
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
+  if (hour > 23 || minute > 59 || second > 59) return null
+  return date
+}
+
+/** 保存されている値を、入力欄（datetime-local）の値にする */
+export function toWallClockInput(date: Date): string {
+  return `${dayKey(date)}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`
+}
+
+/** `2027-01-11` 形式の日付 */
+export function dayKey(date: Date): string {
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+}
+
+/** `2027-01` 形式の年月 */
+export function monthKey(date: Date): string {
+  return dayKey(date).slice(0, 7)
+}
+
+/** 日本語の表記にする */
+export function formatWallClock(date: Date, style: WallClockStyle = 'full'): string {
+  const y = date.getUTCFullYear()
+  const mo = date.getUTCMonth() + 1
+  const d = date.getUTCDate()
+  const w = WEEKDAYS[date.getUTCDay()]
+  const time = `${date.getUTCHours()}:${pad(date.getUTCMinutes())}`
+  switch (style) {
+    case 'full':
+      return `${y}年${mo}月${d}日(${w}) ${time}`
+    case 'date':
+      return `${y}年${mo}月${d}日(${w})`
+    case 'short':
+      return `${mo}月${d}日(${w}) ${time}`
+    case 'shortDate':
+      return `${mo}月${d}日(${w})`
+    case 'time':
+      return time
+  }
+}
+
+/** 本来の時刻（createdAt、現在時刻など）を、壁時計時刻に直す */
+export function instantToWallClock(instant: Date): Date {
+  return new Date(instant.getTime() + JST_OFFSET_MS)
+}
+
+/** 壁時計時刻を、本来の時刻に直す（カレンダー連携など、外部へ渡すとき） */
+export function wallClockToInstant(date: Date): Date {
+  return new Date(date.getTime() - JST_OFFSET_MS)
+}
+
+/** 本来の時刻（createdAt など）を日本語の表記にする */
+export function formatInstant(instant: Date, style: WallClockStyle = 'full'): string {
+  return formatWallClock(instantToWallClock(instant), style)
+}
+
+/** その日の 0:00（壁時計時刻） */
+export function startOfDay(date: Date): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
+}
+
+/** days 日後の同じ時刻 */
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * DAY_MS)
+}
+
+/**
+ * 予定の日が、今日より前か（日付単位。当日は false）。
+ * @param date 予定の日時（壁時計時刻）
+ * @param now 現在の本来の時刻
+ */
+export function isPastDay(date: Date, now: Date): boolean {
+  return dayKey(date) < dayKey(instantToWallClock(now))
+}
+
+/** 予定の日が今日か */
+export function isToday(date: Date, now: Date): boolean {
+  return dayKey(date) === dayKey(instantToWallClock(now))
+}
+
+/** 予定の時刻を過ぎたか */
+export function hasPassed(date: Date, now: Date): boolean {
+  return date.getTime() <= instantToWallClock(now).getTime()
+}

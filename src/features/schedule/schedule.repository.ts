@@ -1,0 +1,229 @@
+// 予定（活動スケジュール・イベント）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
+import { prisma } from '@/lib/prisma'
+import { PERSON_SELECT } from '@/features/members/members.types'
+import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
+import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
+
+type DateRange = { from?: Date; before?: Date }
+
+const LIST_SELECT = {
+  id: true,
+  title: true,
+  date: true,
+  locationUrl: true,
+  participants: { select: { userId: true, status: true } },
+  _count: { select: { comments: true } },
+} as const
+
+type Reports = Map<string, { published: string | null; draft: string | null }>
+
+/** 予定に紐づく活動報告（公開済みと下書き）を引く */
+async function findReports(activityIds: string[], eventIds: string[]): Promise<Reports> {
+  const reports: Reports = new Map()
+  if (activityIds.length === 0 && eventIds.length === 0) return reports
+  const posts = await prisma.post.findMany({
+    where: { OR: [{ activityScheduleId: { in: activityIds } }, { eventId: { in: eventIds } }] },
+    select: { id: true, status: true, activityScheduleId: true, eventId: true },
+    orderBy: { createdAt: 'asc' },
+  })
+  for (const post of posts) {
+    const key = post.activityScheduleId ? `activity:${post.activityScheduleId}` : `event:${post.eventId}`
+    const entry = reports.get(key) ?? { published: null, draft: null }
+    if (post.status === 'draft') entry.draft ??= post.id
+    else entry.published ??= post.id
+    reports.set(key, entry)
+  }
+  return reports
+}
+
+type Row = {
+  id: string
+  title: string
+  date: Date | null
+  location: string | null
+  locationUrl: string | null
+  participants: { userId: string; status: string }[]
+  _count: { comments: number }
+}
+
+function toSummary(kind: ScheduleKind, row: Row, viewerId: string | null, reports: Reports): ScheduleSummary {
+  const mine = viewerId ? row.participants.find((p) => p.userId === viewerId) : undefined
+  const report = reports.get(`${kind}:${row.id}`)
+  return {
+    kind,
+    id: row.id,
+    title: row.title,
+    date: row.date,
+    location: row.location,
+    locationUrl: row.locationUrl,
+    counts: countAttendance(row.participants),
+    myStatus: mine ? toAttendanceStatus(mine.status) : null,
+    commentCount: row._count.comments,
+    reportPostId: report?.published ?? null,
+    draftPostId: report?.draft ?? null,
+  }
+}
+
+/** 期間内の予定を、活動とイベントを混ぜて返す（並び順は呼び出し側で決める） */
+export async function findSchedules(viewerId: string | null, range: DateRange = {}, limit = 300): Promise<ScheduleSummary[]> {
+  const where = range.from || range.before ? { date: { gte: range.from, lt: range.before } } : {}
+  const [activities, events] = await Promise.all([
+    prisma.activitySchedule.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, location: true } }),
+    prisma.event.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, locationName: true } }),
+  ])
+  const reports = await findReports(activities.map((a) => a.id), events.map((e) => e.id))
+  return [
+    ...activities.map((a) => toSummary('activity', a, viewerId, reports)),
+    ...events.map((e) => toSummary('event', { ...e, location: e.locationName }, viewerId, reports)),
+  ]
+}
+
+const DETAIL_SELECT = {
+  ...LIST_SELECT,
+  content: true,
+  user: { select: PERSON_SELECT },
+  participants: { select: { userId: true, status: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
+  comments: { select: { id: true, content: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
+} as const
+
+export async function findScheduleDetail(kind: ScheduleKind, id: string, viewerId: string | null): Promise<ScheduleDetail | null> {
+  const row =
+    kind === 'activity'
+      ? await prisma.activitySchedule.findUnique({ where: { id }, select: { ...DETAIL_SELECT, location: true } })
+      : await prisma.event
+          .findUnique({ where: { id }, select: { ...DETAIL_SELECT, locationName: true, songs: true } })
+          .then((e) => (e ? { ...e, location: e.locationName } : null))
+  if (!row) return null
+  const reports = await findReports(kind === 'activity' ? [id] : [], kind === 'event' ? [id] : [])
+  return {
+    ...toSummary(kind, row, viewerId, reports),
+    content: row.content,
+    songs: 'songs' in row ? parseSongs(row.songs as string | null) : [],
+    attendees: row.participants.map((p) => ({ user: p.user, status: toAttendanceStatus(p.status) })),
+    comments: row.comments,
+    createdBy: row.user,
+  }
+}
+
+export async function createSchedule(input: ScheduleInput, userId: string): Promise<string> {
+  if (input.kind === 'activity') {
+    const created = await prisma.activitySchedule.create({
+      data: { title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content, userId },
+      select: { id: true },
+    })
+    return created.id
+  }
+  const created = await prisma.event.create({
+    data: {
+      title: input.title,
+      date: input.date,
+      locationName: input.location,
+      locationUrl: input.locationUrl,
+      content: input.content,
+      songs: input.songs.length > 0 ? JSON.stringify(input.songs) : null,
+      userId,
+    },
+    select: { id: true },
+  })
+  return created.id
+}
+
+export async function updateSchedule(id: string, input: ScheduleInput): Promise<void> {
+  if (input.kind === 'activity') {
+    await prisma.activitySchedule.update({
+      where: { id },
+      data: { title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content },
+    })
+    return
+  }
+  await prisma.event.update({
+    where: { id },
+    data: {
+      title: input.title,
+      date: input.date,
+      locationName: input.location,
+      locationUrl: input.locationUrl,
+      content: input.content,
+      songs: input.songs.length > 0 ? JSON.stringify(input.songs) : null,
+    },
+  })
+}
+
+export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<void> {
+  if (kind === 'activity') await prisma.activitySchedule.delete({ where: { id } })
+  else await prisma.event.delete({ where: { id } })
+}
+
+export async function scheduleExists(kind: ScheduleKind, id: string): Promise<boolean> {
+  const row =
+    kind === 'activity'
+      ? await prisma.activitySchedule.findUnique({ where: { id }, select: { id: true } })
+      : await prisma.event.findUnique({ where: { id }, select: { id: true } })
+  return row !== null
+}
+
+/** 出欠を登録する。すでに答えていれば上書きする（1人1件は UNIQUE 制約で守られている） */
+export async function upsertAttendance(kind: ScheduleKind, scheduleId: string, userId: string, status: AttendanceStatus): Promise<void> {
+  if (kind === 'activity') {
+    await prisma.activityParticipant.upsert({
+      where: { activityScheduleId_userId: { activityScheduleId: scheduleId, userId } },
+      update: { status },
+      create: { activityScheduleId: scheduleId, userId, status },
+    })
+    return
+  }
+  await prisma.eventParticipant.upsert({
+    where: { eventId_userId: { eventId: scheduleId, userId } },
+    update: { status },
+    create: { eventId: scheduleId, userId, status },
+  })
+}
+
+/** 出欠を「未回答」に戻す */
+export async function deleteAttendance(kind: ScheduleKind, scheduleId: string, userId: string): Promise<void> {
+  if (kind === 'activity') await prisma.activityParticipant.deleteMany({ where: { activityScheduleId: scheduleId, userId } })
+  else await prisma.eventParticipant.deleteMany({ where: { eventId: scheduleId, userId } })
+}
+
+export async function createScheduleComment(kind: ScheduleKind, scheduleId: string, userId: string, content: string): Promise<void> {
+  await prisma.comment.create({
+    data: kind === 'activity' ? { content, userId, activityScheduleId: scheduleId } : { content, userId, eventId: scheduleId },
+  })
+}
+
+/** 予定のコメント。削除できるか判断するために投稿者も返す */
+export async function findScheduleComment(id: string) {
+  return prisma.comment.findUnique({ where: { id }, select: { id: true, userId: true, activityScheduleId: true, eventId: true } })
+}
+
+export async function deleteComment(id: string): Promise<void> {
+  await prisma.comment.delete({ where: { id } })
+}
+
+/** 日程調整の確定で予定を作るとき、回答をまとめて出欠として入れる */
+export async function createScheduleWithAttendance(
+  input: ScheduleInput,
+  userId: string,
+  attendance: { userId: string; status: AttendanceStatus }[],
+  tx: Pick<typeof prisma, 'activitySchedule' | 'event'> = prisma
+): Promise<string> {
+  if (input.kind === 'activity') {
+    const created = await tx.activitySchedule.create({
+      data: {
+        title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content, userId,
+        participants: { create: attendance },
+      },
+      select: { id: true },
+    })
+    return created.id
+  }
+  const created = await tx.event.create({
+    data: {
+      title: input.title, date: input.date, locationName: input.location, locationUrl: input.locationUrl, content: input.content,
+      songs: input.songs.length > 0 ? JSON.stringify(input.songs) : null, userId,
+      participants: { create: attendance },
+    },
+    select: { id: true },
+  })
+  return created.id
+}

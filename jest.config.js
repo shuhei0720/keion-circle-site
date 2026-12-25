@@ -20,6 +20,7 @@ const customJestConfig = {
     '/node_modules/',
     '/.next/',
     '/e2e/',  // Playwright E2Eテストを除外
+    '\\.integration\\.test\\.ts$',  // 結合テストは jest.integration.config.js で流す
   ],
   transformIgnorePatterns: [
     'node_modules/(?!(next-auth)/)',

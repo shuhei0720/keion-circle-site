@@ -1,0 +1,203 @@
+// 予定の判定・集計・変換（純粋関数）。
+import { formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { ValidationError } from '@/lib/errors'
+import {
+  ATTENDANCE_STATUSES,
+  type AttendanceCounts,
+  type AttendanceStatus,
+  type ScheduleInput,
+  type ScheduleKind,
+  type ScheduleSummary,
+  type Song,
+} from './schedule.types'
+
+export const KIND_LABEL: Record<ScheduleKind, string> = { activity: '活動', event: 'イベント' }
+export const STATUS_LABEL: Record<AttendanceStatus, string> = { yes: '参加', maybe: '未定', no: '不参加' }
+export const STATUS_MARK: Record<AttendanceStatus, string> = { yes: '○', maybe: '△', no: '×' }
+
+/** 課題曲のパートに使う楽器（保存する値と表示名） */
+export const INSTRUMENTS: Record<string, string> = {
+  vocal: 'ボーカル',
+  electric_guitar: 'エレキギター',
+  acoustic_guitar: 'アコースティックギター',
+  bass: 'ベース',
+  drums: 'ドラム',
+  keyboard: 'キーボード',
+  other: 'その他',
+  guitar: 'ギター', // 以前のデータに残っている値
+}
+
+export function instrumentLabel(key: string): string {
+  return INSTRUMENTS[key] ?? key
+}
+
+export function isScheduleKind(value: unknown): value is ScheduleKind {
+  return value === 'activity' || value === 'event'
+}
+
+export function isAttendanceStatus(value: unknown): value is AttendanceStatus {
+  return (ATTENDANCE_STATUSES as readonly unknown[]).includes(value)
+}
+
+/** 保存されている値を出欠にする。知らない値は「参加」（列を足す前の行はすべて参加だった） */
+export function toAttendanceStatus(value: string | null | undefined): AttendanceStatus {
+  return isAttendanceStatus(value) ? value : 'yes'
+}
+
+export function schedulePath(kind: ScheduleKind, id: string): string {
+  return kind === 'event' ? `/events/${id}` : `/activity-schedules/${id}`
+}
+
+export function countAttendance(rows: { status: string }[]): AttendanceCounts {
+  const counts: AttendanceCounts = { yes: 0, maybe: 0, no: 0 }
+  for (const row of rows) counts[toAttendanceStatus(row.status)] += 1
+  return counts
+}
+
+/** これからの予定（近い順）と、終わった予定（新しい順）に分ける。日付の無い予定は「これから」の末尾 */
+export function splitUpcomingPast<T extends { date: Date | null }>(items: T[], now: Date): { upcoming: T[]; past: T[] } {
+  const upcoming: T[] = []
+  const past: T[] = []
+  for (const item of items) {
+    if (item.date && isPastDay(item.date, now)) past.push(item)
+    else upcoming.push(item)
+  }
+  const time = (item: T) => (item.date ? item.date.getTime() : Number.POSITIVE_INFINITY)
+  upcoming.sort((a, b) => time(a) - time(b))
+  past.sort((a, b) => time(b) - time(a))
+  return { upcoming, past }
+}
+
+/** 開催時刻を過ぎていて、まだ報告（下書きを含まない）が無い予定か */
+export function isAwaitingReport(item: Pick<ScheduleSummary, 'date' | 'reportPostId'>, now: Date): boolean {
+  return Boolean(item.date) && hasPassed(item.date!, now) && !item.reportPostId
+}
+
+/** Event.songs（JSON 文字列）を読む。壊れていても画面を落とさない */
+export function parseSongs(json: string | null | undefined): Song[] {
+  if (!json) return []
+  let raw: unknown
+  try {
+    raw = JSON.parse(json)
+  } catch {
+    return []
+  }
+  if (!Array.isArray(raw)) return []
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  return raw
+    .filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
+    .map((s) => ({
+      title: text(s.title),
+      sheetUrl: text(s.sheetUrl),
+      youtubeUrl: text(s.youtubeUrl),
+      parts: (Array.isArray(s.parts) ? s.parts : [])
+        .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
+        .map((p) => ({ instrument: text(p.instrument) || 'other', player: text(p.player) })),
+    }))
+    .filter((s) => s.title || s.youtubeUrl || s.sheetUrl || s.parts.length > 0)
+}
+
+/** 場所の名前から Google マップの検索 URL を作る */
+export function mapSearchUrl(location: string): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
+}
+
+function httpUrlOrNull(value: string): string | null {
+  if (!value) return null
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
+  } catch {
+    return null
+  }
+}
+
+/** 作成・編集フォームの値を検証して、保存する形にする */
+export function parseScheduleInput(raw: {
+  kind: unknown
+  title: unknown
+  date: unknown
+  location: unknown
+  locationUrl: unknown
+  content: unknown
+  songs?: unknown
+}): ScheduleInput {
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+  if (!isScheduleKind(raw.kind)) throw new ValidationError('予定の種類が正しくありません')
+  const title = text(raw.title)
+  if (!title) throw new ValidationError('タイトルを入力してください')
+  if (title.length > 100) throw new ValidationError('タイトルは100文字以内で入力してください')
+  const date = parseWallClock(text(raw.date))
+  if (!date) throw new ValidationError('日時を入力してください')
+  const location = text(raw.location) || null
+  const rawUrl = text(raw.locationUrl)
+  const locationUrl = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
+  if (rawUrl && !locationUrl) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
+  const songs = raw.kind === 'event' ? parseSongs(typeof raw.songs === 'string' ? raw.songs : JSON.stringify(raw.songs ?? [])) : []
+  for (const song of songs) {
+    if (song.sheetUrl && !httpUrlOrNull(song.sheetUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の楽譜の URL が正しくありません`)
+    if (song.youtubeUrl && !httpUrlOrNull(song.youtubeUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の YouTube の URL が正しくありません`)
+  }
+  return { kind: raw.kind, title, date, location, locationUrl, content: text(raw.content) || null, songs }
+}
+
+const compactUtc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+
+/** Google カレンダーへ追加する URL（2時間の予定として入れる） */
+export function googleCalendarUrl(item: { title: string; date: Date; location: string | null }, detailUrl: string): string {
+  const start = wallClockToInstant(item.date)
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: item.title,
+    dates: `${compactUtc(start)}/${compactUtc(end)}`,
+    details: detailUrl,
+  })
+  if (item.location) params.set('location', item.location)
+  return `https://calendar.google.com/calendar/render?${params.toString()}`
+}
+
+const icsEscape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1')
+
+/** 端末のカレンダーに取り込めるファイル（iCalendar）の中身 */
+export function buildIcs(item: { id: string; title: string; date: Date; location: string | null }, detailUrl: string, now: Date): string {
+  const start = wallClockToInstant(item.date)
+  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+  return [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//BOLD Keion//Member Site//JA',
+    'BEGIN:VEVENT',
+    `UID:${item.id}@bold-keion`,
+    `DTSTAMP:${compactUtc(now)}`,
+    `DTSTART:${compactUtc(start)}`,
+    `DTEND:${compactUtc(end)}`,
+    `SUMMARY:${icsEscape(item.title)}`,
+    ...(item.location ? [`LOCATION:${icsEscape(item.location)}`] : []),
+    `URL:${detailUrl}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n')
+}
+
+/** LINE などに貼る案内文 */
+export function buildScheduleCopyText(
+  item: { kind: ScheduleKind; title: string; date: Date | null; location: string | null; locationUrl: string | null; content: string | null; songs: Song[] },
+  detailUrl: string
+): string {
+  const lines: string[] = [`【${item.title}】`, '']
+  if (item.date) lines.push(`■ 日時: ${formatWallClock(item.date, 'full')}`)
+  if (item.location) lines.push(`■ 場所: ${item.location}`)
+  if (item.locationUrl) lines.push(`■ 地図: ${item.locationUrl}`)
+  if (item.content) lines.push('', '■ 内容', item.content)
+  item.songs.forEach((song, index) => {
+    lines.push('', `■ 課題曲${index + 1}: ${song.title}`)
+    const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
+    if (parts.length) lines.push(`  ${parts.join(' / ')}`)
+    if (song.sheetUrl) lines.push(`  楽譜: ${song.sheetUrl}`)
+    if (song.youtubeUrl) lines.push(`  動画: ${song.youtubeUrl}`)
+  })
+  lines.push('', '出欠はこちらから', detailUrl)
+  return lines.join('\n')
+}

@@ -1,0 +1,220 @@
+// ローカル開発・E2E 用の、ストレージの代役。Supabase Storage と Cloudflare R2（S3 互換）のうち、このアプリが使う操作だけを真似る。
+// 使い方: node scripts/dev-storage.js   （ファイルは .dev-storage/ に保存される）
+//
+//   Supabase Storage  POST/DELETE /storage/v1/object/<バケット>/<パス>、GET /storage/v1/object/public/<バケット>/<パス>
+//   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / マルチパートアップロード一式
+//   R2（公開 URL）    GET /r2/<キー>
+//
+// 本番の R2 と同じく「マルチパートは最後以外すべて同じ大きさ・5MiB 以上」を検査する。
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+
+const PORT = Number(process.env.DEV_STORAGE_PORT || 3901)
+const ROOT = path.resolve(process.env.DEV_STORAGE_DIR || '.dev-storage')
+const R2_BUCKET = process.env.R2_BUCKET_NAME || 'dev-videos'
+const MIN_PART = 5 * 1024 * 1024
+
+const TYPES = {
+  '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif',
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': '*',
+  'Access-Control-Max-Age': '86400',
+}
+
+/** ROOT の外へ出ないパスにする */
+function resolveInside(...segments) {
+  const full = path.resolve(ROOT, ...segments)
+  if (full !== ROOT && !full.startsWith(ROOT + path.sep)) throw Object.assign(new Error('bad path'), { status: 400 })
+  return full
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+/** リクエスト本文をファイルへ流し込む（大きな動画でもメモリに載せない） */
+function pipeToFile(req, file) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('md5')
+    const out = fs.createWriteStream(file)
+    req.on('data', (c) => hash.update(c))
+    req.pipe(out)
+    out.on('finish', () => resolve(hash.digest('hex')))
+    out.on('error', reject)
+    req.on('error', reject)
+  })
+}
+
+function send(res, status, body = '', headers = {}) {
+  res.writeHead(status, { ...CORS, ...headers })
+  res.end(body)
+}
+
+const xml = (res, status, body) => send(res, status, `<?xml version="1.0" encoding="UTF-8"?>${body}`, { 'Content-Type': 'application/xml' })
+const s3Error = (res, status, code, message) => xml(res, status, `<Error><Code>${code}</Code><Message>${message}</Message></Error>`)
+
+function serveFile(req, res, file) {
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found')
+  const size = fs.statSync(file).size
+  const headers = {
+    ...CORS,
+    'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'public, max-age=3600',
+  }
+  const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
+  if (m && (m[1] || m[2])) {
+    const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+    const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+    if (start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` })
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 })
+    if (req.method === 'HEAD') return res.end()
+    return fs.createReadStream(file, { start, end }).pipe(res)
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': size })
+  if (req.method === 'HEAD') return res.end()
+  fs.createReadStream(file).pipe(res)
+}
+
+/** multipart/form-data から、最初のファイル部分を取り出す（supabase-js が Blob を送るときの形） */
+function extractMultipartFile(body, contentType) {
+  const boundary = /boundary=(?:"([^"]+)"|([^;]+))/.exec(contentType)
+  if (!boundary) return body
+  const delimiter = Buffer.from(`--${boundary[1] || boundary[2]}`)
+  let first = null
+  let pos = body.indexOf(delimiter)
+  while (pos !== -1) {
+    const next = body.indexOf(delimiter, pos + delimiter.length)
+    if (next === -1) break
+    const part = body.subarray(pos + delimiter.length + 2, next - 2)
+    const headerEnd = part.indexOf('\r\n\r\n')
+    if (headerEnd !== -1) {
+      const content = part.subarray(headerEnd + 4)
+      if (/filename=/.test(part.subarray(0, headerEnd).toString())) return content
+      first ??= content
+    }
+    pos = next
+  }
+  return first ?? body
+}
+
+async function handleSupabase(req, res, rest) {
+  if (rest[0] === 'public' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return serveFile(req, res, resolveInside('supabase', ...rest.slice(1)))
+  }
+  if (req.method === 'POST' || req.method === 'PUT') {
+    const file = resolveInside('supabase', ...rest)
+    const body = await readBody(req)
+    const contentType = req.headers['content-type'] || ''
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, contentType.startsWith('multipart/form-data') ? extractMultipartFile(body, contentType) : body)
+    return send(res, 200, JSON.stringify({ Key: rest.join('/'), Id: crypto.randomUUID() }), { 'Content-Type': 'application/json' })
+  }
+  if (req.method === 'DELETE') {
+    const { prefixes = [] } = JSON.parse((await readBody(req)).toString() || '{}')
+    for (const p of prefixes) fs.rmSync(resolveInside('supabase', rest[0], p), { force: true })
+    return send(res, 200, JSON.stringify(prefixes.map((name) => ({ name }))), { 'Content-Type': 'application/json' })
+  }
+  send(res, 405, 'method not allowed')
+}
+
+const uploadDir = (uploadId) => resolveInside('multipart', uploadId.replace(/[^a-zA-Z0-9-]/g, ''))
+const listParts = (dir) =>
+  fs.existsSync(dir)
+    ? fs.readdirSync(dir).filter((f) => /^\d+$/.test(f)).map(Number).sort((a, b) => a - b)
+        .map((n) => ({ n, size: fs.statSync(path.join(dir, String(n))).size, etag: fs.readFileSync(path.join(dir, `${n}.etag`), 'utf8') }))
+    : []
+
+async function handleS3(req, res, rest, query) {
+  const [bucket, ...keyParts] = rest
+  const key = keyParts.join('/')
+  if (!bucket || !key) return s3Error(res, 400, 'InvalidRequest', 'bucket and key are required')
+  const object = resolveInside('r2', bucket, key)
+  const uploadId = query.get('uploadId')
+
+  if (req.method === 'POST' && query.has('uploads')) {
+    const id = crypto.randomUUID()
+    fs.mkdirSync(uploadDir(id), { recursive: true })
+    fs.writeFileSync(path.join(uploadDir(id), 'key'), `${bucket}/${key}`)
+    return xml(res, 200, `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`)
+  }
+
+  if (uploadId) {
+    const dir = uploadDir(uploadId)
+    if (!fs.existsSync(dir) || fs.readFileSync(path.join(dir, 'key'), 'utf8') !== `${bucket}/${key}`) {
+      return s3Error(res, 404, 'NoSuchUpload', 'The specified multipart upload does not exist.')
+    }
+    if (req.method === 'PUT') {
+      const n = Number(query.get('partNumber'))
+      if (!Number.isInteger(n) || n < 1 || n > 10000) return s3Error(res, 400, 'InvalidArgument', 'partNumber must be 1-10000')
+      const etag = await pipeToFile(req, path.join(dir, String(n)))
+      fs.writeFileSync(path.join(dir, `${n}.etag`), etag)
+      return send(res, 200, '', { ETag: `"${etag}"` })
+    }
+    if (req.method === 'GET') {
+      const parts = listParts(dir)
+        .map((p) => `<Part><PartNumber>${p.n}</PartNumber><ETag>"${p.etag}"</ETag><Size>${p.size}</Size><LastModified>${new Date().toISOString()}</LastModified></Part>`)
+        .join('')
+      return xml(res, 200, `<ListPartsResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${uploadId}</UploadId><IsTruncated>false</IsTruncated>${parts}</ListPartsResult>`)
+    }
+    if (req.method === 'POST') {
+      const requested = [...(await readBody(req)).toString().matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map((m) => Number(m[1]))
+      const stored = new Map(listParts(dir).map((p) => [p.n, p]))
+      if (requested.length === 0 || requested.some((n) => !stored.has(n))) return s3Error(res, 400, 'InvalidPart', 'One or more of the specified parts could not be found.')
+      const sizes = requested.map((n) => stored.get(n).size)
+      const body = sizes.slice(0, -1)
+      if (body.some((s) => s < MIN_PART)) return s3Error(res, 400, 'EntityTooSmall', 'Your proposed upload is smaller than the minimum allowed object size.')
+      if (body.some((s) => s !== body[0])) return s3Error(res, 400, 'InvalidPart', 'All non-trailing parts must have the same length.')
+      fs.mkdirSync(path.dirname(object), { recursive: true })
+      const out = fs.openSync(object, 'w')
+      for (const n of requested) fs.writeSync(out, fs.readFileSync(path.join(dir, String(n))))
+      fs.closeSync(out)
+      fs.rmSync(dir, { recursive: true, force: true })
+      return xml(res, 200, `<CompleteMultipartUploadResult><Location>http://localhost:${PORT}/s3/${bucket}/${key}</Location><Bucket>${bucket}</Bucket><Key>${key}</Key><ETag>"${crypto.randomUUID()}-${requested.length}"</ETag></CompleteMultipartUploadResult>`)
+    }
+    if (req.method === 'DELETE') {
+      fs.rmSync(dir, { recursive: true, force: true })
+      return send(res, 204)
+    }
+  }
+
+  if (req.method === 'PUT') {
+    const etag = await pipeToFile(req, object)
+    return send(res, 200, '', { ETag: `"${etag}"` })
+  }
+  if (req.method === 'DELETE') {
+    fs.rmSync(object, { force: true })
+    return send(res, 204)
+  }
+  if (req.method === 'GET' || req.method === 'HEAD') return serveFile(req, res, object)
+  s3Error(res, 405, 'MethodNotAllowed', 'not supported by dev-storage')
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (req.method === 'OPTIONS') return send(res, 204)
+    const url = new URL(req.url, `http://localhost:${PORT}`)
+    const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
+    if (segments[0] === 'storage' && segments[1] === 'v1' && segments[2] === 'object') return await handleSupabase(req, res, segments.slice(3))
+    if (segments[0] === 's3') return await handleS3(req, res, segments.slice(1), url.searchParams)
+    if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))
+    send(res, 404, 'not found')
+  } catch (err) {
+    send(res, err.status || 500, String(err.message || err))
+  }
+})
+
+server.listen(PORT, () => console.log(`dev-storage: http://localhost:${PORT} （保存先 ${ROOT}）`))

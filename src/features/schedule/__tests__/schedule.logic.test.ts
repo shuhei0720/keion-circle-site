@@ -1,0 +1,209 @@
+import { ValidationError } from '@/lib/errors'
+import { parseWallClock } from '@/lib/wallclock'
+import {
+  buildIcs,
+  buildScheduleCopyText,
+  countAttendance,
+  googleCalendarUrl,
+  instrumentLabel,
+  isAwaitingReport,
+  mapSearchUrl,
+  parseScheduleInput,
+  parseSongs,
+  schedulePath,
+  splitUpcomingPast,
+  toAttendanceStatus,
+} from '../schedule.logic'
+
+const at = (value: string) => parseWallClock(value)!
+// 日本時刻 2026-12-25 12:00
+const NOW = new Date('2026-12-25T03:00:00.000Z')
+
+describe('toAttendanceStatus / countAttendance', () => {
+  it('列を足す前の行（値が無い・知らない値）は「参加」として扱う', () => {
+    expect(toAttendanceStatus(undefined)).toBe('yes')
+    expect(toAttendanceStatus('')).toBe('yes')
+    expect(toAttendanceStatus('participating')).toBe('yes')
+  })
+
+  it('参加・未定・不参加を数える', () => {
+    const rows = [{ status: 'yes' }, { status: 'yes' }, { status: 'maybe' }, { status: 'no' }, { status: 'no' }, { status: 'no' }]
+    expect(countAttendance(rows)).toEqual({ yes: 2, maybe: 1, no: 3 })
+  })
+
+  it('誰も答えていなければすべて 0', () => {
+    expect(countAttendance([])).toEqual({ yes: 0, maybe: 0, no: 0 })
+  })
+})
+
+describe('schedulePath', () => {
+  it('活動とイベントで行き先が変わる', () => {
+    expect(schedulePath('activity', 'a1')).toBe('/activity-schedules/a1')
+    expect(schedulePath('event', 'e1')).toBe('/events/e1')
+  })
+})
+
+describe('splitUpcomingPast', () => {
+  const items = [
+    { id: '昨日', date: at('2026-12-24T19:00') },
+    { id: '今日の朝（開始時刻は過ぎた）', date: at('2026-12-25T09:00') },
+    { id: '来週', date: at('2027-01-01T13:00') },
+    { id: '明日', date: at('2026-12-26T13:00') },
+    { id: '先月', date: at('2026-11-20T13:00') },
+    { id: '日付なし', date: null },
+  ]
+
+  it('当日は開始時刻を過ぎても「これから」に残す', () => {
+    const { upcoming } = splitUpcomingPast(items, NOW)
+    expect(upcoming.map((i) => i.id)).toEqual(['今日の朝（開始時刻は過ぎた）', '明日', '来週', '日付なし'])
+  })
+
+  it('終わった予定は新しい順', () => {
+    const { past } = splitUpcomingPast(items, NOW)
+    expect(past.map((i) => i.id)).toEqual(['昨日', '先月'])
+  })
+})
+
+describe('isAwaitingReport', () => {
+  it('開始時刻を過ぎていて報告が無ければ報告待ち', () => {
+    expect(isAwaitingReport({ date: at('2026-12-25T11:59'), reportPostId: null }, NOW)).toBe(true)
+  })
+
+  it('開始時刻ちょうどから報告待ちになる', () => {
+    expect(isAwaitingReport({ date: at('2026-12-25T12:00'), reportPostId: null }, NOW)).toBe(true)
+    expect(isAwaitingReport({ date: at('2026-12-25T12:01'), reportPostId: null }, NOW)).toBe(false)
+  })
+
+  it('報告があれば報告待ちではない', () => {
+    expect(isAwaitingReport({ date: at('2026-12-20T13:00'), reportPostId: 'p1' }, NOW)).toBe(false)
+  })
+
+  it('日付の無い予定は報告待ちにしない', () => {
+    expect(isAwaitingReport({ date: null, reportPostId: null }, NOW)).toBe(false)
+  })
+})
+
+describe('parseSongs', () => {
+  it('保存されている JSON を読む', () => {
+    const json = JSON.stringify([
+      { title: '課題曲A', sheetUrl: 'https://example.com/a.pdf', youtubeUrl: 'https://youtu.be/x', parts: [{ instrument: 'vocal', player: '渡辺' }] },
+    ])
+    expect(parseSongs(json)).toEqual([
+      { title: '課題曲A', sheetUrl: 'https://example.com/a.pdf', youtubeUrl: 'https://youtu.be/x', parts: [{ instrument: 'vocal', player: '渡辺' }] },
+    ])
+  })
+
+  it.each([null, undefined, '', '{こわれた', '"文字列"', '{"title":"配列ではない"}'])('読めない値 %p は空の一覧', (json) => {
+    expect(parseSongs(json)).toEqual([])
+  })
+
+  it('欠けている項目は空文字で埋め、中身の無い曲は捨てる', () => {
+    const json = JSON.stringify([{ title: '曲だけ' }, {}, { parts: 'だめ', title: '  ' }, null, 3])
+    expect(parseSongs(json)).toEqual([{ title: '曲だけ', sheetUrl: '', youtubeUrl: '', parts: [] }])
+  })
+})
+
+describe('instrumentLabel', () => {
+  it('保存値を日本語にする（以前の値 guitar も読める）', () => {
+    expect(instrumentLabel('electric_guitar')).toBe('エレキギター')
+    expect(instrumentLabel('guitar')).toBe('ギター')
+  })
+
+  it('知らない値はそのまま出す', () => {
+    expect(instrumentLabel('サックス')).toBe('サックス')
+  })
+})
+
+describe('parseScheduleInput', () => {
+  const base = { kind: 'activity', title: ' 定期練習 ', date: '2027-01-11T18:00', location: 'スタジオ梅田', locationUrl: '', content: ' 持ち物：楽器 ' }
+
+  it('前後の空白を落として保存する形にする', () => {
+    const input = parseScheduleInput(base)
+    expect(input).toMatchObject({ kind: 'activity', title: '定期練習', location: 'スタジオ梅田', content: '持ち物：楽器', songs: [] })
+    expect(input.date.toISOString()).toBe('2027-01-11T18:00:00.000Z')
+  })
+
+  it('地図の URL が空なら、場所の名前から自動で作る', () => {
+    expect(parseScheduleInput(base).locationUrl).toBe(mapSearchUrl('スタジオ梅田'))
+  })
+
+  it('場所も URL も空なら null のまま', () => {
+    const input = parseScheduleInput({ ...base, location: '', locationUrl: '' })
+    expect(input.location).toBeNull()
+    expect(input.locationUrl).toBeNull()
+  })
+
+  it.each([
+    [{ title: '' }, 'タイトル'],
+    [{ title: 'あ'.repeat(101) }, '100文字'],
+    [{ date: '' }, '日時'],
+    [{ date: '2027-02-30T10:00' }, '日時'],
+    [{ kind: 'party' }, '種類'],
+    [{ locationUrl: 'javascript:alert(1)' }, 'URL'],
+    [{ locationUrl: 'maps.google.com' }, 'URL'],
+  ])('不正な入力 %p は拒否する', (override, message) => {
+    expect(() => parseScheduleInput({ ...base, ...override })).toThrow(ValidationError)
+    expect(() => parseScheduleInput({ ...base, ...override })).toThrow(message)
+  })
+
+  it('タイトルはちょうど100文字まで通す', () => {
+    expect(parseScheduleInput({ ...base, title: 'あ'.repeat(100) }).title).toHaveLength(100)
+  })
+
+  it('イベントは課題曲を受け取る。活動では課題曲を捨てる', () => {
+    const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [] }])
+    expect(parseScheduleInput({ ...base, kind: 'event', songs }).songs).toHaveLength(1)
+    expect(parseScheduleInput({ ...base, kind: 'activity', songs }).songs).toEqual([])
+  })
+
+  it('課題曲の URL が http(s) でなければ拒否する', () => {
+    const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: 'javascript:alert(1)', youtubeUrl: '', parts: [] }])
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs })).toThrow('楽譜')
+  })
+})
+
+describe('カレンダー連携', () => {
+  const item = { id: 's1', title: '定期練習', date: at('2027-01-11T18:00'), location: 'スタジオ, 梅田' }
+
+  it('Google カレンダーには本来の時刻（UTC）で渡す。18:00 開始は 09:00Z', () => {
+    const url = new URL(googleCalendarUrl(item, 'https://example.com/activity-schedules/s1'))
+    expect(url.searchParams.get('dates')).toBe('20270111T090000Z/20270111T110000Z')
+    expect(url.searchParams.get('text')).toBe('定期練習')
+    expect(url.searchParams.get('location')).toBe('スタジオ, 梅田')
+  })
+
+  it('iCalendar も本来の時刻で書き、区切り文字を逃がす', () => {
+    const ics = buildIcs(item, 'https://example.com/activity-schedules/s1', NOW)
+    expect(ics).toContain('DTSTART:20270111T090000Z')
+    expect(ics).toContain('DTEND:20270111T110000Z')
+    expect(ics).toContain('LOCATION:スタジオ\\, 梅田')
+    expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true)
+  })
+})
+
+describe('buildScheduleCopyText', () => {
+  it('日時は保存された数字のまま（9時間ずれない）', () => {
+    const text = buildScheduleCopyText(
+      { kind: 'activity', title: '定期練習', date: at('2027-01-11T19:00'), location: 'スタジオ梅田', locationUrl: 'https://maps.example/x', content: '持ち物：楽器', songs: [] },
+      'https://example.com/activity-schedules/s1'
+    )
+    expect(text).toContain('■ 日時: 2027年1月11日(月) 19:00')
+    expect(text).toContain('■ 場所: スタジオ梅田')
+    expect(text).toContain('https://example.com/activity-schedules/s1')
+  })
+
+  it('課題曲は、楽譜の URL と日本語の楽器名を入れる。担当者が空のパートは省く', () => {
+    const text = buildScheduleCopyText(
+      {
+        kind: 'event', title: '春の発表会', date: null, location: null, locationUrl: null, content: null,
+        songs: [{ title: '課題曲A', sheetUrl: 'https://example.com/a.pdf', youtubeUrl: 'https://youtu.be/x', parts: [{ instrument: 'electric_guitar', player: '伊藤' }, { instrument: 'drums', player: '' }] }],
+      },
+      'https://example.com/events/e1'
+    )
+    expect(text).toContain('■ 課題曲1: 課題曲A')
+    expect(text).toContain('エレキギター: 伊藤')
+    expect(text).not.toContain('ドラム')
+    expect(text).toContain('楽譜: https://example.com/a.pdf')
+    expect(text).not.toContain('日時')
+  })
+})

@@ -1,0 +1,102 @@
+// 予定に関するユースケース（手順と認可）。
+import { NotFoundError, ValidationError } from '@/lib/errors'
+import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
+import { sendNotice } from '@/lib/notifications'
+import type { Actor } from '@/lib/session'
+import { formatWallClock } from '@/lib/wallclock'
+import { listNotificationRecipients } from '@/features/members/members.service'
+import { KIND_LABEL, isAttendanceStatus, isScheduleKind, parseScheduleInput, schedulePath } from './schedule.logic'
+import {
+  createSchedule,
+  createScheduleComment,
+  deleteAttendance,
+  deleteComment,
+  deleteSchedule,
+  findScheduleComment,
+  findScheduleDetail,
+  findSchedules,
+  scheduleExists,
+  updateSchedule,
+  upsertAttendance,
+} from './schedule.repository'
+import type { ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
+
+type RawScheduleInput = Parameters<typeof parseScheduleInput>[0]
+
+/** すべての予定（見ている人の出欠つき）。並び順と振り分けは呼び出し側で決める */
+export function listSchedules(viewer: Actor, range: { from?: Date; before?: Date } = {}): Promise<ScheduleSummary[]> {
+  return findSchedules(viewer.id, range)
+}
+
+export async function getSchedule(viewer: Actor, kind: ScheduleKind, id: string): Promise<ScheduleDetail> {
+  const detail = await findScheduleDetail(kind, id, viewer.id)
+  if (!detail) throw new NotFoundError('予定が見つかりませんでした')
+  return detail
+}
+
+async function assertScheduleExists(kind: unknown, id: string): Promise<ScheduleKind> {
+  if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
+  if (!(await scheduleExists(kind, id))) throw new NotFoundError('予定が見つかりませんでした')
+  return kind
+}
+
+export async function createScheduleAsAdmin(actor: Actor, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string; input: ScheduleInput }> {
+  assertAdmin(actor)
+  const input = parseScheduleInput(raw)
+  const id = await createSchedule(input, actor.id)
+  return { kind: input.kind, id, input }
+}
+
+export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string }> {
+  assertAdmin(actor)
+  const input = parseScheduleInput(raw)
+  await assertScheduleExists(input.kind, id)
+  await updateSchedule(id, input)
+  return { kind: input.kind, id }
+}
+
+export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: string): Promise<void> {
+  assertAdmin(actor)
+  await deleteSchedule(await assertScheduleExists(kind, id), id)
+}
+
+/** 出欠を答える。status が null なら未回答に戻す */
+export async function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown): Promise<void> {
+  const validKind = await assertScheduleExists(kind, id)
+  if (status === null || status === '' || status === 'clear') {
+    await deleteAttendance(validKind, id, actor.id)
+    return
+  }
+  if (!isAttendanceStatus(status)) throw new ValidationError('出欠の値が正しくありません')
+  await upsertAttendance(validKind, id, actor.id, status)
+}
+
+export async function addScheduleComment(actor: Actor, kind: unknown, id: string, content: unknown): Promise<void> {
+  const text = typeof content === 'string' ? content.trim() : ''
+  if (!text) throw new ValidationError('コメントを入力してください')
+  if (text.length > 1000) throw new ValidationError('コメントは1000文字以内で入力してください')
+  await createScheduleComment(await assertScheduleExists(kind, id), id, actor.id, text)
+}
+
+/** コメントを削除する。書いた本人と管理者だけ */
+export async function removeScheduleComment(actor: Actor, commentId: string): Promise<void> {
+  const comment = await findScheduleComment(commentId)
+  if (!comment || (!comment.activityScheduleId && !comment.eventId)) throw new NotFoundError('コメントが見つかりませんでした')
+  assertOwnerOrAdmin(actor, comment.userId)
+  await deleteComment(commentId)
+}
+
+/** 新しい予定のお知らせメールを送る。作成した本人には送らない */
+export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>): Promise<void> {
+  const recipients = await listNotificationRecipients(actorId)
+  await sendNotice(recipients, {
+    subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,
+    lines: [
+      `新しい${kind === 'event' ? 'イベント' : '活動の予定'}が登録されました。`,
+      [`${input.title}`, `日時: ${formatWallClock(input.date, 'full')}`, ...(input.location ? [`場所: ${input.location}`] : [])].join('\n'),
+      '参加・未定・不参加を、サイトから答えてください。',
+    ],
+    linkLabel: '予定を見て出欠を答える',
+    path: schedulePath(kind, id),
+  })
+}

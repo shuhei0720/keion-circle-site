@@ -1,0 +1,139 @@
+// 活動報告の判定・変換（純粋関数）。
+import { ValidationError } from '@/lib/errors'
+import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
+import type { ScheduleDetail } from '@/features/schedule/schedule.types'
+import type { PostInput, PostSource, PostStatus } from './posts.types'
+
+/** YouTube の URL から動画 ID を取り出す。YouTube の URL でなければ null */
+export function extractYouTubeId(url: string): string | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url.trim())
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+  const host = parsed.hostname.replace(/^(www|m|music)\./, '')
+  const valid = (id: string | null | undefined) => (id && /^[A-Za-z0-9_-]{6,20}$/.test(id) ? id : null)
+  if (host === 'youtu.be') return valid(parsed.pathname.split('/')[1])
+  if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') return null
+  if (parsed.pathname === '/watch') return valid(parsed.searchParams.get('v'))
+  const m = /^\/(?:shorts|live|embed|v)\/([^/?#]+)/.exec(parsed.pathname)
+  return m ? valid(m[1]) : null
+}
+
+/** 本文から、一覧に出す短い抜粋を作る */
+export function excerpt(content: string | null | undefined, max = 110): string {
+  if (!content) return ''
+  const text = content
+    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    .split('\n')
+    .map((line) => line.replace(/^#+\s*/, '').trim())
+    .filter((line) => line && !/^[━─=-]{3,}$/.test(line))
+    .join(' ')
+  return text.length > max ? `${text.slice(0, max)}…` : text
+}
+
+/** `2026-12` を、その月の作成日時の範囲（本来の時刻）にする。読めなければ null */
+export function monthRange(month: string | null | undefined): { from: Date; before: Date } | null {
+  if (!month || !/^\d{4}-\d{2}$/.test(month)) return null
+  const start = parseWallClock(`${month}-01`)
+  if (!start) return null
+  const next = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1))
+  return { from: wallClockToInstant(start), before: wallClockToInstant(next) }
+}
+
+export function monthLabel(month: string): string {
+  const [year, m] = month.split('-')
+  return `${year}年${Number(m)}月`
+}
+
+type RawPostInput = {
+  title: unknown
+  content: unknown
+  youtubeUrls: unknown
+  videoUrls: unknown
+  images: unknown
+  participantIds: unknown
+  status: unknown
+  sourceKind?: unknown
+  sourceId?: unknown
+}
+
+type MediaRules = {
+  /** 写真として受け付ける URL の先頭（保存先の公開 URL） */
+  imageBase: string
+  /** 動画として受け付ける URL の先頭 */
+  videoBase: string
+  /** 編集前から付いていた URL（保存先を移した古いものでも、そのまま残せるようにする） */
+  existing?: string[]
+}
+
+const strings = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : []).filter((v): v is string => typeof v === 'string').map((v) => v.trim()).filter(Boolean)
+
+const unique = (list: string[]) => [...new Set(list)]
+
+/** 作成・編集フォームの値を検証して、保存する形にする */
+export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput {
+  const title = typeof raw.title === 'string' ? raw.title.trim() : ''
+  if (!title) throw new ValidationError('タイトルを入力してください')
+  if (title.length > 100) throw new ValidationError('タイトルは100文字以内で入力してください')
+  const content = typeof raw.content === 'string' ? raw.content.replace(/\r\n/g, '\n').trim() : ''
+  if (content.length > 20000) throw new ValidationError('本文が長すぎます（2万文字まで）')
+
+  const youtubeUrls = unique(strings(raw.youtubeUrls))
+  for (const url of youtubeUrls) {
+    if (!extractYouTubeId(url)) throw new ValidationError(`YouTube の URL として読めません: ${url.slice(0, 80)}`)
+  }
+
+  const existing = new Set(rules.existing ?? [])
+  const allowed = (url: string, base: string) => existing.has(url) || (base !== '' && url.startsWith(base.replace(/\/$/, '') + '/'))
+  const images = unique(strings(raw.images))
+  if (images.some((url) => !allowed(url, rules.imageBase))) throw new ValidationError('写真の URL が正しくありません。もう一度アップロードしてください')
+  const videoUrls = unique(strings(raw.videoUrls))
+  if (videoUrls.some((url) => !allowed(url, rules.videoBase))) throw new ValidationError('動画の URL が正しくありません。もう一度アップロードしてください')
+  if (images.length > 60) throw new ValidationError('写真は60枚までです')
+  if (videoUrls.length > 20) throw new ValidationError('動画は20本までです')
+
+  // 知らない値は下書きにする（意図せず公開してお知らせメールを送らないため）
+  const status: PostStatus = raw.status === 'published' ? 'published' : 'draft'
+  const source: PostSource | null =
+    isScheduleKind(raw.sourceKind) && typeof raw.sourceId === 'string' && raw.sourceId ? { kind: raw.sourceKind, id: raw.sourceId } : null
+
+  return { title, content, youtubeUrls, videoUrls, images, participantIds: unique(strings(raw.participantIds)), status, source }
+}
+
+/** 開催した予定から、活動報告の下書きを組み立てる。そのまま公開できる内容にする（書きかけの案内文を入れない） */
+export function buildReportDraft(schedule: ScheduleDetail): { title: string; content: string; participantIds: string[] } {
+  const going = schedule.attendees.filter((a) => a.status === 'yes')
+  const lines: string[] = []
+  if (schedule.date) lines.push(`日時: ${formatWallClock(schedule.date, 'full')}`)
+  if (schedule.location) lines.push(`場所: ${schedule.location}`)
+  if (going.length > 0) {
+    lines.push(`参加: ${going.map((a) => a.user.name?.trim() || '名前未設定').join('、')}（${going.length}名）`)
+  }
+  for (const [index, song] of schedule.songs.entries()) {
+    const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
+    lines.push(`課題曲${index + 1}: ${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`)
+  }
+  if (schedule.content) lines.push('', schedule.content)
+  const day = schedule.date ? `${formatWallClock(schedule.date, 'shortDate').replace(/\(.\)$/, '')} ` : ''
+  return {
+    title: `${day}${schedule.title} 活動報告`.slice(0, 100),
+    content: lines.join('\n'),
+    participantIds: going.map((a) => a.user.id),
+  }
+}
+
+/** LINE などに貼る文面 */
+export function buildPostCopyText(post: { title: string; content: string; youtubeUrls: string[] }, postUrl: string): string {
+  const lines = [`【${post.title}】`]
+  if (post.content) lines.push('', post.content)
+  if (post.youtubeUrls.length > 0) {
+    lines.push('', '【軽音動画】', ...post.youtubeUrls.map((url, i) => `${i + 1}. ${url}`))
+  }
+  lines.push('', '【大阪軽音部Webサイト】', postUrl)
+  return lines.join('\n')
+}

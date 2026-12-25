@@ -1,0 +1,119 @@
+import {
+  addDays,
+  dayKey,
+  formatInstant,
+  formatWallClock,
+  hasPassed,
+  instantToWallClock,
+  isPastDay,
+  isToday,
+  monthKey,
+  parseWallClock,
+  startOfDay,
+  toWallClockInput,
+  wallClockToInstant,
+} from '@/lib/wallclock'
+
+describe('parseWallClock', () => {
+  it('入力欄の値を、数字をそのまま UTC とした値にする', () => {
+    expect(parseWallClock('2027-01-11T18:00')?.toISOString()).toBe('2027-01-11T18:00:00.000Z')
+  })
+
+  it('日付だけなら 0:00 にする', () => {
+    expect(parseWallClock('2027-01-11')?.toISOString()).toBe('2027-01-11T00:00:00.000Z')
+  })
+
+  it('ISO 形式（秒・Z つき）も同じ数字として読む', () => {
+    expect(parseWallClock('2027-01-11T18:00:30.000Z')?.toISOString()).toBe('2027-01-11T18:00:30.000Z')
+  })
+
+  it.each(['', null, undefined, 'あした', '2027/01/11 18:00', '2027-02-30T10:00', '2027-13-01T10:00', '2027-01-11T24:00', '2027-01-11T10:60'])(
+    '読めない値 %p は null',
+    (input) => {
+      expect(parseWallClock(input)).toBeNull()
+    }
+  )
+})
+
+describe('toWallClockInput', () => {
+  it('保存値を入力欄の値に戻す（往復で変わらない）', () => {
+    const saved = parseWallClock('2027-01-05T09:05')!
+    expect(toWallClockInput(saved)).toBe('2027-01-05T09:05')
+  })
+})
+
+describe('formatWallClock', () => {
+  const date = new Date('2027-01-11T18:05:00.000Z')
+
+  it.each([
+    ['full', '2027年1月11日(月) 18:05'],
+    ['date', '2027年1月11日(月)'],
+    ['short', '1月11日(月) 18:05'],
+    ['shortDate', '1月11日(月)'],
+    ['time', '18:05'],
+  ] as const)('%s の表記', (style, expected) => {
+    expect(formatWallClock(date, style)).toBe(expected)
+  })
+
+  it('実行環境のタイムゾーンに左右されない（保存値の数字をそのまま使う）', () => {
+    expect(formatWallClock(new Date('2027-01-11T23:30:00.000Z'), 'full')).toBe('2027年1月11日(月) 23:30')
+  })
+})
+
+describe('本来の時刻との変換', () => {
+  it('本来の時刻を壁時計時刻に直すと 9 時間進む', () => {
+    expect(instantToWallClock(new Date('2026-12-25T16:00:00.000Z')).toISOString()).toBe('2026-12-26T01:00:00.000Z')
+  })
+
+  it('壁時計時刻を本来の時刻に直すと 9 時間戻る', () => {
+    expect(wallClockToInstant(new Date('2027-01-11T18:00:00.000Z')).toISOString()).toBe('2027-01-11T09:00:00.000Z')
+  })
+
+  it('作成日時は日本時刻で表記する', () => {
+    expect(formatInstant(new Date('2026-12-25T16:00:00.000Z'), 'full')).toBe('2026年12月26日(土) 1:00')
+  })
+})
+
+describe('日付の計算', () => {
+  it('dayKey / monthKey', () => {
+    const date = new Date('2027-01-05T23:59:00.000Z')
+    expect(dayKey(date)).toBe('2027-01-05')
+    expect(monthKey(date)).toBe('2027-01')
+  })
+
+  it('startOfDay はその日の 0:00', () => {
+    expect(startOfDay(new Date('2027-01-05T23:59:00.000Z')).toISOString()).toBe('2027-01-05T00:00:00.000Z')
+  })
+
+  it('addDays は月をまたげる', () => {
+    expect(addDays(new Date('2027-01-31T10:00:00.000Z'), 1).toISOString()).toBe('2027-02-01T10:00:00.000Z')
+  })
+})
+
+describe('今日・過去の判定（日本時刻の日付で切り替わる）', () => {
+  // 12月23日 19:00 開始の予定
+  const schedule = parseWallClock('2026-12-23T19:00')!
+
+  it('日本時刻で当日の 23:59 は「今日」で、まだ過去の日ではない', () => {
+    const now = new Date('2026-12-23T14:59:00.000Z') // JST 12/23 23:59
+    expect(isToday(schedule, now)).toBe(true)
+    expect(isPastDay(schedule, now)).toBe(false)
+  })
+
+  it('日本時刻で翌日の 0:00 になったら過去の日', () => {
+    const now = new Date('2026-12-23T15:00:00.000Z') // JST 12/24 0:00
+    expect(isToday(schedule, now)).toBe(false)
+    expect(isPastDay(schedule, now)).toBe(true)
+  })
+
+  it('前日はまだ今日でも過去でもない', () => {
+    const now = new Date('2026-12-22T14:59:00.000Z') // JST 12/22 23:59
+    expect(isToday(schedule, now)).toBe(false)
+    expect(isPastDay(schedule, now)).toBe(false)
+  })
+
+  it('hasPassed は開始時刻ちょうどで true になる', () => {
+    expect(hasPassed(schedule, new Date('2026-12-23T09:59:59.000Z'))).toBe(false) // JST 18:59:59
+    expect(hasPassed(schedule, new Date('2026-12-23T10:00:00.000Z'))).toBe(true) // JST 19:00
+  })
+})
