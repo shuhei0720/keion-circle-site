@@ -63,12 +63,10 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 | `roleTarget` | `role-target@example.com` | member | 役割を変えられる側（テスト内で元に戻す） |
 | `profile` | `profile@example.com` | member | プロフィールを書き換えるテスト専用 |
 | `unverified` | `unverified@example.com` | member（メール未確認） | 未確認ユーザーのログイン拒否 |
-| `pending` | `e2e/users.ts` を参照 | member（登録の途中。パスワードなし） | メールのリンクから登録を完了する流れ |
-| `resetTarget` | `e2e/users.ts` を参照 | member | パスワードの再設定（テストの中でパスワードが変わる） |
 
-- メールのリンクを開く流れは、`E2E_LINK_TOKENS`（`e2e/users.ts`）の決まった値を使う。`e2e/global-setup.ts` が、その値のハッシュをデータベースに入れておく
-  （本物のメールは送らない）
-
+- 1回しか使えないもの（メールのリンク）と、1人あたりの回数に上限のある操作（日程調整の作成）を試すテストは、固定の利用者を使わず、
+  テストの中で使い捨ての利用者を作る（`e2e/temp-users.ts` の `createLinkUser()`、`e2e/helpers.ts` の `loginAsNewMember(page)`）。
+  CI はブラウザ3種類を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先の代役）→ `npm run test:e2e`

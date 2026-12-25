@@ -20,7 +20,9 @@ async function globalTeardown() {
     await prisma.post.deleteMany({ where: { title } })
     await prisma.activitySchedule.deleteMany({ where: { title } })
     await prisma.event.deleteMany({ where: { title } })
-    await prisma.verificationToken.deleteMany({ where: { identifier: { endsWith: E2E_SIGNUP_DOMAIN } } })
+    // 使わずに残ったリンク（`種類:利用者のID`）も、利用者と一緒に消す
+    const users = await prisma.user.findMany({ where: { email: { endsWith: E2E_SIGNUP_DOMAIN } }, select: { id: true } })
+    await prisma.verificationToken.deleteMany({ where: { identifier: { in: users.flatMap(({ id }) => [`verify:${id}`, `reset:${id}`]) } } })
     await prisma.user.deleteMany({ where: { email: { endsWith: E2E_SIGNUP_DOMAIN } } })
   } finally {
     await prisma.$disconnect()

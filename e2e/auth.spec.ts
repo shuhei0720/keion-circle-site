@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
-import { loginAs, loginAsMember } from './helpers'
-import { E2E_LINK_TOKENS, E2E_PASSWORD, E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
+import { loginAsMember, loginWith } from './helpers'
+import { createLinkUser } from './temp-users'
+import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 test.describe('未ログインの閲覧', () => {
   test('ホームと活動報告は、ログインしなくても見られる', async ({ page }) => {
@@ -100,7 +101,8 @@ test.describe('新規登録', () => {
   })
 
   test('メールのリンクを開いてパスワードを決めると、登録が終わってログインした状態になる', async ({ page }) => {
-    await page.goto(`/auth/verify-email?token=${E2E_LINK_TOKENS.verify}`)
+    const user = await createLinkUser('verify')
+    await page.goto(`/auth/verify-email?token=${user.token}`)
     await expect(page.getByRole('heading', { level: 1, name: '登録の完了' })).toBeVisible()
 
     // 確認用と違うパスワードは断られ、リンクは使えるまま残る
@@ -114,16 +116,16 @@ test.describe('新規登録', () => {
     await page.getByRole('button', { name: '登録を完了する' }).click()
     await expect(page).toHaveURL('/')
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
-    await expect(page.getByText(`${E2E_USERS.pending.name} さん`)).toBeVisible()
+    await expect(page.getByText(`${user.name} さん`)).toBeVisible()
 
     // リンクは1回しか使えない
     await page.getByRole('button', { name: 'ログアウト' }).click()
-    await page.goto(`/auth/verify-email?token=${E2E_LINK_TOKENS.verify}`)
+    await page.goto(`/auth/verify-email?token=${user.token}`)
     await expect(page.getByRole('alert').filter({ hasText: 'このリンクは無効か、期限が切れています' })).toBeVisible()
 
     // 決めたパスワードでログインできる
     await page.goto('/auth/signin')
-    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.pending.email)
+    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(user.email)
     await page.getByLabel('パスワード').fill('my-first-pass')
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
@@ -167,24 +169,25 @@ test.describe('パスワードの再設定', () => {
   })
 
   test('パスワードを再設定すると、新しいパスワードでログインでき、前からのログインは切れる', async ({ page, browser }) => {
+    const user = await createLinkUser('reset')
     // 別の端末で、前のパスワードのままログインしている
     const other = await (await browser.newContext()).newPage()
-    await loginAs(other, 'resetTarget')
+    await loginWith(other, user.email, E2E_PASSWORD)
     await other.goto('/schedule')
     await expect(other.getByRole('heading', { level: 1, name: '予定' })).toBeVisible()
 
-    await page.goto(`/auth/reset-password?token=${E2E_LINK_TOKENS.reset}`)
+    await page.goto(`/auth/reset-password?token=${user.token}`)
     await page.getByLabel('新しいパスワード', { exact: true }).fill('renewed-pass-1')
     await page.getByLabel('新しいパスワード（確認）').fill('renewed-pass-1')
     await page.getByRole('button', { name: 'パスワードを変更する' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'パスワードを変更しました' })).toBeVisible()
 
     // 前のパスワードでは入れず、新しいパスワードで入れる
-    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.resetTarget.email)
+    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(user.email)
     await page.getByLabel('パスワード').fill(E2E_PASSWORD)
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
     await expect(page.getByRole('alert').filter({ hasText: 'メールアドレスかパスワードが正しくありません' })).toBeVisible()
-    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.resetTarget.email)
+    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(user.email)
     await page.getByLabel('パスワード').fill('renewed-pass-1')
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()

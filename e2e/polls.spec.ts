@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { acceptDialogs, loginAsMember, loginAsMember2, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 日程調整を作って、その個別ページまで進む */
@@ -36,7 +36,7 @@ async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''):
 test.describe('日程調整', () => {
   test('メンバーが作成 → みんなが回答 → 作成者が確定すると、予定と出欠が自動でできる', async ({ page, browser }) => {
     const title = uniqueTitle('日程調整')
-    await loginAsMember(page)
+    const author = await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
 
     // 作成者: 1つ目 ×、2つ目 ○
@@ -65,7 +65,7 @@ test.describe('日程調整', () => {
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
     await expect(page.getByText('2031年2月14日(金) 19:00').first()).toBeVisible()
     const attendance = page.locator('table').filter({ hasText: '未回答' })
-    await expect(attendance.getByRole('row').filter({ hasText: '○ 参加' })).toContainText(E2E_USERS.member.name)
+    await expect(attendance.getByRole('row').filter({ hasText: '○ 参加' })).toContainText(author.name)
     await expect(attendance.getByRole('row').filter({ hasText: '△ 未定' })).toContainText(E2E_USERS.member2.name)
     await expect(attendance.getByRole('row').filter({ hasText: '× 不参加' })).toContainText(E2E_USERS.admin.name)
     const scheduleUrl = page.url()
@@ -88,7 +88,7 @@ test.describe('日程調整', () => {
 
   test('作った人でも管理者でもないメンバーには、確定・編集・中止の操作が出ない', async ({ page, browser }) => {
     const title = uniqueTitle('権限の確認')
-    await loginAsMember(page)
+    await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
     await expect(page.getByRole('link', { name: '編集', exact: true })).toBeVisible()
 
@@ -116,7 +116,7 @@ test.describe('日程調整', () => {
 
   test('答え直すと回答が置き換わり、取り消すと未回答に戻る', async ({ page }) => {
     const title = uniqueTitle('答え直し')
-    await loginAsMember2(page)
+    await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
     await answer(page, pollUrl, ['yes', 'yes'])
     await expect(page.getByRole('heading', { name: 'あなたの回答（変更できます）' })).toBeVisible()
@@ -134,7 +134,7 @@ test.describe('日程調整', () => {
 
   test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる', async ({ page }) => {
     const title = uniqueTitle('中止と再開')
-    await loginAsMember(page)
+    await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
     acceptDialogs(page)
 
@@ -154,7 +154,7 @@ test.describe('日程調整', () => {
 
   test('候補が空のままでは作れない。書いた題名や説明は消えず、候補を足せばそのまま作れる', async ({ page }) => {
     const title = uniqueTitle('候補なし')
-    await loginAsMember(page)
+    await loginAsNewMember(page)
     await page.goto('/polls/new')
     await page.getByLabel('題名').fill(title)
     await page.getByLabel('場所').fill('スタジオ梅田')

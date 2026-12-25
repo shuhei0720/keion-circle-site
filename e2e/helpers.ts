@@ -1,20 +1,31 @@
 import { expect, type Browser, type Page } from '@playwright/test'
+import { createTempMember, type TempUser } from './temp-users'
 import { E2E_PASSWORD, E2E_PREFIX, E2E_USERS, type E2eUserKey } from './users'
 
 /** ログイン画面から、メールアドレスとパスワードでログインする */
-export async function loginAs(page: Page, who: E2eUserKey): Promise<void> {
+export async function loginWith(page: Page, email: string, password: string): Promise<void> {
   await page.goto('/auth/signin')
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS[who].email)
-  await page.getByLabel('パスワード').fill(E2E_PASSWORD)
+  await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
+  await page.getByLabel('パスワード').fill(password)
   await page.getByRole('button', { name: 'ログイン', exact: true }).click()
   await page.waitForURL('/')
   await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible()
 }
 
+/** 固定の利用者（e2e/users.ts）でログインする */
+export const loginAs = (page: Page, who: E2eUserKey) => loginWith(page, E2E_USERS[who].email, E2E_PASSWORD)
+
 export const loginAsSiteAdmin = (page: Page) => loginAs(page, 'siteAdmin')
 export const loginAsAdminRole = (page: Page) => loginAs(page, 'admin')
 export const loginAsMember = (page: Page) => loginAs(page, 'member')
 export const loginAsMember2 = (page: Page) => loginAs(page, 'member2')
+
+/** 使い捨てのメンバーを作ってログインする。1人あたりの回数に上限のある操作を試すときに使う */
+export async function loginAsNewMember(page: Page): Promise<TempUser> {
+  const user = await createTempMember()
+  await loginWith(page, user.email, E2E_PASSWORD)
+  return user
+}
 
 /** 別の人として同時に操作するための、ログイン済みのページを新しく開く */
 export async function newPageAs(browser: Browser, who: E2eUserKey): Promise<Page> {
