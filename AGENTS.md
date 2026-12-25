@@ -21,15 +21,17 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 - `prisma/` — スキーマとマイグレーション
 - `e2e/` — Playwright の E2E テスト。単体・結合テストは対象ファイルの隣の `__tests__/`
 - `docs/rules/` — 開発ルール。作業前に下表の該当ファイルを読むこと
-- `docs/requirements/` — 要件定義。`.claude/plans/` — 機能ごとのプランドキュメント
+- `docs/requirements/` — 要件定義。`.claude/plans/` — 機能ごとのプランドキュメント。`docs/release/` — 本番への適用手順
 
-`README.md` と `docs/textbook/` は人間向けの紹介・学習用で、内容が古い箇所がある。仕様の根拠にしない。食い違ったらコードと `docs/rules/` を正とする。
+`docs/textbook/` と `docs/archive/` は学習用・古い版の文書で、いまの実装と合わない箇所がある。仕様の根拠にしない。食い違ったらコードと `docs/rules/` を正とする。
 
 ## 主要コマンド
 
 - `npm run dev` — 開発サーバー
 - `npm run lint` / `npx tsc --noEmit` — リント / 型チェック
+- `npm run dev:storage` / `npm run dev:seed` — 写真・動画の保存先の代役 / 初期データの投入（どちらもローカル専用）
 - `npm run test:unit` — Jest を1回実行（カバレッジ付き）。`npm test` は watch モードなので使わない
+- `npm run test:integration` — 結合テスト（ローカル DB 必須）
 - `npx jest <テストファイルのパス>` — 対象テストだけを実行
 - `npm run test:e2e` — Playwright（ローカル DB 必須。`docs/rules/testing.md` を先に読む）
 - `npm run build` — ビルド

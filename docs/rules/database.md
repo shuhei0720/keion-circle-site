@@ -21,7 +21,7 @@ paths:
   - `node scripts/optimize-videos.js --apply`（動画の一括変換。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `npm run test:e2e`、`npm run test:integration`
 - `prisma migrate reset`、`prisma db push --accept-data-loss`、`--force-reset` は本番に対して決して実行しない
-- `README.md` の「データベース初期化 SQL」は先頭で全テーブルを `DROP` する。空の新規プロジェクト専用であり、データのある DB で実行しない
+- `docs/archive/README-2026-01.md`（古い README）の「データベース初期化 SQL」は先頭で全テーブルを `DROP` する。データのある DB で実行しない
 - 本番への適用（マイグレーション・手動 SQL・データ修正）は人間が行う。エージェントは手順を PR に書くところまでを担当する
 - 本番の Storage（Supabase Storage・R2）のオブジェクトを開発中に削除・上書きしない。開発用のバケットを使う
 
