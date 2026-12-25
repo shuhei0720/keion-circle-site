@@ -35,7 +35,7 @@ export default async function MembersPage() {
                     <Avatar url={member.avatarUrl} name={member.name} size={32} />
                     <span>
                       <Link href={`/users/${member.id}`}>{displayName(member)}</Link>
-                      {member.id === user.id && <span className="meta">（あなた）</span>}
+                      {member.id === user.id && <span className="meta nowrap">（あなた）</span>}
                       {isAdminRole(member.role) && <span className="meta nowrap"> ［{roleLabel(member.role)}］</span>}
                     </span>
                   </span>

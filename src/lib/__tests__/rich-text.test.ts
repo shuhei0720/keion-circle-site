@@ -1,4 +1,4 @@
-import { parseRichText, stripTags } from '@/lib/rich-text'
+import { linkLabel, parseRichText, stripTags } from '@/lib/rich-text'
 
 describe('parseRichText', () => {
   it('行ごとに分け、空行も残す', () => {
@@ -60,5 +60,30 @@ describe('parseRichText', () => {
   it('空・null は空の配列', () => {
     expect(parseRichText('')).toEqual([])
     expect(parseRichText(null)).toEqual([])
+  })
+})
+
+describe('linkLabel（リンクに表示する文字）', () => {
+  it.each([
+    'https://www.google.com/maps/search/?api=1&query=%E6%A2%85%E7%94%B0',
+    'https://www.google.co.jp/maps/place/x',
+    'https://maps.google.com/?q=x',
+    'https://maps.app.goo.gl/AbCdEf',
+  ])('Google マップは「地図を開く」にする: %s', (href) => expect(linkLabel(href)).toBe('地図を開く'))
+
+  it.each(['https://www.google.com.example.net/maps/x', 'https://example.com/www.google.com/maps/x', 'https://www.google.com/mapsx', 'http://maps.app.goo.gl.example.net/x'])(
+    'Google マップに見せかけた URL は、そのまま見せる: %s',
+    (href) => expect(linkLabel(href)).toBe(href)
+  )
+
+  it('48文字までは、そのまま。超えたら後ろを省く', () => {
+    const url = (length: number) => 'https://example.com/'.padEnd(length, 'a')
+    expect(linkLabel(url(48))).toBe(url(48))
+    expect(linkLabel(url(49))).toBe(`${url(48)}…`)
+  })
+
+  it('サイトの名前が長くても、名前の途中では切らない', () => {
+    const site = `https://${'a'.repeat(50)}.example.net`
+    expect(linkLabel(`${site}/path`)).toBe(`${site}…`)
   })
 })

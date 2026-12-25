@@ -64,9 +64,14 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
               {schedule.date ? formatWallClock(schedule.date, 'full') : '日時未定'}
               {schedule.date && !started && (
                 <div className="meta">
-                  カレンダーに入れる: <a href={googleCalendarUrl({ title: schedule.title, date: schedule.date, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">Google カレンダー</a>
+                  カレンダーに入れる:{' '}
+                  <a className="nowrap" href={googleCalendarUrl({ title: schedule.title, date: schedule.date, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">
+                    Google カレンダー
+                  </a>
                   <span className="sep">|</span>
-                  <a href={`/api/schedule/ics?kind=${schedule.kind}&id=${schedule.id}`}>iPhone などのカレンダー</a>
+                  <a className="nowrap" href={`/api/schedule/ics?kind=${schedule.kind}&id=${schedule.id}`}>
+                    iPhone など
+                  </a>
                 </div>
               )}
             </td>

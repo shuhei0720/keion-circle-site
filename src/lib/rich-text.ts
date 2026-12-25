@@ -33,6 +33,21 @@ function splitLinks(line: string): RichSegment[] {
   return segments
 }
 
+const MAX_LINK_CHARS = 48
+const GOOGLE_MAPS = /^https:\/\/(?:www\.google\.(?:com|co\.jp)\/maps(?:[/?]|$)|maps\.google\.(?:com|co\.jp)\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/
+
+/**
+ * リンクに表示する文字。長い URL は後ろを省く（地図の URL は、画面の何行分にもなるため）。
+ * どこへ飛ぶのかが分かるように、サイトの名前は必ず見せる。Google マップだけは「地図を開く」と書く。
+ */
+export function linkLabel(href: string): string {
+  if (GOOGLE_MAPS.test(href)) return '地図を開く'
+  const chars = [...href]
+  if (chars.length <= MAX_LINK_CHARS) return href
+  const site = /^https?:\/\/[^/?#]*/.exec(href)![0]
+  return `${chars.slice(0, Math.max(MAX_LINK_CHARS, [...site].length)).join('')}…`
+}
+
 /** 文章を行ごとの部品にする。`# ` で始まる行は見出し */
 export function parseRichText(text: string | null | undefined): RichLine[] {
   if (!text) return []
