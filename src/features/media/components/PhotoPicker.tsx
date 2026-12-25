@@ -10,15 +10,24 @@ type Props = {
   defaultUrls: string[]
   /** 送信中かどうかを親に伝える（送信中は保存ボタンを押せなくする） */
   onBusyChange?: (busy: boolean) => void
+  /** この画面で送った写真を、保存する前に外したときに呼ばれる（保存先から消すため） */
+  onDiscard?: (url: string) => void
 }
 
 /** 写真を選んで送る欄。端末の中で小さくしてから送るので、通信量が少なくて済む */
-export function PhotoPicker({ name, defaultUrls, onBusyChange }: Props) {
+export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
   const [urls, setUrls] = useState(defaultUrls)
   const [pending, setPending] = useState(0)
   const [errors, setErrors] = useState<string[]>([])
   const controller = useRef<AbortController | null>(null)
+  /** この画面で送った写真（はじめから付いていた写真と区別する） */
+  const uploaded = useRef(new Set<string>())
+
+  function remove(url: string) {
+    setUrls((current) => current.filter((u) => u !== url))
+    if (uploaded.current.delete(url)) onDiscard?.(url)
+  }
 
   useEffect(() => onBusyChange?.(pending > 0), [pending, onBusyChange])
   useEffect(() => () => controller.current?.abort(), [])
@@ -34,6 +43,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange }: Props) {
       try {
         const blob = await resizePhoto(file)
         const url = await uploadImageBlob(blob, 'post', signal)
+        uploaded.current.add(url)
         setUrls((current) => [...current, url])
       } catch (err) {
         if (signal.aborted) return
@@ -59,7 +69,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange }: Props) {
                 type="button"
                 className="btn btn-small"
                 style={{ position: 'absolute', right: 2, bottom: 2 }}
-                onClick={() => setUrls((current) => current.filter((u) => u !== url))}
+                onClick={() => remove(url)}
                 aria-label={`写真 ${index + 1} を外す`}
               >
                 外す

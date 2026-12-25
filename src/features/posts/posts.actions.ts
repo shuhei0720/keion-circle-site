@@ -11,6 +11,7 @@ import {
   cleanUpPostMedia,
   createPostAsAdmin,
   deletePostAsAdmin,
+  discardUnsavedMedia,
   notifyPostPublished,
   removePostComment,
   setLike,
@@ -49,6 +50,19 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   }
   refreshSite()
   redirect(`/posts/${saved.id}`)
+}
+
+/**
+ * フォームで送ったあと、保存せずに外した写真・動画を片付ける（管理者）。
+ * 片付けに失敗しても、入力中の画面は止めない（記録だけ残す）。画面の作り直しもしない。
+ */
+export async function discardUnsavedMediaAction(urls: string[]): Promise<void> {
+  const actor = await requireUser('/posts')
+  try {
+    await discardUnsavedMedia(actor, urls)
+  } catch (err) {
+    log.error('post.discardMedia', err, { userId: actor.id })
+  }
 }
 
 export async function deletePostAction(id: string): Promise<void> {

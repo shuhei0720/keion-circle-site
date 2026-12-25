@@ -8,7 +8,9 @@ import type { Actor } from '@/lib/session'
 import {
   abortMultipartUpload,
   deleteVideoObject,
+  findVideoObjectSize,
   finishMultipartUpload,
+  isMissingUpload,
   listUploadedParts,
   putVideoObject,
   signDownloadUrl,
@@ -32,7 +34,7 @@ import {
   videoContentType,
   videoExtensionOf,
 } from './media.logic'
-import { deleteVideoAsset, findPlayUrl, findVideoInfos, upsertVideoAsset } from './media.repository'
+import { deleteVideoAsset, findPlayUrl, findVideoInfos, hasVideoAsset, upsertVideoAsset } from './media.repository'
 import type { VideoInfo } from './media.types'
 
 const MAX_POSTER_BYTES = 400 * 1024
@@ -90,12 +92,27 @@ export async function completeVideoUpload(
   assertAdmin(actor)
   assertUploadTarget(key, uploadId)
   const started = Date.now()
-  const parts = await listUploadedParts(key, uploadId as string)
-  const problem = checkUploadedParts(parts)
-  if (problem) throw new ValidationError(`動画を保存できませんでした。${problem}`)
-  await finishMultipartUpload(key, uploadId as string, parts)
-
   const url = videoUrlOf(key)
+  let bytes: number
+  let partCount = 0
+  try {
+    const parts = await listUploadedParts(key, uploadId as string)
+    const problem = checkUploadedParts(parts)
+    if (problem) throw new ValidationError(`動画を保存できませんでした。${problem}`)
+    await finishMultipartUpload(key, uploadId as string, parts)
+    bytes = parts.reduce((sum, part) => sum + part.size, 0)
+    partCount = parts.length
+  } catch (err) {
+    if (!isMissingUpload(err)) throw err
+    // 前回の「完了」が保存先では済んでいて、応答だけが届かなかった場合（通信の途切れ）。
+    // ブラウザがやり直してくるので、動画がすでにあれば、同じ結果を返す
+    const stored = await findVideoObjectSize(key)
+    if (stored === null) throw new ValidationError('アップロードが見つかりませんでした。もう一度、動画を選び直してください。')
+    // すでに登録まで済んでいれば、何も書き換えない（登録済みの動画の情報を、あとから差し替えさせない）
+    if (await hasVideoAsset(url)) return { url }
+    bytes = stored
+  }
+
   let posterUrl: string | null = null
   if (poster && poster.length <= MAX_POSTER_BYTES && isJpeg(poster)) {
     // 静止画の保存に失敗しても、動画の登録は成功のままにする（再生は静止画なしでもできる）
@@ -107,9 +124,8 @@ export async function completeVideoUpload(
       log.error('media.savePoster', err, { userId: actor.id })
     }
   }
-  const bytes = parts.reduce((sum, part) => sum + part.size, 0)
   await upsertVideoAsset({ url, posterUrl, ...cleanVideoMeta(meta), bytes })
-  log.info('media.completeVideoUpload', { userId: actor.id, parts: parts.length, bytes, ms: Date.now() - started })
+  log.info('media.completeVideoUpload', { userId: actor.id, parts: partCount, bytes, ms: Date.now() - started })
   return { url }
 }
 

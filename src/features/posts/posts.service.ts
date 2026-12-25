@@ -137,6 +137,17 @@ export async function cleanUpPostMedia(urls: string[]): Promise<void> {
   await removeVideos(videos)
 }
 
+/**
+ * 入力フォームで送ったあと、保存せずに「外す」とした写真・動画を、保存先から消す（管理者）。
+ * どの報告にも使われていないものだけを消す（確認は cleanUpPostMedia が行う）ので、
+ * 登録済みの報告の写真・動画が消えることはない。
+ */
+export async function discardUnsavedMedia(actor: Actor, urls: unknown): Promise<void> {
+  assertAdmin(actor)
+  const list = (Array.isArray(urls) ? urls : []).filter((url): url is string => typeof url === 'string').slice(0, 20)
+  await cleanUpPostMedia(list)
+}
+
 async function assertPublished(id: string): Promise<void> {
   if ((await postStatus(id)) !== 'published') throw new NotFoundError('活動報告が見つかりませんでした')
 }

@@ -5,7 +5,8 @@
 //   2. 変換しながら、できた分から小分けで送る（メモリに全体を載せない。1時間の動画でも同じ動き）
 //   3. 変換できない端末・動画のときは、元の動画をそのまま小分けで送る
 import { PART_SIZE, PartAssembler } from './part-assembler'
-import { PartUploader } from './part-uploader'
+import { MAX_UPLOAD_PARTS } from '../media.logic'
+import { PartUploader, TOO_LARGE } from './part-uploader'
 import { UploadError, abortUpload, completeUpload, createUpload, type UploadTarget } from './upload-api'
 import { overallRatio, planVideo, type VideoPlan } from './video-plan'
 
@@ -92,6 +93,8 @@ async function probeWithVideoElement(file: File): Promise<Meta> {
 /** 元の動画を、そのまま小分けで送る */
 async function sendOriginal(file: File, options: Options): Promise<VideoUploadResult> {
   const { signal, onProgress } = options
+  // 送れない大きさなら、何十分も送ったあとではなく、始める前に伝える
+  if (file.size > MAX_UPLOAD_PARTS * PART_SIZE) throw new UploadError(TOO_LARGE)
   const meta = await probeWithVideoElement(file)
   signal.throwIfAborted()
   const target = await createUpload(file.name, signal)

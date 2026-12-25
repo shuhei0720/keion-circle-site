@@ -1,6 +1,9 @@
 // パートを保存先へ直接送る。同時に送る数を絞り、失敗したら間隔をあけてやり直す。
+import { MAX_UPLOAD_PARTS } from '../media.logic'
 import type { AssembledPart } from './part-assembler'
 import { UploadError, signParts, type UploadTarget } from './upload-api'
+
+export const TOO_LARGE = '動画が大きすぎます（変換後で 8GB まで）。短く分けてからお試しください。'
 
 const CONCURRENCY = 3
 const MAX_ATTEMPTS = 6
@@ -63,9 +66,11 @@ export class PartUploader {
   }
 
   private async urlFor(partNumber: number): Promise<string> {
+    if (partNumber > MAX_UPLOAD_PARTS) throw new UploadError(TOO_LARGE)
     const cached = this.urls.get(partNumber)
     if (cached) return cached
-    const numbers = Array.from({ length: SIGN_AHEAD }, (_, i) => partNumber + i).filter((n) => !this.urls.has(n))
+    // 先の分もまとめて取る。上限を超える番号は頼まない（頼むと、まとめて断られる）
+    const numbers = Array.from({ length: SIGN_AHEAD }, (_, i) => partNumber + i).filter((n) => n <= MAX_UPLOAD_PARTS && !this.urls.has(n))
     const signed = await this.sign(numbers)
     for (const [n, url] of Object.entries(signed)) this.urls.set(Number(n), url)
     const url = this.urls.get(partNumber)
@@ -86,8 +91,9 @@ export class PartUploader {
         throw new Error(`HTTP ${status}`)
       } catch (err) {
         if (this.options.signal.aborted) throw err
-        // 4xx のうち「動画が大きすぎる」など、やり直しても変わらないものはそのまま伝える
-        if (err instanceof UploadError) throw err
+        // 「動画が大きすぎる」「権限がない」など、やり直しても変わらないものはそのまま伝える。
+        // 送信用 URL を取る通信が切れただけ（retryable）なら、パートの送信と同じようにやり直す
+        if (err instanceof UploadError && !err.retryable) throw err
         if (attempt >= MAX_ATTEMPTS) throw new UploadError('通信が不安定なため、送信できませんでした。電波のよい場所でもう一度お試しください。')
         // 送信用 URL の期限切れに備えて取り直す
         this.urls.delete(part.partNumber)

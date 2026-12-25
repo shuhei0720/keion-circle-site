@@ -9,7 +9,7 @@ import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
 import { VideoPicker } from '@/features/media/components/VideoPicker'
-import { savePostAction } from '../posts.actions'
+import { discardUnsavedMediaAction, savePostAction } from '../posts.actions'
 import type { PostSource, PostStatus } from '../posts.types'
 
 export type PostFormDefaults = {
@@ -43,6 +43,8 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
   const [checked, setChecked] = useState(() => new Set(defaults.participantIds))
   const onPhotoBusy = useCallback((busy: boolean) => setPhotoBusy(busy), [])
   const onVideoBusy = useCallback((busy: boolean) => setVideoBusy(busy), [])
+  // 送ったあとで「外す」とした写真・動画は、保存先に残さない
+  const onDiscard = useCallback((url: string) => void discardUnsavedMediaAction([url]), [])
   const busy = photoBusy || videoBusy
   const published = defaults.status === 'published'
 
@@ -90,13 +92,13 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
           <tr>
             <th scope="row">写真</th>
             <td>
-              <PhotoPicker name="images" defaultUrls={defaults.images} onBusyChange={onPhotoBusy} />
+              <PhotoPicker name="images" defaultUrls={defaults.images} onBusyChange={onPhotoBusy} onDiscard={onDiscard} />
             </td>
           </tr>
           <tr>
             <th scope="row">動画</th>
             <td>
-              <VideoPicker name="videoUrls" defaultVideos={defaults.videos} onBusyChange={onVideoBusy} />
+              <VideoPicker name="videoUrls" defaultVideos={defaults.videos} onBusyChange={onVideoBusy} onDiscard={onDiscard} />
             </td>
           </tr>
           <tr>

@@ -57,6 +57,80 @@ test.describe('写真と動画', () => {
     await expect.poll(async () => (await page.request.get(photoUrl!)).status(), { timeout: 15_000 }).toBe(404)
   })
 
+  test('送ったあとで外した写真・動画は、保存先に残らない。はじめから付いていた写真は、保存するまで消えない', async ({ page }) => {
+    test.setTimeout(120_000)
+    const title = uniqueTitle('外した写真')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+
+    // 写真を2枚送り、1枚目を外す
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真 2 を外す' })).toBeVisible({ timeout: 30_000 })
+    const [dropped, kept] = await page.locator('input[type="hidden"][name="images"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+    expect((await page.request.get(dropped)).status()).toBe(200)
+    await page.getByRole('button', { name: '写真 1 を外す' }).click()
+    await expect.poll(async () => (await page.request.get(dropped)).status(), { timeout: 15_000 }).toBe(404)
+    expect((await page.request.get(kept)).status()).toBe(200)
+
+    // 動画も、送り終えてから外すと消える
+    await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
+    await expect(page.getByText(/送信が終わりました/)).toBeVisible({ timeout: 90_000 })
+    const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
+    expect((await page.request.get(videoUrl)).status()).toBe(200)
+    await page.getByRole('button', { name: '外す', exact: true }).click()
+    await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
+
+    // 残した写真で公開する
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+    await expect(page.getByRole('img', { name: '写真 1' })).toBeVisible()
+    await expect(page.getByRole('img', { name: '写真 2' })).toHaveCount(0)
+
+    // 編集画面で、登録済みの写真を外しただけでは（保存するまでは）消えない
+    await page.goto(`${postUrl}/edit`)
+    await page.getByRole('button', { name: '写真 1 を外す' }).click()
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toHaveCount(0)
+    await page.waitForTimeout(1500)
+    expect((await page.request.get(kept)).status()).toBe(200)
+    // 保存せずに離れれば、報告には写真が残ったまま
+    await page.goto(postUrl)
+    await expect(page.getByRole('img', { name: '写真 1' })).toBeVisible()
+
+    acceptDialogs(page)
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await page.waitForURL('/posts')
+  })
+
+  test('動画の「完了」の応答が届かずにやり直しても、同じ動画として登録される', async ({ page }) => {
+    test.setTimeout(120_000)
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    // 完了の依頼を控えておく（あとで、同じ依頼をもう一度送る）
+    const completed = page.waitForRequest((request) => request.url().endsWith('/api/media/uploads') && request.postDataJSON()?.action === 'complete')
+    await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
+    const body = (await completed).postDataJSON() as Record<string, unknown>
+    await expect(page.getByText(/送信が終わりました/)).toBeVisible({ timeout: 90_000 })
+    const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
+
+    // 通信が切れて応答を受け取れなかったブラウザが、同じ依頼をやり直した場合
+    const again = await page.request.post('/api/media/uploads', { data: body })
+    expect(again.status()).toBe(200)
+    expect((await again.json()).url).toBe(videoUrl)
+    expect((await page.request.get(videoUrl)).status()).toBe(200)
+
+    // 存在しないアップロードの「完了」は、断られる
+    const missing = await page.request.post('/api/media/uploads', { data: { ...body, key: 'videos/1700000000000-0123456789ab.mp4' } })
+    expect(missing.status()).toBe(400)
+
+    // 後片付け（保存せずに外す → 保存先から消える）
+    await page.getByRole('button', { name: '外す', exact: true }).click()
+    await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
+  })
+
   test('写真でないファイルは断られる', async ({ page }) => {
     await loginAsAdminRole(page)
     await page.goto('/posts/new')

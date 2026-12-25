@@ -23,6 +23,8 @@ type Props = {
   name: string
   defaultVideos: Existing[]
   onBusyChange?: (busy: boolean) => void
+  /** この画面で送り終えた動画を、保存する前に外したときに呼ばれる（保存先から消すため） */
+  onDiscard?: (url: string) => void
 }
 
 const PHASE_LABEL: Record<VideoUploadProgress['phase'], string> = {
@@ -36,7 +38,7 @@ const PHASE_LABEL: Record<VideoUploadProgress['phase'], string> = {
  * 動画を選んで送る欄。端末の中で軽い形（720p）に変換しながら、小分けにして送る。
  * 1時間ほどの長い動画でも、途中で通信が切れたところからやり直す。
  */
-export function VideoPicker({ name, defaultVideos, onBusyChange }: Props) {
+export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
   const [existing, setExisting] = useState(defaultVideos)
   const [items, setItems] = useState<Item[]>([])
@@ -121,6 +123,9 @@ export function VideoPicker({ name, defaultVideos, onBusyChange }: Props) {
   function remove(id: number) {
     controllers.current.get(id)?.abort()
     queue.current = queue.current.filter((entry) => entry.id !== id)
+    // 送り終えた動画を外したら、保存先からも消す（送信の途中でやめた分は、送信の処理が片付ける）
+    const url = items.find((item) => item.id === id)?.url
+    if (url) onDiscard?.(url)
     setItems((current) => current.filter((item) => item.id !== id))
   }
 

@@ -5,6 +5,7 @@ import {
   CreateMultipartUploadCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListPartsCommand,
   PutObjectCommand,
   UploadPartCommand,
@@ -56,6 +57,23 @@ export async function listUploadedParts(key: string, uploadId: string): Promise<
     marker = page.IsTruncated ? page.NextPartNumberMarker : undefined
   } while (marker)
   return parts.sort((a, b) => a.partNumber - b.partNumber)
+}
+
+/** 「その小分けアップロードは存在しない」という保存先のエラーか（すでにまとめ終えた・中止した・期限が切れた） */
+export function isMissingUpload(err: unknown): boolean {
+  return err instanceof Error && (err.name === 'NoSuchUpload' || (err as { Code?: string }).Code === 'NoSuchUpload')
+}
+
+/** 保存済みの動画の大きさ（バイト）。無ければ null */
+export async function findVideoObjectSize(key: string): Promise<number | null> {
+  try {
+    const head = await r2Client.send(new HeadObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }))
+    return head.ContentLength ?? 0
+  } catch (err) {
+    const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode
+    if (status === 404 || (err instanceof Error && (err.name === 'NotFound' || err.name === 'NoSuchKey'))) return null
+    throw err
+  }
 }
 
 export async function finishMultipartUpload(key: string, uploadId: string, parts: StoredPart[]): Promise<void> {

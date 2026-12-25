@@ -109,6 +109,60 @@ describe('PartUploader', () => {
     await expect(uploader.add(part(2))).rejects.toThrow('通信が不安定')
   })
 
+  it('送信用 URL を取る通信が切れただけなら、やり直す（1時間の動画を、1回の途切れで失敗にしない）', async () => {
+    const waits: number[] = []
+    let signCalls = 0
+    const uploader = new PartUploader(target, {
+      signal: new AbortController().signal,
+      sign: async (numbers) => {
+        if (++signCalls <= 2) throw new UploadError('サーバーに接続できませんでした。', { retryable: true })
+        return signAll(numbers)
+      },
+      put: async () => 200,
+      wait: async (ms) => {
+        waits.push(ms)
+      },
+    })
+    await uploader.add(part(1))
+    await uploader.done()
+
+    expect(signCalls).toBe(3)
+    expect(waits).toEqual([1000, 2000])
+  })
+
+  it('送信用 URL は、上限（1024 番）を超える番号まで先取りしない', async () => {
+    const asked: number[][] = []
+    const uploader = new PartUploader(target, {
+      signal: new AbortController().signal,
+      sign: async (numbers) => {
+        asked.push(numbers)
+        return signAll(numbers)
+      },
+      put: async () => 200,
+    })
+    await uploader.add(part(1020))
+    await uploader.done()
+
+    expect(asked).toEqual([[1020, 1021, 1022, 1023, 1024]])
+  })
+
+  it('上限を超えるパートは、送らずに「大きすぎる」と伝える', async () => {
+    let signCalls = 0
+    const uploader = new PartUploader(target, {
+      signal: new AbortController().signal,
+      sign: async (numbers) => {
+        signCalls++
+        return signAll(numbers)
+      },
+      put: async () => 200,
+      wait: async () => undefined,
+    })
+    await uploader.add(part(1025)).catch(() => undefined)
+
+    await expect(uploader.done()).rejects.toThrow('動画が大きすぎます')
+    expect(signCalls).toBe(0)
+  })
+
   it('送信用 URL の発行を断られたら、やり直さずに止める', async () => {
     let signCalls = 0
     const uploader = new PartUploader(target, {
