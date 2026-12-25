@@ -218,6 +218,39 @@ async function main() {
     }
   }
 
+  // 回答受付中の日程調整（候補3つ。メンバーの一部が回答済み。test@example.com は未回答のままにして「やること」に出す）
+  const poll = await prisma.poll.create({
+    data: {
+      title: '2月の新曲合わせ',
+      description: '新曲を2曲合わせます。来られる日に ○ を付けてください。',
+      kind: 'activity',
+      location: 'スタジオ（梅田）',
+      deadline: wallClock(7, 23),
+      userId: members[1].id,
+      options: { create: [{ startsAt: wallClock(21, 13) }, { startsAt: wallClock(22, 13) }, { startsAt: wallClock(28, 18) }] },
+    },
+    include: { options: { orderBy: { startsAt: 'asc' } } },
+  })
+  const answerPatterns = [
+    ['yes', 'maybe', 'no'],
+    ['yes', 'yes', 'maybe'],
+    ['no', 'yes', 'yes'],
+    ['yes', 'no', 'no'],
+    ['maybe', 'yes', 'yes'],
+    ['yes', 'yes', 'no'],
+  ]
+  const respondents = [siteAdmin, admin, ...members.slice(1, 5)]
+  for (const [index, user] of respondents.entries()) {
+    await prisma.pollResponse.create({
+      data: {
+        pollId: poll.id,
+        userId: user.id,
+        comment: index === 2 ? '28日は20時から参加できます' : null,
+        answers: { create: poll.options.map((option, i) => ({ optionId: option.id, value: answerPatterns[index][i] })) },
+      },
+    })
+  }
+
   console.log(`✅ 初期データを投入しました（ユーザー ${created.length} 人、パスワードは全員 ${PASSWORD}）`)
   console.log('   サイト管理者: admin@example.com / 管理者: admin-role@example.com / メンバー: test@example.com')
 }
