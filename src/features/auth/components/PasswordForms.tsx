@@ -5,7 +5,7 @@ import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
-import { forgotPasswordAction, resetPasswordAction } from '../auth.actions'
+import { completeSignUpAction, forgotPasswordAction, resetPasswordAction } from '../auth.actions'
 import { PASSWORD_MIN } from '../auth.logic'
 
 /** パスワード再設定のメールを送るフォーム */
@@ -50,9 +50,13 @@ export function ForgotPasswordForm() {
   )
 }
 
-/** 新しいパスワードを設定するフォーム */
-export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, formAction] = useActionState(resetPasswordAction, EMPTY_FORM_STATE)
+/**
+ * パスワードを決めるフォーム。メールのリンクから開く。
+ * signup は登録の完了（決めたらログインした状態になる）、reset は再設定。
+ */
+export function SetPasswordForm({ token, purpose }: { token: string; purpose: 'signup' | 'reset' }) {
+  const [state, formAction] = useActionState(purpose === 'signup' ? completeSignUpAction : resetPasswordAction, EMPTY_FORM_STATE)
+  const label = purpose === 'signup' ? 'パスワード' : '新しいパスワード'
   return (
     <form action={formAction}>
       <FormError message={state.error} />
@@ -61,26 +65,26 @@ export function ResetPasswordForm({ token }: { token: string }) {
         <tbody>
           <tr>
             <th scope="row">
-              <label htmlFor="reset-password">新しいパスワード</label>
+              <label htmlFor="set-password">{label}</label>
             </th>
             <td>
-              <input id="reset-password" name="password" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
+              <input id="set-password" name="password" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
               <span className="hint">{PASSWORD_MIN}文字以上</span>
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="reset-password-confirm">新しいパスワード（確認）</label>
+              <label htmlFor="set-password-confirm">{label}（確認）</label>
             </th>
             <td>
-              <input id="reset-password-confirm" name="passwordConfirm" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
+              <input id="set-password-confirm" name="passwordConfirm" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
             </td>
           </tr>
         </tbody>
       </table>
       <div className="button-row">
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
-          パスワードを変更する
+          {purpose === 'signup' ? '登録を完了する' : 'パスワードを変更する'}
         </SubmitButton>
       </div>
     </form>

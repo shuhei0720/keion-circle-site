@@ -1,14 +1,16 @@
 // 日程調整に関するユースケース（手順と認可）。
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { sendNotice } from '@/lib/notifications'
+import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { KIND_LABEL, isScheduleKind, mapSearchUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
+import { MAX_POLLS_PER_DAY, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
+  countPollsCreatedSince,
   countUnansweredPolls,
   createPoll,
   deletePoll,
@@ -47,9 +49,17 @@ async function getManagedPoll(actor: Actor, id: string): Promise<PollDetail> {
   return poll
 }
 
-/** 日程調整を作る。メンバーなら誰でも作れる */
-export async function createPollAsMember(actor: Actor, raw: RawPollInput): Promise<string> {
-  return createPoll(parsePollInput(raw), actor.id)
+/**
+ * 日程調整を作る。メンバーなら誰でも作れる。
+ * 作るたびに全員へお知らせメールが届くので、メンバーが続けて作れる数には上限を付ける（管理者には付けない）。
+ */
+export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: Date): Promise<string> {
+  const input = parsePollInput(raw)
+  if (!isAdminRole(actor.role)) {
+    const recent = await countPollsCreatedSince(actor.id, new Date(now.getTime() - 24 * 60 * 60 * 1000))
+    if (recent >= MAX_POLLS_PER_DAY) throw new ValidationError(`日程調整を続けて作れるのは、1日に${MAX_POLLS_PER_DAY}件までです。時間をおいて、もう一度お試しください。`)
+  }
+  return createPoll(input, actor.id)
 }
 
 export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput): Promise<void> {

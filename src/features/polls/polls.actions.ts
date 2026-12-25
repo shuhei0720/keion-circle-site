@@ -38,7 +38,7 @@ export async function savePollAction(_prev: FormState, formData: FormData): Prom
     if (id) {
       await updatePollAsManager(actor, id, raw)
     } else {
-      pollId = await createPollAsMember(actor, raw)
+      pollId = await createPollAsMember(actor, raw, new Date())
       const created = pollId
       // お知らせメールは応答を返したあとに送る。失敗しても日程調整の作成は成功のままにする
       after(() => notifyPollCreated(actor.id, created).catch((err) => log.error('poll.notifyCreated', err, { pollId: created })))

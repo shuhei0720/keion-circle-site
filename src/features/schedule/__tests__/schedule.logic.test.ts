@@ -172,6 +172,20 @@ describe('parseScheduleInput', () => {
 })
 
 describe('カレンダー連携', () => {
+  it('題名や場所に改行（CR だけ・CRLF を含む）や制御文字を混ぜても、行は増えない', () => {
+    const ics = buildIcs(
+      { id: 'a1', title: '練習\rATTENDEE:mailto:x@evil.example\r\nDESCRIPTION:偽の説明\n3行目', date: parseWallClock('2027-01-11T19:00')!, location: 'スタジオ\u0000A\tB' },
+      'https://example.com/activity-schedules/a1',
+      new Date('2026-12-25T03:00:00.000Z')
+    )
+    const lines = ics.split('\r\n')
+    expect(lines.filter((line) => line.startsWith('ATTENDEE') || line.startsWith('DESCRIPTION'))).toEqual([])
+    expect(lines.filter((line) => line.startsWith('SUMMARY:'))).toEqual(['SUMMARY:練習\\nATTENDEE:mailto:x@evil.example\\nDESCRIPTION:偽の説明\\n3行目'])
+    expect(lines.filter((line) => line.startsWith('LOCATION:'))).toEqual(['LOCATION:スタジオ A B'])
+    // 行の区切りは CRLF だけ
+    expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
+  })
+
   const item = { id: 's1', title: '定期練習', date: at('2027-01-11T18:00'), location: 'スタジオ, 梅田' }
 
   it('Google カレンダーには本来の時刻（UTC）で渡す。18:00 開始は 09:00Z', () => {

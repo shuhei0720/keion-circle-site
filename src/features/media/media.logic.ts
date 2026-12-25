@@ -89,6 +89,25 @@ export function deletableVideoKeys(keys: (string | null | undefined)[]): string[
   return [...result]
 }
 
+/**
+ * 写真の保存名の形（サーバーが付けたものだけ）。
+ * 報告に付ける写真の受け付けと、保存先からの削除は、この形のものに限る
+ * （ほかの人のアイコンや、形の違うファイルを、報告の写真として登録して消す、といったことができないようにする）。
+ */
+const IMAGE_EXT = '(jpg|png|webp|gif)'
+const POST_IMAGE_PATH = new RegExp(`^event-reports/\\d{13}-[a-f0-9]{12}\\.${IMAGE_EXT}$`)
+const AVATAR_IMAGE_PATH = new RegExp(`^avatars/[A-Za-z0-9_-]+_\\d{13}\\.${IMAGE_EXT}$`)
+
+/** 活動報告の写真の保存名か */
+export function isPostImagePath(path: unknown): path is string {
+  return typeof path === 'string' && POST_IMAGE_PATH.test(path)
+}
+
+/** アイコンの保存名か */
+export function isAvatarImagePath(path: unknown): path is string {
+  return typeof path === 'string' && AVATAR_IMAGE_PATH.test(path)
+}
+
 /** 1パートの大きさ（8MiB）と、送れるパート数の上限（8GiB ぶん） */
 export const UPLOAD_PART_BYTES = 8 * 1024 * 1024
 export const MAX_UPLOAD_PARTS = 1024

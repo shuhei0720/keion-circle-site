@@ -1,18 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { log } from '@/lib/logging/logger'
-import { verifyEmail } from '@/features/auth/auth.service'
 
-export const runtime = 'nodejs'
-
-/** 確認メールのリンクの行き先。確認を済ませて、ログイン画面へ送る */
-export async function GET(request: NextRequest) {
-  const to = (query: string) => NextResponse.redirect(new URL(`/auth/signin?${query}`, request.url))
-  try {
-    const result = await verifyEmail(request.nextUrl.searchParams.get('token'), new Date())
-    if (result === 'verified') return to('verified=1')
-    return to(result === 'expired' ? 'error=expired_token' : 'error=invalid_token')
-  } catch (err) {
-    log.error('api.auth.verifyEmail', err)
-    return to('error=verification_failed')
-  }
+/**
+ * 以前の確認メールのリンクの行き先。いまは /auth/verify-email でパスワードを決めて登録を完了する。
+ * 古いメールを開いた人が行き止まりにならないよう、新しい画面へ送るだけにしている（ここでは何も更新しない）。
+ */
+export function GET(request: NextRequest) {
+  const url = new URL('/auth/verify-email', request.url)
+  const token = request.nextUrl.searchParams.get('token')
+  if (token && /^[a-f0-9]{64}$/.test(token)) url.searchParams.set('token', token)
+  return NextResponse.redirect(url)
 }

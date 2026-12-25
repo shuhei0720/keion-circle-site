@@ -41,9 +41,7 @@ export async function cleanUpTestData(): Promise<void> {
   await prisma.post.deleteMany({ where: { userId: { in: ids } } })
   await prisma.activitySchedule.deleteMany({ where: { userId: { in: ids } } })
   await prisma.event.deleteMany({ where: { userId: { in: ids } } })
-  const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { email: true } })
-  const emails = users.map((u) => u.email).filter((e): e is string => e !== null)
-  await prisma.verificationToken.deleteMany({ where: { identifier: { in: [...emails, ...emails.map((e) => `reset:${e}`)] } } })
+  await prisma.verificationToken.deleteMany({ where: { identifier: { in: ids.flatMap((id) => [`verify:${id}`, `reset:${id}`]) } } })
   await prisma.user.deleteMany({ where: { id: { in: ids } } })
 }
 

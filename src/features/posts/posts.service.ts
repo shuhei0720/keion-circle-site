@@ -8,7 +8,7 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { removeImages, removeVideos } from '@/features/media/media.service'
+import { removePostImages, removeVideos } from '@/features/media/media.service'
 import { buildReportDraft, excerpt, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
 import {
   addLike,
@@ -119,7 +119,7 @@ export async function deletePostAsAdmin(actor: Actor, id: string): Promise<{ rem
 export async function cleanUpPostMedia(urls: string[]): Promise<void> {
   const unused = await filterUnusedMedia(urls)
   const { images, videos } = splitMediaByStore(unused, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
-  await removeImages(images)
+  await removePostImages(images)
   await removeVideos(videos)
 }
 

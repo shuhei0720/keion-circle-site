@@ -157,7 +157,16 @@ export function googleCalendarUrl(item: { title: string; date: Date; location: s
   return `https://calendar.google.com/calendar/render?${params.toString()}`
 }
 
-const icsEscape = (value: string) => value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1')
+/**
+ * iCalendar の値にする。改行は、CR だけ・CRLF も含めて「\\n」に直す
+ * （CR を行の区切りと読むカレンダーアプリで、題名に混ぜた行が別の項目として読まれないようにする）。
+ */
+const icsEscape = (value: string) =>
+  value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n?|\n/g, '\\n')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/([,;])/g, '\\$1')
 
 /** 端末のカレンダーに取り込めるファイル（iCalendar）の中身 */
 export function buildIcs(item: { id: string; title: string; date: Date; location: string | null }, detailUrl: string, now: Date): string {

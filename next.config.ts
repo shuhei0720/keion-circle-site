@@ -33,16 +33,11 @@ const nextConfig: NextConfig = {
     imageSizes: [96, 240],
     deviceSizes: [480, 828, 1200, 2048],
     qualities: [75],
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '*.supabase.co',
-        pathname: '/storage/v1/object/public/**',
-      },
-      ...(source
-        ? [{ protocol: source.protocol, hostname: source.hostname, port: source.port, pathname: '/storage/v1/object/public/**' }]
-        : []),
-    ],
+    // 変換するのは、自分の保存先に置いた写真だけ（よその Supabase の画像を変換させて、変換の枠を使われないようにする）。
+    // 保存先が設定されていないときだけ、Supabase 全体を許す（ビルド時に設定を渡し忘れても、写真が出なくならないように）
+    remotePatterns: source
+      ? [{ protocol: source.protocol, hostname: source.hostname, port: source.port, pathname: '/storage/v1/object/public/**' }]
+      : [{ protocol: 'https', hostname: '*.supabase.co', pathname: '/storage/v1/object/public/**' }],
     // 保存先がローカルの代役のとき（開発・テスト）だけ、ローカルのアドレスからの取得を許す
     dangerouslyAllowLocalIP: source?.local ?? false,
   },

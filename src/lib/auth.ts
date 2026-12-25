@@ -4,6 +4,14 @@ import CredentialsProvider from "next-auth/providers/credentials"
 import { prisma } from "@/lib/prisma"
 import bcrypt from "bcryptjs"
 import { log } from "@/lib/logging/logger"
+import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from "@/lib/login-guard"
+import { findUserIdByEmail } from "@/lib/user-email"
+
+/**
+ * 登録のないメールアドレスでも、パスワードの照合と同じだけ時間を掛けるための値
+ * （応答の速さから「登録があるかどうか」を探られないようにする）。だれのパスワードでもない。
+ */
+const DUMMY_PASSWORD_HASH = "$2b$10$moZgDx.Wt4H8luhxBgsTfOWvWXr3yeNbIolL6cujNigMGHBm0l8tG"
 
 /**
  * NextAuth v5 認証設定
@@ -30,40 +38,32 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" }
       },
-      async authorize(credentials) {
-        
-        if (!credentials?.email || !credentials?.password) {
+      async authorize(credentials, request) {
+        if (typeof credentials?.email !== "string" || typeof credentials?.password !== "string") return null
+        const email = credentials.email.trim()
+        const password = credentials.password
+        if (!email || !password) return null
+
+        // 続けて失敗している相手は、パスワードを確かめる前に止める（総当たりを防ぐ）
+        const address = clientAddress(request.headers)
+        const now = new Date()
+        if (await isLoginBlocked(email, address, now)) return null
+
+        const id = await findUserIdByEmail(email)
+        const user = id
+          ? await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, password: true, emailVerified: true } })
+          : null
+
+        // 登録が無い・パスワードが無い人でも、同じだけ時間を掛けて照合する
+        const matches = await bcrypt.compare(password, user?.password ?? DUMMY_PASSWORD_HASH)
+        // メールアドレスの確認が済んでいない人は、ログインできない
+        if (!user?.password || !user.emailVerified || !matches) {
+          await recordLoginFailure(email, address, now)
           return null
         }
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
-          select: { id: true, email: true, password: true, role: true, emailVerified: true }
-        })
-
-        if (!user || !user.password) {
-          return null
-        }
-
-        // メールアドレス検証チェック
-        if (!user.emailVerified) {
-          return null
-        }
-
-        const isPasswordValid = await bcrypt.compare(
-          credentials.password as string,
-          user.password
-        )
-
-        if (!isPasswordValid) {
-          return null
-        }
-
-        const result = {
-          id: user.id,
-          email: user.email,
-        }
-        return result
+        await clearLoginFailures(email, address)
+        return { id: user.id, email: user.email }
       }
     })
   ],
@@ -105,29 +105,29 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return baseUrl
     },
     async signIn({ user, account }) {
-      
       if (account?.provider === "google" && user.email) {
         try {
-          let dbUser = await prisma.user.findUnique({
-            where: { email: user.email }
-          })
-
-          if (!dbUser) {
-            dbUser = await prisma.user.create({
+          const id = await findUserIdByEmail(user.email)
+          if (!id) {
+            await prisma.user.create({
               data: {
                 email: user.email,
                 name: user.name || user.email.split('@')[0],
                 role: "member",
                 emailVerified: new Date(), // Google認証済みなので検証済み
                 emailNotifications: true, // デフォルトで通知を有効化
-              }
+              },
+              select: { id: true },
             })
-          } else if (!dbUser.emailVerified) {
-            // 既存ユーザーでemailVerifiedがnullの場合、検証済みに更新
-            await prisma.user.update({
-              where: { email: user.email },
-              data: { emailVerified: new Date() }
-            })
+            return true
+          }
+          const dbUser = await prisma.user.findUnique({ where: { id }, select: { emailVerified: true } })
+          if (dbUser && !dbUser.emailVerified) {
+            // メールアドレスの確認が済んでいない登録は、だれが作ったものか分からない
+            // （他人のメールアドレスで先に登録しておく、という乗っ取りがありうる）。
+            // Google で本人と確かめられたので確認済みにし、登録のときのパスワードは捨てる。
+            // パスワードでもログインしたい人は「パスワードを忘れたとき」から決め直せる。
+            await prisma.user.update({ where: { id }, data: { emailVerified: new Date(), password: null } })
           }
         } catch (error) {
           log.error('auth.googleSignIn', error)
@@ -137,39 +137,42 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return true
     },
     async jwt({ token, user }) {
-      
       // 初回ログイン時（userが存在する）
       if (user?.email) {
-        const dbUser = await prisma.user.findUnique({
-          where: { email: user.email },
-          select: { id: true, role: true }
-        })
-        
+        const id = await findUserIdByEmail(user.email)
+        const dbUser = id
+          ? await prisma.user.findUnique({ where: { id }, select: { id: true, role: true, passwordChangedAt: true } })
+          : null
+
         if (dbUser) {
           token.sub = dbUser.id
           token.role = dbUser.role
+          // このログインの時点での「パスワードを変えた日時」。あとで変えられたら、このログインは無効になる
+          token.pwdAt = dbUser.passwordChangedAt?.getTime() ?? 0
         }
       }
-      
+
       return token
     },
     async session({ session, token }) {
-      
       if (token.sub) {
         // データベースから最新のユーザー情報を取得
         const dbUser = await prisma.user.findUnique({
           where: { id: token.sub },
-          select: { id: true, name: true, email: true, role: true }
+          select: { id: true, name: true, email: true, role: true, passwordChangedAt: true }
         })
-        
-        if (dbUser) {
+
+        // ログインのあとにパスワードが変えられていたら、ログインしていない扱いにする
+        // （id を入れなければ、getCurrentUser は未ログインと判定する）。
+        // パスワードを盗まれた人が再設定したときに、盗んだ側のログインも切れるようにするため。
+        if (dbUser && isLoginStillValid(dbUser.passwordChangedAt, token.pwdAt)) {
           session.user.id = dbUser.id
           session.user.name = dbUser.name || null
           session.user.email = dbUser.email || ''
           session.user.role = dbUser.role
         }
       }
-      
+
       return session
     },
   },

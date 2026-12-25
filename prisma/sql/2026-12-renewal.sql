@@ -13,6 +13,17 @@ BEGIN;
 ALTER TABLE "Post" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'published';
 ALTER TABLE "ActivityParticipant" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'yes';
 ALTER TABLE "EventParticipant" ADD COLUMN IF NOT EXISTS "status" TEXT NOT NULL DEFAULT 'yes';
+-- パスワードを変えたら、それより前のログインを無効にするための列（既存の行は NULL のまま＝いまのログインは切れない）
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "passwordChangedAt" TIMESTAMP(3);
+
+-- 回数制限（ログインの連続失敗など）
+CREATE TABLE IF NOT EXISTS "RateLimit" (
+    "key" TEXT NOT NULL,
+    "count" INTEGER NOT NULL,
+    "resetAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "RateLimit_pkey" PRIMARY KEY ("key")
+);
 
 -- 日程調整
 CREATE TABLE IF NOT EXISTS "Poll" (
@@ -104,5 +115,15 @@ BEGIN
     ALTER TABLE "PollAnswer" ADD CONSTRAINT "PollAnswer_optionId_fkey" FOREIGN KEY ("optionId") REFERENCES "PollOption"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+
+-- 新しいテーブルは、Supabase の公開 API（匿名キー）からは読み書きできないようにする。
+-- 行レベルセキュリティを有効にして、ポリシーを1つも作らない＝アプリ（テーブルの所有者として接続する Prisma）だけが使える。
+-- 既存のテーブルの設定は変えない（確認の手順は docs/release/2026-12-renewal.md）。
+ALTER TABLE "Poll" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PollOption" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PollResponse" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "PollAnswer" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "VideoAsset" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "RateLimit" ENABLE ROW LEVEL SECURITY;
 
 COMMIT;

@@ -57,8 +57,19 @@ console.log(`データベース: ${databaseHost}`)
 console.log(`動画の保存先: ${publicBase}`)
 console.log(args.apply ? 'モード: 変換して登録する（--apply）' : 'モード: 一覧を出すだけ（何も変更しません。実行するには --apply）')
 
-if (args.apply && !isLocalDatabaseUrl(process.env.DATABASE_URL) && args.confirmHost !== databaseHost) {
-  throw new Error(`ローカル以外のデータベースです。実行するには --confirm-host=${databaseHost} を付けてください（先にバックアップを取ること）`)
+// データベースだけでなく、動画の保存先もローカル（保存先の代役）であることを確かめる。
+// 「データベースは手元、保存先は本番」の組み合わせで、確認なしに本番のバケットへ書き込まないため
+const storageIsLocal = (() => {
+  try {
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(process.env.R2_ENDPOINT ?? '').hostname)
+  } catch {
+    return false
+  }
+})()
+if (args.apply && (!isLocalDatabaseUrl(process.env.DATABASE_URL) || !storageIsLocal) && args.confirmHost !== databaseHost) {
+  throw new Error(
+    `データベースか動画の保存先が、ローカルではありません。実行するには --confirm-host=${databaseHost} を付けてください（先にバックアップを取ること）`
+  )
 }
 
 const prisma = new PrismaClient()

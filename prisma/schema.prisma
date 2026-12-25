@@ -49,6 +49,7 @@ model User {
   instruments          String? // 演奏できる楽器リスト（JSON文字列形式）
   role                 String                @default("member") // site_admin, admin, member
   emailNotifications   Boolean               @default(true) // メール通知の有効/無効
+  passwordChangedAt    DateTime? // パスワードを決めた・変えた日時。これより前のログインは無効にする
   accounts             Account[]
   sessions             Session[]
   posts                Post[]
@@ -66,12 +67,20 @@ model User {
   PollResponse         PollResponse[]
 }
 
+// identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
 model VerificationToken {
   identifier String
   token      String   @unique
   expires    DateTime
 
   @@unique([identifier, token])
+}
+
+// 回数制限（ログインの連続失敗など）。key は、メールアドレスや IP アドレスが分からない形（ハッシュ）で持つ
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
 }
 
 // 投稿機能

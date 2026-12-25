@@ -139,7 +139,9 @@ describe('下書きと公開', () => {
 })
 
 describe('写真・動画の片付け', () => {
-  const image = (name: string) => `${imagePublicBase()}/event-reports/${name}.jpg`
+  // サーバーが付ける名前と同じ形（13桁の時刻 - 12桁の16進数）
+  const imageNames: Record<string, string> = { keep: 'aaaaaaaaaaa1', drop: 'aaaaaaaaaaa2', added: 'aaaaaaaaaaa3', one: 'aaaaaaaaaaa4' }
+  const image = (name: string) => `${imagePublicBase()}/event-reports/1766620800000-${imageNames[name]}.jpg`
   const video = (name: string) => `${videoPublicBase()}/videos/1766620800000-${name}.mp4`
 
   it('更新で外した写真・動画だけを、片付けの対象として返す', async () => {

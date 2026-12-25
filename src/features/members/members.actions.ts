@@ -4,7 +4,7 @@ import { after } from 'next/server'
 import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
 import type { FormState } from '@/lib/form-state'
 import { requireUser } from '@/lib/session'
-import { removeImages } from '@/features/media/media.service'
+import { removeAvatarImages } from '@/features/media/media.service'
 import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile } from './members.service'
 
 export async function saveProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -29,7 +29,7 @@ export async function saveAvatarAction(url: string): Promise<FormState> {
   try {
     const { previousUrl } = await saveOwnAvatar(user, url)
     // 前のアイコンは、応答を返したあとで保存先から消す
-    if (previousUrl) after(() => removeImages([previousUrl]))
+    if (previousUrl) after(() => removeAvatarImages([previousUrl]))
   } catch (err) {
     return actionError('members.saveAvatar', err)
   }
@@ -41,7 +41,7 @@ export async function removeAvatarAction(): Promise<void> {
   const user = await requireUser('/profile')
   await runButtonAction('members.removeAvatar', async () => {
     const { previousUrl } = await removeOwnAvatar(user)
-    if (previousUrl) after(() => removeImages([previousUrl]))
+    if (previousUrl) after(() => removeAvatarImages([previousUrl]))
   })
 }
 
@@ -71,7 +71,7 @@ export async function removeUserAction(userId: string, _prev: FormState): Promis
   const user = await requireUser('/users/manage')
   try {
     const { avatarUrl } = await removeUser(user, userId)
-    if (avatarUrl) after(() => removeImages([avatarUrl]))
+    if (avatarUrl) after(() => removeAvatarImages([avatarUrl]))
   } catch (err) {
     return actionError('members.removeUser', err)
   }

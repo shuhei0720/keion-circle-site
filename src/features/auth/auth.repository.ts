@@ -1,21 +1,30 @@
 // 登録・ログインまわりのデータベースの読み書き。
 import { prisma } from '@/lib/prisma'
+import { findUserIdByEmail } from '@/lib/user-email'
 
-export async function findUserForAuth(email: string) {
-  return prisma.user.findUnique({ where: { email }, select: { id: true, password: true, emailVerified: true } })
+/** メールアドレスから利用者を探す（大文字・小文字の違いは同じ人として扱う） */
+export async function findUserForAuth(email: string): Promise<{ id: string; email: string; emailVerified: Date | null } | null> {
+  const id = await findUserIdByEmail(email)
+  if (!id) return null
+  const user = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true, emailVerified: true } })
+  return user?.email ? { id: user.id, email: user.email, emailVerified: user.emailVerified } : null
 }
 
-export async function createUser(data: { name: string; email: string; passwordHash: string }): Promise<string> {
+/** 登録の途中の利用者を作る。パスワードは、メールのリンクを開いたあとで決めるので、まだ持たない */
+export async function createPendingUser(data: { name: string; email: string }): Promise<string> {
   const user = await prisma.user.create({
-    data: { name: data.name, email: data.email, password: data.passwordHash, role: 'member', emailVerified: null, emailNotifications: true },
+    data: { name: data.name, email: data.email, password: null, role: 'member', emailVerified: null, emailNotifications: true },
     select: { id: true },
   })
   return user.id
 }
 
-/** まだメール確認が済んでいない人の、名前とパスワードを登録し直す */
-export async function replaceUnverifiedUser(id: string, data: { name: string; passwordHash: string }): Promise<void> {
-  await prisma.user.updateMany({ where: { id, emailVerified: null }, data: { name: data.name, password: data.passwordHash } })
+/**
+ * 登録の途中の人が、登録し直したときに名前を入れ替える。
+ * 以前の方式で保存されていたパスワードは捨てる（だれが決めたものか分からないため）。
+ */
+export async function renamePendingUser(id: string, name: string): Promise<void> {
+  await prisma.user.updateMany({ where: { id, emailVerified: null }, data: { name, password: null } })
 }
 
 export async function findTokenExpiry(identifier: string): Promise<Date | null> {
@@ -24,30 +33,34 @@ export async function findTokenExpiry(identifier: string): Promise<Date | null> 
 }
 
 /** 同じ宛先の古いトークンを消して、新しいトークンを保存する */
-export async function replaceToken(identifier: string, token: string, expires: Date): Promise<void> {
+export async function replaceToken(identifier: string, tokenHash: string, expires: Date): Promise<void> {
   await prisma.$transaction([
     prisma.verificationToken.deleteMany({ where: { identifier } }),
-    prisma.verificationToken.create({ data: { identifier, token, expires } }),
+    prisma.verificationToken.create({ data: { identifier, token: tokenHash, expires } }),
   ])
 }
 
-export async function findToken(token: string) {
-  return prisma.verificationToken.findUnique({ where: { token }, select: { identifier: true, expires: true } })
+export async function findToken(tokenHash: string) {
+  return prisma.verificationToken.findUnique({ where: { token: tokenHash }, select: { identifier: true, expires: true } })
 }
 
-export async function deleteToken(token: string): Promise<void> {
-  await prisma.verificationToken.deleteMany({ where: { token } })
+export async function deleteToken(tokenHash: string): Promise<void> {
+  await prisma.verificationToken.deleteMany({ where: { token: tokenHash } })
 }
 
-export async function markEmailVerified(email: string, now: Date): Promise<boolean> {
-  const result = await prisma.user.updateMany({ where: { email }, data: { emailVerified: now } })
-  return result.count > 0
+export async function deleteTokensFor(identifier: string): Promise<void> {
+  await prisma.verificationToken.deleteMany({ where: { identifier } })
 }
 
-/** パスワードを更新する。再設定のメールを受け取れた＝メールアドレスの持ち主なので、未確認なら確認済みにする */
-export async function updatePassword(email: string, passwordHash: string, now: Date): Promise<boolean> {
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, emailVerified: true } })
-  if (!user) return false
-  await prisma.user.update({ where: { id: user.id }, data: { password: passwordHash, emailVerified: user.emailVerified ?? now } })
-  return true
+/**
+ * パスワードを決める（登録の完了・再設定の両方）。
+ * メールのリンクを開けた＝メールアドレスの持ち主なので、未確認なら確認済みにする。
+ * 変えた日時を残し、それより前のログインを無効にする。
+ * @returns 利用者のメールアドレス。利用者がいなければ null
+ */
+export async function setPassword(userId: string, passwordHash: string, now: Date): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } })
+  if (!user?.email) return null
+  await prisma.user.update({ where: { id: userId }, data: { password: passwordHash, emailVerified: user.emailVerified ?? now, passwordChangedAt: now } })
+  return user.email
 }

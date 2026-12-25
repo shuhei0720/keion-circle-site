@@ -19,9 +19,22 @@ afterAll(async () => {
 })
 
 describe('日程調整の作成と回答', () => {
+  it('メンバーが続けて作れるのは1日に5件まで（作るたびに全員へメールが届くため）。管理者には上限が無い', async () => {
+    const member = await createTestUser('member')
+    for (let i = 0; i < 5; i++) await createPollAsMember(member, pollInput({ title: `連続 ${i + 1}` }), new Date())
+    await expect(createPollAsMember(member, pollInput({ title: '6件目' }), new Date())).rejects.toThrow('1日に5件まで')
+    // 24時間たてば、また作れる
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000 + 60_000)
+    await expect(createPollAsMember(member, pollInput({ title: '翌日' }), tomorrow)).resolves.toEqual(expect.any(String))
+
+    const admin = await createTestUser('admin')
+    for (let i = 0; i < 6; i++) await createPollAsMember(admin, pollInput({ title: `管理者 ${i + 1}` }), new Date())
+    expect((await listPolls(admin)).filter((p) => p.createdBy?.id === admin.id)).toHaveLength(6)
+  })
+
   it('メンバーが作れる。候補は日時の早い順に並ぶ', async () => {
     const member = await createTestUser('member')
-    const id = await createPollAsMember(member, pollInput({ options: ['2027-03-14T13:00', '2027-03-06T19:00'] }))
+    const id = await createPollAsMember(member, pollInput({ options: ['2027-03-14T13:00', '2027-03-06T19:00'] }), new Date())
     const poll = await getPoll(member, id)
     expect(poll.status).toBe('open')
     expect(poll.createdBy?.id).toBe(member.id)
@@ -30,7 +43,7 @@ describe('日程調整の作成と回答', () => {
 
   it('何度でも答え直せる（同じ人の回答は1件のまま）', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     const [a, b, c] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'maybe', [c.id]: 'no' }, '遅れます')
     await answerPoll(owner, id, { [a.id]: 'no', [b.id]: 'yes', [c.id]: 'yes' }, '')
@@ -42,7 +55,7 @@ describe('日程調整の作成と回答', () => {
 
   it('回答を取り消すと、未回答に戻る', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     const [a] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes' }, '')
     expect((await listPolls(owner)).find((p) => p.id === id)?.answeredByViewer).toBe(true)
@@ -52,15 +65,15 @@ describe('日程調整の作成と回答', () => {
 
   it('ほかの日程調整の候補には答えられない', async () => {
     const owner = await createTestUser('member')
-    const first = await createPollAsMember(owner, pollInput())
-    const second = await createPollAsMember(owner, pollInput({ title: '別の日程調整' }))
+    const first = await createPollAsMember(owner, pollInput(), new Date())
+    const second = await createPollAsMember(owner, pollInput({ title: '別の日程調整' }), new Date())
     const foreign = (await getPoll(owner, second)).options[0]
     await expect(answerPoll(owner, first, { [foreign.id]: 'yes' }, '')).rejects.toThrow(ValidationError)
   })
 
   it('候補を編集しても、残した候補への回答は消えない', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     const [a, b, c] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'maybe', [c.id]: 'no' }, '')
     // 2番目の候補を外し、新しい候補を足す
@@ -78,7 +91,7 @@ describe('日程の確定', () => {
     const yes = await createTestUser('member', { name: '参加の人' })
     const maybe = await createTestUser('member', { name: '未定の人' })
     const no = await createTestUser('member', { name: '不参加の人' })
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     const [first, second] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [first.id]: 'no', [second.id]: 'yes' }, '')
     await answerPoll(yes, id, { [second.id]: 'yes' }, '')
@@ -158,7 +171,7 @@ describe('中止と再開', () => {
   it('中止すると回答できなくなり、再開すると答えられる', async () => {
     const owner = await createTestUser('member')
     const other = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     const [a] = (await getPoll(owner, id)).options
     await cancelPoll(owner, id)
     await expect(answerPoll(other, id, { [a.id]: 'yes' }, '')).rejects.toThrow(ValidationError)
@@ -170,7 +183,7 @@ describe('中止と再開', () => {
   it('ほかのメンバーは中止できない', async () => {
     const owner = await createTestUser('member')
     const other = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput())
+    const id = await createPollAsMember(owner, pollInput(), new Date())
     await expect(cancelPoll(other, id)).rejects.toThrow(ForbiddenError)
   })
 })

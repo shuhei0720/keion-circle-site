@@ -112,6 +112,9 @@ export function attendanceFromAnswers(responses: Pick<PollResponseRow, 'user' | 
   })
 }
 
+/** メンバーが24時間に作れる日程調整の数（作るたびに全員へお知らせメールが届くため） */
+export const MAX_POLLS_PER_DAY = 5
+
 /**
  * 締切を過ぎているか（締切の日のうちは過ぎていない）。
  * @param now 現在の本来の時刻（`new Date()`）

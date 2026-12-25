@@ -2,23 +2,13 @@
  * @jest-environment node
  */
 import { ValidationError } from '@/lib/errors'
-import {
-  RESET_TOKEN_MS,
-  emailFromResetIdentifier,
-  isVerifyIdentifier,
-  parseEmail,
-  parsePassword,
-  parseSignUp,
-  resetIdentifier,
-  safeReturnPath,
-  sentRecently,
-} from '../auth.logic'
+import { RESET_TOKEN_MS, VERIFY_TOKEN_MS, linkIdentifier, parseEmail, parseLinkIdentifier, parsePassword, parseSignUp, safeReturnPath, sentRecently } from '../auth.logic'
 
-const signUp = (over: Record<string, unknown> = {}) => ({ name: ' 高橋 翔 ', email: ' sho@example.com ', password: 'password123', passwordConfirm: 'password123', ...over })
+const signUp = (over: Record<string, unknown> = {}) => ({ name: ' 高橋 翔 ', email: ' sho@example.com ', ...over })
 
 describe('parseSignUp', () => {
   it('名前とメールアドレスの前後の空白を取る', () => {
-    expect(parseSignUp(signUp())).toEqual({ name: '高橋 翔', email: 'sho@example.com', password: 'password123' })
+    expect(parseSignUp(signUp())).toEqual({ name: '高橋 翔', email: 'sho@example.com' })
   })
 
   it('メールアドレスの大文字・小文字は変えない（登録済みの人がログインできなくならないように）', () => {
@@ -31,9 +21,7 @@ describe('parseSignUp', () => {
     ['メールアドレスが空', { email: '' }, 'メールアドレスを入力してください'],
     ['メールアドレスに @ が無い', { email: 'sho.example.com' }, '形が正しくありません'],
     ['メールアドレスに空白がある', { email: 'sho @example.com' }, '形が正しくありません'],
-    ['パスワードが短い', { password: '1234567', passwordConfirm: '1234567' }, '8文字以上'],
-    ['確認用と一致しない', { passwordConfirm: 'password124' }, '一致しません'],
-    ['文字列でない値', { name: 1, email: {}, password: [] }, '名前を入力してください'],
+    ['文字列でない値', { name: 1, email: {} }, '名前を入力してください'],
   ])('%s ときはエラー', (_name, over, message) => {
     expect(() => parseSignUp(signUp(over))).toThrow(ValidationError)
     expect(() => parseSignUp(signUp(over))).toThrow(message)
@@ -62,23 +50,15 @@ describe('parseEmail', () => {
   })
 })
 
-describe('トークンの識別子', () => {
-  it('再設定用の識別子から、メールアドレスを取り出せる', () => {
-    expect(emailFromResetIdentifier(resetIdentifier('sho@example.com'))).toBe('sho@example.com')
+describe('リンクの識別子', () => {
+  it('種類と利用者の ID から作り、元に戻せる', () => {
+    expect(linkIdentifier('verify', 'cmabc123')).toBe('verify:cmabc123')
+    expect(parseLinkIdentifier(linkIdentifier('reset', 'cmabc123'))).toEqual({ kind: 'reset', userId: 'cmabc123' })
+    expect(parseLinkIdentifier('verify:cmabc123')).toEqual({ kind: 'verify', userId: 'cmabc123' })
   })
 
-  it('メール確認用のトークンでは、パスワードを再設定できない', () => {
-    expect(emailFromResetIdentifier('sho@example.com')).toBeNull()
-  })
-
-  it('再設定用のトークンでは、メール確認を済ませられない', () => {
-    expect(isVerifyIdentifier(resetIdentifier('sho@example.com'))).toBe(false)
-    expect(isVerifyIdentifier('sho@example.com')).toBe(true)
-  })
-
-  it('メールアドレスの中に reset: があっても、先頭だけを見る', () => {
-    expect(emailFromResetIdentifier('reset:reset:a@example.com')).toBe('reset:a@example.com')
-    expect(emailFromResetIdentifier('reset:')).toBeNull()
+  it.each(['sho@example.com', 'reset:sho@example.com', 'verify:', 'reset:a:b', 'other:cmabc123', ''])('この形でないもの %p は読まない（以前の、メールアドレスで作った識別子を含む）', (identifier) => {
+    expect(parseLinkIdentifier(identifier)).toBeNull()
   })
 })
 
@@ -98,6 +78,17 @@ describe('sentRecently', () => {
   it('トークンが無ければ、送れる', () => {
     expect(sentRecently(null, RESET_TOKEN_MS, now)).toBe(false)
   })
+
+  it('ちょうど2分たったら、送り直せる', () => {
+    expect(sentRecently(new Date(now.getTime() - 119_999 + RESET_TOKEN_MS), RESET_TOKEN_MS, now)).toBe(true)
+    expect(sentRecently(new Date(now.getTime() - 120_000 + RESET_TOKEN_MS), RESET_TOKEN_MS, now)).toBe(false)
+  })
+
+  it('有効時間の長いトークンが混ざっていても、「送ったばかり」が続かない（作った時刻が未来になる場合）', () => {
+    // 24時間有効のトークンを、1時間有効として逆算すると、作った時刻が23時間先になる
+    const expires = new Date(now.getTime() + VERIFY_TOKEN_MS)
+    expect(sentRecently(expires, RESET_TOKEN_MS, now)).toBe(false)
+  })
 })
 
 describe('safeReturnPath', () => {
@@ -105,6 +96,23 @@ describe('safeReturnPath', () => {
 
   it.each(['https://evil.example/', '//evil.example/', '/\\evil.example', 'javascript:alert(1)', 'posts', '', null, undefined, 42])('外部や不正な値 %p はホームにする', (value) => {
     expect(safeReturnPath(value)).toBe('/')
+  })
+
+  it.each([
+    ['タブを挟んだ「//」', '/\t/evil.example'],
+    ['改行を挟んだ「//」', '/\n/evil.example'],
+    ['復帰を挟んだ「//」', '/\r/evil.example'],
+    ['整えると「//」になるパス', '/.//evil.example'],
+    ['整えると「//」になるパス（..）', '/x/..//evil.example'],
+    ['途中のバックスラッシュ', '/posts\\..\\evil'],
+    ['NUL 文字', '/posts\u0000'],
+  ])('%s は、外部サイトの URL に化けるのでホームにする', (_name, value) => {
+    expect(safeReturnPath(value)).toBe('/')
+  })
+
+  it('整えたあとのパスを返す（「..」でログイン画面へ戻す細工も通さない）', () => {
+    expect(safeReturnPath('/posts/../schedule')).toBe('/schedule')
+    expect(safeReturnPath('/posts/../auth/signin')).toBe('/')
   })
 
   it('ログイン画面や登録画面には戻さない', () => {

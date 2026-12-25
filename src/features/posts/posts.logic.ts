@@ -1,6 +1,7 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
 import type { PostInput, PostSource, PostStatus } from './posts.types'
@@ -88,12 +89,18 @@ export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput 
     if (!extractYouTubeId(url)) throw new ValidationError(`YouTube の URL として読めません: ${url.slice(0, 80)}`)
   }
 
+  // すでに付いているもの（以前の形式の名前を含む）はそのまま通す。
+  // 新しく付けるものは、このサイトの保存先に、サーバーが付けた名前で置かれたものだけ
+  // （「?1」を足した別名や、ほかの人のアイコンを登録させない。登録できると、報告を消すときに実物まで消えてしまう）
   const existing = new Set(rules.existing ?? [])
-  const allowed = (url: string, base: string) => existing.has(url) || (base !== '' && url.startsWith(base.replace(/\/$/, '') + '/'))
+  const pathUnder = (url: string, base: string) => {
+    const prefix = base.replace(/\/$/, '') + '/'
+    return base !== '' && url.startsWith(prefix) ? url.slice(prefix.length) : null
+  }
   const images = unique(strings(raw.images))
-  if (images.some((url) => !allowed(url, rules.imageBase))) throw new ValidationError('写真の URL が正しくありません。もう一度アップロードしてください')
+  if (images.some((url) => !existing.has(url) && !isPostImagePath(pathUnder(url, rules.imageBase)))) throw new ValidationError('写真の URL が正しくありません。もう一度アップロードしてください')
   const videoUrls = unique(strings(raw.videoUrls))
-  if (videoUrls.some((url) => !allowed(url, rules.videoBase))) throw new ValidationError('動画の URL が正しくありません。もう一度アップロードしてください')
+  if (videoUrls.some((url) => !existing.has(url) && !isVideoKey(pathUnder(url, rules.videoBase)))) throw new ValidationError('動画の URL が正しくありません。もう一度アップロードしてください')
   if (images.length > 60) throw new ValidationError('写真は60枚までです')
   if (videoUrls.length > 20) throw new ValidationError('動画は20本までです')
 

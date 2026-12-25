@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
-import { deleteImage, saveImage } from '@/lib/image-storage'
+import { deleteImage, imagePathOf, saveImage } from '@/lib/image-storage'
 import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
 import {
@@ -23,7 +23,9 @@ import {
   checkUploadedParts,
   cleanVideoMeta,
   deletableVideoKeys,
+  isAvatarImagePath,
   isJpeg,
+  isPostImagePath,
   isVideoKey,
   posterKeyOf,
   sniffImageType,
@@ -137,15 +139,26 @@ export async function removeVideos(urls: string[]): Promise<void> {
   }
 }
 
-/** 使われなくなった写真を保存先から消す。失敗しても呼び出し元の処理は止めない */
-export async function removeImages(urls: string[]): Promise<void> {
+async function removeImages(urls: string[], isOurs: (path: unknown) => boolean): Promise<void> {
   for (const url of urls) {
+    // このサイトが付けた名前のファイルだけを消す。それ以外（以前の形式の名前、別の用途のファイル）には触らない
+    if (!isOurs(imagePathOf(url))) continue
     try {
       await deleteImage(url)
     } catch (err) {
       log.error('media.removeImage', err)
     }
   }
+}
+
+/** 使われなくなった活動報告の写真を、保存先から消す。失敗しても呼び出し元の処理は止めない */
+export function removePostImages(urls: string[]): Promise<void> {
+  return removeImages(urls, isPostImagePath)
+}
+
+/** 使われなくなったアイコンを、保存先から消す。失敗しても呼び出し元の処理は止めない */
+export function removeAvatarImages(urls: string[]): Promise<void> {
+  return removeImages(urls, isAvatarImagePath)
 }
 
 /** 管理者が動画を保存するための URL を返す */

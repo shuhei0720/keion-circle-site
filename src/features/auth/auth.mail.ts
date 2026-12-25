@@ -13,10 +13,10 @@ const escapeHtml = (value: string) =>
 export function buildAuthMail(kind: 'verify' | 'reset', token: string, baseUrl: string): AuthMail {
   if (kind === 'verify') {
     return {
-      subject: '【BOLD軽音】メールアドレスの確認',
-      lines: ['BOLD 軽音 メンバーサイトへの登録ありがとうございます。', '下のリンクを開くと、メールアドレスの確認が終わり、ログインできるようになります。'],
-      linkLabel: 'メールアドレスを確認する',
-      url: `${baseUrl}/api/auth/verify-email?token=${token}`,
+      subject: '【BOLD軽音】登録の確認',
+      lines: ['BOLD 軽音 メンバーサイトへの登録ありがとうございます。', '下のリンクを開いて、ログインに使うパスワードを決めると、登録が終わります。'],
+      linkLabel: 'パスワードを決めて、登録を完了する',
+      url: `${baseUrl}/auth/verify-email?token=${token}`,
       note: 'このリンクは24時間有効です。心当たりがない場合は、このメールを無視してください。',
     }
   }

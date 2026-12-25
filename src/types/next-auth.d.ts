@@ -17,5 +17,7 @@ declare module "next-auth/jwt" {
   interface JWT {
     id: string
     role: string
+    /** ログインした時点での、パスワードを変えた日時（ミリ秒）。変えたことが無ければ 0 */
+    pwdAt?: number
   }
 }

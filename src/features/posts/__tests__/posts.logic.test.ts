@@ -69,8 +69,8 @@ describe('parsePostInput', () => {
     title: ' 12月 定期練習 ',
     content: '本文\r\n2行目 ',
     youtubeUrls: ['https://youtu.be/aqz-KE-bpKQ'],
-    videoUrls: ['https://videos.example.com/videos/a.mp4'],
-    images: ['https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/a.jpg'],
+    videoUrls: ['https://videos.example.com/videos/1766620800000-abcdefgh.mp4'],
+    images: ['https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/1766620800000-0123456789ab.jpg'],
     participantIds: ['u1', 'u2', 'u1'],
     status: 'published',
   }
@@ -103,14 +103,24 @@ describe('parsePostInput', () => {
     [{ images: ['javascript:alert(1)'] }, '写真'],
     [{ images: ['https://abc.supabase.co/storage/v1/object/public/avatars-evil/a.jpg'] }, '写真'],
     [{ videoUrls: ['https://videos.example.com.evil.example/a.mp4'] }, '動画'],
+    // 保存先は合っていても、サーバーが付けた名前でないものは受け付けない
+    [{ images: ['https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/a.jpg'] }, '写真'],
+    [{ images: ['https://abc.supabase.co/storage/v1/object/public/avatars/avatars/cmuser123_1766620800000.jpg'] }, '写真'],
+    [{ images: ['https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/1766620800000-0123456789ab.jpg?1'] }, '写真'],
+    [{ images: ['https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/../avatars/1766620800000-0123456789ab.jpg'] }, '写真'],
+    [{ videoUrls: ['https://videos.example.com/videos/a.mp4'] }, '動画'],
+    [{ videoUrls: ['https://videos.example.com/videos/1766620800000-abcdefgh.mp4?x=1'] }, '動画'],
+    [{ videoUrls: ['https://videos.example.com/videos/1766620800000-abcdefgh-poster.jpg'] }, '動画'],
   ])('不正な入力 %p は拒否する', (override, message) => {
     expect(() => parsePostInput({ ...base, ...override }, rules)).toThrow(ValidationError)
     expect(() => parsePostInput({ ...base, ...override }, rules)).toThrow(message)
   })
 
-  it('編集前から付いていた URL は、いまの保存先と違っていても残せる', () => {
+  it('編集前から付いていた URL は、いまの保存先や名前の決まりと違っていても残せる', () => {
     const old = 'https://old-bucket.example.com/videos/old.mp4'
     expect(parsePostInput({ ...base, videoUrls: [old] }, { ...rules, existing: [old] }).videoUrls).toEqual([old])
+    const oldImage = 'https://abc.supabase.co/storage/v1/object/public/avatars/event-reports/IMG_0001.jpeg'
+    expect(parsePostInput({ ...base, images: [oldImage] }, { ...rules, existing: [oldImage] }).images).toEqual([oldImage])
   })
 
   it('配列でない値が来ても落ちない', () => {

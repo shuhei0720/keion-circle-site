@@ -48,11 +48,11 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
         </div>
       </form>
 
-      {state.unverifiedEmail && (
+      {state.pendingEmail && (
         <form action={resendAction} className="note" style={{ marginTop: 12 }}>
-          <input type="hidden" name="email" value={state.unverifiedEmail} />
+          <input type="hidden" name="email" value={state.pendingEmail} />
           {resend.saved ? (
-            <span role="status">確認メールを送りました。届いたメールのリンクを開いてください。</span>
+            <span role="status">確認メールを送りました。届いたメールのリンクを開いて、パスワードを決めてください。</span>
           ) : (
             <>
               メールが見つからないときは、送り直せます。 <SubmitButton className="btn btn-small" pendingLabel="送信中…">確認メールを送り直す</SubmitButton>

@@ -26,34 +26,13 @@ test.describe('マイページ', () => {
     await expect(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name })).toContainText('ベース、ドラム')
   })
 
-  test('アイコンの写真を変えて、消せる', async ({ page, browser }) => {
-    // 専用の利用者を登録して使う（共有の利用者のアイコンを書き換えない）
-    const email = `e2e-avatar-${Date.now().toString(36)}${E2E_SIGNUP_DOMAIN}`
-    await page.goto('/auth/signup')
-    await page.getByLabel('名前').fill('E2E アイコン')
-    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
-    await page.getByLabel('パスワード', { exact: true }).fill('password123')
-    await page.getByLabel('パスワード（確認）').fill('password123')
-    await page.getByRole('button', { name: '登録する' }).click()
-    await expect(page.getByRole('status').filter({ hasText: '確認メールを送りました' })).toBeVisible()
-
-    // メールの確認が済むまではログインできないので、サイト管理者の画面で登録を確かめたうえで、この利用者は消す
-    const admin = await (await browser.newContext()).newPage()
-    await loginAsSiteAdmin(admin)
-    await admin.goto('/users/manage')
-    const row = admin.getByRole('listitem').filter({ hasText: email })
-    await expect(row).toContainText('メール未確認')
-    acceptDialogs(admin)
-    await row.getByRole('button', { name: 'このユーザーを削除' }).click()
-    await expect(admin.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)
-    await admin.context().close()
-
-    // アイコンの変更は、プロフィール用の利用者で確かめ、最後に消して元に戻す
+  test('アイコンの写真を変えて、消せる', async ({ page }) => {
     await loginAs(page, 'profile')
     await page.goto('/profile')
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
     await expect(page.getByRole('button', { name: '写真を消す' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()
+    // 最後に消して、元の状態に戻す
     await page.getByRole('button', { name: '写真を消す' }).click()
     await expect(page.getByText('写真を選ぶ')).toBeVisible()
     await expect(page.getByRole('button', { name: '写真を消す' })).toHaveCount(0)
@@ -99,6 +78,28 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: 送る')
     await page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByRole('button', { name: '止める' }).click()
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: 送らない')
+  })
+
+  test('登録の途中の人は「メール未確認」と出て、削除できる', async ({ page, browser }) => {
+    // 登録だけして、メールのリンクは開かない人を作る
+    const email = `e2e-remove-${Date.now().toString(36)}${E2E_SIGNUP_DOMAIN}`
+    const visitor = await (await browser.newContext()).newPage()
+    await visitor.goto('/auth/signup')
+    await visitor.getByLabel('名前').fill('E2E 削除される人')
+    await visitor.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
+    await visitor.getByRole('button', { name: '確認メールを送る' }).click()
+    await expect(visitor.getByRole('status').filter({ hasText: '確認メールを送りました' })).toBeVisible()
+    await visitor.context().close()
+
+    await loginAsSiteAdmin(page)
+    await page.goto('/users/manage')
+    const row = page.getByRole('listitem').filter({ hasText: email })
+    await expect(row).toContainText('メール未確認')
+    acceptDialogs(page)
+    await row.getByRole('button', { name: 'このユーザーを削除' }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)
   })
 
   test('自分自身の役割の変更と削除は、操作が出ない', async ({ page }) => {

@@ -6,7 +6,6 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { googleSignInAction, signUpAction } from '../auth.actions'
-import { PASSWORD_MIN } from '../auth.logic'
 
 /** 新規登録のフォーム */
 export function SignUpForm() {
@@ -17,7 +16,7 @@ export function SignUpForm() {
         <p>
           <strong>確認メールを送りました。</strong>
         </p>
-        <p>届いたメールのリンクを開くと、登録が終わってログインできるようになります（リンクは24時間有効です）。</p>
+        <p>届いたメールのリンクを開いて、パスワードを決めると、登録が終わります（リンクは24時間有効です）。</p>
         <p className="meta">メールが届かないときは、迷惑メールのフォルダも確認してください。</p>
         <p>
           <Link href="/auth/signin">ログイン画面へ</Link>
@@ -46,23 +45,7 @@ export function SignUpForm() {
               </th>
               <td>
                 <input id="signup-email" name="email" type="email" required autoComplete="email" inputMode="email" />
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">
-                <label htmlFor="signup-password">パスワード</label>
-              </th>
-              <td>
-                <input id="signup-password" name="password" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
-                <span className="hint">{PASSWORD_MIN}文字以上</span>
-              </td>
-            </tr>
-            <tr>
-              <th scope="row">
-                <label htmlFor="signup-password-confirm">パスワード（確認）</label>
-              </th>
-              <td>
-                <input id="signup-password-confirm" name="passwordConfirm" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
+                <span className="hint">このアドレスに確認メールを送ります。パスワードは、メールのリンクを開いたあとで決めます。</span>
               </td>
             </tr>
           </tbody>
@@ -71,8 +54,8 @@ export function SignUpForm() {
           登録すると、<Link href="/terms">利用規約</Link>と<Link href="/privacy">プライバシーポリシー</Link>に同意したことになります。
         </p>
         <div className="button-row">
-          <SubmitButton className="btn btn-primary" pendingLabel="登録中…">
-            登録する
+          <SubmitButton className="btn btn-primary" pendingLabel="送信中…">
+            確認メールを送る
           </SubmitButton>
         </div>
       </form>
