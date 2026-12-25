@@ -1,0 +1,118 @@
+// 写真・動画まわりの純粋関数。
+
+/** 秒を `3:05` / `1:02:03` の表記にする */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return ''
+  const total = Math.round(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
+}
+
+/** バイト数を `12.3MB` / `1.2GB` の表記にする */
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)}GB`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)}MB`
+  return `${Math.max(1, Math.round(bytes / 1024))}KB`
+}
+
+/** 長辺が max を超えるときだけ、縦横比を保って縮める */
+export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
+  const longest = Math.max(width, height)
+  if (longest <= max || longest === 0) return { width, height }
+  const scale = max / longest
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+/** 残り時間の目安（`約3分` / `1分未満`） */
+export function formatRemaining(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return ''
+  if (seconds < 60) return '1分未満'
+  if (seconds < 3600) return `約${Math.ceil(seconds / 60)}分`
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.ceil((seconds % 3600) / 60)
+  return minutes === 60 ? `約${hours + 1}時間` : `約${hours}時間${minutes}分`
+}
+
+/** 動画の保存キーの形（サーバーが作ったものだけを受け付ける） */
+const VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{8,16}\.(mp4|mov|m4v|webm)$/
+
+export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm'] as const
+export type VideoExtension = (typeof VIDEO_EXTENSIONS)[number]
+
+const VIDEO_CONTENT_TYPES: Record<VideoExtension, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+}
+
+export function isVideoKey(value: unknown): value is string {
+  return typeof value === 'string' && VIDEO_KEY_PATTERN.test(value)
+}
+
+/** ファイル名から、受け付ける動画の拡張子を取り出す。対象外なら null */
+export function videoExtensionOf(fileName: string): VideoExtension | null {
+  const ext = /\.([A-Za-z0-9]+)$/.exec(fileName)?.[1].toLowerCase()
+  return (VIDEO_EXTENSIONS as readonly string[]).includes(ext ?? '') ? (ext as VideoExtension) : null
+}
+
+export function videoContentType(ext: VideoExtension): string {
+  return VIDEO_CONTENT_TYPES[ext]
+}
+
+/** 動画の保存キーを作る（時刻と乱数は外から渡す） */
+export function buildVideoKey(now: Date, random: string, ext: VideoExtension): string {
+  return `videos/${String(now.getTime()).padStart(13, '0')}-${random}.${ext}`
+}
+
+/** 動画のキーに対応する、静止画の保存キー */
+export function posterKeyOf(videoKey: string): string {
+  return videoKey.replace(/\.[a-z0-9]+$/, '-poster.jpg')
+}
+
+/** 1パートの大きさ（8MiB）と、送れるパート数の上限（8GiB ぶん） */
+export const UPLOAD_PART_BYTES = 8 * 1024 * 1024
+export const MAX_UPLOAD_PARTS = 1024
+
+/**
+ * 送信済みのパートが、完了してよい並びかを確かめる。
+ * 1 から連番で、最後以外はすべて同じ大きさであること。問題があれば理由を返す。
+ */
+export function checkUploadedParts(parts: { partNumber: number; size: number }[]): string | null {
+  if (parts.length === 0) return 'データが届いていません'
+  if (parts.length > MAX_UPLOAD_PARTS) return '動画が大きすぎます'
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i].partNumber !== i + 1) return `データの一部が届いていません（${i + 1} 番目）`
+    if (i < parts.length - 1 && parts[i].size !== UPLOAD_PART_BYTES) return `データの大きさが正しくありません（${i + 1} 番目）`
+  }
+  if (parts.at(-1)!.size > UPLOAD_PART_BYTES || parts.at(-1)!.size <= 0) return 'データの大きさが正しくありません（末尾）'
+  return null
+}
+
+/** JPEG のデータかどうか（先頭の印で判定する） */
+export function isJpeg(bytes: Uint8Array): boolean {
+  return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+}
+
+/** 画像の種類を、中身の先頭から判定する。対応していなければ null */
+export function sniffImageType(bytes: Uint8Array): { contentType: string; ext: string } | null {
+  if (isJpeg(bytes)) return { contentType: 'image/jpeg', ext: 'jpg' }
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return { contentType: 'image/png', ext: 'png' }
+  if (bytes.length > 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    return { contentType: 'image/webp', ext: 'webp' }
+  }
+  if (bytes.length > 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return { contentType: 'image/gif', ext: 'gif' }
+  return null
+}
+
+/** 動画の付帯情報として受け取った数値を、妥当な範囲に丸める。おかしな値は null */
+export function cleanVideoMeta(raw: { width?: unknown; height?: unknown; duration?: unknown }): { width: number | null; height: number | null; duration: number | null } {
+  const int = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? Math.round(v) : null)
+  const width = int(raw.width, 16384)
+  const height = int(raw.height, 16384)
+  const duration = typeof raw.duration === 'number' && Number.isFinite(raw.duration) && raw.duration > 0 && raw.duration <= 24 * 3600 ? Math.round(raw.duration * 10) / 10 : null
+  return { width: width && height ? width : null, height: width && height ? height : null, duration }
+}
