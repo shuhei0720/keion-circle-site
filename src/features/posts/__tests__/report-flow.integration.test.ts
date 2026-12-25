@@ -17,6 +17,8 @@ import {
 } from '../posts.service'
 
 const now = new Date('2027-04-01T03:00:00Z')
+// 出欠は、予定（3月20日）の前に答える
+const beforeEvent = new Date('2027-03-10T03:00:00Z')
 
 const scheduleInput = (over: Record<string, unknown> = {}) => ({
   kind: 'activity',
@@ -51,9 +53,9 @@ describe('開催後の報告づくり', () => {
     const maybe = await createTestUser('member', { name: '未定の人' })
     const absent = await createTestUser('member', { name: '欠席した人' })
     const schedule = await createScheduleAsAdmin(admin, scheduleInput())
-    await answerAttendance(going, 'activity', schedule.id, 'yes')
-    await answerAttendance(maybe, 'activity', schedule.id, 'maybe')
-    await answerAttendance(absent, 'activity', schedule.id, 'no')
+    await answerAttendance(going, 'activity', schedule.id, 'yes', beforeEvent)
+    await answerAttendance(maybe, 'activity', schedule.id, 'maybe', beforeEvent)
+    await answerAttendance(absent, 'activity', schedule.id, 'no', beforeEvent)
 
     const draft = await getReportDraft(admin, 'activity', schedule.id)
     expect(draft.title).toBe('3月20日 結合テストの定期練習 活動報告')

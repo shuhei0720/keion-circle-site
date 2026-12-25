@@ -79,7 +79,6 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
                       {formatWallClock(option.startsAt, 'time')}
                     </th>
                   ))}
-                  <th scope="col">ひとこと</th>
                 </tr>
               </thead>
               <tbody>
@@ -96,12 +95,23 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
                         </td>
                       )
                     })}
-                    <td style={{ fontSize: 13, minWidth: '8em' }}>{response.comment}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {/* ひとことは、表の列にすると狭い画面で読めなくなるので、表の下に並べる */}
+          {poll.responses.some((response) => response.comment) && (
+            <ul className="line-list" aria-label="ひとこと" style={{ marginTop: 8 }}>
+              {poll.responses
+                .filter((response) => response.comment)
+                .map((response) => (
+                  <li key={response.user.id}>
+                    <span className="meta">{displayName(response.user)}:</span> {response.comment}
+                  </li>
+                ))}
+            </ul>
+          )}
         </>
       )}
     </>

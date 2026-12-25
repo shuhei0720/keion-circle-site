@@ -1,7 +1,6 @@
 import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
-import { instantToWallClock } from '@/lib/wallclock'
 import { buildHomeView, todoCount } from '@/features/home/home.logic'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
@@ -44,8 +43,7 @@ export default async function HomePage() {
 
   const [schedules, polls] = await Promise.all([listSchedules(user), listPolls(user)])
   const admin = isAdminRole(user.role)
-  const { todo, upcoming } = buildHomeView(schedules, polls, admin, instantToWallClock(new Date()))
-  const answered = upcoming.filter((item) => item.myStatus !== null)
+  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, new Date())
 
   return (
     <>
@@ -85,6 +83,22 @@ export default async function HomePage() {
         </>
       )}
 
+      {todo.pollsToDecide.length > 0 && (
+        <>
+          <p className="note">
+            <strong>日程を決めてください。</strong>回答の締切を過ぎた日程調整があります。
+          </p>
+          <ul className="line-list">
+            {todo.pollsToDecide.map((poll) => (
+              <li key={poll.id}>
+                <Link href={`/polls/${poll.id}/decide`}>{poll.title}</Link>
+                <span className="meta">　回答 {poll.responseCount}名</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {todo.reportsToWrite.length > 0 && (
         <>
           <p className="note">
@@ -98,11 +112,11 @@ export default async function HomePage() {
         </>
       )}
 
-      {answered.length > 0 && (
+      {next.length > 0 && (
         <>
           <h2 className="section-title">次の予定</h2>
           <ul className="line-list">
-            {answered.map((item) => (
+            {next.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable />
             ))}
           </ul>

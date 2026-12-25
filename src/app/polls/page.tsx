@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/session'
-import { formatInstant, formatWallClock, instantToWallClock } from '@/lib/wallclock'
+import { formatInstant, formatWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { POLL_STATUS_LABEL, isPastDeadline } from '@/features/polls/polls.logic'
 import { listPolls } from '@/features/polls/polls.service'
@@ -50,7 +50,7 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
 export default async function PollsPage() {
   const user = await requireUser('/polls')
   const polls = await listPolls(user)
-  const now = instantToWallClock(new Date())
+  const now = new Date()
   const open = polls.filter((p) => p.status === 'open')
   const closed = polls.filter((p) => p.status !== 'open')
   return (

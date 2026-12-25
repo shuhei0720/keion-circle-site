@@ -1,7 +1,7 @@
 'use server'
 
 import { after } from 'next/server'
-import { actionError, formText, formTexts, refreshSite } from '@/lib/action'
+import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
 import type { FormState } from '@/lib/form-state'
 import { requireUser } from '@/lib/session'
 import { removeImages } from '@/features/media/media.service'
@@ -39,9 +39,10 @@ export async function saveAvatarAction(url: string): Promise<FormState> {
 
 export async function removeAvatarAction(): Promise<void> {
   const user = await requireUser('/profile')
-  const { previousUrl } = await removeOwnAvatar(user)
-  if (previousUrl) after(() => removeImages([previousUrl]))
-  refreshSite()
+  await runButtonAction('members.removeAvatar', async () => {
+    const { previousUrl } = await removeOwnAvatar(user)
+    if (previousUrl) after(() => removeImages([previousUrl]))
+  })
 }
 
 export async function changeRoleAction(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {

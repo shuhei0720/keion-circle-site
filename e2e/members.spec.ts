@@ -1,6 +1,9 @@
+import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { loginAs, loginAsMember, loginAsSiteAdmin } from './helpers'
-import { E2E_USERS } from './users'
+import { acceptDialogs, loginAs, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
+
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
 test.describe('マイページ', () => {
   test('名前・楽器・自己紹介を変えると、プロフィールに反映される', async ({ page }) => {
@@ -21,6 +24,39 @@ test.describe('マイページ', () => {
     // 名簿にも出る
     await page.goto('/users')
     await expect(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name })).toContainText('ベース、ドラム')
+  })
+
+  test('アイコンの写真を変えて、消せる', async ({ page, browser }) => {
+    // 専用の利用者を登録して使う（共有の利用者のアイコンを書き換えない）
+    const email = `e2e-avatar-${Date.now().toString(36)}${E2E_SIGNUP_DOMAIN}`
+    await page.goto('/auth/signup')
+    await page.getByLabel('名前').fill('E2E アイコン')
+    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
+    await page.getByLabel('パスワード', { exact: true }).fill('password123')
+    await page.getByLabel('パスワード（確認）').fill('password123')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '確認メールを送りました' })).toBeVisible()
+
+    // メールの確認が済むまではログインできないので、サイト管理者の画面で登録を確かめたうえで、この利用者は消す
+    const admin = await (await browser.newContext()).newPage()
+    await loginAsSiteAdmin(admin)
+    await admin.goto('/users/manage')
+    const row = admin.getByRole('listitem').filter({ hasText: email })
+    await expect(row).toContainText('メール未確認')
+    acceptDialogs(admin)
+    await row.getByRole('button', { name: 'このユーザーを削除' }).click()
+    await expect(admin.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)
+    await admin.context().close()
+
+    // アイコンの変更は、プロフィール用の利用者で確かめ、最後に消して元に戻す
+    await loginAs(page, 'profile')
+    await page.goto('/profile')
+    await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真を消す' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('写真を変える')).toBeVisible()
+    await page.getByRole('button', { name: '写真を消す' }).click()
+    await expect(page.getByText('写真を選ぶ')).toBeVisible()
+    await expect(page.getByRole('button', { name: '写真を消す' })).toHaveCount(0)
   })
 
   test('名前を空にすると保存できない', async ({ page }) => {

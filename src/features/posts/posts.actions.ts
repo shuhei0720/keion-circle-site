@@ -2,7 +2,7 @@
 
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
-import { actionError, formText, formTexts, refreshSite } from '@/lib/action'
+import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
@@ -53,18 +53,18 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
 
 export async function deletePostAction(id: string): Promise<void> {
   const actor = await requireUser('/posts')
-  const { removedMedia } = await deletePostAsAdmin(actor, id)
-  if (removedMedia.length > 0) {
-    after(() => cleanUpPostMedia(removedMedia).catch((err) => log.error('post.cleanUpMedia', err, { postId: id })))
-  }
-  refreshSite()
+  await runButtonAction('post.delete', async () => {
+    const { removedMedia } = await deletePostAsAdmin(actor, id)
+    if (removedMedia.length > 0) {
+      after(() => cleanUpPostMedia(removedMedia).catch((err) => log.error('post.cleanUpMedia', err, { postId: id })))
+    }
+  })
   redirect('/posts')
 }
 
 export async function setLikeAction(postId: string, liked: boolean): Promise<void> {
   const actor = await requireUser(`/posts/${postId}`)
-  await setLike(actor, postId, liked)
-  refreshSite()
+  await runButtonAction('post.like', () => setLike(actor, postId, liked))
 }
 
 export async function addPostCommentAction(postId: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -80,6 +80,5 @@ export async function addPostCommentAction(postId: string, _prev: FormState, for
 
 export async function deletePostCommentAction(commentId: string): Promise<void> {
   const actor = await requireUser('/posts')
-  await removePostComment(actor, commentId)
-  refreshSite()
+  await runButtonAction('post.comment.delete', () => removePostComment(actor, commentId))
 }

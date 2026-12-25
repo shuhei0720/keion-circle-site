@@ -69,7 +69,7 @@ describe('ユーザー管理（サイト管理者だけ）', () => {
       title: '引き継がれる報告', content: '本文', youtubeUrls: [], videoUrls: [], images: [], participantIds: [leaving.id], status: 'published',
     })
     const schedule = await createScheduleAsAdmin(leaving, { kind: 'activity', title: '残る予定', date: '2027-07-01T19:00', location: '', locationUrl: '', content: '' })
-    await answerAttendance(leaving, 'activity', schedule.id, 'yes')
+    await answerAttendance(leaving, 'activity', schedule.id, 'yes', new Date('2027-06-01T00:00:00Z'))
 
     const result = await removeUser(siteAdmin, leaving.id)
     expect(result.movedPosts).toBe(1)

@@ -3,6 +3,7 @@ import {
   dayKey,
   formatInstant,
   formatWallClock,
+  happenedWithinDays,
   hasPassed,
   instantToWallClock,
   isPastDay,
@@ -115,5 +116,12 @@ describe('今日・過去の判定（日本時刻の日付で切り替わる）'
   it('hasPassed は開始時刻ちょうどで true になる', () => {
     expect(hasPassed(schedule, new Date('2026-12-23T09:59:59.000Z'))).toBe(false) // JST 18:59:59
     expect(hasPassed(schedule, new Date('2026-12-23T10:00:00.000Z'))).toBe(true) // JST 19:00
+  })
+
+  it('happenedWithinDays は、ちょうど days 日前を含む', () => {
+    const now = new Date('2027-02-21T10:00:00.000Z') // JST 2/21 19:00（予定の60日後）
+    expect(happenedWithinDays(schedule, now, 60)).toBe(true)
+    expect(happenedWithinDays(schedule, new Date(now.getTime() + 1000), 60)).toBe(false)
+    expect(happenedWithinDays(schedule, now, 59)).toBe(false)
   })
 })

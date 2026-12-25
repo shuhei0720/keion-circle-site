@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
-import { formatWallClock, instantToWallClock } from '@/lib/wallclock'
+import { formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
 import { CopyButton } from '@/components/CopyButton'
@@ -40,8 +40,10 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
   const admin = isAdminRole(viewer.role)
   const path = schedulePath(schedule.kind, schedule.id)
   const detailUrl = `${siteBaseUrl()}${path}`
-  const now = instantToWallClock(new Date())
-  const finished = schedule.date !== null && schedule.date.getTime() < now.getTime()
+  const now = new Date()
+  // 始まった予定は報告を書ける。出欠は、その日のうちは答えられる（遅れて参加する人や、当日の変更のため）
+  const started = schedule.date !== null && hasPassed(schedule.date, now)
+  const closed = schedule.date !== null && isPastDay(schedule.date, now)
   const answered = new Set(schedule.attendees.map((a) => a.user.id))
   const unanswered = members.filter((member) => !answered.has(member.id))
 
@@ -60,7 +62,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
             </th>
             <td>
               {schedule.date ? formatWallClock(schedule.date, 'full') : '日時未定'}
-              {schedule.date && !finished && (
+              {schedule.date && !started && (
                 <div className="meta">
                   カレンダーに入れる: <a href={googleCalendarUrl({ title: schedule.title, date: schedule.date, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">Google カレンダー</a>
                   <span className="sep">|</span>
@@ -141,7 +143,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
 
       <section>
         <h2 className="section-title">出欠</h2>
-        {finished ? (
+        {closed ? (
           <p className="meta">この予定は終わりました。</p>
         ) : (
           <div>
@@ -165,7 +167,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
                 </tr>
               )
             })}
-            {!finished && (
+            {!closed && (
               <tr>
                 <th scope="row" style={{ whiteSpace: 'nowrap' }}>
                   未回答（{unanswered.length}）
@@ -188,7 +190,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
             活動報告を読む
           </Link>
         )}
-        {admin && finished && !schedule.reportPostId && (
+        {admin && started && !schedule.reportPostId && (
           <Link className="btn btn-primary" href={schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : `${path}/report`}>
             {schedule.draftPostId ? '報告の下書きを仕上げる' : '活動報告を書く'}
           </Link>

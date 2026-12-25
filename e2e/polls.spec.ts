@@ -51,7 +51,7 @@ test.describe('日程調整', () => {
     // みんなの回答が集計されている
     await page.goto(pollUrl)
     await expect(page.getByRole('heading', { name: /みんなの回答/ })).toBeVisible()
-    await expect(page.getByRole('row').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
+    await expect(page.getByRole('list', { name: 'ひとこと' }).getByRole('listitem').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
     await expect(page.getByText(/まだ答えていない人/)).toBeVisible()
 
     // 作成者が、2つ目の候補で確定する

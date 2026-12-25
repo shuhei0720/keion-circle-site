@@ -1,7 +1,7 @@
 // 日程調整の純粋関数（入力の検証・集計・文面づくり）。
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
-import { dayKey, formatWallClock, parseWallClock } from '@/lib/wallclock'
+import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { isAttendanceStatus, isScheduleKind, mapSearchUrl } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import type { AnswerValue, OptionTally, PollDetail, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
@@ -112,9 +112,12 @@ export function attendanceFromAnswers(responses: Pick<PollResponseRow, 'user' | 
   })
 }
 
-/** 締切を過ぎているか（締切の日のうちは過ぎていない） */
+/**
+ * 締切を過ぎているか（締切の日のうちは過ぎていない）。
+ * @param now 現在の本来の時刻（`new Date()`）
+ */
 export function isPastDeadline(deadline: Date | null, now: Date): boolean {
-  return deadline !== null && dayKey(deadline) < dayKey(now)
+  return deadline !== null && isPastDay(deadline, now)
 }
 
 /** LINE などに貼る、回答のお願いの文面 */

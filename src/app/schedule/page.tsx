@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
-import { instantToWallClock, monthKey } from '@/lib/wallclock'
+import { isPastDay, monthKey } from '@/lib/wallclock'
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
@@ -18,7 +18,7 @@ export default async function SchedulePage({ searchParams }: Props) {
   const params = await searchParams
   const user = await requireUser('/schedule')
   const admin = isAdminRole(user.role)
-  const now = instantToWallClock(new Date())
+  const now = new Date()
   const all = await listSchedules(user)
   const month = isMonthKey(params.month) ? params.month : null
 
@@ -58,7 +58,7 @@ export default async function SchedulePage({ searchParams }: Props) {
         ) : (
           <ul className="line-list">
             {items.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={item.date!.getTime() >= now.getTime()} showReportLink={admin && isAwaitingReport(item, now)} />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={!isPastDay(item.date!, now)} showReportLink={admin && isAwaitingReport(item, now)} />
             ))}
           </ul>
         )}

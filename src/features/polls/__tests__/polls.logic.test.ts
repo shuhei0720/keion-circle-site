@@ -175,16 +175,20 @@ describe('attendanceFromAnswers', () => {
 describe('isPastDeadline', () => {
   const deadline = at('2027-01-05T23:59')
 
+  // 現在時刻は「本来の時刻」で渡す（日本時刻で書く）
+  const jst = (iso: string) => new Date(`${iso}:00+09:00`)
+
   it('締切の日のうちは、過ぎていない', () => {
-    expect(isPastDeadline(deadline, at('2027-01-05T23:30'))).toBe(false)
+    expect(isPastDeadline(deadline, jst('2027-01-05T15:00'))).toBe(false)
+    expect(isPastDeadline(deadline, jst('2027-01-05T23:59'))).toBe(false)
   })
 
-  it('翌日になったら過ぎている', () => {
-    expect(isPastDeadline(deadline, at('2027-01-06T00:01'))).toBe(true)
+  it('日本時刻で翌日になったら過ぎている', () => {
+    expect(isPastDeadline(deadline, jst('2027-01-06T00:00'))).toBe(true)
   })
 
   it('締切なしは、過ぎない', () => {
-    expect(isPastDeadline(null, at('2030-01-01T00:00'))).toBe(false)
+    expect(isPastDeadline(null, jst('2030-01-01T00:00'))).toBe(false)
   })
 })
 

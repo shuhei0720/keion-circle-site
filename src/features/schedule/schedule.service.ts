@@ -3,7 +3,7 @@ import { NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
 import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatWallClock, isPastDay } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, schedulePath } from './schedule.logic'
 import {
@@ -15,8 +15,8 @@ import {
   deleteSchedule,
   findScheduleComment,
   findScheduleDetail,
+  findScheduleDate,
   findSchedules,
-  scheduleExists,
   updateSchedule,
   upsertAttendance,
 } from './schedule.repository'
@@ -43,10 +43,15 @@ export async function getScheduleIcs(viewer: Actor, kind: unknown, id: string): 
   return buildIcs({ id: schedule.id, title: schedule.title, date: schedule.date, location: schedule.location }, `${siteBaseUrl()}${schedulePath(kind, id)}`, new Date())
 }
 
-async function assertScheduleExists(kind: unknown, id: string): Promise<ScheduleKind> {
+async function loadSchedule(kind: unknown, id: string): Promise<{ kind: ScheduleKind; date: Date | null }> {
   if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
-  if (!(await scheduleExists(kind, id))) throw new NotFoundError('予定が見つかりませんでした')
-  return kind
+  const schedule = await findScheduleDate(kind, id)
+  if (!schedule) throw new NotFoundError('予定が見つかりませんでした')
+  return { kind, date: schedule.date }
+}
+
+async function assertScheduleExists(kind: unknown, id: string): Promise<ScheduleKind> {
+  return (await loadSchedule(kind, id)).kind
 }
 
 export async function createScheduleAsAdmin(actor: Actor, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string; input: ScheduleInput }> {
@@ -83,9 +88,13 @@ export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: str
   await deleteSchedule(await assertScheduleExists(kind, id), id)
 }
 
-/** 出欠を答える。status が null なら未回答に戻す */
-export async function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown): Promise<void> {
-  const validKind = await assertScheduleExists(kind, id)
+/**
+ * 出欠を答える。status が null なら未回答に戻す。
+ * 予定の日のうちは答えられる（遅れて参加する人や、当日の変更のため）。日が変わったら締め切る。
+ */
+export async function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown, now: Date): Promise<void> {
+  const { kind: validKind, date } = await loadSchedule(kind, id)
+  if (date && isPastDay(date, now)) throw new ValidationError('終わった予定の出欠は変えられません')
   if (status === null || status === '' || status === 'clear') {
     await deleteAttendance(validKind, id, actor.id)
     return

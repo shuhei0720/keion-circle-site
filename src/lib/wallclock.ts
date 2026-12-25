@@ -9,6 +9,10 @@
  * `new Date(入力文字列)` や `toLocaleString()` を直接使うと、実行環境のタイムゾーンによって 9 時間ずれる。
  *
  * 作成日時（createdAt など）は本来の時刻で保存されている。表示するときは `instantToWallClock` で変換してから整形する。
+ *
+ * 現在時刻の決まり: 関数に渡す `now` は、どこでも「本来の時刻」（`new Date()`）にする。
+ * 予定の日時との比較は、このファイルの isPastDay / isToday / hasPassed / happenedWithinDays で行う（中で日本時刻に直す）。
+ * 呼び出し側で `instantToWallClock(new Date())` を作って渡すと、二重に 9 時間進んでしまう。
  */
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
@@ -107,7 +111,20 @@ export function isToday(date: Date, now: Date): boolean {
   return dayKey(date) === dayKey(instantToWallClock(now))
 }
 
-/** 予定の時刻を過ぎたか */
+/**
+ * 予定の時刻を過ぎたか。
+ * @param date 予定の日時（壁時計時刻）
+ * @param now 現在の本来の時刻
+ */
 export function hasPassed(date: Date, now: Date): boolean {
   return date.getTime() <= instantToWallClock(now).getTime()
+}
+
+/**
+ * 予定の日時が、いまから days 日前より新しいか（ちょうど days 日前は含む）。
+ * @param date 予定の日時（壁時計時刻）
+ * @param now 現在の本来の時刻
+ */
+export function happenedWithinDays(date: Date, now: Date, days: number): boolean {
+  return date.getTime() >= instantToWallClock(now).getTime() - days * DAY_MS
 }

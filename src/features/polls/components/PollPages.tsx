@@ -5,7 +5,7 @@ import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { requireUser } from '@/lib/session'
-import { dayKey, formatInstant, formatWallClock, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
+import { dayKey, formatInstant, formatWallClock, toWallClockInput } from '@/lib/wallclock'
 import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -40,7 +40,7 @@ export async function pollTitle(id: string): Promise<string> {
 export async function PollDetailPage({ id }: { id: string }) {
   const user = await requireUser(`/polls/${id}`)
   const [poll, members] = await Promise.all([pollOrNotFound(user, id), listActiveMembers()])
-  const now = instantToWallClock(new Date())
+  const now = new Date()
   const manage = canManagePoll(user, poll)
   const tallies = tallyPoll(poll.options, poll.responses)
   const mine = poll.responses.find((r) => r.user.id === user.id)

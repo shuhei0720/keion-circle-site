@@ -22,6 +22,23 @@ export function refreshSite(): void {
   revalidatePath('/', 'layout')
 }
 
+/**
+ * ボタン1つの操作（結果をフォームに返さない Server Action）を実行する。
+ * 古い画面からの操作（もう消された予定への出欠、決定済みの日程調整の中止など）は、
+ * エラー画面にせず、画面を最新の状態に直す（いまの状態を見れば、できない理由が分かる）。
+ * それ以外の失敗は、そのまま投げてエラー画面にする。
+ */
+export async function runButtonAction(name: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run()
+  } catch (err) {
+    unstable_rethrow(err)
+    if (!(err instanceof AppError)) throw err
+    log.warn(name, { reason: err.message })
+  }
+  refreshSite()
+}
+
 export function formText(formData: FormData, name: string): string {
   const value = formData.get(name)
   return typeof value === 'string' ? value : ''

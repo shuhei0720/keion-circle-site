@@ -62,6 +62,15 @@ describe('splitUpcomingPast', () => {
     const { past } = splitUpcomingPast(items, NOW)
     expect(past.map((i) => i.id)).toEqual(['昨日', '先月'])
   })
+
+  it('日本時刻の 15:00 を過ぎても、当日の予定は「これから」のまま（23:59 まで）', () => {
+    const tonight = [{ id: '今夜', date: at('2026-12-25T19:00') }]
+    for (const utc of ['2026-12-25T06:00:00.000Z', '2026-12-25T09:59:00.000Z', '2026-12-25T14:59:00.000Z']) {
+      expect(splitUpcomingPast(tonight, new Date(utc)).upcoming).toHaveLength(1)
+    }
+    // 日本時刻 12/26 0:00
+    expect(splitUpcomingPast(tonight, new Date('2026-12-25T15:00:00.000Z')).past).toHaveLength(1)
+  })
 })
 
 describe('isAwaitingReport', () => {

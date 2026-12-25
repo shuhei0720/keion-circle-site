@@ -155,12 +155,11 @@ export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<vo
   else await prisma.event.delete({ where: { id } })
 }
 
-export async function scheduleExists(kind: ScheduleKind, id: string): Promise<boolean> {
-  const row =
-    kind === 'activity'
-      ? await prisma.activitySchedule.findUnique({ where: { id }, select: { id: true } })
-      : await prisma.event.findUnique({ where: { id }, select: { id: true } })
-  return row !== null
+/** 予定の日時だけを取り出す。予定が無ければ null */
+export async function findScheduleDate(kind: ScheduleKind, id: string): Promise<{ date: Date | null } | null> {
+  return kind === 'activity'
+    ? prisma.activitySchedule.findUnique({ where: { id }, select: { date: true } })
+    : prisma.event.findUnique({ where: { id }, select: { date: true } })
 }
 
 /** 出欠を登録する。すでに答えていれば上書きする（1人1件は UNIQUE 制約で守られている） */

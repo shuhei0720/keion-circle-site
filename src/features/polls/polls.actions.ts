@@ -2,7 +2,7 @@
 
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
-import { actionError, formText, formTexts, refreshSite } from '@/lib/action'
+import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
@@ -68,8 +68,7 @@ export async function answerPollAction(pollId: string, _prev: FormState, formDat
 
 export async function withdrawAnswerAction(pollId: string): Promise<void> {
   const actor = await requireUser(`/polls/${pollId}`)
-  await withdrawAnswer(actor, pollId)
-  refreshSite()
+  await runButtonAction('poll.withdraw', () => withdrawAnswer(actor, pollId))
 }
 
 /** 日程を確定して、予定を作る */
@@ -93,19 +92,16 @@ export async function decidePollAction(pollId: string, _prev: FormState, formDat
 
 export async function cancelPollAction(pollId: string): Promise<void> {
   const actor = await requireUser(`/polls/${pollId}`)
-  await cancelPoll(actor, pollId)
-  refreshSite()
+  await runButtonAction('poll.cancel', () => cancelPoll(actor, pollId))
 }
 
 export async function reopenPollAction(pollId: string): Promise<void> {
   const actor = await requireUser(`/polls/${pollId}`)
-  await reopenPoll(actor, pollId)
-  refreshSite()
+  await runButtonAction('poll.reopen', () => reopenPoll(actor, pollId))
 }
 
 export async function deletePollAction(pollId: string): Promise<void> {
   const actor = await requireUser('/polls')
-  await deletePollAsManager(actor, pollId)
-  refreshSite()
+  await runButtonAction('poll.delete', () => deletePollAsManager(actor, pollId))
   redirect('/polls')
 }
