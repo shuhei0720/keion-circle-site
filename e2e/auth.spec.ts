@@ -118,8 +118,9 @@ test.describe('新規登録', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
     await expect(page.getByText(`${user.name} さん`)).toBeVisible()
 
-    // リンクは1回しか使えない
+    // リンクは1回しか使えない（ログアウトが終わるのを待つ。待たずに移動すると、ブラウザがログアウトの送信を取り消すことがある）
     await page.getByRole('button', { name: 'ログアウト' }).click()
+    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
     await page.goto(`/auth/verify-email?token=${user.token}`)
     await expect(page.getByRole('alert').filter({ hasText: 'このリンクは無効か、期限が切れています' })).toBeVisible()
 
