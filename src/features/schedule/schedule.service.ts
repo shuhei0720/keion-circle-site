@@ -1,14 +1,15 @@
 // 予定に関するユースケース（手順と認可）。
 import { NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
-import { sendNotice } from '@/lib/notifications'
+import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
-import { KIND_LABEL, isAttendanceStatus, isScheduleKind, parseScheduleInput, schedulePath } from './schedule.logic'
+import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, schedulePath } from './schedule.logic'
 import {
   createSchedule,
   createScheduleComment,
+  createScheduleWithAttendance,
   deleteAttendance,
   deleteComment,
   deleteSchedule,
@@ -19,7 +20,7 @@ import {
   updateSchedule,
   upsertAttendance,
 } from './schedule.repository'
-import type { ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
+import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
 
 type RawScheduleInput = Parameters<typeof parseScheduleInput>[0]
 
@@ -34,6 +35,14 @@ export async function getSchedule(viewer: Actor, kind: ScheduleKind, id: string)
   return detail
 }
 
+/** カレンダーアプリに取り込むためのデータ（.ics）を作る */
+export async function getScheduleIcs(viewer: Actor, kind: unknown, id: string): Promise<string> {
+  if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
+  const schedule = await getSchedule(viewer, kind, id)
+  if (!schedule.date) throw new ValidationError('日時が決まっていない予定は、カレンダーに入れられません')
+  return buildIcs({ id: schedule.id, title: schedule.title, date: schedule.date, location: schedule.location }, `${siteBaseUrl()}${schedulePath(kind, id)}`, new Date())
+}
+
 async function assertScheduleExists(kind: unknown, id: string): Promise<ScheduleKind> {
   if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
   if (!(await scheduleExists(kind, id))) throw new NotFoundError('予定が見つかりませんでした')
@@ -45,6 +54,20 @@ export async function createScheduleAsAdmin(actor: Actor, raw: RawScheduleInput)
   const input = parseScheduleInput(raw)
   const id = await createSchedule(input, actor.id)
   return { kind: input.kind, id, input }
+}
+
+/**
+ * 日程調整の確定から予定を作る。回答を出欠としてまとめて入れる。
+ * 「誰が確定してよいか」は日程調整の側で確かめてあるので、ここでは役割を問わない。
+ * 日程調整の更新と同じトランザクションで実行できるよう、tx を受け取る。
+ */
+export function createScheduleFromPoll(
+  actor: Actor,
+  input: ScheduleInput,
+  attendance: { userId: string; status: AttendanceStatus }[],
+  tx: Parameters<typeof createScheduleWithAttendance>[3]
+): Promise<string> {
+  return createScheduleWithAttendance(input, actor.id, attendance, tx)
 }
 
 export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string }> {

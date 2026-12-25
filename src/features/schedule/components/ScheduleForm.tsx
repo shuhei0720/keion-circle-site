@@ -1,0 +1,99 @@
+'use client'
+
+import Link from 'next/link'
+import { useActionState } from 'react'
+import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { FormError } from '@/components/FormError'
+import { SubmitButton } from '@/components/SubmitButton'
+import { saveScheduleAction } from '../schedule.actions'
+import { KIND_LABEL } from '../schedule.logic'
+import type { ScheduleKind, Song } from '../schedule.types'
+import { SongsEditor } from './SongsEditor'
+
+export type ScheduleFormDefaults = {
+  /** 編集のときだけ入る */
+  id: string | null
+  kind: ScheduleKind
+  title: string
+  /** `2027-01-11T19:00` 形式。未入力なら空文字 */
+  date: string
+  location: string
+  locationUrl: string
+  content: string
+  songs: Song[]
+}
+
+/** 予定（活動・イベント）の登録・編集フォーム */
+export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormDefaults; cancelHref: string }) {
+  const [state, formAction] = useActionState(saveScheduleAction, EMPTY_FORM_STATE)
+  const editing = defaults.id !== null
+  return (
+    <form action={formAction}>
+      <FormError message={state.error} />
+      {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
+      <input type="hidden" name="kind" value={defaults.kind} />
+      <table className="form-table">
+        <tbody>
+          <tr>
+            <th scope="row">種類</th>
+            <td>{KIND_LABEL[defaults.kind]}</td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="schedule-title">題名</label>
+              <span className="required">必須</span>
+            </th>
+            <td>
+              <input id="schedule-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder={defaults.kind === 'event' ? '例: 春の発表会' : '例: 1月 定期練習'} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="schedule-date">日時</label>
+              <span className="required">必須</span>
+            </th>
+            <td>
+              <input id="schedule-date" name="date" type="datetime-local" required defaultValue={defaults.date} step={300} style={{ width: 'auto' }} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="schedule-location">場所</label>
+            </th>
+            <td>
+              <input id="schedule-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店" />
+              <label htmlFor="schedule-location-url" className="hint" style={{ marginTop: 6 }}>
+                地図の URL（空のままなら、場所の名前から Google マップへのリンクを自動で付けます）
+              </label>
+              <input id="schedule-location-url" name="locationUrl" type="url" defaultValue={defaults.locationUrl} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="schedule-content">内容</label>
+            </th>
+            <td>
+              <textarea id="schedule-content" name="content" rows={8} maxLength={10000} defaultValue={defaults.content} />
+              <span className="hint">持ち物や集合時間など。改行はそのまま表示され、URL は自動でリンクになります。</span>
+            </td>
+          </tr>
+          {defaults.kind === 'event' && (
+            <tr>
+              <th scope="row">課題曲</th>
+              <td>
+                <SongsEditor name="songs" defaultSongs={defaults.songs} />
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <div className="button-row">
+        <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+          {editing ? '更新する' : '登録する'}
+        </SubmitButton>
+        <Link href={cancelHref}>やめる</Link>
+      </div>
+      {!editing && <p className="meta">登録すると、メール通知を受け取る設定のメンバーにお知らせが届きます。</p>}
+    </form>
+  )
+}

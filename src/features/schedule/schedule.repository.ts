@@ -1,4 +1,5 @@
 // 予定（活動スケジュール・イベント）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
@@ -205,7 +206,7 @@ export async function createScheduleWithAttendance(
   input: ScheduleInput,
   userId: string,
   attendance: { userId: string; status: AttendanceStatus }[],
-  tx: Pick<typeof prisma, 'activitySchedule' | 'event'> = prisma
+  tx: Pick<Prisma.TransactionClient, 'activitySchedule' | 'event'> = prisma
 ): Promise<string> {
   if (input.kind === 'activity') {
     const created = await tx.activitySchedule.create({

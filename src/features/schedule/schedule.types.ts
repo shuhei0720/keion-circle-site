@@ -1,15 +1,10 @@
 // 予定（活動スケジュールとイベント）の型。2つのテーブルを、画面では1つの「予定」として扱う。
+import type { PersonRef } from '@/features/members/members.types'
 
 export type ScheduleKind = 'activity' | 'event'
 
 export const ATTENDANCE_STATUSES = ['yes', 'maybe', 'no'] as const
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
-
-export type PersonRef = {
-  id: string
-  name: string | null
-  avatarUrl: string | null
-}
 
 export type SongPart = { instrument: string; player: string }
 export type Song = { title: string; sheetUrl: string; youtubeUrl: string; parts: SongPart[] }
