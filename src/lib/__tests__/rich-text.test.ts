@@ -49,6 +49,10 @@ describe('parseRichText', () => {
     expect(lines.map((l) => l.segments.map((s) => (s.type === 'text' ? s.value : s.href)).join(''))).toEqual(['alert(1)太字1行目', '2行目'])
   })
 
+  it('取り除いたあとにつながって現れるタグも、残さない', () => {
+    expect(stripTags('<<b>script>alert(1)<<b>/script>')).toBe('alert(1)')
+  })
+
   it('不等号を使った普通の文は消さない', () => {
     expect(stripTags('テンポ 120 < 140 > 100 です')).toBe('テンポ 120 < 140 > 100 です')
   })

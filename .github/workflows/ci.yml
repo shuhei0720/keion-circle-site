@@ -128,7 +128,9 @@ jobs:
 
   e2e-tests:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # ubuntu-latest が新しい版に上がると、いまの Playwright がブラウザを入れられない。版を決めておく
+    # （上げるときは、Playwright が対応している Ubuntu の版を先に確かめる）
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:15

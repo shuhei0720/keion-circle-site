@@ -59,10 +59,12 @@ function pipeToFile(req, file) {
 }
 
 function send(res, status, body = '', headers = {}) {
-  res.writeHead(status, { ...CORS, ...headers })
+  res.writeHead(status, { ...CORS, 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', ...headers })
   res.end(body)
 }
 
+/** 受け取った名前を XML に入れるとき、記号をタグとして読ませない */
+const esc = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const xml = (res, status, body) => send(res, status, `<?xml version="1.0" encoding="UTF-8"?>${body}`, { 'Content-Type': 'application/xml' })
 const s3Error = (res, status, code, message) => xml(res, status, `<Error><Code>${code}</Code><Message>${message}</Message></Error>`)
 
@@ -149,7 +151,7 @@ async function handleS3(req, res, rest, query) {
     const id = crypto.randomUUID()
     fs.mkdirSync(uploadDir(id), { recursive: true })
     fs.writeFileSync(path.join(uploadDir(id), 'key'), `${bucket}/${key}`)
-    return xml(res, 200, `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`)
+    return xml(res, 200, `<InitiateMultipartUploadResult><Bucket>${esc(bucket)}</Bucket><Key>${esc(key)}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`)
   }
 
   if (uploadId) {
@@ -168,7 +170,7 @@ async function handleS3(req, res, rest, query) {
       const parts = listParts(dir)
         .map((p) => `<Part><PartNumber>${p.n}</PartNumber><ETag>"${p.etag}"</ETag><Size>${p.size}</Size><LastModified>${new Date().toISOString()}</LastModified></Part>`)
         .join('')
-      return xml(res, 200, `<ListPartsResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${uploadId}</UploadId><IsTruncated>false</IsTruncated>${parts}</ListPartsResult>`)
+      return xml(res, 200, `<ListPartsResult><Bucket>${esc(bucket)}</Bucket><Key>${esc(key)}</Key><UploadId>${esc(uploadId)}</UploadId><IsTruncated>false</IsTruncated>${parts}</ListPartsResult>`)
     }
     if (req.method === 'POST') {
       const requested = [...(await readBody(req)).toString().matchAll(/<PartNumber>(\d+)<\/PartNumber>/g)].map((m) => Number(m[1]))
@@ -183,7 +185,7 @@ async function handleS3(req, res, rest, query) {
       for (const n of requested) fs.writeSync(out, fs.readFileSync(path.join(dir, String(n))))
       fs.closeSync(out)
       fs.rmSync(dir, { recursive: true, force: true })
-      return xml(res, 200, `<CompleteMultipartUploadResult><Location>http://localhost:${PORT}/s3/${bucket}/${key}</Location><Bucket>${bucket}</Bucket><Key>${key}</Key><ETag>"${crypto.randomUUID()}-${requested.length}"</ETag></CompleteMultipartUploadResult>`)
+      return xml(res, 200, `<CompleteMultipartUploadResult><Location>http://localhost:${PORT}/s3/${esc(bucket)}/${esc(key)}</Location><Bucket>${esc(bucket)}</Bucket><Key>${esc(key)}</Key><ETag>"${crypto.randomUUID()}-${requested.length}"</ETag></CompleteMultipartUploadResult>`)
     }
     if (req.method === 'DELETE') {
       fs.rmSync(dir, { recursive: true, force: true })
@@ -213,7 +215,9 @@ const server = http.createServer(async (req, res) => {
     if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))
     send(res, 404, 'not found')
   } catch (err) {
-    send(res, err.status || 500, String(err.message || err))
+    // 詳しい内容は端末に出す（応答には載せない）
+    console.error(err)
+    send(res, err.status || 500, 'dev-storage error')
   }
 })
 

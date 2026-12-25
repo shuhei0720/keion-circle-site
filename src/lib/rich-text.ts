@@ -9,7 +9,13 @@ const TRAILING = /[.,!?:;]+$/
 
 /** HTML タグを取り除く。<br> は改行にする */
 export function stripTags(text: string): string {
-  return text.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?[a-zA-Z][^>]*>/g, '')
+  let rest = text.replace(/<br\s*\/?>/gi, '\n')
+  // 取り除いた前後がつながって、また新しいタグの形になることがあるので、変わらなくなるまで繰り返す
+  for (;;) {
+    const next = rest.replace(/<\/?[a-zA-Z][^>]*>/g, '')
+    if (next === rest) return rest
+    rest = next
+  }
 }
 
 function splitLinks(line: string): RichSegment[] {

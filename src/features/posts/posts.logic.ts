@@ -1,5 +1,6 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
+import { stripTags } from '@/lib/rich-text'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -27,8 +28,7 @@ export function extractYouTubeId(url: string): string | null {
 /** 本文から、一覧に出す短い抜粋を作る */
 export function excerpt(content: string | null | undefined, max = 110): string {
   if (!content) return ''
-  const text = content
-    .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+  const text = stripTags(content)
     .split('\n')
     .map((line) => line.replace(/^#+\s*/, '').trim())
     .filter((line) => line && !/^[━─=-]{3,}$/.test(line))
