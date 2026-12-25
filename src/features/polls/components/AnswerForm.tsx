@@ -1,0 +1,80 @@
+'use client'
+
+import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
+import { formatWallClock } from '@/lib/wallclock'
+import { FormError } from '@/components/FormError'
+import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
+import { STATUS_LABEL, STATUS_MARK } from '@/features/schedule/schedule.logic'
+import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
+import type { AnswerValue, PollOptionRef } from '../polls.types'
+
+type Props = {
+  action: (prev: FormState, formData: FormData) => Promise<FormState>
+  options: PollOptionRef[]
+  /** いまの自分の回答。未回答なら空 */
+  current: Record<string, AnswerValue>
+  currentComment: string
+  answered: boolean
+}
+
+/** 候補ごとに ○ △ × を選んで回答するフォーム */
+export function AnswerForm({ action, options, current, currentComment, answered }: Props) {
+  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  return (
+    <form {...form}>
+      <FormError message={state.error} />
+      {state.saved && (
+        <p className="note" role="status">
+          回答を保存しました。あとから何度でも変えられます。
+        </p>
+      )}
+      <table className="grid-table">
+        <thead>
+          <tr>
+            <th scope="col">候補の日時</th>
+            <th scope="col">あなたの都合</th>
+          </tr>
+        </thead>
+        <tbody>
+          {options.map((option) => {
+            const label = formatWallClock(option.startsAt, 'short')
+            return (
+              <tr key={option.id}>
+                <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                  {label}
+                </th>
+                <td>
+                  <span className="choice" role="radiogroup" aria-label={`${label} の都合`}>
+                    {ATTENDANCE_STATUSES.map((value) => {
+                      const id = `answer-${option.id}-${value}`
+                      return (
+                        <span key={value} className="opt">
+                          <input type="radio" id={id} name={`answer:${option.id}`} value={value} defaultChecked={current[option.id] === value} />
+                          <label htmlFor={id} className={value} title={STATUS_LABEL[value]}>
+                            <span aria-hidden="true">{STATUS_MARK[value]}</span>
+                            <span className="sr-only">{STATUS_LABEL[value]}</span>
+                          </label>
+                        </span>
+                      )
+                    })}
+                  </span>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="meta">○ 参加できる　△ 未定・調整中　× 参加できない</p>
+      <label htmlFor="poll-comment" className="meta">
+        ひとこと（任意。「20時から参加」など）
+      </label>
+      <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={currentComment} />
+      <div className="button-row" style={{ marginTop: 8 }}>
+        <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+          {answered ? '回答を更新する' : '回答する'}
+        </SubmitButton>
+      </div>
+    </form>
+  )
+}

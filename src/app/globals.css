@@ -1,109 +1,982 @@
 @import "tailwindcss";
 
+/*
+ * 見た目の方針: 明るい背景に、元のサイトの紫紺を帯・目印・ボタンとして残す（標準の配色）。
+ * 元のサイトに近い「紫の配色」にも切り替えられる（<html data-theme="purple">。切り替えは src/features/shell の ThemeSwitch）。
+ * 色はすべて下の変数で決める。部品の側に色を直接書かない（書くと、片方の配色で読めなくなる）。
+ * 光る演出・動き・グラデーションの文字・ぼかしは使わない（読みやすさと軽さを優先する）。
+ */
+
+/* 標準の配色（明るい背景） */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* 入力欄・日付の選択・スクロールバーなど、ブラウザが描く部品の配色 */
+  color-scheme: light;
+  --ink: #1e1a2e;
+  --ink-soft: #4f4968;
+  --ink-faint: #6b6585;
+  --heading: #1e1a2e;
+  --desk: #f2f0f8;
+  --page-bg: #f2f0f8;
+  --rule: #d3cde3;
+  --rule-soft: #e4dff0;
+  --shade: #f3f0fa;
+  --card: #ffffff;
+  --card-rule: #d3cde3;
+  --field: #ffffff;
+  --field-rule: #a9a1c6;
+  --link: #3a3fb5;
+  --link-visited: #6a3aa8;
+  --link-hover: #a62a7d;
+  --accent: #6d3fc4;
+  --mark: #6d3fc4;
+  --danger: #b3261e;
+  /* 題名の帯とメニュー */
+  --header-bg: #2a1a5e;
+  --header-rule: #2a1a5e;
+  --header-ink: #ffffff;
+  --header-soft: #dcd5f2;
+  --nav-bg: #ffffff;
+  --nav-rule: #d3cde3;
+  --nav-ink: #4f4968;
+  --nav-ink-hover: #1e1a2e;
+  --nav-ink-on: #5b34b3;
+  --side-head-rule: #6d3fc4;
+  /* ボタン */
+  --btn-bg: #ffffff;
+  --btn-rule: #a9a1c6;
+  --btn-ink: #1e1a2e;
+  --btn-hover: #f3f0fa;
+  --btn-disabled-bg: #f7f6fa;
+  --disabled-ink: #8e88a8;
+  --btn-on-bg: #2a1a5e;
+  --btn-on-ink: #ffffff;
+  --primary: #5b34b3;
+  --primary-hover: #4a2a95;
+  --primary-rule: #5b34b3;
+  --choice-bg: #ffffff;
+  --choice-hover: #f3f0fa;
+  /* ○△× */
+  --ok-bg: #e3f1dd;
+  --ok-on: #e3f1dd;
+  --ok-ring: #4b8a3a;
+  --maybe-bg: #fbf3cf;
+  --maybe-on: #fbf3cf;
+  --maybe-ring: #b8962a;
+  --no-bg: #eeeeee;
+  --no-on: #eeeeee;
+  --no-ring: #666666;
+  --no-ink: #6b6585;
+  /* お知らせ枠・カレンダー・動画 */
+  --note-bg: #fffbe0;
+  --note-rule: #d4b94e;
+  --error-bg: #fdeaea;
+  --error-rule: #c0392b;
+  --sun: #b03030;
+  --sat: #2f55a4;
+  --today-bg: #fff3b0;
+  --media-rule: #2a1a5e;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* 紫の配色（元のサイトに近い、濃い紺〜紫の背景と白い文字） */
+:root[data-theme="purple"] {
+  color-scheme: dark;
+  --ink: #f4f1fb;
+  --ink-soft: #d5cfea;
+  --ink-faint: #c4bde0;
+  --heading: #ffffff;
+  --desk: #1b1440;
+  --page-bg: linear-gradient(150deg, #0f172a 0%, #34186a 40%, #4c1d95 60%, #1a1338 100%);
+  --rule: rgba(255, 255, 255, 0.24);
+  --rule-soft: rgba(255, 255, 255, 0.15);
+  --shade: rgba(255, 255, 255, 0.08);
+  --card: rgba(255, 255, 255, 0.09);
+  --card-rule: rgba(255, 255, 255, 0.18);
+  --field: rgba(10, 6, 30, 0.55);
+  --field-rule: rgba(255, 255, 255, 0.38);
+  --link: #a9c8ff;
+  --link-visited: #cdb8ff;
+  --link-hover: #ffc4dd;
+  --accent: #d9a8ff;
+  --mark: #c084fc;
+  --danger: #ffb0a8;
+  --header-bg: rgba(255, 255, 255, 0.05);
+  --header-rule: rgba(255, 255, 255, 0.18);
+  --header-ink: #ffffff;
+  --header-soft: #d5cfea;
+  --nav-bg: rgba(12, 8, 36, 0.5);
+  --nav-rule: rgba(255, 255, 255, 0.15);
+  --nav-ink: #e6e0fa;
+  --nav-ink-hover: #ffffff;
+  --nav-ink-on: #ffffff;
+  --side-head-rule: transparent;
+  --btn-bg: rgba(255, 255, 255, 0.12);
+  --btn-rule: rgba(255, 255, 255, 0.34);
+  --btn-ink: #ffffff;
+  --btn-hover: rgba(255, 255, 255, 0.2);
+  --btn-disabled-bg: rgba(255, 255, 255, 0.05);
+  --disabled-ink: #a39cc0;
+  --btn-on-bg: #ffffff;
+  --btn-on-ink: #24194f;
+  --primary: #7c4ddb;
+  --primary-hover: #6a3fc6;
+  --primary-rule: #a07ef0;
+  --choice-bg: rgba(255, 255, 255, 0.08);
+  --choice-hover: rgba(255, 255, 255, 0.16);
+  --ok-bg: #1e5a3a;
+  --ok-on: #1e6a42;
+  --ok-ring: #7ee2a8;
+  --maybe-bg: #6a5413;
+  --maybe-on: #7a6113;
+  --maybe-ring: #f5d76a;
+  --no-bg: #3b3560;
+  --no-on: #4a4470;
+  --no-ring: #cfc9ea;
+  --no-ink: #cfc9ea;
+  --note-bg: rgba(250, 204, 21, 0.13);
+  --note-rule: #d6b540;
+  --error-bg: #5a1f2b;
+  --error-rule: #ff9c92;
+  --sun: #ffa3a3;
+  --sat: #a9c8ff;
+  --today-bg: rgba(250, 204, 21, 0.24);
+  --media-rule: rgba(255, 255, 255, 0.28);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--desk);
+  }
+
+  body {
+    background: var(--page-bg);
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, "Yu Gothic", "MS PGothic", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  a:visited {
+    color: var(--link-visited);
+  }
+
+  a:hover {
+    color: var(--link-hover);
+  }
+
+  input,
+  select,
+  textarea {
+    /* iPhone は 16px 未満の入力欄を自動で拡大するため */
+    font-size: 16px;
+    font-family: inherit;
+  }
+
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="url"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="search"],
+  select,
+  textarea {
+    border: 1px solid var(--field-rule);
+    background: var(--field);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 8px;
+    max-width: 100%;
+  }
+
+  textarea {
+    width: 100%;
+    line-height: 1.6;
+  }
+
+  hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    margin: 20px 0;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+@layer components {
+  /* ---------- 全体の枠 ---------- */
+  .site {
+    max-width: 980px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
 
-/* アニメーション定義 */
-@keyframes fadeIn {
-  from {
+  .site-header {
+    border-bottom: 1px solid var(--header-rule);
+    background: var(--header-bg);
+    padding: 16px 16px 12px;
+  }
+
+  .site-title {
+    font-size: 26px;
+    font-weight: bold;
+    line-height: 1.3;
+    letter-spacing: 0.03em;
+  }
+
+  .site-title a,
+  .site-title a:visited {
+    color: var(--header-ink);
+    text-decoration: none;
+  }
+
+  .site-desc {
+    font-size: 12px;
+    color: var(--header-soft);
+  }
+
+  .site-nav {
+    background: var(--nav-bg);
+    border-bottom: 1px solid var(--nav-rule);
+    padding: 0 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 15px;
+  }
+
+  .site-nav a,
+  .site-nav .linklike {
+    display: inline-block;
+    padding: 9px 10px;
+    white-space: nowrap;
+    color: var(--nav-ink);
+    text-decoration: none;
+  }
+
+  .site-nav a:visited {
+    color: var(--nav-ink);
+  }
+
+  .site-nav a:hover,
+  .site-nav .linklike:hover {
+    color: var(--nav-ink-hover);
+    text-decoration: underline;
+  }
+
+  .site-nav a[aria-current="page"] {
+    color: var(--nav-ink-on);
+    font-weight: bold;
+    text-decoration: none;
+    box-shadow: inset 0 -3px 0 var(--mark);
+  }
+
+  .site-nav .who {
+    margin-left: auto;
+    font-size: 13px;
+    color: var(--ink-soft);
+    padding: 4px 10px;
+  }
+
+  .columns {
+    display: flex;
+    align-items: flex-start;
+    gap: 28px;
+    padding: 20px 16px 40px;
+    flex: 1;
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .side {
+    width: 236px;
+    flex-shrink: 0;
+    font-size: 14px;
+  }
+
+  .site-footer {
+    border-top: 1px solid var(--card-rule);
+    padding: 12px 16px 20px;
+    font-size: 12px;
+    color: var(--ink-soft);
+    text-align: center;
+  }
+
+  @media (max-width: 760px) {
+    .site-title {
+      font-size: 22px;
+    }
+
+    .columns {
+      flex-direction: column;
+      gap: 32px;
+      padding: 16px 12px 32px;
+    }
+
+    .main,
+    .side {
+      width: 100%;
+    }
+  }
+
+  /* ---------- 見出し ---------- */
+  .page-title {
+    font-size: 22px;
+    font-weight: bold;
+    line-height: 1.4;
+    color: var(--heading);
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: 17px;
+    font-weight: bold;
+    color: var(--heading);
+    margin: 30px 0 10px;
+  }
+
+  .section-title::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 1em;
+    background: var(--mark);
+    margin-right: 8px;
+    vertical-align: -2px;
+    border-radius: 3px;
+  }
+
+  /* ---------- サイドバー ---------- */
+  .side-box {
+    margin-bottom: 22px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
+  }
+
+  .side-box > h2 {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--heading);
+    padding-bottom: 4px;
+    border-bottom: 2px solid var(--side-head-rule);
+    margin-bottom: 6px;
+  }
+
+  .side-box ul > li {
+    border-bottom: 1px dotted var(--rule);
+    padding: 5px 2px;
+    line-height: 1.5;
+  }
+
+  .side-box .small {
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  /* ---------- 記事（活動報告など） ---------- */
+  .entry {
+    margin-bottom: 24px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
+  }
+
+  .entry-date {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .entry-title {
+    font-size: 19px;
+    font-weight: bold;
+    line-height: 1.4;
+    margin: 2px 0 10px;
+  }
+
+  .entry-title a,
+  .entry-title a:visited {
+    color: var(--heading);
+    text-decoration: none;
+  }
+
+  .entry-title a:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+
+  .entry-body {
+    line-height: 1.85;
+    overflow-wrap: anywhere;
+  }
+
+  .entry-footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule-soft);
+    font-size: 13px;
+    color: var(--ink-soft);
+    text-align: right;
+  }
+
+  .rich-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .rich-text .heading {
+    font-weight: bold;
+    font-size: 1.05em;
+  }
+
+  /* ---------- 一覧 ---------- */
+  .line-list > li {
+    border-bottom: 1px dotted var(--rule);
+    padding: 9px 2px;
+  }
+
+  .line-list > li:first-child {
+    border-top: 1px dotted var(--rule);
+  }
+
+  .main .line-list > li {
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+
+  .dot-list > li {
+    padding-left: 1em;
+    text-indent: -1em;
+  }
+
+  .dot-list > li::before {
+    content: "・";
+  }
+
+  .meta {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .tag {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .sep {
+    color: var(--rule);
+    margin: 0 6px;
+  }
+
+  /* ---------- 表 ---------- */
+  .grid-table {
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  .grid-table th,
+  .grid-table td {
+    border: 1px solid var(--rule);
+    padding: 5px 8px;
+    vertical-align: middle;
+  }
+
+  .grid-table th {
+    background: var(--shade);
+    font-weight: bold;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .table-scroll {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+
+  .cell-yes {
+    background: var(--ok-bg);
+  }
+
+  .cell-maybe {
+    background: var(--maybe-bg);
+  }
+
+  .cell-no {
+    background: var(--no-bg);
+    color: var(--no-ink);
+  }
+
+  .cell-best {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  /* 入力フォーム（項目名と入力欄を表で並べる。スマホでは縦に積む） */
+  .form-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .form-table th,
+  .form-table td {
+    border: 1px solid var(--rule);
+    padding: 8px 10px;
+    vertical-align: top;
+    text-align: left;
+  }
+
+  .form-table th {
+    background: var(--shade);
+    width: 9.5em;
+    font-weight: bold;
+    font-size: 14px;
+  }
+
+  .form-table .hint {
+    font-size: 12px;
+    color: var(--ink-soft);
+    font-weight: normal;
+  }
+
+  .form-table input[type="text"],
+  .form-table input[type="email"],
+  .form-table input[type="password"],
+  .form-table input[type="url"] {
+    width: 100%;
+  }
+
+  .required {
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: normal;
+  }
+
+  @media (max-width: 560px) {
+    .form-table,
+    .form-table tbody,
+    .form-table tr,
+    .form-table th,
+    .form-table td {
+      display: block;
+      width: 100%;
+    }
+
+    .form-table th {
+      border-bottom: 0;
+      padding: 5px 10px;
+    }
+
+    .form-table tr + tr th {
+      border-top: 0;
+    }
+  }
+
+  /* ---------- ボタン ---------- */
+  .btn {
+    display: inline-block;
+    border: 1px solid var(--btn-rule);
+    border-radius: 10px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 7px 16px;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 40px;
+    cursor: pointer;
+    text-decoration: none;
+    font-family: inherit;
+  }
+
+  a.btn:visited {
+    color: var(--btn-ink);
+  }
+
+  .btn:hover {
+    background: var(--btn-hover);
+    color: var(--btn-ink);
+  }
+
+  .btn:disabled {
+    color: var(--disabled-ink);
+    cursor: default;
+    background: var(--btn-disabled-bg);
+  }
+
+  .btn-primary,
+  a.btn-primary:visited {
+    background: var(--primary);
+    border-color: var(--primary-rule);
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  .btn-primary:hover {
+    background: var(--primary-hover);
+    color: #ffffff;
+  }
+
+  .btn-small {
+    padding: 3px 10px;
+    font-size: 13px;
+    min-height: 30px;
+  }
+
+  .btn-on {
+    background: var(--btn-on-bg);
+    border-color: var(--btn-on-bg);
+    color: var(--btn-on-ink);
+    font-weight: bold;
+  }
+
+  .btn-on:hover {
+    background: var(--btn-on-bg);
+    color: var(--btn-on-ink);
+  }
+
+  /* 写真の上に重ねるボタン（どちらの配色でも、写真に埋もれない濃い下地にする） */
+  .btn-over-photo,
+  .btn-over-photo:hover {
+    background: rgba(20, 12, 50, 0.85);
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #ffffff;
+  }
+
+  /* リンクに見えるボタン（フォームの送信をリンクの見た目で置く） */
+  .linklike {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .linklike:hover {
+    color: var(--link-hover);
+  }
+
+  .linklike.danger {
+    color: var(--danger);
+  }
+
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  /* ○△× の選択（ラジオボタンを大きなマス目として見せる） */
+  .choice {
+    display: inline-flex;
+  }
+
+  /* 選択肢1つ分。ラジオボタンは透明にして、マス目の全面に重ねる（押す場所とキーボード操作の対象を一致させる） */
+  .choice .opt {
+    position: relative;
+    display: inline-flex;
+    margin-left: -1px;
+  }
+
+  .choice .opt:first-child {
+    margin-left: 0;
+  }
+
+  .choice label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 46px;
+    min-height: 42px;
+    border: 1px solid var(--field-rule);
+    background: var(--choice-bg);
+    color: var(--btn-ink);
+    font-size: 18px;
+  }
+
+  .choice .opt:first-child label {
+    border-radius: 10px 0 0 10px;
+  }
+
+  .choice .opt:last-child label {
+    border-radius: 0 10px 10px 0;
+  }
+
+  .choice input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
     opacity: 0;
-    transform: translateY(20px);
+    cursor: pointer;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateY(-30px);
+  .choice input:focus-visible + label {
+    outline: 2px solid var(--link);
+    outline-offset: 1px;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+
+  .choice input:checked + label.yes {
+    background: var(--ok-on);
+    font-weight: bold;
+    box-shadow: inset 0 0 0 2px var(--ok-ring);
   }
-}
 
-@keyframes bounceSlow {
-  0%, 100% {
-    transform: translateY(0);
+  .choice input:checked + label.maybe {
+    background: var(--maybe-on);
+    font-weight: bold;
+    box-shadow: inset 0 0 0 2px var(--maybe-ring);
   }
-  50% {
-    transform: translateY(-10px);
+
+  .choice input:checked + label.no {
+    background: var(--no-on);
+    font-weight: bold;
+    box-shadow: inset 0 0 0 2px var(--no-ring);
   }
-}
 
-.animate-fade-in {
-  opacity: 1 !important;
-  transform: translateY(0) !important;
-}
-
-.animate-slide-down {
-  animation: slideDown 0.8s ease-out;
-}
-
-.animate-bounce-slow {
-  animation: bounceSlow 3s ease-in-out infinite;
-}
-
-.animate-fade-in-delay {
-  animation: fadeIn 1s ease-out 0.3s both;
-}
-
-/* 逆回転アニメーション */
-@keyframes spin-reverse {
-  from {
-    transform: rotate(360deg);
+  /* 出欠の回答ボタン（押すとすぐ送信される。いまの回答は色つきで示す） */
+  .att {
+    display: inline-flex;
+    vertical-align: middle;
   }
-  to {
-    transform: rotate(0deg);
-  }
-}
 
-.animate-spin-reverse {
-  animation: spin-reverse 1s linear infinite;
-}
+  .att button {
+    min-width: 76px;
+    min-height: 42px;
+    border: 1px solid var(--field-rule);
+    margin-left: -1px;
+    padding: 4px 10px;
+    background: var(--choice-bg);
+    color: var(--btn-ink);
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
 
-/* スライドアニメーション */
-@keyframes slide {
-  0% {
-    transform: translateX(0);
+  .att button:first-child {
+    margin-left: 0;
+    border-radius: 10px 0 0 10px;
   }
-  100% {
-    transform: translateX(-50%);
-  }
-}
 
-/* 浮かぶアニメーション */
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0) translateX(0);
+  .att button:last-child {
+    border-radius: 0 10px 10px 0;
   }
-  50% {
-    transform: translateY(-20px) translateX(10px);
+
+  .att button:hover {
+    background: var(--choice-hover);
+  }
+
+  .att button:disabled {
+    color: var(--disabled-ink);
+    cursor: default;
+  }
+
+  .att button.on {
+    font-weight: bold;
+    position: relative;
+  }
+
+  .att button.on.yes {
+    background: var(--ok-on);
+    box-shadow: inset 0 0 0 2px var(--ok-ring);
+  }
+
+  .att button.on.maybe {
+    background: var(--maybe-on);
+    box-shadow: inset 0 0 0 2px var(--maybe-ring);
+  }
+
+  .att button.on.no {
+    background: var(--no-on);
+    box-shadow: inset 0 0 0 2px var(--no-ring);
+  }
+
+  /* ---------- お知らせ枠 ---------- */
+  .note {
+    border: 1px solid var(--note-rule);
+    border-radius: 12px;
+    background: var(--note-bg);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+
+  .note-error {
+    border: 1px solid var(--error-rule);
+    border-radius: 12px;
+    background: var(--error-bg);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+
+  .note-plain {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--shade);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+
+  /* ---------- カレンダー ---------- */
+  .calendar {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .calendar caption {
+    font-weight: bold;
+    padding-bottom: 4px;
+  }
+
+  .calendar th,
+  .calendar td {
+    border: 1px solid var(--rule-soft);
+    padding: 2px 0;
+    width: 14.28%;
+  }
+
+  .calendar th {
+    background: var(--shade);
+    font-weight: normal;
+    color: var(--ink-soft);
+  }
+
+  .calendar .sun {
+    color: var(--sun);
+  }
+
+  .calendar .sat {
+    color: var(--sat);
+  }
+
+  .calendar .today {
+    background: var(--today-bg);
+    font-weight: bold;
+  }
+
+  .calendar td a {
+    display: block;
+    font-weight: bold;
+  }
+
+  /* ---------- 写真・動画 ---------- */
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 4px;
+    margin: 12px 0;
+  }
+
+  .photo-grid a,
+  .photo-grid .photo {
+    position: relative;
+    display: block;
+    aspect-ratio: 1 / 1;
+    background: var(--shade);
+    border: 1px solid var(--card-rule);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .photo-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .media-box {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    aspect-ratio: 16 / 9;
+    background: #111111;
+    border: 1px solid var(--media-rule);
+    border-radius: 12px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+
+  .media-box > img,
+  .media-box > video,
+  .media-box > iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border: 0;
+  }
+
+  .media-box > .play {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    color: #ffffff;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .media-box > .play .mark {
+    font-size: 15px;
+    font-weight: bold;
+    border: 2px solid #ffffff;
+    background: rgba(0, 0, 0, 0.6);
+    padding: 8px 18px;
+  }
+
+  .avatar {
+    display: inline-block;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    background: var(--shade);
+    object-fit: cover;
+    vertical-align: middle;
+  }
+
+  .progress {
+    display: block;
+    width: 100%;
+    height: 14px;
+    border: 1px solid var(--field-rule);
+    border-radius: 7px;
+    background: var(--field);
+    accent-color: var(--mark);
+    overflow: hidden;
+  }
+
+  .progress > div {
+    height: 100%;
+    background: var(--mark);
   }
 }

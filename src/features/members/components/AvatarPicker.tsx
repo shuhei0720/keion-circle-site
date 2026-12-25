@@ -1,0 +1,71 @@
+'use client'
+
+import { useId, useState, useTransition } from 'react'
+import { Avatar } from '@/components/Avatar'
+import { resizePhoto } from '@/features/media/upload/image-resize'
+import { uploadImageBlob } from '@/features/media/upload/upload-api'
+import { removeAvatarAction, saveAvatarAction } from '../members.actions'
+
+/** アイコンは小さく表示するだけなので、長辺 512px まで縮めて送る */
+const AVATAR_MAX_EDGE = 512
+
+/** 自分のアイコンを選んで変える欄。選んだらすぐ保存する */
+export function AvatarPicker({ url, name }: { url: string | null; name: string | null }) {
+  const inputId = useId()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [removing, startRemove] = useTransition()
+
+  async function change(file: File | undefined) {
+    if (!file) return
+    setBusy(true)
+    setError(null)
+    try {
+      const uploaded = await uploadImageBlob(await resizePhoto(file, AVATAR_MAX_EDGE), 'avatar')
+      const result = await saveAvatarAction(uploaded)
+      if (result.error) setError(result.error)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'アイコンを変更できませんでした')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <Avatar url={url} name={name} size={72} />
+        <div>
+          <label htmlFor={inputId} className="btn btn-small" aria-disabled={busy} style={busy ? { pointerEvents: 'none', opacity: 0.6 } : undefined}>
+            {busy ? '送信中…' : url ? '写真を変える' : '写真を選ぶ'}
+          </label>
+          <input
+            id={inputId}
+            type="file"
+            accept="image/*"
+            disabled={busy}
+            style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              void change(file)
+            }}
+          />
+          {url && !busy && (
+            <>
+              {' '}
+              <button type="button" className="linklike" disabled={removing} onClick={() => startRemove(() => removeAvatarAction())}>
+                {removing ? '消しています…' : '写真を消す'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {error && (
+        <p className="note-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}

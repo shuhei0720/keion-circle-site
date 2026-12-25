@@ -39,31 +39,35 @@ model Session {
 }
 
 model User {
-  id                 String    @id @default(cuid())
-  name               String?
-  email              String?   @unique
-  emailVerified      DateTime? // メールアドレス検証日時
-  password           String?
-  avatarUrl          String?
-  bio                String?   // 自己紹介
-  instruments        String?   // 演奏できる楽器リスト（JSON文字列形式）
-  role               String    @default("member") // site_admin, admin, member
-  emailNotifications Boolean   @default(true) // メール通知の有効/無効
-  accounts           Account[]
-  sessions           Session[]
-  posts              Post[]
-  messages           Message[]
-  postParticipants   PostParticipant[]
-  postLikes          PostLike[]
-  activitySchedules  ActivitySchedule[]
-  events             Event[]
+  id                   String                @id @default(cuid())
+  name                 String?
+  email                String?               @unique
+  emailVerified        DateTime? // メールアドレス検証日時
+  password             String?
+  avatarUrl            String?
+  bio                  String? // 自己紹介
+  instruments          String? // 演奏できる楽器リスト（JSON文字列形式）
+  role                 String                @default("member") // site_admin, admin, member
+  emailNotifications   Boolean               @default(true) // メール通知の有効/無効
+  passwordChangedAt    DateTime? // パスワードを決めた・変えた日時。これより前のログインは無効にする
+  accounts             Account[]
+  sessions             Session[]
+  posts                Post[]
+  messages             Message[]
+  postParticipants     PostParticipant[]
+  postLikes            PostLike[]
+  activitySchedules    ActivitySchedule[]
+  events               Event[]
   activityParticipants ActivityParticipant[]
-  eventParticipants  EventParticipant[]
-  comments           Comment[]
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  eventParticipants    EventParticipant[]
+  comments             Comment[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  Poll                 Poll[]
+  PollResponse         PollResponse[]
 }
 
+// identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
 model VerificationToken {
   identifier String
   token      String   @unique
@@ -72,26 +76,34 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
+// 回数制限（ログインの連続失敗など）。key は、メールアドレスや IP アドレスが分からない形（ハッシュ）で持つ
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}
+
 // 投稿機能
 model Post {
-  id          String   @id @default(cuid())
-  title       String
-  content     String?
-  youtubeUrls String[] // YouTube URL配列
-  videoUrls   String[] // R2動画URL配列
-  images      String[] // Supabase Storageの画像URL配列
-  userId      String
-  type        String?  // 投稿タイプ（本番DBに存在）
-  sourceId    String?  // ソースID（本番DBに存在）
-  eventId     String?  // 報告元のイベントID
-  activityScheduleId String?  // 報告元の活動スケジュールID
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  event       Event?   @relation("EventPosts", fields: [eventId], references: [id], onDelete: SetNull)
-  participants PostParticipant[]
-  likes       PostLike[]
-  comments    Comment[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id                 String            @id @default(cuid())
+  title              String
+  content            String?
+  youtubeUrls        String[] // YouTube URL配列
+  videoUrls          String[] // R2動画URL配列
+  images             String[] // Supabase Storageの画像URL配列
+  userId             String
+  type               String? // 投稿タイプ（本番DBに存在）
+  sourceId           String? // ソースID（本番DBに存在）
+  eventId            String? // 報告元のイベントID
+  activityScheduleId String? // 報告元の活動スケジュールID
+  status             String            @default("published") // draft（下書き）, published（公開）
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event              Event?            @relation("EventPosts", fields: [eventId], references: [id], onDelete: SetNull)
+  participants       PostParticipant[]
+  likes              PostLike[]
+  comments           Comment[]
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
 }
 
 // 投稿参加機能
@@ -99,7 +111,7 @@ model PostParticipant {
   id        String   @id @default(cuid())
   postId    String
   userId    String
-  status    String   // "participating", "not_participating"
+  status    String // "participating", "not_participating"
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -133,75 +145,77 @@ model Message {
 
 // コメント機能（投稿、活動スケジュール、イベント用）
 model Comment {
-  id        String   @id @default(cuid())
-  content   String
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
+  id      String @id @default(cuid())
+  content String
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   // ポリモーフィック関連
-  postId              String?
-  activityScheduleId  String?
-  eventId             String?
-  
-  post              Post?              @relation(fields: [postId], references: [id], onDelete: Cascade)
-  activitySchedule  ActivitySchedule?  @relation(fields: [activityScheduleId], references: [id], onDelete: Cascade)
-  event             Event?             @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  
+  postId             String?
+  activityScheduleId String?
+  eventId            String?
+
+  post             Post?             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  activitySchedule ActivitySchedule? @relation(fields: [activityScheduleId], references: [id], onDelete: Cascade)
+  event            Event?            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
 
 // 活動スケジュール機能
 model ActivitySchedule {
-  id          String   @id @default(cuid())
-  title       String
-  description String?  // 説明（本番DBに存在）
-  content     String?  // マークダウン形式
-  date        DateTime?
-  location    String?  // 開催場所名
-  locationUrl String?  // 開催場所URL（Google Mapsなど）
-  userId      String?
-  user        User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id           String                @id @default(cuid())
+  title        String
+  description  String? // 説明（本番DBに存在）
+  content      String? // マークダウン形式
+  date         DateTime?
+  location     String? // 開催場所名
+  locationUrl  String? // 開催場所URL（Google Mapsなど）
+  userId       String?
+  user         User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   participants ActivityParticipant[]
-  comments    Comment[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  comments     Comment[]
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
 }
 
 model ActivityParticipant {
-  id                  String            @id @default(cuid())
-  activityScheduleId  String
-  userId              String
-  activitySchedule    ActivitySchedule  @relation(fields: [activityScheduleId], references: [id], onDelete: Cascade)
-  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt           DateTime          @default(now())
+  id                 String           @id @default(cuid())
+  activityScheduleId String
+  userId             String
+  status             String           @default("yes") // yes（参加）, maybe（未定）, no（不参加）
+  activitySchedule   ActivitySchedule @relation(fields: [activityScheduleId], references: [id], onDelete: Cascade)
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt          DateTime         @default(now())
 
   @@unique([activityScheduleId, userId])
 }
 
 // イベント機能
 model Event {
-  id            String   @id @default(cuid())
-  title         String
-  description   String?  // 説明（本番DBに存在）
-  content       String?  // マークダウン形式
-  date          DateTime?
-  locationName  String?  // 開催場所名
-  locationUrl   String?  // 開催場所URL（Google Mapsなど）
-  songs         String?  // 課題曲配列（JSON文字列）[{title, sheetUrl, youtubeUrl, parts: [{instrument, player}]}]
-  userId        String?
-  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  participants  EventParticipant[]
-  comments      Comment[]
-  posts         Post[]   @relation("EventPosts")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String             @id @default(cuid())
+  title        String
+  description  String? // 説明（本番DBに存在）
+  content      String? // マークダウン形式
+  date         DateTime?
+  locationName String? // 開催場所名
+  locationUrl  String? // 開催場所URL（Google Mapsなど）
+  songs        String? // 課題曲配列（JSON文字列）[{title, sheetUrl, youtubeUrl, parts: [{instrument, player}]}]
+  userId       String?
+  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  participants EventParticipant[]
+  comments     Comment[]
+  posts        Post[]             @relation("EventPosts")
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
 }
 
 model EventParticipant {
   id        String   @id @default(cuid())
   eventId   String
   userId    String
+  status    String   @default("yes") // yes（参加）, maybe（未定）, no（不参加）
   event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
@@ -216,4 +230,79 @@ model Template {
   content   String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// 日程調整（候補日を出して都合を集める）
+// 日時の列（deadline / startsAt）は、予定と同じく「日本時刻の数字を UTC として保存」する。変換は src/lib/wallclock.ts を通す
+model Poll {
+  id                 String         @id @default(cuid())
+  title              String
+  description        String?
+  kind               String         @default("activity") // 確定時に作る予定の種類: activity（活動）, event（イベント）
+  location           String?
+  locationUrl        String?
+  deadline           DateTime? // 回答の締切
+  status             String         @default("open") // open（受付中）, decided（決定）, canceled（中止）
+  decidedOptionId    String? // 確定した候補
+  activityScheduleId String? // 確定して作った活動スケジュール
+  eventId            String? // 確定して作ったイベント
+  userId             String?
+  user               User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  options            PollOption[]
+  responses          PollResponse[]
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([status])
+}
+
+// 日程調整の候補日時
+model PollOption {
+  id        String       @id @default(cuid())
+  pollId    String
+  startsAt  DateTime
+  poll      Poll         @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  answers   PollAnswer[]
+  createdAt DateTime     @default(now())
+
+  @@unique([pollId, startsAt])
+}
+
+// 日程調整への回答（1人につき1件）
+model PollResponse {
+  id        String       @id @default(cuid())
+  pollId    String
+  userId    String
+  comment   String?
+  poll      Poll         @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers   PollAnswer[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([pollId, userId])
+}
+
+// 候補ごとの ○△×
+model PollAnswer {
+  id         String       @id @default(cuid())
+  responseId String
+  optionId   String
+  value      String // yes（○）, maybe（△）, no（×）
+  response   PollResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  option     PollOption   @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, optionId])
+}
+
+// 保存した動画の付帯情報（Post.videoUrls に入っている URL ごとに1件）
+model VideoAsset {
+  url       String   @id // Post.videoUrls に入っている URL
+  playUrl   String? // 再生に使う軽量版の URL。null のときは url をそのまま再生する
+  posterUrl String? // 再生前に表示する静止画
+  width     Int?
+  height    Int?
+  duration  Float? // 秒
+  bytes     BigInt? // 再生するファイルの大きさ
+  createdAt DateTime @default(now())
 }

@@ -1,0 +1,98 @@
+// 予定のページの中身。活動（/activity-schedules）とイベント（/events）で URL が分かれているので、
+// 両方の page.tsx から同じ部品を呼ぶ。
+import { cache } from 'react'
+import { notFound, redirect } from 'next/navigation'
+import { NotFoundError } from '@/lib/errors'
+import { requireAdminUser, requireUser } from '@/lib/session'
+import { toWallClockInput } from '@/lib/wallclock'
+import { listActiveMembers } from '@/features/members/members.service'
+import { PostForm } from '@/features/posts/components/PostForm'
+import { getReportDraft } from '@/features/posts/posts.service'
+import { KIND_LABEL, schedulePath } from '../schedule.logic'
+import { getSchedule } from '../schedule.service'
+import type { ScheduleKind } from '../schedule.types'
+import { ScheduleDetailView } from './ScheduleDetailView'
+import { ScheduleForm } from './ScheduleForm'
+
+async function orNotFound<T>(promise: Promise<T>): Promise<T> {
+  try {
+    return await promise
+  } catch (err) {
+    if (err instanceof NotFoundError) notFound()
+    throw err
+  }
+}
+
+// 題名（generateMetadata）と本文で同じ予定を読むので、同じリクエストの中では1回だけ問い合わせる
+const loadSchedule = cache(getSchedule)
+
+/** 個別ページ */
+export async function ScheduleDetailPage({ kind, id }: { kind: ScheduleKind; id: string }) {
+  const user = await requireUser(schedulePath(kind, id))
+  const [schedule, members] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers()])
+  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} />
+}
+
+/** 個別ページの題名（ブラウザのタブに出る） */
+export async function scheduleTitle(kind: ScheduleKind, id: string): Promise<string> {
+  const user = await requireUser(schedulePath(kind, id))
+  return (await orNotFound(loadSchedule(user, kind, id))).title
+}
+
+/** 登録ページ */
+export async function ScheduleNewPage({ kind }: { kind: ScheduleKind }) {
+  await requireAdminUser(`${schedulePath(kind, 'new')}`)
+  return (
+    <>
+      <h1 className="page-title">{kind === 'event' ? 'イベントを登録する' : '活動の予定を登録する'}</h1>
+      <ScheduleForm cancelHref="/schedule" defaults={{ id: null, kind, title: '', date: '', location: '', locationUrl: '', content: '', songs: [] }} />
+    </>
+  )
+}
+
+/** 編集ページ */
+export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: string }) {
+  const path = schedulePath(kind, id)
+  const user = await requireAdminUser(`${path}/edit`)
+  const schedule = await orNotFound(getSchedule(user, kind, id))
+  return (
+    <>
+      <h1 className="page-title">{KIND_LABEL[kind]}の予定を編集する</h1>
+      <ScheduleForm
+        cancelHref={path}
+        defaults={{
+          id: schedule.id,
+          kind,
+          title: schedule.title,
+          date: schedule.date ? toWallClockInput(schedule.date) : '',
+          location: schedule.location ?? '',
+          locationUrl: schedule.locationUrl ?? '',
+          content: schedule.content ?? '',
+          songs: schedule.songs,
+        }}
+      />
+    </>
+  )
+}
+
+/** 活動報告を書くページ。予定の内容と出欠から、下書きを組み立てて出す */
+export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id: string }) {
+  const path = schedulePath(kind, id)
+  const user = await requireAdminUser(`${path}/report`)
+  const [draft, members] = await Promise.all([orNotFound(getReportDraft(user, kind, id)), listActiveMembers()])
+  // すでに報告がある予定では、2つ目を書かせない（古いリンクや「戻る」で開いた場合）
+  if (draft.existingPostPath) redirect(draft.existingPostPath)
+  return (
+    <>
+      <h1 className="page-title">活動報告を書く</h1>
+      <p className="note">
+        予定の内容と出欠から、下書きを用意しました。<strong>写真や動画を足して、感想を書き加えるだけ</strong>で公開できます。
+      </p>
+      <PostForm
+        members={members}
+        cancelHref={path}
+        defaults={{ id: null, version: null, title: draft.title, content: draft.content, youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
+      />
+    </>
+  )
+}

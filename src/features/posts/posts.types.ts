@@ -1,0 +1,54 @@
+// 活動報告の型。
+import type { PersonRef } from '@/features/members/members.types'
+import type { ScheduleKind } from '@/features/schedule/schedule.types'
+
+export type PostStatus = 'draft' | 'published'
+
+/** 一覧に出す1件 */
+export type PostSummary = {
+  id: string
+  title: string
+  content: string
+  createdAt: Date
+  status: PostStatus
+  author: PersonRef
+  images: string[]
+  videoUrls: string[]
+  youtubeUrls: string[]
+  likeCount: number
+  commentCount: number
+}
+
+export type PostComment = {
+  id: string
+  content: string
+  createdAt: Date
+  user: PersonRef
+}
+
+/** 報告のもとになった予定 */
+export type PostSource = { kind: ScheduleKind; id: string }
+
+/** 個別ページに出す内容 */
+export type PostDetail = PostSummary & {
+  /** 最後に保存された時点を表す値。編集中にほかの人が更新したことに気づくために使う */
+  version: string
+  participants: PersonRef[]
+  likedByViewer: boolean
+  comments: PostComment[]
+  source: PostSource | null
+}
+
+/** 作成・編集フォームの入力 */
+export type PostInput = {
+  title: string
+  content: string
+  youtubeUrls: string[]
+  videoUrls: string[]
+  images: string[]
+  participantIds: string[]
+  status: PostStatus
+  source: PostSource | null
+}
+
+export type MonthCount = { month: string; count: number }

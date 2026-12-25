@@ -1,49 +1,37 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
-import { Providers } from "@/components/Providers";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+import { SiteFrame } from '@/features/shell/components/SiteFrame'
+import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
 
 export const metadata: Metadata = {
-  title: "BOLD 軽音 - メンバーサイト",
-  description: "BOLD 軽音のメンバー専用コミュニティサイト",
-  manifest: "/manifest.json",
+  title: { default: 'BOLD 軽音 メンバーサイト', template: '%s - BOLD 軽音' },
+  description: 'BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。',
+  manifest: '/manifest.json',
   icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
-    apple: [
-      { url: "/apple-touch-icon.svg", sizes: "180x180", type: "image/svg+xml" },
-    ],
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/apple-touch-icon.svg', sizes: '180x180', type: 'image/svg+xml' }],
   },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "BOLD軽音",
-  },
-};
+  appleWebApp: { capable: true, statusBarStyle: 'black', title: 'BOLD軽音' },
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  // 題名の帯の色（どちらの配色でも、濃い紫紺の帯が画面の上端に来る）
+  themeColor: '#2a1a5e',
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ja">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <Providers>{children}</Providers>
+    // data-theme はブラウザ側（下のスクリプト）が付けるので、サーバーが描いた内容との違いを警告させない
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        {/* 覚えている配色を、ページを描く前に反映する */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body>
+        <SiteFrame>{children}</SiteFrame>
       </body>
     </html>
-  );
+  )
 }

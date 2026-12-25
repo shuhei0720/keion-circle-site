@@ -1,0 +1,81 @@
+// 日程調整の型。
+import type { PersonRef } from '@/features/members/members.types'
+import type { AttendanceStatus, ScheduleKind } from '@/features/schedule/schedule.types'
+
+export type PollStatus = 'open' | 'decided' | 'canceled'
+
+/** 候補への回答。出欠と同じ3つ（○ △ ×） */
+export type AnswerValue = AttendanceStatus
+
+export type PollOptionRef = {
+  id: string
+  /** 候補の日時（壁時計時刻。src/lib/wallclock.ts） */
+  startsAt: Date
+}
+
+export type PollResponseRow = {
+  user: PersonRef
+  comment: string | null
+  /** 候補の ID → 回答。答えていない候補は入らない */
+  answers: Record<string, AnswerValue>
+  updatedAt: Date
+}
+
+/** 一覧に出す1件 */
+export type PollSummary = {
+  id: string
+  title: string
+  status: PollStatus
+  deadline: Date | null
+  createdAt: Date
+  createdBy: PersonRef | null
+  optionCount: number
+  responseCount: number
+  /** 見ている人が回答済みか */
+  answeredByViewer: boolean
+  /** 確定した日時。未確定なら null */
+  decidedAt: Date | null
+  /** 確定して作った予定。未確定なら null */
+  schedule: { kind: ScheduleKind; id: string } | null
+  /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
+  scheduleDeleted: boolean
+}
+
+/** 個別ページに出す内容 */
+export type PollDetail = {
+  id: string
+  title: string
+  description: string | null
+  kind: ScheduleKind
+  location: string | null
+  locationUrl: string | null
+  deadline: Date | null
+  status: PollStatus
+  decidedOptionId: string | null
+  schedule: { kind: ScheduleKind; id: string } | null
+  /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
+  scheduleDeleted: boolean
+  createdBy: PersonRef | null
+  createdAt: Date
+  options: PollOptionRef[]
+  responses: PollResponseRow[]
+}
+
+/** 作成・編集フォームの入力 */
+export type PollInput = {
+  title: string
+  description: string | null
+  kind: ScheduleKind
+  location: string | null
+  locationUrl: string | null
+  deadline: Date | null
+  /** 候補の日時（重複なし・昇順） */
+  options: Date[]
+}
+
+export type OptionTally = {
+  option: PollOptionRef
+  counts: Record<AnswerValue, number>
+  /** いちばん都合のよい候補か */
+  best: boolean
+}

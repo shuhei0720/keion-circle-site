@@ -1,56 +1,46 @@
-import { Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test'
+import { createTempMember, type TempUser } from './temp-users'
+import { E2E_PASSWORD, E2E_PREFIX, E2E_USERS, type E2eUserKey } from './users'
 
-/**
- * 管理者としてログイン
- */
-export async function loginAsAdmin(page: Page) {
-  await page.goto('/auth/signin');
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill('admin@example.com');
-  await page.getByLabel('パスワード').fill('password123');
-  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
-  await page.waitForURL('/');
+/** ログイン画面から、メールアドレスとパスワードでログインする */
+export async function loginWith(page: Page, email: string, password: string): Promise<void> {
+  await page.goto('/auth/signin')
+  await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
+  await page.getByLabel('パスワード').fill(password)
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click()
+  await page.waitForURL('/')
+  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible()
 }
 
-/**
- * サイト管理者としてログイン（admin@example.comがsite_adminに昇格済みと仮定）
- */
-export async function loginAsSiteAdmin(page: Page) {
-  await page.goto('/auth/signin');
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill('admin@example.com');
-  await page.getByLabel('パスワード').fill('password123');
-  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
-  await page.waitForURL('/');
+/** 固定の利用者（e2e/users.ts）でログインする */
+export const loginAs = (page: Page, who: E2eUserKey) => loginWith(page, E2E_USERS[who].email, E2E_PASSWORD)
+
+export const loginAsSiteAdmin = (page: Page) => loginAs(page, 'siteAdmin')
+export const loginAsAdminRole = (page: Page) => loginAs(page, 'admin')
+export const loginAsMember = (page: Page) => loginAs(page, 'member')
+export const loginAsMember2 = (page: Page) => loginAs(page, 'member2')
+
+/** 使い捨てのメンバーを作ってログインする。1人あたりの回数に上限のある操作を試すときに使う */
+export async function loginAsNewMember(page: Page): Promise<TempUser> {
+  const user = await createTempMember()
+  await loginWith(page, user.email, E2E_PASSWORD)
+  return user
 }
 
-/**
- * 一般ユーザーとしてログイン
- */
-export async function loginAsUser(page: Page, email: string, password: string) {
-  await page.goto('/auth/signin');
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email);
-  await page.getByLabel('パスワード').fill(password);
-  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
-  await page.waitForURL('/');
+/** 別の人として同時に操作するための、ログイン済みのページを新しく開く */
+export async function newPageAs(browser: Browser, who: E2eUserKey): Promise<Page> {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await loginAs(page, who)
+  return page
 }
 
-/**
- * 一般メンバーとしてログイン (test@example.com)
- */
-export async function loginAsMember(page: Page) {
-  await page.goto('/auth/signin');
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill('test@example.com');
-  await page.getByLabel('パスワード').fill('password123');
-  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
-  await page.waitForURL('/');
+/** テストごとに重ならない題名を作る。後始末は「E2E 」で始まるものを消す */
+export function uniqueTitle(label: string): string {
+  return `${E2E_PREFIX}${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
-/**
- * 管理者（adminロール）としてログイン (admin-role@example.com)
- */
-export async function loginAsAdminRole(page: Page) {
-  await page.goto('/auth/signin');
-  await page.getByRole('textbox', { name: 'メールアドレス' }).fill('admin-role@example.com');
-  await page.getByLabel('パスワード').fill('password123');
-  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
-  await page.waitForURL('/');
+/** 確認のダイアログ（「削除しますか？」など）で「OK」を押す */
+export function acceptDialogs(page: Page): void {
+  page.on('dialog', (dialog) => void dialog.accept())
 }

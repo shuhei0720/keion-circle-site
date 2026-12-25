@@ -12,7 +12,17 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // テストが作る報告書（生成物）
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
   ]),
+  // 「_」で始まる引数は、使わないことを明示したものとして扱う（useActionState に渡す関数の第1引数など）
+  {
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
+    },
+  },
   // Allow 'any' type in test files
   {
     files: ["**/__tests__/**", "**/*.test.*", "**/*.spec.*"],

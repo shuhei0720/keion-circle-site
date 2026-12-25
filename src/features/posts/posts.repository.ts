@@ -1,0 +1,210 @@
+// 活動報告のデータベース読み書き。
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { PERSON_SELECT } from '@/features/members/members.types'
+import type { MonthCount, PostDetail, PostInput, PostStatus, PostSummary } from './posts.types'
+
+const SUMMARY_SELECT = {
+  id: true,
+  title: true,
+  content: true,
+  createdAt: true,
+  status: true,
+  images: true,
+  videoUrls: true,
+  youtubeUrls: true,
+  user: { select: PERSON_SELECT },
+  _count: { select: { likes: true, comments: true } },
+} as const satisfies Prisma.PostSelect
+
+type SummaryRow = Prisma.PostGetPayload<{ select: typeof SUMMARY_SELECT }>
+
+function toSummary(row: SummaryRow): PostSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    content: row.content ?? '',
+    createdAt: row.createdAt,
+    status: row.status === 'draft' ? 'draft' : 'published',
+    author: row.user,
+    images: row.images,
+    videoUrls: row.videoUrls,
+    youtubeUrls: row.youtubeUrls,
+    likeCount: row._count.likes,
+    commentCount: row._count.comments,
+  }
+}
+
+/** 公開済みの活動報告を新しい順に返す */
+export async function findPublishedPosts(options: { range?: { from: Date; before: Date } | null; skip?: number; take: number }): Promise<{ items: PostSummary[]; total: number }> {
+  const where: Prisma.PostWhereInput = {
+    status: 'published',
+    ...(options.range ? { createdAt: { gte: options.range.from, lt: options.range.before } } : {}),
+  }
+  const [rows, total] = await Promise.all([
+    prisma.post.findMany({ where, orderBy: { createdAt: 'desc' }, skip: options.skip ?? 0, take: options.take, select: SUMMARY_SELECT }),
+    prisma.post.count({ where }),
+  ])
+  return { items: rows.map(toSummary), total }
+}
+
+export async function findDraftPosts(): Promise<PostSummary[]> {
+  const rows = await prisma.post.findMany({ where: { status: 'draft' }, orderBy: { updatedAt: 'desc' }, take: 20, select: SUMMARY_SELECT })
+  return rows.map(toSummary)
+}
+
+/** 月ごとの公開件数（日本時刻の月で数える） */
+export async function countPostsByMonth(): Promise<MonthCount[]> {
+  const rows = await prisma.$queryRaw<{ month: string; count: bigint }[]>`
+    SELECT to_char("createdAt" + interval '9 hours', 'YYYY-MM') AS month, count(*) AS count
+    FROM "Post"
+    WHERE "status" = 'published'
+    GROUP BY 1
+    ORDER BY 1 DESC
+    LIMIT 36`
+  return rows.map((row) => ({ month: row.month, count: Number(row.count) }))
+}
+
+export async function findPostDetail(id: string, viewerId: string | null): Promise<PostDetail | null> {
+  const row = await prisma.post.findUnique({
+    where: { id },
+    select: {
+      ...SUMMARY_SELECT,
+      updatedAt: true,
+      eventId: true,
+      activityScheduleId: true,
+      participants: { where: { status: 'participating' }, select: { user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
+      comments: { select: { id: true, content: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
+      likes: viewerId ? { where: { userId: viewerId }, select: { id: true } } : false,
+    },
+  })
+  if (!row) return null
+  return {
+    ...toSummary(row),
+    version: row.updatedAt.toISOString(),
+    participants: row.participants.map((p) => p.user),
+    likedByViewer: Array.isArray(row.likes) && row.likes.length > 0,
+    comments: row.comments,
+    source: row.activityScheduleId ? { kind: 'activity', id: row.activityScheduleId } : row.eventId ? { kind: 'event', id: row.eventId } : null,
+  }
+}
+
+/** 編集の可否や URL の検証に使う、最小限の情報 */
+export async function findPostForEdit(id: string) {
+  return prisma.post.findUnique({ where: { id }, select: { id: true, status: true, userId: true, images: true, videoUrls: true, updatedAt: true } })
+}
+
+function sourceColumns(input: PostInput) {
+  return {
+    activityScheduleId: input.source?.kind === 'activity' ? input.source.id : null,
+    eventId: input.source?.kind === 'event' ? input.source.id : null,
+  }
+}
+
+export async function createPost(input: PostInput, userId: string): Promise<string> {
+  const created = await prisma.post.create({
+    data: {
+      title: input.title,
+      content: input.content,
+      youtubeUrls: input.youtubeUrls,
+      videoUrls: input.videoUrls,
+      images: input.images,
+      status: input.status,
+      userId,
+      ...sourceColumns(input),
+      participants: { create: input.participantIds.map((id) => ({ userId: id, status: 'participating' })) },
+    },
+    select: { id: true },
+  })
+  return created.id
+}
+
+/**
+ * 活動報告を更新する。参加者は入力の一覧で置き換える。
+ * @param publishNow 下書きを公開するとき true。作成日時を公開した時刻にする
+ */
+/**
+ * 報告を更新する。読み込んだとき（expectedUpdatedAt）から誰も更新していない場合だけ書き込む。
+ * @returns 書き込めたら true。ほかの人が先に更新していたら、何も変えずに false
+ */
+export async function updatePost(id: string, input: PostInput, publishNow: boolean, now: Date, expectedUpdatedAt: Date): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.post.updateMany({
+      where: { id, updatedAt: expectedUpdatedAt },
+      data: {
+        title: input.title,
+        content: input.content,
+        youtubeUrls: input.youtubeUrls,
+        videoUrls: input.videoUrls,
+        images: input.images,
+        status: input.status,
+        ...(publishNow ? { createdAt: now } : {}),
+      },
+    })
+    if (count === 0) return false
+    await tx.postParticipant.deleteMany({ where: { postId: id, userId: { notIn: input.participantIds } } })
+    await tx.postParticipant.createMany({
+      data: input.participantIds.map((userId) => ({ postId: id, userId, status: 'participating' })),
+      skipDuplicates: true,
+    })
+    await tx.postParticipant.updateMany({ where: { postId: id, userId: { in: input.participantIds } }, data: { status: 'participating' } })
+    return true
+  })
+}
+
+export async function deletePost(id: string): Promise<void> {
+  await prisma.post.delete({ where: { id } })
+}
+
+/** 渡した写真・動画の URL のうち、どの活動報告（下書きを含む）にも使われていないもの */
+export async function filterUnusedMedia(urls: string[]): Promise<string[]> {
+  if (urls.length === 0) return []
+  const rows = await prisma.post.findMany({
+    where: { OR: [{ images: { hasSome: urls } }, { videoUrls: { hasSome: urls } }] },
+    select: { images: true, videoUrls: true },
+  })
+  const used = new Set(rows.flatMap((row) => [...row.images, ...row.videoUrls]))
+  return urls.filter((url) => !used.has(url))
+}
+
+export async function postStatus(id: string): Promise<PostStatus | null> {
+  const row = await prisma.post.findUnique({ where: { id }, select: { status: true } })
+  if (!row) return null
+  return row.status === 'draft' ? 'draft' : 'published'
+}
+
+/** いいねを付ける。すでに付いていても成功にする（二重押し・再送でエラーにしない） */
+export async function addLike(postId: string, userId: string): Promise<void> {
+  await prisma.postLike.createMany({ data: [{ postId, userId }], skipDuplicates: true })
+}
+
+export async function removeLike(postId: string, userId: string): Promise<void> {
+  await prisma.postLike.deleteMany({ where: { postId, userId } })
+}
+
+export async function createPostComment(postId: string, userId: string, content: string): Promise<void> {
+  await prisma.comment.create({ data: { postId, userId, content } })
+}
+
+export async function findPostComment(id: string) {
+  return prisma.comment.findUnique({ where: { id }, select: { id: true, userId: true, postId: true } })
+}
+
+export async function deletePostComment(id: string): Promise<void> {
+  await prisma.comment.delete({ where: { id } })
+}
+
+/** メンバーが書いた・参加した活動報告（プロフィール用。公開済みのみ） */
+export async function findPostsOfMember(userId: string, take = 5) {
+  const select = { id: true, title: true, createdAt: true } as const
+  const [written, joined, writtenCount, joinedCount] = await Promise.all([
+    prisma.post.findMany({ where: { userId, status: 'published' }, orderBy: { createdAt: 'desc' }, take, select }),
+    prisma.post.findMany({
+      where: { status: 'published', participants: { some: { userId, status: 'participating' } } },
+      orderBy: { createdAt: 'desc' }, take, select,
+    }),
+    prisma.post.count({ where: { userId, status: 'published' } }),
+    prisma.post.count({ where: { status: 'published', participants: { some: { userId, status: 'participating' } } } }),
+  ])
+  return { written, joined, writtenCount, joinedCount }
+}

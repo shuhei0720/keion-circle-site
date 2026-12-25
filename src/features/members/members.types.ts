@@ -1,0 +1,49 @@
+// メンバーの型。ほかの機能が「誰か」を表示するときもこの型を使う。
+
+/** 画面に出してよい、人の最小限の情報（メールアドレスを含めない） */
+export type PersonRef = {
+  id: string
+  name: string | null
+  avatarUrl: string | null
+}
+
+/** Prisma で PersonRef を取るときの select */
+export const PERSON_SELECT = { id: true, name: true, avatarUrl: true } as const
+
+export function displayName(person: { name: string | null } | null | undefined): string {
+  return person?.name?.trim() || '名前未設定'
+}
+
+export type MemberProfile = PersonRef & {
+  bio: string | null
+  instruments: string[]
+  role: string
+  createdAt: Date
+}
+
+/** 管理画面用。メールアドレスを含むので、サイト管理者にだけ渡す */
+export type MemberAdminRow = MemberProfile & {
+  email: string | null
+  emailNotifications: boolean
+  emailVerified: boolean
+  hasPassword: boolean
+  /** 書いた活動報告の件数（削除すると、操作した管理者へ引き継がれる） */
+  postCount: number
+}
+
+/** プロフィールで選べる楽器 */
+export const INSTRUMENT_CHOICES = [
+  'ボーカル', 'エレキギター', 'アコースティックギター', 'ベース', 'ドラム', 'キーボード', 'ピアノ', 'シンセサイザー',
+  'バイオリン', 'サックス', 'トランペット', 'フルート', 'パーカッション', 'ウクレレ', 'DJ', 'その他',
+] as const
+
+/** User.instruments（JSON 文字列）を読む。壊れていても空の一覧にする */
+export function parseInstruments(json: string | null | undefined): string[] {
+  if (!json) return []
+  try {
+    const raw: unknown = JSON.parse(json)
+    return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '') : []
+  } catch {
+    return []
+  }
+}

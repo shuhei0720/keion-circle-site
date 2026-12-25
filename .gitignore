@@ -64,3 +64,9 @@ dev.db-journal
 *.swp
 *.swo
 *~
+# AI 開発フローの作業ファイル
+.claude/settings.local.json
+/docs/pr/
+
+# ローカルのストレージ代役の保存先
+/.dev-storage/

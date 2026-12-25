@@ -1,0 +1,118 @@
+---
+paths:
+  - "src/**"
+---
+
+# architecture
+
+## 構造（どこに何を置くか）
+
+```
+src/
+├── app/                              # ルーティングだけを置く。ロジックを書かない
+│   ├── **/page.tsx                   # 画面の組み立て。service から読み、features のコンポーネントを並べるだけ
+│   └── api/**/route.ts               # URL で直接呼ばれる受け口だけ（下の「受け口」を参照）
+├── features/<機能名>/                 # ロジックの本体。機能単位で区切る
+│   ├── <機能名>.actions.ts            # 画面からの更新の受け口（Server Actions）。ロジックを書かない
+│   ├── <機能名>.service.ts            # ユースケース（業務の手順・認可の判断）
+│   ├── <機能名>.repository.ts         # Prisma によるデータベースの読み書き
+│   ├── <機能名>.logic.ts              # 純粋関数（判定・集計・変換・入力の検証）
+│   ├── <機能名>.types.ts              # 型定義
+│   └── components/                   # その機能専用の UI
+├── components/                       # 機能横断の UI 部品のみ（アバター、コメント欄、送信ボタンなど）
+└── lib/                              # 機能横断の基盤のみ（auth、session、authorize、roles、prisma、wallclock、logging、保存先）
+```
+
+迷ったらこの順で問う：
+
+1. 特定機能の業務ロジック → `features/<機能名>/`
+2. どの機能にも属さない基盤 → `lib/`
+3. 複数機能で共有したい処理 → 安易に共通化せず、まず各機能に置く
+
+## 1ファイル1責務
+
+- ファイルの担当を一文で言えること。「日程調整の回答集計」は合格、「イベントまわりの処理いろいろ」は失格
+- ファイルが肥大したら、責務の境界で割る。300 行を超えたら分割を検討する
+- `page.tsx` に、データ取得・状態管理・フォーム・一覧・モーダルをまとめて書かない
+
+## 機能境界
+
+- 他機能のテーブルへ直接クエリしない。所有機能の service 関数を経由する
+  （例：イベントの報告作成が投稿を作るときは post の関数を呼ぶ）
+- 受け口（`*.actions.ts` と `route.ts`）に業務ロジック・クエリを直書きしない。やることは次の4つだけにする
+  1. セッションの取得
+  2. 入力の取り出しと検証
+  3. service の関数を1つ呼ぶ
+  4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
+- 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
+- `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`）、
+  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索。画面の更新のために `route.ts` を増やさない
+- メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
+- barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する
+- `new PrismaClient()` を書いてよいのは `src/lib/prisma.ts` だけ
+
+## 認可
+
+- 認可は service で行う。データを変更する service の関数は、第1引数に操作する人（`Actor = { id, role, name }`、`src/lib/session.ts`）を受け取り、
+  許されない操作は `ForbiddenError` を投げる（`src/lib/authorize.ts` の `assertAdmin` など）
+- 本人のデータだけを操作できる処理（コメント削除など）は、対象行の所有者と Actor を照合する
+- ロールの判定は `src/lib/roles.ts` の関数を使う。`role === 'admin'` のような文字列比較を各所に直書きしない（画面の出し分けも同じ）
+- 画面でボタンを隠すだけでは認可にならない。必ず service でも拒否する
+- ログインが必要な画面は、`page.tsx` の先頭で `requireUser()` / `requireAdminUser()`（`src/lib/session.ts`）を呼ぶ
+
+## クライアントへ返すデータ
+
+- `User` を `include: { user: true }` で丸ごと取らない。`select` で列を限定する（`password` ハッシュを取り回さない）
+- エラーレスポンスに例外メッセージやスタックトレースを載せない。利用者向けの文言だけを返し、詳細はログへ出す
+
+## 画面（React / Next.js）
+
+- `page.tsx` は原則 Server Component にする。`'use client'` は操作を受ける末端のコンポーネントだけに付ける
+- 一覧の初期表示はサーバーで取得して描画する。表示後に `fetch` して読み込み中を出す作りにしない
+- `dangerouslySetInnerHTML` 禁止。利用者が入力した文字列を HTML として描画しない（本文は `src/components/RichText.tsx` で描く）
+- 一覧の項目・詳細・フォームは別ファイルに分ける。個別の URL を持つべき画面（詳細・編集）は一覧に埋め込まず、ルートを分ける
+- クライアント部品から、サーバー専用のファイル（`@/lib/action`、`*.service.ts`、`*.repository.ts`）を import しない。
+  フォームの状態の型は `@/lib/form-state` から取る
+
+## 日時
+
+- 予定の日時（`ActivitySchedule.date`、`Event.date`、`PollOption.startsAt`、`Poll.deadline`）は、
+  「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
+- 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
+- `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
+- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `isToday` / `hasPassed` /
+  `happenedWithinDays` に任せる（中で日本時刻へ直す）。呼び出し側で `instantToWallClock(new Date())` を渡さない
+  （二重に9時間進み、15時以降に当日の予定が「終わった」扱いになる）
+
+## 入力フォームとボタン
+
+- 入力フォームは `useActionState` を直接使わず、`src/components/useFormAction.ts` の `useFormAction` を使う。
+  入力エラーで戻ってきたときに、書いた内容が消えないようにするため（React は `<form action>` の処理が終わるたびに入力欄を元へ戻す）
+- フォームの隠し項目の名前を `id` にしない（`form.id` が置き換わり、押したボタンの値が送られなくなる）。対象の ID は `targetId` で送る
+- ボタン1つで済む操作（出欠、いいね、削除、中止など）の Server Action は、`src/lib/action.ts` の `runButtonAction` で実行する。
+  古い画面からの操作（すでに消された対象など）でエラー画面にせず、画面を最新にして終える
+- 複数人が同時に触ると壊れる更新は、service の事前確認だけに頼らず、書き込みの条件（`updateMany` の `where`）か行の確保（`FOR UPDATE`）で守る
+  （例: 活動報告の更新は `updatedAt` が開いたときと同じ場合だけ、日程調整の確定・回答・編集は行を押さえて順番に）
+
+## 見た目
+
+- 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
+  もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
+  （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
+- 光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
+- 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
+  （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
+- スタイルは `src/app/globals.css` の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+  色や余白を画面ごとに書き足さない
+
+## 副作用の分離（Functional Core / Imperative Shell）
+
+- 業務判断・計算・変換は純粋関数に集める（`<機能名>.logic.ts`）
+- DB の読み書き・外部 API・時刻・乱数・環境変数の参照は外側（service / repository）に置き、logic が返した結果を実行するだけに近づける
+- 狙いは、複雑なロジックを外部依存なしでテストできる形にすること。現在時刻は引数で渡す
+
+## 既知の乖離（解消したらこの節から消す）
+
+- 予定の存在確認・見出しの取得など、ほかの機能のための読み取り関数が `schedule.service.ts` に増えている。300 行を超える前に、
+  「ほかの機能から呼ばれる読み取り」を別ファイルへ分ける
+- `after()` に回した処理（お知らせメール、保存先の片付け）は、失敗してもやり直さない（記録だけ残る）

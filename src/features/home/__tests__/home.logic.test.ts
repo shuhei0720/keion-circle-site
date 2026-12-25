@@ -1,0 +1,150 @@
+import type { PollSummary } from '@/features/polls/polls.types'
+import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import { buildHomeView, todoCount } from '../home.logic'
+
+/** 予定の日時（日本時刻の数字を、そのまま UTC として持つ値） */
+const at = (iso: string) => new Date(`${iso}:00.000Z`)
+/** 現在の本来の時刻。日本時刻で書く */
+const jst = (iso: string) => new Date(`${iso}:00+09:00`)
+// 日本時刻 2027-01-10 12:00
+const now = jst('2027-01-10T12:00')
+const member = { id: 'viewer', isAdmin: false }
+const admin = { id: 'viewer', isAdmin: true }
+
+const schedule = (over: Partial<ScheduleSummary> = {}): ScheduleSummary => ({
+  kind: 'activity',
+  id: 's1',
+  title: '定期練習',
+  date: at('2027-01-15T19:00'),
+  location: null,
+  locationUrl: null,
+  counts: { yes: 0, maybe: 0, no: 0 },
+  myStatus: null,
+  commentCount: 0,
+  reportPostId: null,
+  draftPostId: null,
+  ...over,
+})
+
+const poll = (over: Partial<PollSummary> = {}): PollSummary => ({
+  id: 'p1',
+  title: '2月の練習',
+  status: 'open',
+  deadline: null,
+  createdAt: at('2027-01-01T00:00'),
+  createdBy: null,
+  optionCount: 3,
+  responseCount: 0,
+  answeredByViewer: false,
+  decidedAt: null,
+  schedule: null,
+  scheduleDeleted: false,
+  ...over,
+})
+
+describe('buildHomeView', () => {
+  it('出欠を答えていない、これからの予定を「やること」に出す（近い順）', () => {
+    const view = buildHomeView(
+      [schedule({ id: 'later', date: at('2027-01-20T19:00') }), schedule({ id: 'soon', date: at('2027-01-12T19:00') }), schedule({ id: 'answered', myStatus: 'yes' })],
+      [],
+      member,
+      now
+    )
+    expect(view.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['soon', 'later'])
+  })
+
+  it('もう始まった今日の予定は、出欠の催促に出さない', () => {
+    const view = buildHomeView([schedule({ id: 'started', date: at('2027-01-10T10:00') }), schedule({ id: 'tonight', date: at('2027-01-10T19:00') })], [], member, now)
+    expect(view.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['tonight'])
+  })
+
+  it('まだ答えていない、受付中の日程調整だけを出す', () => {
+    const view = buildHomeView([], [poll({ id: 'todo' }), poll({ id: 'answered', answeredByViewer: true }), poll({ id: 'decided', status: 'decided' }), poll({ id: 'canceled', status: 'canceled' })], member, now)
+    expect(view.todo.pollsToAnswer.map((p) => p.id)).toEqual(['todo'])
+  })
+
+  it('管理者には、活動報告がまだの終わった予定を出す（新しい順）', () => {
+    const schedules = [
+      schedule({ id: 'old', date: at('2026-12-20T19:00'), myStatus: 'yes' }),
+      schedule({ id: 'recent', date: at('2027-01-08T19:00'), myStatus: 'yes' }),
+      schedule({ id: 'reported', date: at('2027-01-05T19:00'), myStatus: 'yes', reportPostId: 'post1' }),
+    ]
+    expect(buildHomeView(schedules, [], admin, now).todo.reportsToWrite.map((s) => s.id)).toEqual(['recent', 'old'])
+  })
+
+  it('今日の予定でも、始まる時刻を過ぎていれば報告を書ける', () => {
+    const view = buildHomeView([schedule({ id: 'today', date: at('2027-01-10T10:00'), myStatus: 'yes' })], [], admin, now)
+    expect(view.todo.reportsToWrite.map((s) => s.id)).toEqual(['today'])
+  })
+
+  it('メンバーには、報告の催促を出さない', () => {
+    const view = buildHomeView([schedule({ date: at('2027-01-08T19:00'), myStatus: 'yes' })], [], member, now)
+    expect(view.todo.reportsToWrite).toEqual([])
+  })
+
+  it('60日より前に終わった予定は、報告の催促に出さない（昔の予定で埋まらないように）', () => {
+    const view = buildHomeView([schedule({ date: at('2026-10-01T19:00'), myStatus: 'yes' })], [], admin, now)
+    expect(view.todo.reportsToWrite).toEqual([])
+  })
+
+  it('下書きがあっても、公開するまでは「やること」に残す', () => {
+    const view = buildHomeView([schedule({ date: at('2027-01-08T19:00'), myStatus: 'yes', draftPostId: 'draft1' })], [], admin, now)
+    expect(view.todo.reportsToWrite).toHaveLength(1)
+  })
+
+  it('夕方になっても、今夜の予定は「これから」のまま（現在時刻を二重に日本時刻へ直さない）', () => {
+    const tonight = schedule({ id: 'tonight', date: at('2027-01-10T19:00') })
+    for (const clock of ['2027-01-10T15:00', '2027-01-10T16:30', '2027-01-10T18:59']) {
+      const view = buildHomeView([tonight], [], admin, jst(clock))
+      expect(view.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['tonight'])
+      expect(view.todo.reportsToWrite).toEqual([])
+    }
+    // 始まったら、出欠の催促から外れて、報告待ちになる
+    const started = buildHomeView([tonight], [], admin, jst('2027-01-10T19:00'))
+    expect(started.todo.schedulesToAnswer).toEqual([])
+    expect(started.todo.reportsToWrite.map((s) => s.id)).toEqual(['tonight'])
+  })
+
+  it('日本時刻で日付が変わるまでは、前日の夜の予定を「終わった」にしない', () => {
+    const lastNight = schedule({ id: 'night', date: at('2027-01-10T23:30'), myStatus: 'yes' })
+    expect(buildHomeView([lastNight], [], member, jst('2027-01-10T23:59')).next.map((s) => s.id)).toEqual(['night'])
+    expect(buildHomeView([lastNight], [], member, jst('2027-01-11T00:00')).next).toEqual([])
+  })
+
+  it('次の予定は、近い順に3件まで', () => {
+    const schedules = ['05', '02', '04', '03', '01'].map((d) => schedule({ id: d, date: at(`2027-02-${d}T19:00`), myStatus: 'yes' }))
+    expect(buildHomeView(schedules, [], member, now).next.map((s) => s.id)).toEqual(['01', '02', '03'])
+  })
+
+  it('次の予定には、「やること」に出した予定を重ねて出さない（その先の回答済みの予定を出す）', () => {
+    const schedules = [
+      schedule({ id: 'ask1', date: at('2027-01-12T19:00') }),
+      schedule({ id: 'ask2', date: at('2027-01-13T19:00') }),
+      schedule({ id: 'ask3', date: at('2027-01-14T19:00') }),
+      schedule({ id: 'going', date: at('2027-01-20T19:00'), myStatus: 'yes' }),
+    ]
+    const view = buildHomeView(schedules, [], member, now)
+    expect(view.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['ask1', 'ask2', 'ask3'])
+    expect(view.next.map((s) => s.id)).toEqual(['going'])
+  })
+
+  it('始まった今日の予定を答えていない人には、次の予定に出す（その日のうちは答えられる）', () => {
+    const view = buildHomeView([schedule({ id: 'started', date: at('2027-01-10T10:00') })], [], member, now)
+    expect(view.todo.schedulesToAnswer).toEqual([])
+    expect(view.next.map((s) => s.id)).toEqual(['started'])
+  })
+
+  it('締切を過ぎた受付中の日程調整を、決められる人（作成者と管理者）に出す', () => {
+    const overdue = poll({ id: 'overdue', deadline: at('2027-01-09T00:00'), createdBy: { id: 'someone', name: '作成者', avatarUrl: null } })
+    const polls = [overdue, poll({ id: 'today', deadline: at('2027-01-10T00:00') }), poll({ id: 'none' }), poll({ id: 'decided', status: 'decided', deadline: at('2027-01-01T00:00') })]
+    expect(buildHomeView([], polls, admin, now).todo.pollsToDecide.map((p) => p.id)).toEqual(['overdue'])
+    expect(buildHomeView([], polls, member, now).todo.pollsToDecide).toEqual([])
+    expect(buildHomeView([], polls, { id: 'someone', isAdmin: false }, now).todo.pollsToDecide.map((p) => p.id)).toEqual(['overdue'])
+  })
+
+  it('やることの件数を数える', () => {
+    const view = buildHomeView([schedule(), schedule({ id: 'done', date: at('2027-01-08T19:00'), myStatus: 'yes' })], [poll()], admin, now)
+    expect(todoCount(view.todo)).toBe(3)
+    expect(todoCount(buildHomeView([], [], admin, now).todo)).toBe(0)
+  })
+})

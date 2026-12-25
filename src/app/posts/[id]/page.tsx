@@ -1,0 +1,151 @@
+import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { NotFoundError } from '@/lib/errors'
+import { siteBaseUrl } from '@/lib/notifications'
+import { isAdminRole } from '@/lib/roles'
+import { getCurrentUser } from '@/lib/session'
+import { formatInstant } from '@/lib/wallclock'
+import { CommentForm } from '@/components/CommentForm'
+import { CommentList } from '@/components/CommentList'
+import { CopyButton } from '@/components/CopyButton'
+import { RichText } from '@/components/RichText'
+import { SubmitButton } from '@/components/SubmitButton'
+import { displayName } from '@/features/members/members.types'
+import { LazyVideo } from '@/features/media/components/LazyVideo'
+import { LiteYouTube } from '@/features/media/components/LiteYouTube'
+import { PhotoGrid } from '@/features/media/components/PhotoGrid'
+import { listVideoInfos } from '@/features/media/media.service'
+import { addPostCommentAction, deletePostAction, deletePostCommentAction, setLikeAction } from '@/features/posts/posts.actions'
+import { buildPostCopyText, excerpt, extractYouTubeId } from '@/features/posts/posts.logic'
+import { getPost } from '@/features/posts/posts.service'
+import type { PostDetail } from '@/features/posts/posts.types'
+import { schedulePath } from '@/features/schedule/schedule.logic'
+
+type Props = { params: Promise<{ id: string }> }
+
+async function loadPost(id: string): Promise<{ post: PostDetail; user: Awaited<ReturnType<typeof getCurrentUser>> }> {
+  const user = await getCurrentUser()
+  try {
+    return { post: await getPost(user, id), user }
+  } catch (err) {
+    if (err instanceof NotFoundError) notFound()
+    throw err
+  }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { post } = await loadPost((await params).id)
+  return { title: post.title, description: excerpt(post.content, 100) }
+}
+
+export default async function PostPage({ params }: Props) {
+  const { id } = await params
+  const { post, user } = await loadPost(id)
+  const admin = isAdminRole(user?.role)
+  const videos = await listVideoInfos(post.videoUrls)
+  const youtubeIds = post.youtubeUrls.map(extractYouTubeId).filter((v): v is string => v !== null)
+  const postUrl = `${siteBaseUrl()}/posts/${post.id}`
+
+  return (
+    <article className="entry">
+      {post.status === 'draft' && (
+        <p className="note">
+          この活動報告は<strong>下書き</strong>です。管理者にだけ表示されています。 <Link href={`/posts/${post.id}/edit`}>編集して公開する</Link>
+        </p>
+      )}
+      <p className="entry-date">{formatInstant(post.createdAt, 'full')}</p>
+      <h1 className="entry-title">{post.title}</h1>
+
+      <div className="entry-body">
+        <RichText text={post.content} />
+
+        {youtubeIds.map((videoId, index) => (
+          <LiteYouTube key={videoId} videoId={videoId} label={`YouTube の動画 ${index + 1}`} />
+        ))}
+
+        {videos.map((video, index) => (
+          <div key={video.url}>
+            <LazyVideo video={video} label={`動画 ${index + 1}`} />
+            {admin && (
+              <p className="meta">
+                <a href={`/api/media/download?url=${encodeURIComponent(video.url)}`}>動画 {index + 1} をダウンロード</a>
+              </p>
+            )}
+          </div>
+        ))}
+
+        <PhotoGrid urls={post.images} />
+
+        {post.participants.length > 0 && (
+          <p className="meta" style={{ marginTop: 12 }}>
+            参加メンバー（{post.participants.length}名）:{' '}
+            {post.participants.map((person, index) => (
+              <span key={person.id}>
+                {index > 0 && '、'}
+                {user ? <Link href={`/users/${person.id}`}>{displayName(person)}</Link> : displayName(person)}
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+
+      <div className="entry-footer">
+        投稿者: {displayName(post.author)}
+        {user && post.source && (
+          <>
+            <span className="sep">|</span>
+            <Link href={schedulePath(post.source.kind, post.source.id)}>この日の予定</Link>
+          </>
+        )}
+        {admin && (
+          <>
+            <span className="sep">|</span>
+            <Link href={`/posts/${post.id}/edit`}>編集</Link>
+            <span className="sep">|</span>
+            <form action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
+              <SubmitButton className="linklike danger" confirm="この活動報告を削除しますか？写真・動画・コメント・いいねも消えます。元に戻せません。">
+                この報告を削除
+              </SubmitButton>
+            </form>
+          </>
+        )}
+      </div>
+
+      {post.status === 'published' && (
+        <div className="button-row" style={{ marginTop: 12 }}>
+          {user ? (
+            <form action={setLikeAction.bind(null, post.id, !post.likedByViewer)}>
+              <SubmitButton className={post.likedByViewer ? 'btn btn-on' : 'btn'}>
+                {post.likedByViewer ? 'いいね済み' : 'いいね！'} ({post.likeCount})
+              </SubmitButton>
+            </form>
+          ) : (
+            <span className="meta">いいね ({post.likeCount})</span>
+          )}
+          <CopyButton text={buildPostCopyText(post, postUrl)} className="btn">
+            LINE 用の文面をコピー
+          </CopyButton>
+        </div>
+      )}
+
+      {post.status === 'published' && (
+        <section id="comments">
+          <h2 className="section-title">コメント ({post.comments.length})</h2>
+          <CommentList comments={post.comments} viewer={user} deleteAction={deletePostCommentAction} />
+          {user ? (
+            <CommentForm action={addPostCommentAction.bind(null, post.id)} />
+          ) : (
+            <p className="meta" style={{ marginTop: 8 }}>
+              コメントするには<Link href={`/auth/signin?callbackUrl=${encodeURIComponent(`/posts/${post.id}`)}`}>ログイン</Link>してください。
+            </p>
+          )}
+        </section>
+      )}
+
+      <p style={{ marginTop: 24 }}>
+        <Link href="/posts">« 活動報告の一覧へ</Link>
+      </p>
+    </article>
+  )
+}

@@ -1,29 +1,45 @@
 import type { NextConfig } from "next";
 
+/**
+ * 写真の保存先（Supabase Storage）。ここに置かれた写真だけを、小さく変換して配る。
+ * 環境変数から決めるので、独自ドメインやローカルの代役（scripts/dev-storage.js）でもそのまま動く。
+ */
+function imageSource(): { protocol: 'http' | 'https'; hostname: string; port: string; local: boolean } | null {
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null
+    return {
+      protocol: url.protocol === 'http:' ? 'http' : 'https',
+      hostname: url.hostname,
+      port: url.port,
+      local: ['localhost', '127.0.0.1'].includes(url.hostname),
+    }
+  } catch {
+    return null
+  }
+}
+
+const source = imageSource()
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  
-  // パフォーマンス最適化
-  compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
-  },
-  
-  // 画像最適化
+
+  // 写真は、表示する枠に合わせた大きさを配る（原寸の写真をそのまま送らない）
   images: {
-    formats: ['image/avif', 'image/webp'],
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: '*.supabase.co',
-        pathname: '/storage/v1/object/public/**',
-      },
-    ],
-  },
-  
-  // 実験的機能
-  experimental: {
-    optimizeCss: true,
-    optimizePackageImports: ['lucide-react'],
+    formats: ['image/webp'],
+    // 変換結果を 31 日間使い回す（写真は差し替えず、別のファイルとして保存するため）
+    minimumCacheTTL: 60 * 60 * 24 * 31,
+    // 作る大きさを絞る（変換回数を抑える）
+    imageSizes: [96, 240],
+    deviceSizes: [480, 828, 1200, 2048],
+    qualities: [75],
+    // 変換するのは、自分の保存先に置いた写真だけ（よその Supabase の画像を変換させて、変換の枠を使われないようにする）。
+    // 保存先が設定されていないときだけ、Supabase 全体を許す（ビルド時に設定を渡し忘れても、写真が出なくならないように）
+    remotePatterns: source
+      ? [{ protocol: source.protocol, hostname: source.hostname, port: source.port, pathname: '/storage/v1/object/public/**' }]
+      : [{ protocol: 'https', hostname: '*.supabase.co', pathname: '/storage/v1/object/public/**' }],
+    // 保存先がローカルの代役のとき（開発・テスト）だけ、ローカルのアドレスからの取得を許す
+    dangerouslyAllowLocalIP: source?.local ?? false,
   },
 };
 

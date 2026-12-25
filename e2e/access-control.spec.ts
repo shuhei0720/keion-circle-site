@@ -1,235 +1,69 @@
-import { test, expect } from '@playwright/test';
-import { loginAsAdmin, loginAsMember } from './helpers';
+import { expect, test } from '@playwright/test'
+import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
 
-test.describe('Access Control - Public Pages', () => {
-  test('unauthenticated users can view posts list', async ({ page }) => {
-    await page.goto('/posts');
+const ADMIN_PAGES = ['/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new']
 
-    // 投稿一覧は公開されている
-    await expect(page).toHaveURL('/posts');
-    
-    // 投稿カードが表示される（存在する場合）
-    const postCards = page.locator('div.bg-white\\/10.backdrop-blur-md.rounded-2xl');
-    if (await postCards.count() > 0) {
-      await expect(postCards.first()).toBeVisible();
+test.describe('メンバーの権限', () => {
+  test('管理者用のメニューが出ず、管理者用のページを開いてもホームへ戻される', async ({ page }) => {
+    await loginAsMember(page)
+    await expect(page.getByRole('heading', { name: '管理メニュー' })).toHaveCount(0)
+    await page.goto('/posts')
+    await expect(page.getByRole('link', { name: '活動報告を書く' })).toHaveCount(0)
+    await page.goto('/schedule')
+    await expect(page.getByRole('link', { name: '活動の予定を登録する' })).toHaveCount(0)
+    // 日程調整は、メンバーも作れる
+    await expect(page.getByRole('link', { name: '日程調整から決める' })).toBeVisible()
+
+    for (const path of ADMIN_PAGES) {
+      await page.goto(path)
+      await expect(page).toHaveURL('/')
     }
-  });
+  })
 
-  test('unauthenticated users cannot see create post form', async ({ page }) => {
-    await page.goto('/posts');
+  test('ユーザー管理のページは、存在しないものとして扱われる', async ({ page }) => {
+    await loginAsMember(page)
+    const response = await page.goto('/users/manage')
+    expect(response?.status()).toBe(404)
+    await expect(page.getByRole('heading', { level: 1, name: 'ページが見つかりません' })).toBeVisible()
+  })
+})
 
-    // 投稿作成フォームは表示されない
-    const titleInput = page.locator('input[name="title"]');
-    const createButton = page.locator('button:has-text("投稿")');
-    
-    // 作成フォームが存在しないか、非表示であることを確認
-    if (await titleInput.count() > 0) {
-      await expect(createButton).not.toBeVisible();
-    }
-  });
+test.describe('管理者（admin）の権限', () => {
+  test('活動報告と予定を作るページを開ける', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await expect(page.getByRole('heading', { name: '管理メニュー' })).toBeVisible()
+    await page.goto('/posts/new')
+    await expect(page.getByLabel('題名')).toBeVisible()
+    await page.goto('/activity-schedules/new')
+    await expect(page.getByLabel('日時')).toBeVisible()
+  })
 
-  test('unauthenticated users are redirected to signin for protected pages', async ({ page }) => {
-    await page.goto('/events');
-    
-    // ログインページにリダイレクトされる
-    await page.waitForURL('/auth/signin');
-    await expect(page).toHaveURL('/auth/signin');
-  });
+  test('ユーザー管理は使えない（サイト管理者だけ）', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await expect(page.getByRole('link', { name: 'メンバーの管理' })).toHaveCount(0)
+    const response = await page.goto('/users/manage')
+    expect(response?.status()).toBe(404)
+  })
+})
 
-  test('unauthenticated users are redirected from profile page', async ({ page }) => {
-    await page.goto('/profile');
-    
-    // ログインページにリダイレクトされる
-    await page.waitForURL('/auth/signin');
-    await expect(page).toHaveURL('/auth/signin');
-  });
+test.describe('サイト管理者の権限', () => {
+  test('ユーザー管理を開ける', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await page.getByRole('link', { name: 'メンバーの管理' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: /^ユーザー管理/ })).toBeVisible()
+    // メールアドレスは、この画面にだけ出る
+    await expect(page.getByText('admin-role@example.com')).toBeVisible()
+  })
+})
 
-  test('unauthenticated users are redirected from activity schedules', async ({ page }) => {
-    await page.goto('/activity-schedules');
-    
-    // ログインページにリダイレクトされる
-    await page.waitForURL('/auth/signin');
-    await expect(page).toHaveURL('/auth/signin');
-  });
-});
-
-test.describe('Access Control - Member Permissions', () => {
-  test.beforeEach(async ({ page }) => {
-    await loginAsMember(page);
-  });
-
-  test('member cannot access post edit page', async ({ page }) => {
-    // 存在する投稿IDを使用（仮のID）
-    await page.goto('/posts/test-id/edit');
-    
-    // 編集ページにアクセスできない（リダイレクトまたはエラー）
-    await page.waitForTimeout(1000);
-    const currentUrl = page.url();
-    expect(currentUrl).not.toContain('/edit');
-  });
-
-  test('member cannot see admin-only buttons', async ({ page }) => {
-    await page.goto('/posts');
-
-    // 投稿カードが存在する場合
-    const postCard = page.locator('div.bg-white\\/10.backdrop-blur-md.rounded-2xl').first();
-    if (await postCard.count() > 0) {
-      // 編集ボタンと削除ボタンが表示されないことを確認
-      const editButton = postCard.locator('button').filter({ has: page.locator('svg.lucide-edit') });
-      const deleteButton = postCard.locator('button').filter({ has: page.locator('svg.lucide-trash-2') });
-      
-      await expect(editButton).not.toBeVisible();
-      await expect(deleteButton).not.toBeVisible();
-    }
-  });
-
-  test('member cannot access user management page', async ({ page }) => {
-    await page.goto('/users');
-    
-    // ユーザー管理ページにアクセスできない
-    await page.waitForTimeout(1000);
-    const currentUrl = page.url();
-    
-    // リダイレクトされるか、アクセス拒否される
-    if (currentUrl.includes('/users')) {
-      // ページにアクセスできても、ユーザー管理機能は表示されない
-      const roleChangeButton = page.locator('button:has-text("役割変更")');
-      await expect(roleChangeButton).not.toBeVisible();
-    }
-  });
-
-  test('member cannot create events', async ({ page }) => {
-    await page.goto('/events');
-
-    // イベント作成フォームが表示されないことを確認
-    const titleInput = page.locator('input[name="title"]');
-    const createButton = page.locator('button:has-text("作成")');
-    
-    if (await titleInput.count() > 0) {
-      await expect(createButton).not.toBeVisible();
-    }
-  });
-
-  test('member cannot create activity schedules', async ({ page }) => {
-    await page.goto('/activity-schedules');
-
-    // スケジュール作成フォームが表示されないことを確認
-    const titleInput = page.locator('input[name="title"]');
-    const createButton = page.locator('button:has-text("作成")');
-    
-    if (await titleInput.count() > 0) {
-      await expect(createButton).not.toBeVisible();
-    }
-  });
-
-  test('member can like posts', async ({ page }) => {
-    await page.goto('/posts');
-
-    // いいねボタンは使用可能
-    const likeButton = page.locator('button').filter({ has: page.locator('svg.lucide-heart') }).first();
-    if (await likeButton.count() > 0) {
-      await expect(likeButton).toBeVisible();
-      await likeButton.click();
-      await page.waitForTimeout(500);
-    }
-  });
-
-  test('member can comment on posts', async ({ page }) => {
-    await page.goto('/posts');
-
-    // コメント機能は使用可能
-    const commentInput = page.locator('input[placeholder*="コメント"]').first();
-    if (await commentInput.count() > 0) {
-      await expect(commentInput).toBeVisible();
-    }
-  });
-
-  test('member can participate in events', async ({ page }) => {
-    await page.goto('/events');
-
-    // 参加ボタンは使用可能
-    const participateButton = page.locator('button:has-text("参加")').first();
-    if (await participateButton.count() > 0) {
-      await expect(participateButton).toBeVisible();
-    }
-  });
-});
-
-test.describe('Access Control - Admin Permissions', () => {
-  test.beforeEach(async ({ page }) => {
-    await loginAsAdmin(page);
-  });
-
-  test('admin can see admin-only buttons on posts', async ({ page }) => {
-    await page.goto('/posts');
-
-    // 投稿カードが存在する場合
-    const postCard = page.locator('div.bg-white\\/10.backdrop-blur-md.rounded-2xl').first();
-    if (await postCard.count() > 0) {
-      // 編集ボタンまたは削除ボタンが表示される
-      const editButton = postCard.locator('button').filter({ has: page.locator('svg.lucide-edit') });
-      const deleteButton = postCard.locator('button').filter({ has: page.locator('svg.lucide-trash-2') });
-      
-      const hasAdminButtons = await editButton.count() > 0 || await deleteButton.count() > 0;
-      expect(hasAdminButtons).toBeTruthy();
-    }
-  });
-
-  test('admin can access post edit page', async ({ page }) => {
-    await page.goto('/posts');
-
-    // 投稿カードが存在する場合
-    const postCard = page.locator('div.bg-white\\/10.backdrop-blur-md.rounded-2xl').first();
-    if (await postCard.count() > 0) {
-      const editButton = postCard.locator('button').filter({ has: page.locator('svg.lucide-edit') });
-      if (await editButton.count() > 0) {
-        await editButton.click();
-        
-        // 編集ページにアクセスできる
-        await page.waitForURL(/\/posts\/.*\/edit/);
-        await expect(page).toHaveURL(/\/posts\/.*\/edit/);
-      }
-    }
-  });
-
-  test('admin can create posts', async ({ page }) => {
-    await page.goto('/posts');
-
-    // 投稿作成フォームが表示される
-    const titleInput = page.locator('input[name="title"]');
-    if (await titleInput.count() > 0) {
-      await expect(titleInput).toBeVisible();
-    }
-  });
-
-  test('admin can create events', async ({ page }) => {
-    await page.goto('/events');
-
-    // イベント作成フォームが表示される
-    const titleInput = page.locator('input[name="title"]');
-    if (await titleInput.count() > 0) {
-      await expect(titleInput).toBeVisible();
-    }
-  });
-
-  test('admin can create activity schedules', async ({ page }) => {
-    await page.goto('/activity-schedules');
-
-    // スケジュール作成フォームが表示される
-    const titleInput = page.locator('input[name="title"]');
-    if (await titleInput.count() > 0) {
-      await expect(titleInput).toBeVisible();
-    }
-  });
-
-  test('admin can access all protected pages', async ({ page }) => {
-    // すべての保護されたページにアクセスできることを確認
-    const protectedPages = ['/posts', '/events', '/activity-schedules', '/profile'];
-    
-    for (const pagePath of protectedPages) {
-      await page.goto(pagePath);
-      await expect(page).toHaveURL(pagePath);
-      await page.waitForTimeout(500);
-    }
-  });
-});
+test.describe('メールアドレスの扱い', () => {
+  test('メンバーの名簿とプロフィールには、メールアドレスを出さない', async ({ page }) => {
+    await loginAsMember(page)
+    await page.goto('/users')
+    await expect(page.getByRole('heading', { level: 1, name: /^メンバー/ })).toBeVisible()
+    await expect(page.locator('main, body').first()).not.toContainText('@example.com')
+    await page.getByRole('link', { name: '管理者テスト', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '管理者テスト' })).toBeVisible()
+    expect(await page.content()).not.toContain('admin-role@example.com')
+  })
+})

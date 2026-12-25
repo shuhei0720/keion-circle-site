@@ -1,0 +1,60 @@
+// 予定（活動スケジュールとイベント）の型。2つのテーブルを、画面では1つの「予定」として扱う。
+import type { PersonRef } from '@/features/members/members.types'
+
+export type ScheduleKind = 'activity' | 'event'
+
+export const ATTENDANCE_STATUSES = ['yes', 'maybe', 'no'] as const
+export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
+
+export type SongPart = { instrument: string; player: string }
+export type Song = { title: string; sheetUrl: string; youtubeUrl: string; parts: SongPart[] }
+
+export type AttendanceCounts = Record<AttendanceStatus, number>
+
+/** 一覧に出す1件 */
+export type ScheduleSummary = {
+  kind: ScheduleKind
+  id: string
+  title: string
+  /** 開催日時（壁時計時刻。src/lib/wallclock.ts） */
+  date: Date | null
+  location: string | null
+  locationUrl: string | null
+  counts: AttendanceCounts
+  /** 見ている人の出欠。未回答・未ログインは null */
+  myStatus: AttendanceStatus | null
+  commentCount: number
+  /** この予定の活動報告（公開済み）。無ければ null */
+  reportPostId: string | null
+  /** 書きかけの報告。無ければ null */
+  draftPostId: string | null
+}
+
+export type Attendee = { user: PersonRef; status: AttendanceStatus }
+
+export type ScheduleComment = {
+  id: string
+  content: string
+  createdAt: Date
+  user: PersonRef
+}
+
+/** 個別ページに出す内容 */
+export type ScheduleDetail = ScheduleSummary & {
+  content: string | null
+  songs: Song[]
+  attendees: Attendee[]
+  comments: ScheduleComment[]
+  createdBy: PersonRef | null
+}
+
+/** 作成・編集フォームの入力 */
+export type ScheduleInput = {
+  kind: ScheduleKind
+  title: string
+  date: Date
+  location: string | null
+  locationUrl: string | null
+  content: string | null
+  songs: Song[]
+}
