@@ -1,7 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, excerpt, extractYouTubeId, monthLabel, monthRange, parsePostInput } from '../posts.logic'
+import { buildPostCopyText, buildReportDraft, excerpt, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -187,5 +187,23 @@ describe('buildPostCopyText', () => {
 
   it('YouTube が無ければその節を出さない', () => {
     expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
+  })
+})
+
+describe('splitMediaByStore', () => {
+  const stores = { imageBase: 'https://img.example/storage/v1/object/public/avatars', videoBase: 'https://video.example' }
+
+  it('写真の保存先のものと、動画の保存先のものに分ける', () => {
+    const image = `${stores.imageBase}/event-reports/1.jpg`
+    const video = `${stores.videoBase}/videos/1766620800000-abcdefgh.mp4`
+    expect(splitMediaByStore([video, image], stores)).toEqual({ images: [image], videos: [video] })
+  })
+
+  it('外部の URL は、どちらにも入れない（消す対象にしない）', () => {
+    expect(splitMediaByStore(['https://evil.example/x.jpg', 'https://video.example.evil.test/videos/a.mp4'], stores)).toEqual({ images: [], videos: [] })
+  })
+
+  it('保存先が未設定のときは、何も一致させない', () => {
+    expect(splitMediaByStore(['/videos/a.mp4', 'https://x.example/a.jpg'], { imageBase: '', videoBase: '' })).toEqual({ images: [], videos: [] })
   })
 })

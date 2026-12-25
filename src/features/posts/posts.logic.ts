@@ -137,3 +137,15 @@ export function buildPostCopyText(post: { title: string; content: string; youtub
   lines.push('', '【大阪軽音部Webサイト】', postUrl)
   return lines.join('\n')
 }
+
+/**
+ * URL を、写真の保存先のものと動画の保存先のものに分ける。どちらでもない URL（外部のもの）は捨てる。
+ * 保存先が未設定（空文字）のときは、何も一致させない。
+ */
+export function splitMediaByStore(urls: string[], stores: { imageBase: string; videoBase: string }): { images: string[]; videos: string[] } {
+  const under = (url: string, base: string) => base !== '' && url.startsWith(`${base}/`)
+  return {
+    images: urls.filter((url) => under(url, stores.imageBase)),
+    videos: urls.filter((url) => under(url, stores.videoBase) && !under(url, stores.imageBase)),
+  }
+}

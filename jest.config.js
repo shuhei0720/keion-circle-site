@@ -26,17 +26,18 @@ const customJestConfig = {
     'node_modules/(?!(next-auth)/)',
   ],
   collectCoverageFrom: [
-    // テスト対象のファイルのみを指定
-    'src/lib/permissions.ts',
-    'src/lib/email.ts',
-    'src/lib/email-notifications.ts',
-    'src/lib/supabase.ts',
-    'src/components/Footer.tsx',
-    'src/components/LoadingSpinner.tsx',
-    'src/components/DashboardLayout.tsx',
-    'src/components/AvatarUpload.tsx',
-    'src/components/NavigationLink.tsx',
-    'src/components/emails/*.tsx',
+    // 単体テストで守る対象（純粋関数と、外部に依存しない部品）。
+    // service・repository・画面は、結合テストと E2E で確かめる
+    'src/features/**/*.logic.ts',
+    'src/features/media/upload/part-assembler.ts',
+    'src/features/media/upload/part-uploader.ts',
+    'src/features/media/upload/video-plan.ts',
+    'src/lib/wallclock.ts',
+    'src/lib/roles.ts',
+    'src/lib/rich-text.ts',
+    'src/lib/notifications.ts',
+    'src/lib/logging/logger.ts',
+    'scripts/lib/assert-local-database.js',
   ],
   // カバレッジ閾値: テスト対象ファイルのみで計算
   coverageThreshold: {

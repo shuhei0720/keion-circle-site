@@ -8,6 +8,7 @@ import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import {
   addPostComment,
+  cleanUpPostMedia,
   createPostAsAdmin,
   deletePostAsAdmin,
   notifyPostPublished,
@@ -31,11 +32,16 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     sourceKind: formText(formData, 'sourceKind'),
     sourceId: formText(formData, 'sourceId'),
   }
-  let saved: { id: string; newlyPublished: boolean }
+  let saved: { id: string; newlyPublished: boolean; removedMedia?: string[] }
   try {
     saved = id ? await updatePostAsAdmin(actor, id, raw, new Date()) : await createPostAsAdmin(actor, raw)
   } catch (err) {
     return actionError('post.save', err)
+  }
+  const removed = saved.removedMedia ?? []
+  if (removed.length > 0) {
+    // 外された写真・動画は、応答を返したあとで保存先から消す
+    after(() => cleanUpPostMedia(removed).catch((err) => log.error('post.cleanUpMedia', err, { postId: saved.id })))
   }
   if (saved.newlyPublished) {
     // お知らせメールは応答を返したあとに送る。失敗しても報告の保存は成功のままにする
@@ -47,7 +53,10 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
 
 export async function deletePostAction(id: string): Promise<void> {
   const actor = await requireUser('/posts')
-  await deletePostAsAdmin(actor, id)
+  const { removedMedia } = await deletePostAsAdmin(actor, id)
+  if (removedMedia.length > 0) {
+    after(() => cleanUpPostMedia(removedMedia).catch((err) => log.error('post.cleanUpMedia', err, { postId: id })))
+  }
   refreshSite()
   redirect('/posts')
 }

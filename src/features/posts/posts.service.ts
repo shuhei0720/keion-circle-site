@@ -8,7 +8,8 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { buildReportDraft, excerpt, monthRange, parsePostInput } from './posts.logic'
+import { removeImages, removeVideos } from '@/features/media/media.service'
+import { buildReportDraft, excerpt, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
 import {
   addLike,
   countPostsByMonth,
@@ -16,6 +17,7 @@ import {
   createPostComment,
   deletePost,
   deletePostComment,
+  filterUnusedMedia,
   findDraftPosts,
   findPostComment,
   findPostDetail,
@@ -80,7 +82,11 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
   return { id, newlyPublished: input.status === 'published' }
 }
 
-export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostInput, now: Date): Promise<{ id: string; newlyPublished: boolean }> {
+/**
+ * 活動報告を更新する。
+ * @returns removedMedia: この更新で外された写真・動画の URL（保存先の片付けに使う）
+ */
+export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostInput, now: Date): Promise<{ id: string; newlyPublished: boolean; removedMedia: string[] }> {
   assertAdmin(actor)
   const current = await findPostForEdit(id)
   if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
@@ -93,13 +99,28 @@ export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostIn
   const status = current.status === 'draft' ? input.status : 'published'
   const newlyPublished = current.status === 'draft' && status === 'published'
   await updatePost(id, { ...input, status }, newlyPublished, now)
-  return { id, newlyPublished }
+  const kept = new Set([...input.images, ...input.videoUrls])
+  return { id, newlyPublished, removedMedia: [...current.images, ...current.videoUrls].filter((url) => !kept.has(url)) }
 }
 
-export async function deletePostAsAdmin(actor: Actor, id: string): Promise<void> {
+/** @returns removedMedia: 消した報告に付いていた写真・動画の URL（保存先の片付けに使う） */
+export async function deletePostAsAdmin(actor: Actor, id: string): Promise<{ removedMedia: string[] }> {
   assertAdmin(actor)
-  if ((await postStatus(id)) === null) throw new NotFoundError('活動報告が見つかりませんでした')
+  const current = await findPostForEdit(id)
+  if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
   await deletePost(id)
+  return { removedMedia: [...current.images, ...current.videoUrls] }
+}
+
+/**
+ * 報告から外された写真・動画を、保存先から消す。
+ * ほかの報告で使われているものと、このサイトの保存先でないもの（外部の URL）には触らない。
+ */
+export async function cleanUpPostMedia(urls: string[]): Promise<void> {
+  const unused = await filterUnusedMedia(urls)
+  const { images, videos } = splitMediaByStore(unused, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
+  await removeImages(images)
+  await removeVideos(videos)
 }
 
 async function assertPublished(id: string): Promise<void> {

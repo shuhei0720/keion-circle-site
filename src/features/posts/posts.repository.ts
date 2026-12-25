@@ -148,6 +148,17 @@ export async function deletePost(id: string): Promise<void> {
   await prisma.post.delete({ where: { id } })
 }
 
+/** 渡した写真・動画の URL のうち、どの活動報告（下書きを含む）にも使われていないもの */
+export async function filterUnusedMedia(urls: string[]): Promise<string[]> {
+  if (urls.length === 0) return []
+  const rows = await prisma.post.findMany({
+    where: { OR: [{ images: { hasSome: urls } }, { videoUrls: { hasSome: urls } }] },
+    select: { images: true, videoUrls: true },
+  })
+  const used = new Set(rows.flatMap((row) => [...row.images, ...row.videoUrls]))
+  return urls.filter((url) => !used.has(url))
+}
+
 export async function postStatus(id: string): Promise<PostStatus | null> {
   const row = await prisma.post.findUnique({ where: { id }, select: { status: true } })
   if (!row) return null
