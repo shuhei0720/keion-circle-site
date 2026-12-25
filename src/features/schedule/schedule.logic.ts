@@ -102,6 +102,21 @@ export function mapSearchUrl(location: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
 }
 
+/**
+ * 場所を書き換えたとき、地図の URL が前の場所のまま残らないようにする。
+ * 前の URL が「場所の名前から自動で作ったもの」で、フォームでも触られていなければ、新しい場所で作り直す。
+ * 自分で貼った URL（お店のページなど）は、そのまま残す。
+ */
+export function refreshMapUrl(
+  next: { location: string | null; locationUrl: string | null },
+  previous: { location: string | null; locationUrl: string | null }
+): string | null {
+  if (next.location === previous.location || next.locationUrl !== previous.locationUrl) return next.locationUrl
+  const wasAutomatic = previous.locationUrl === (previous.location ? mapSearchUrl(previous.location) : null)
+  if (!wasAutomatic) return next.locationUrl
+  return next.location ? mapSearchUrl(next.location) : null
+}
+
 function httpUrlOrNull(value: string): string | null {
   if (!value) return null
   try {

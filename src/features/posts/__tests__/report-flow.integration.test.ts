@@ -1,7 +1,7 @@
 // 予定 → 出欠 → 活動報告の下書き → 公開 までの流れを、DB をまたいで確かめる。
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
-import { answerAttendance, createScheduleAsAdmin, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import { answerAttendance, createScheduleAsAdmin, deleteScheduleAsAdmin, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import {
   addPostComment,
@@ -84,6 +84,40 @@ describe('開催後の報告づくり', () => {
     expect((await listSchedules(member)).find((s) => s.id === schedule.id)?.reportPostId).toBe(saved.id)
 
     await expect(createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))).rejects.toThrow('すでに作られています')
+  })
+
+  it('すでに報告がある予定では、案内先が返る（下書きなら編集画面、公開済みなら報告）', async () => {
+    const admin = await createTestUser('admin')
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    expect((await getReportDraft(admin, 'activity', schedule.id)).existingPostPath).toBeNull()
+
+    const { id } = await createPostAsAdmin(admin, postInput({ status: 'draft', sourceKind: 'activity', sourceId: schedule.id }))
+    expect((await getReportDraft(admin, 'activity', schedule.id)).existingPostPath).toBe(`/posts/${id}/edit`)
+
+    await updatePostAsAdmin(admin, id, postInput(), now, (await getPost(admin, id)).version)
+    expect((await getReportDraft(admin, 'activity', schedule.id)).existingPostPath).toBe(`/posts/${id}`)
+  })
+
+  it('元の予定が削除されても報告は残り、予定へのリンクだけが外れる', async () => {
+    const admin = await createTestUser('admin')
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    const { id } = await createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))
+    expect((await getPost(admin, id)).source).toEqual({ kind: 'activity', id: schedule.id })
+
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    const post = await getPost(admin, id)
+    expect(post.source).toBeNull()
+    expect(post.title).toBe(postInput().title)
+  })
+
+  it('参加メンバーに、もういない人の ID が混ざっていても保存できる（その人だけ外れる）', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createPostAsAdmin(admin, postInput({ participantIds: [member.id, 'cm000000000000000000gone1'] }))
+    expect((await getPost(null, id)).participants.map((p) => p.id)).toEqual([member.id])
+
+    await updatePostAsAdmin(admin, id, postInput({ participantIds: ['cm000000000000000000gone2', member.id, admin.id] }), now, (await getPost(admin, id)).version)
+    expect((await getPost(null, id)).participants.map((p) => p.id).sort()).toEqual([member.id, admin.id].sort())
   })
 
   it('メンバーは、下書きを作ることも、報告を書くこともできない', async () => {

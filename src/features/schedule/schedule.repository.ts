@@ -155,6 +155,23 @@ export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<vo
   else await prisma.event.delete({ where: { id } })
 }
 
+/** 渡した ID のうち、いまも存在する予定の ID を返す */
+export async function findExistingScheduleIds(kind: ScheduleKind, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const rows =
+    kind === 'activity'
+      ? await prisma.activitySchedule.findMany({ where: { id: { in: ids } }, select: { id: true } })
+      : await prisma.event.findMany({ where: { id: { in: ids } }, select: { id: true } })
+  return rows.map((row) => row.id)
+}
+
+/** 予定の場所だけを取り出す（地図の URL を作り直すかどうかの判断に使う）。予定が無ければ null */
+export async function findScheduleLocation(kind: ScheduleKind, id: string): Promise<{ location: string | null; locationUrl: string | null } | null> {
+  if (kind === 'activity') return prisma.activitySchedule.findUnique({ where: { id }, select: { location: true, locationUrl: true } })
+  const row = await prisma.event.findUnique({ where: { id }, select: { locationName: true, locationUrl: true } })
+  return row ? { location: row.locationName, locationUrl: row.locationUrl } : null
+}
+
 /** 予定の日時だけを取り出す。予定が無ければ null */
 export async function findScheduleDate(kind: ScheduleKind, id: string): Promise<{ date: Date | null } | null> {
   return kind === 'activity'

@@ -5,8 +5,8 @@ import { sendNotice } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
-import { listNotificationRecipients } from '@/features/members/members.service'
-import { getSchedule } from '@/features/schedule/schedule.service'
+import { keepExistingUserIds, listNotificationRecipients } from '@/features/members/members.service'
+import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { removePostImages, removeVideos } from '@/features/media/media.service'
 import { buildReportDraft, excerpt, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
@@ -56,6 +56,8 @@ export async function listDrafts(actor: Actor): Promise<PostSummary[]> {
 export async function getPost(viewer: Actor | null, id: string): Promise<PostDetail> {
   const post = await findPostDetail(id, viewer?.id ?? null)
   if (!post || (post.status === 'draft' && !isAdminRole(viewer?.role))) throw new NotFoundError('活動報告が見つかりませんでした')
+  // 元の予定が削除されていたら、予定へのリンクを出さない（押した先が「見つかりません」にならないように）
+  if (post.source && !(await findExistingSchedules([post.source])).has(scheduleKey(post.source))) return { ...post, source: null }
   return post
 }
 
@@ -64,10 +66,16 @@ export function listPostsOfMember(userId: string) {
 }
 
 /** 開催した予定から、報告の下書きを組み立てる（保存はしない） */
-export async function getReportDraft(actor: Actor, kind: ScheduleKind, id: string): Promise<{ title: string; content: string; participantIds: string[]; source: PostSource; existingPostId: string | null }> {
+export async function getReportDraft(
+  actor: Actor,
+  kind: ScheduleKind,
+  id: string
+): Promise<{ title: string; content: string; participantIds: string[]; source: PostSource; existingPostId: string | null; existingPostPath: string | null }> {
   assertAdmin(actor)
   const schedule = await getSchedule(actor, kind, id)
-  return { ...buildReportDraft(schedule), source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId }
+  // すでに報告があれば、新しく書かせずに、そちらへ案内する（公開済みなら報告そのもの、下書きなら編集画面）
+  const existingPostPath = schedule.reportPostId ? `/posts/${schedule.reportPostId}` : schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : null
+  return { ...buildReportDraft(schedule), source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId, existingPostPath }
 }
 
 /** 活動報告を作成する。公開したら newlyPublished が true になる（お知らせメールの判断に使う） */
@@ -78,7 +86,8 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
     const schedule = await getSchedule(actor, input.source.kind, input.source.id)
     if (schedule.reportPostId || schedule.draftPostId) throw new ValidationError('この予定の活動報告は、すでに作られています。そちらを編集してください。')
   }
-  const id = await createPost(input, actor.id)
+  // 画面を開いたあとで退会した人が混ざっていても、保存は止めない（その人だけ外す）
+  const id = await createPost({ ...input, participantIds: await keepExistingUserIds(input.participantIds) }, actor.id)
   return { id, newlyPublished: input.status === 'published' }
 }
 
@@ -112,7 +121,8 @@ export async function updatePostAsAdmin(
   const status = current.status === 'draft' ? input.status : 'published'
   const newlyPublished = current.status === 'draft' && status === 'published'
   // 確認してから書き込むまでの間に更新された場合も、同じように止める
-  if (!(await updatePost(id, { ...input, status }, newlyPublished, now, current.updatedAt))) throw new ValidationError(EDITED_BY_OTHERS)
+  const participantIds = await keepExistingUserIds(input.participantIds)
+  if (!(await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt))) throw new ValidationError(EDITED_BY_OTHERS)
   const kept = new Set([...input.images, ...input.videoUrls])
   return { id, newlyPublished, removedMedia: [...current.images, ...current.videoUrls].filter((url) => !kept.has(url)) }
 }

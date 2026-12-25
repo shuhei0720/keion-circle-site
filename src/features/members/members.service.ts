@@ -9,6 +9,7 @@ import {
   findActiveMembers,
   findAllUsersForAdmin,
   findAvatarUrl,
+  findExistingUserIds,
   findMemberProfile,
   findMemberProfiles,
   findNotificationRecipients,
@@ -54,12 +55,20 @@ export async function listUsersForAdmin(actor: Actor): Promise<MemberAdminRow[]>
   return findAllUsersForAdmin()
 }
 
+const LAST_SITE_ADMIN = 'サイト管理者が1人もいなくなるため、この変更はできません。ページを読み込み直して、いまの状態を確かめてください。'
+
+/** 渡した ID のうち、いまも登録されている利用者の ID だけを、元の順で返す（退会した人の ID を保存しようとして失敗しないため） */
+export async function keepExistingUserIds(ids: string[]): Promise<string[]> {
+  const existing = new Set(await findExistingUserIds(ids))
+  return ids.filter((id) => existing.has(id))
+}
+
 export async function changeRole(actor: Actor, userId: string, role: unknown): Promise<void> {
   assertSiteAdmin(actor)
   if (!isRole(role)) throw new ValidationError('役割が正しくありません')
   if (userId === actor.id) throw new ForbiddenError('自分の役割は変更できません')
   if ((await findUserRole(userId)) === null) throw new NotFoundError('メンバーが見つかりませんでした')
-  await updateUserRole(userId, role)
+  if (!(await updateUserRole(userId, role))) throw new ValidationError(LAST_SITE_ADMIN)
 }
 
 export async function changeNotifications(actor: Actor, userId: string, enabled: boolean): Promise<void> {
@@ -78,6 +87,7 @@ export async function removeUser(actor: Actor, userId: string): Promise<{ movedP
   if ((await findUserRole(userId)) === null) throw new NotFoundError('メンバーが見つかりませんでした')
   const avatarUrl = await findAvatarUrl(userId)
   const movedPosts = await deleteUserKeepingPosts(userId, actor.id)
+  if (movedPosts === null) throw new ValidationError(LAST_SITE_ADMIN)
   return { movedPosts, avatarUrl }
 }
 

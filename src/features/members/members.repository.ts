@@ -1,4 +1,5 @@
 // メンバー（User）のデータベース読み書き。パスワードのハッシュ値は、ここから外へ出さない。
+import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { ProfileInput } from './members.logic'
 import { PERSON_SELECT, parseInstruments, type MemberAdminRow, type MemberProfile, type PersonRef } from './members.types'
@@ -57,8 +58,38 @@ export async function findUserRole(id: string): Promise<string | null> {
   return row?.role ?? null
 }
 
-export async function updateUserRole(id: string, role: string): Promise<void> {
-  await prisma.user.update({ where: { id }, data: { role } })
+/** 渡した ID のうち、いまも登録されている利用者の ID を返す */
+export async function findExistingUserIds(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const rows = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } })
+  return rows.map((row) => row.id)
+}
+
+/** サイト管理者が1人もいなくなる変更を、取り消すための印 */
+class NoSiteAdminLeft extends Error {}
+
+/**
+ * サイト管理者の行を押さえてから変更し、変更後にサイト管理者が1人も残らないなら取り消す。
+ * 2人のサイト管理者が、同時にお互いを降格・削除しても、最後の1人は残る。
+ * @returns 変更できたら結果、サイト管理者がいなくなるので取り消したら null
+ */
+async function keepingSiteAdmin<T>(change: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T | null> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "User" WHERE "role" = 'site_admin' FOR UPDATE`
+      const result = await change(tx)
+      if ((await tx.user.count({ where: { role: 'site_admin' } })) === 0) throw new NoSiteAdminLeft()
+      return result
+    })
+  } catch (err) {
+    if (err instanceof NoSiteAdminLeft) return null
+    throw err
+  }
+}
+
+/** @returns サイト管理者が1人もいなくなるため変更しなかったら false */
+export async function updateUserRole(id: string, role: string): Promise<boolean> {
+  return (await keepingSiteAdmin((tx) => tx.user.update({ where: { id }, data: { role }, select: { id: true } }))) !== null
 }
 
 export async function updateUserNotifications(id: string, emailNotifications: boolean): Promise<void> {
@@ -68,10 +99,10 @@ export async function updateUserNotifications(id: string, emailNotifications: bo
 /**
  * ユーザーを削除する。
  * 活動報告は「書いた人が消えると一緒に消える」設定になっているので、先に引き継ぎ先へ付け替えて残す。
- * @returns 引き継いだ活動報告の件数
+ * @returns 引き継いだ活動報告の件数。サイト管理者が1人もいなくなるため削除しなかったら null
  */
-export async function deleteUserKeepingPosts(id: string, newOwnerId: string): Promise<number> {
-  return prisma.$transaction(async (tx) => {
+export async function deleteUserKeepingPosts(id: string, newOwnerId: string): Promise<number | null> {
+  return keepingSiteAdmin(async (tx) => {
     const moved = await tx.post.updateMany({ where: { userId: id }, data: { userId: newOwnerId } })
     await tx.user.delete({ where: { id } })
     return moved.count

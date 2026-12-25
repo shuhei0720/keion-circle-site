@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
@@ -21,6 +22,8 @@ export default async function PostsPage({ searchParams }: Props) {
     const text = q.toString()
     return text ? `/posts?${text}` : '/posts'
   }
+  // 存在しないページ番号（報告を消して減ったあとの古いリンクなど）は、最後のページへ送る
+  if (result.page > result.pages) redirect(query(result.pages))
 
   return (
     <>

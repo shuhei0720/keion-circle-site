@@ -132,12 +132,21 @@ test.describe('開催後の活動報告', () => {
     const guest = await (await browser.newContext()).newPage()
     expect((await guest.goto(postUrl))?.status()).toBe(404)
 
+    // 下書きがあるのに、もう一度「報告を書く」の画面を開いても、2つ目は書かせず、下書きの編集画面へ送る
+    await page.goto(`${scheduleUrl}/report`)
+    await expect(page).toHaveURL(`${postUrl}/edit`)
+    await page.goto(postUrl)
+
     // 公開する
     await page.getByRole('link', { name: '編集して公開する' }).click()
     await page.getByRole('button', { name: '公開する' }).click()
     await page.waitForURL(postUrl)
     await expect(page.getByText('この活動報告は下書きです')).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: `11月7日 ${title} 活動報告` })).toBeVisible()
+
+    // 公開したあとに「報告を書く」の画面を開くと、公開した報告へ送る
+    await page.goto(`${scheduleUrl}/report`)
+    await expect(page).toHaveURL(postUrl)
 
     // 公開後は、未ログインでも読める。予定からも報告へたどれる
     expect((await guest.goto(postUrl))?.status()).toBe(200)

@@ -47,6 +47,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
     answeredByViewer: row.responses.length > 0,
     decidedAt: row.options.find((o) => o.id === row.decidedOptionId)?.startsAt ?? null,
     schedule: scheduleRef(row),
+    scheduleDeleted: false,
   }))
 }
 
@@ -86,6 +87,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
     status: toPollStatus(row.status),
     decidedOptionId: row.decidedOptionId,
     schedule: scheduleRef(row),
+    scheduleDeleted: false,
     createdBy: row.user,
     createdAt: row.createdAt,
     options: row.options,
@@ -119,24 +121,51 @@ export async function createPoll(input: PollInput, userId: string): Promise<stri
  * 日程調整を更新する。候補は入力の一覧に合わせる
  * （残った候補への回答はそのまま、外した候補への回答は消える）。
  */
-export async function updatePoll(id: string, input: PollInput): Promise<void> {
-  await prisma.$transaction([
-    prisma.pollOption.deleteMany({ where: { pollId: id, startsAt: { notIn: input.options } } }),
-    prisma.pollOption.createMany({ data: input.options.map((startsAt) => ({ pollId: id, startsAt })), skipDuplicates: true }),
-    prisma.poll.update({
-      where: { id },
+/**
+ * 日程調整の行を、この取引が終わるまで押さえる。
+ * 確定と、回答・編集が同時に来たときに、1つずつ順番に処理させるため
+ * （押さえないと、確定の直前に入った回答が、予定の出欠に取り込まれないことがある）。
+ */
+export async function lockPoll(tx: PollTx, id: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "Poll" WHERE "id" = ${id} FOR UPDATE`
+}
+
+/**
+ * 受付中の日程調整を編集する。受付中でなくなっていたら、何も変えずに false を返す。
+ * 候補を外した結果、答えが1つも残らなくなった回答は消す（「回答済み」のまま残って、未回答の人に見えなくなるため）。
+ */
+export async function updatePoll(id: string, input: PollInput): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    await lockPoll(tx, id)
+    const { count } = await tx.poll.updateMany({
+      where: { id, status: 'open' },
       data: { title: input.title, description: input.description, kind: input.kind, location: input.location, locationUrl: input.locationUrl, deadline: input.deadline },
-    }),
-  ])
+    })
+    if (count === 0) return false
+    await tx.pollOption.deleteMany({ where: { pollId: id, startsAt: { notIn: input.options } } })
+    await tx.pollOption.createMany({ data: input.options.map((startsAt) => ({ pollId: id, startsAt })), skipDuplicates: true })
+    await tx.pollResponse.deleteMany({ where: { pollId: id, answers: { none: {} } } })
+    return true
+  })
 }
 
 export async function deletePoll(id: string): Promise<void> {
   await prisma.poll.delete({ where: { id } })
 }
 
-/** 回答を保存する。すでに答えていれば置き換える（1人1件は UNIQUE 制約で守られている） */
-export async function saveResponse(pollId: string, userId: string, answers: Record<string, AnswerValue>, comment: string | null): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+/**
+ * 回答を保存する。すでに答えていれば置き換える（1人1件は UNIQUE 制約で守られている）。
+ * 保存の直前に、受付中であることと、候補がいまもあることを確かめる。
+ * @returns saved: 保存した / closed: 受付が終わっていた / changed: 答えた候補がすべて無くなっていた
+ */
+export async function saveResponse(pollId: string, userId: string, answers: Record<string, AnswerValue>, comment: string | null): Promise<'saved' | 'closed' | 'changed'> {
+  return prisma.$transaction(async (tx) => {
+    await lockPoll(tx, pollId)
+    const poll = await tx.poll.findUnique({ where: { id: pollId }, select: { status: true, options: { select: { id: true } } } })
+    if (!poll || poll.status !== 'open') return 'closed'
+    const current = new Set(poll.options.map((option) => option.id))
+    const rows = Object.entries(answers).filter(([optionId]) => current.has(optionId))
+    if (rows.length === 0) return 'changed'
     const response = await tx.pollResponse.upsert({
       where: { pollId_userId: { pollId, userId } },
       update: { comment },
@@ -144,7 +173,8 @@ export async function saveResponse(pollId: string, userId: string, answers: Reco
       select: { id: true },
     })
     await tx.pollAnswer.deleteMany({ where: { responseId: response.id } })
-    await tx.pollAnswer.createMany({ data: Object.entries(answers).map(([optionId, value]) => ({ responseId: response.id, optionId, value })) })
+    await tx.pollAnswer.createMany({ data: rows.map(([optionId, value]) => ({ responseId: response.id, optionId, value })) })
+    return 'saved'
   })
 }
 

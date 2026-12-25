@@ -1,7 +1,7 @@
 // 予定のページの中身。活動（/activity-schedules）とイベント（/events）で URL が分かれているので、
 // 両方の page.tsx から同じ部品を呼ぶ。
 import { cache } from 'react'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { requireAdminUser, requireUser } from '@/lib/session'
 import { toWallClockInput } from '@/lib/wallclock'
@@ -80,6 +80,8 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
   const path = schedulePath(kind, id)
   const user = await requireAdminUser(`${path}/report`)
   const [draft, members] = await Promise.all([orNotFound(getReportDraft(user, kind, id)), listActiveMembers()])
+  // すでに報告がある予定では、2つ目を書かせない（古いリンクや「戻る」で開いた場合）
+  if (draft.existingPostPath) redirect(draft.existingPostPath)
   return (
     <>
       <h1 className="page-title">活動報告を書く</h1>

@@ -1,6 +1,26 @@
 import { ForbiddenError, ValidationError } from '@/lib/errors'
+import { mapSearchUrl } from '@/features/schedule/schedule.logic'
+import { deleteScheduleAsAdmin, getSchedule } from '@/features/schedule/schedule.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
-import { answerPoll, cancelPoll, createPollAsMember, decidePoll, getPoll, listPolls, reopenPoll, updatePollAsManager, withdrawAnswer } from '../polls.service'
+import {
+  answerPoll,
+  cancelPoll,
+  createPollAsMember,
+  decidePoll,
+  getPoll,
+  listPolls,
+  notifyPollDecided,
+  reopenPoll,
+  updatePollAsManager,
+  withdrawAnswer,
+} from '../polls.service'
+
+// メールの送信だけを代役にして、送られる内容を確かめる（外部への通信はしない）
+const send = jest.fn().mockResolvedValue({ data: [{ id: 'mail_1' }], error: null })
+jest.mock('resend', () => ({
+  Resend: jest.fn().mockImplementation(() => ({ batch: { send } })),
+}))
+process.env.RESEND_API_KEY = 're_integration_mocked'
 
 const pollInput = (over: Record<string, unknown> = {}) => ({
   title: '結合テストの日程調整',
@@ -85,6 +105,34 @@ describe('日程調整の作成と回答', () => {
   })
 })
 
+describe('日程調整の編集', () => {
+  it('答えた候補がすべて外されたら、その人は未回答に戻る（答えの無い「回答済み」を残さない）', async () => {
+    const owner = await createTestUser('member')
+    const member = await createTestUser('member')
+    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const [a, b] = (await getPoll(owner, id)).options
+    await answerPoll(member, id, { [b.id]: 'yes' }, '2番目だけ行けます')
+    await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'no' }, '')
+
+    // 2番目の候補を外す
+    await updatePollAsManager(owner, id, pollInput({ options: ['2027-03-06T19:00', '2027-03-14T13:00'] }))
+    const poll = await getPoll(owner, id)
+    expect(poll.responses.map((r) => r.user.id)).toEqual([owner.id])
+    expect((await listPolls(member)).find((p) => p.id === id)?.answeredByViewer).toBe(false)
+    expect((await listPolls(owner)).find((p) => p.id === id)?.answeredByViewer).toBe(true)
+  })
+
+  it('場所だけ書き換えると、地図の URL も新しい場所のものになる', async () => {
+    const owner = await createTestUser('member')
+    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const before = await getPoll(owner, id)
+    expect(before.locationUrl).toBe(mapSearchUrl('スタジオ梅田'))
+    // 編集フォームは、地図の URL を前の値のまま送ってくる
+    await updatePollAsManager(owner, id, pollInput({ location: 'スタジオ難波', locationUrl: before.locationUrl }))
+    expect((await getPoll(owner, id)).locationUrl).toBe(mapSearchUrl('スタジオ難波'))
+  })
+})
+
 describe('日程の確定', () => {
   async function pollWithAnswers() {
     const owner = await createTestUser('member', { name: '作成者' })
@@ -119,6 +167,46 @@ describe('日程の確定', () => {
     expect(poll.status).toBe('decided')
     expect(poll.decidedOptionId).toBe(second.id)
     expect(poll.schedule).toEqual({ kind: 'activity', id: schedule.id })
+  })
+
+  it('確定と同時に入った回答は、出欠に取り込まれるか、断られるかのどちらかになる（保存されたのに出欠に無い、にならない）', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    const late = await createTestUser('member', { name: '滑り込みの人' })
+    const [decided, answered] = await Promise.allSettled([
+      decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '', location: '' }),
+      answerPoll(late, id, { [second.id]: 'yes' }, ''),
+    ])
+    if (decided.status !== 'fulfilled') throw decided.reason
+    const schedule = await getSchedule(owner, 'activity', decided.value.id)
+    const inAttendance = schedule.attendees.some((a) => a.user.id === late.id)
+    const inPoll = (await getPoll(owner, id)).responses.some((r) => r.user.id === late.id)
+    expect(inPoll).toBe(answered.status === 'fulfilled')
+    expect(inAttendance).toBe(inPoll)
+  })
+
+  it('決まったお知らせのメールには、確定のときに直した題名と場所が載る', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    send.mockClear()
+    await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '3月の定期練習（確定版の題名）', location: 'スタジオ難波' })
+    await notifyPollDecided(owner.id, id)
+    const mails = send.mock.calls.flatMap(([batch]) => batch as { text: string }[])
+    expect(mails.length).toBeGreaterThan(0)
+    for (const mail of mails) {
+      expect(mail.text).toContain('3月の定期練習（確定版の題名）')
+      expect(mail.text).toContain('場所: スタジオ難波')
+      expect(mail.text).not.toContain('場所: スタジオ梅田')
+    }
+  })
+
+  it('確定して作った予定が削除されたら、予定へのリンクを出さず、削除されたことが分かる', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    const admin = await createTestUser('admin')
+    const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '', location: '' })
+    expect(await getPoll(owner, id)).toMatchObject({ schedule, scheduleDeleted: false })
+
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    expect(await getPoll(owner, id)).toMatchObject({ status: 'decided', schedule: null, scheduleDeleted: true })
+    expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ schedule: null, scheduleDeleted: true })
   })
 
   it('イベントとして確定すると、イベントの予定ができる', async () => {

@@ -5,8 +5,8 @@ import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
-import { KIND_LABEL, isScheduleKind, mapSearchUrl, schedulePath } from '@/features/schedule/schedule.logic'
-import { createScheduleFromPoll } from '@/features/schedule/schedule.service'
+import { KIND_LABEL, isScheduleKind, mapSearchUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
+import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { MAX_POLLS_PER_DAY, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
@@ -17,6 +17,7 @@ import {
   deleteResponse,
   findPollDetail,
   findPolls,
+  lockPoll,
   markCanceled,
   markDecided,
   markReopened,
@@ -28,8 +29,19 @@ import type { PollDetail, PollSummary } from './polls.types'
 
 type RawPollInput = Parameters<typeof parsePollInput>[0]
 
-export function listPolls(viewer: Actor): Promise<PollSummary[]> {
-  return findPolls(viewer.id)
+/**
+ * 確定して作った予定が、そのあと削除されていたら、予定へのリンクを外す
+ * （リンクを押した先が「見つかりません」にならないようにする）。
+ */
+async function dropDeletedSchedules<T extends { schedule: PollSummary['schedule']; scheduleDeleted: boolean }>(polls: T[]): Promise<T[]> {
+  const refs = polls.flatMap((poll) => (poll.schedule ? [poll.schedule] : []))
+  if (refs.length === 0) return polls
+  const existing = await findExistingSchedules(refs)
+  return polls.map((poll) => (poll.schedule && !existing.has(scheduleKey(poll.schedule)) ? { ...poll, schedule: null, scheduleDeleted: true } : poll))
+}
+
+export async function listPolls(viewer: Actor): Promise<PollSummary[]> {
+  return dropDeletedSchedules(await findPolls(viewer.id))
 }
 
 export function countPollsToAnswer(viewer: Actor): Promise<number> {
@@ -39,7 +51,7 @@ export function countPollsToAnswer(viewer: Actor): Promise<number> {
 export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {
   const poll = await findPollDetail(id)
   if (!poll) throw new NotFoundError('日程調整が見つかりませんでした')
-  return poll
+  return (await dropDeletedSchedules([poll]))[0]
 }
 
 /** 編集・確定・中止の対象を取り出す。作った本人か管理者でなければ断る */
@@ -65,7 +77,11 @@ export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: D
 export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput): Promise<void> {
   const poll = await getManagedPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('受付中の日程調整だけ編集できます')
-  await updatePoll(id, parsePollInput(raw))
+  const input = parsePollInput(raw)
+  // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
+  const saved = await updatePoll(id, { ...input, locationUrl: refreshMapUrl(input, poll) })
+  // 確かめてから書き込むまでの間に、確定・中止された場合
+  if (!saved) throw new ValidationError('受付中の日程調整だけ編集できます')
 }
 
 export async function deletePollAsManager(actor: Actor, id: string): Promise<void> {
@@ -78,7 +94,10 @@ export async function answerPoll(actor: Actor, id: string, rawAnswers: Record<st
   const poll = await getPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('この日程調整は、回答の受付を終了しています')
   const parsed = parseAnswers(rawAnswers, poll.options.map((o) => o.id), comment)
-  await saveResponse(id, actor.id, parsed.answers, parsed.comment)
+  // 画面を開いてから答えるまでの間に、確定・中止・候補の入れ替えがあった場合は、保存しない
+  const result = await saveResponse(id, actor.id, parsed.answers, parsed.comment)
+  if (result === 'closed') throw new ValidationError('この日程調整は、回答の受付を終了しています')
+  if (result === 'changed') throw new ValidationError('候補の日時が変更されました。ページを読み込み直して、もう一度答えてください。')
 }
 
 export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
@@ -107,9 +126,12 @@ export async function decidePoll(
   const locationUrl = location === poll.location ? poll.locationUrl : location ? mapSearchUrl(location) : null
 
   return runInTransaction(async (tx) => {
+    // 確定の処理が終わるまで、回答と編集を待たせる（確定の直前に入った回答を、出欠に取りこぼさない）
+    await lockPoll(tx, id)
     // 回答は、確定の直前のものを使う（確認画面を開いている間に答えた人も取り込む）
     const latest = await findPollDetail(id, tx)
     if (!latest || latest.status !== 'open') throw new ValidationError('この日程調整は、すでに受付を終了しています')
+    if (!latest.options.some((o) => o.id === option.id)) throw new ValidationError('候補の日時が変更されました。ページを読み込み直して、もう一度選んでください。')
     const scheduleId = await createScheduleFromPoll(
       actor,
       { kind, title, date: option.startsAt, location, locationUrl, content: poll.description, songs: [] },
@@ -154,12 +176,15 @@ export async function notifyPollDecided(actorId: string, pollId: string): Promis
   const poll = await findPollDetail(pollId)
   const option = poll?.options.find((o) => o.id === poll.decidedOptionId)
   if (!poll || !poll.schedule || !option) return
+  // 題名と場所は、確定のときに直せる。メールには、実際に作られた予定のほうを書く
+  const schedule = await getScheduleHeadline(poll.schedule.kind, poll.schedule.id)
+  if (!schedule) return
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】「${poll.title}」の日程が決まりました`,
     lines: [
       `日程調整の結果、${KIND_LABEL[poll.schedule.kind]}の予定が決まりました。`,
-      [`${poll.title}`, `日時: ${formatWallClock(option.startsAt, 'full')}`, ...(poll.location ? [`場所: ${poll.location}`] : [])].join('\n'),
+      [`${schedule.title}`, `日時: ${formatWallClock(schedule.date ?? option.startsAt, 'full')}`, ...(schedule.location ? [`場所: ${schedule.location}`] : [])].join('\n'),
       '日程調整での回答は、そのまま出欠として登録してあります。変更があるときは、サイトから直してください。',
     ],
     linkLabel: '予定を見る',

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { INSTRUMENTS } from '../schedule.logic'
+import { instrumentLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
 
 const INSTRUMENT_KEYS = ['vocal', 'electric_guitar', 'acoustic_guitar', 'bass', 'drums', 'keyboard', 'other']
@@ -79,13 +79,14 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
             <div key={partIndex} style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
               <select
                 aria-label={`課題曲 ${index + 1} の担当 ${partIndex + 1} の楽器`}
-                value={INSTRUMENT_KEYS.includes(part.instrument) ? part.instrument : 'other'}
+                value={part.instrument}
                 onChange={(e) => change(song.key, { parts: song.parts.map((p, i) => (i === partIndex ? { ...p, instrument: e.target.value } : p)) })}
                 style={{ width: 'auto' }}
               >
-                {INSTRUMENT_KEYS.map((key) => (
+                {/* 以前のデータに残っている値（「ギター」など）は、選択肢に足して、そのまま保てるようにする */}
+                {(INSTRUMENT_KEYS.includes(part.instrument) ? INSTRUMENT_KEYS : [part.instrument, ...INSTRUMENT_KEYS]).map((key) => (
                   <option key={key} value={key}>
-                    {INSTRUMENTS[key]}
+                    {instrumentLabel(key)}
                   </option>
                 ))}
               </select>

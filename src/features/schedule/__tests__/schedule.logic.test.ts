@@ -10,6 +10,7 @@ import {
   mapSearchUrl,
   parseScheduleInput,
   parseSongs,
+  refreshMapUrl,
   schedulePath,
   splitUpcomingPast,
   toAttendanceStatus,
@@ -168,6 +169,32 @@ describe('parseScheduleInput', () => {
   it('課題曲の URL が http(s) でなければ拒否する', () => {
     const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: 'javascript:alert(1)', youtubeUrl: '', parts: [] }])
     expect(() => parseScheduleInput({ ...base, kind: 'event', songs })).toThrow('楽譜')
+  })
+})
+
+describe('refreshMapUrl', () => {
+  const auto = (location: string) => ({ location, locationUrl: mapSearchUrl(location) })
+
+  it('場所を書き換えたら、自動で作った地図の URL も新しい場所で作り直す', () => {
+    const next = { location: 'スタジオ難波', locationUrl: mapSearchUrl('スタジオ梅田') }
+    expect(refreshMapUrl(next, auto('スタジオ梅田'))).toBe(mapSearchUrl('スタジオ難波'))
+  })
+
+  it('場所を消したら、地図の URL も消す', () => {
+    expect(refreshMapUrl({ location: null, locationUrl: mapSearchUrl('スタジオ梅田') }, auto('スタジオ梅田'))).toBeNull()
+  })
+
+  it('自分で貼った URL（お店のページなど）は、場所を書き換えても残す', () => {
+    const previous = { location: 'スタジオ梅田', locationUrl: 'https://studio.example/umeda' }
+    expect(refreshMapUrl({ location: 'スタジオ梅田 B室', locationUrl: 'https://studio.example/umeda' }, previous)).toBe('https://studio.example/umeda')
+  })
+
+  it('フォームで URL を書き換えたら、それを使う', () => {
+    expect(refreshMapUrl({ location: 'スタジオ難波', locationUrl: 'https://studio.example/namba' }, auto('スタジオ梅田'))).toBe('https://studio.example/namba')
+  })
+
+  it('場所が同じなら、何も変えない', () => {
+    expect(refreshMapUrl(auto('スタジオ梅田'), auto('スタジオ梅田'))).toBe(mapSearchUrl('スタジオ梅田'))
   })
 })
 

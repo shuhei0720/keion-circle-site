@@ -61,6 +61,14 @@ test.describe('活動報告', () => {
     expect((await page.goto(postUrl))?.status()).toBe(404)
   })
 
+  test('存在しないページ番号を開くと、最後のページへ送られる（空の一覧を出さない）', async ({ page }) => {
+    await page.goto('/posts?page=9999')
+    await expect(page).not.toHaveURL(/page=9999/)
+    await expect(page).toHaveURL(/\/posts(\?page=\d+)?$/)
+    await expect(page.getByRole('heading', { level: 1, name: '活動報告' })).toBeVisible()
+    await expect(page.locator('article.entry').first()).toBeVisible()
+  })
+
   test('入力に誤りがあっても、書いた内容は消えない。直せばそのまま保存できる', async ({ page }) => {
     const title = uniqueTitle('入力の確認')
     await loginAsAdminRole(page)

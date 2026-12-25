@@ -5,7 +5,7 @@ import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
 import { formatWallClock, isPastDay } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
-import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, schedulePath } from './schedule.logic'
+import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, schedulePath } from './schedule.logic'
 import {
   createSchedule,
   createScheduleComment,
@@ -13,9 +13,11 @@ import {
   deleteAttendance,
   deleteComment,
   deleteSchedule,
+  findExistingScheduleIds,
   findScheduleComment,
   findScheduleDetail,
   findScheduleDate,
+  findScheduleLocation,
   findSchedules,
   updateSchedule,
   upsertAttendance,
@@ -78,9 +80,33 @@ export function createScheduleFromPoll(
 export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string }> {
   assertAdmin(actor)
   const input = parseScheduleInput(raw)
-  await assertScheduleExists(input.kind, id)
-  await updateSchedule(id, input)
+  const previous = await findScheduleLocation(input.kind, id)
+  if (!previous) throw new NotFoundError('予定が見つかりませんでした')
+  // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
+  await updateSchedule(id, { ...input, locationUrl: refreshMapUrl(input, previous) })
   return { kind: input.kind, id }
+}
+
+/**
+ * 渡した予定のうち、いまも存在するものを返す（`種類:ID` の形の集合）。
+ * 日程調整や活動報告は、予定が削除されたあとも、その予定の ID を覚えている。
+ * リンクを出す前にこれで確かめて、「見つかりません」のページへ案内しないようにする。
+ */
+export async function findExistingSchedules(refs: { kind: ScheduleKind; id: string }[]): Promise<Set<string>> {
+  const found = new Set<string>()
+  for (const kind of ['activity', 'event'] as const) {
+    const ids = [...new Set(refs.filter((ref) => ref.kind === kind).map((ref) => ref.id))]
+    for (const id of await findExistingScheduleIds(kind, ids)) found.add(scheduleKey({ kind, id }))
+  }
+  return found
+}
+
+export const scheduleKey = (ref: { kind: ScheduleKind; id: string }) => `${ref.kind}:${ref.id}`
+
+/** お知らせメールに載せる、予定の題名・日時・場所。予定が無ければ null */
+export async function getScheduleHeadline(kind: ScheduleKind, id: string): Promise<{ title: string; date: Date | null; location: string | null } | null> {
+  const schedule = await findScheduleDetail(kind, id, null)
+  return schedule ? { title: schedule.title, date: schedule.date, location: schedule.location } : null
 }
 
 export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: string): Promise<void> {

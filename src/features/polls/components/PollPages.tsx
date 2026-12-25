@@ -68,6 +68,7 @@ export async function PollDetailPage({ id }: { id: string }) {
               ここでの回答は、予定の出欠としてそのまま登録してあります。
             </>
           )}
+          {poll.scheduleDeleted && <> この日程で作った予定は、そのあと削除されました。</>}
         </p>
       )}
       {poll.status === 'canceled' && <p className="note">この日程調整は中止になりました。</p>}

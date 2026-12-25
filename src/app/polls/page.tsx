@@ -40,6 +40,12 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
             <Link href={schedulePath(poll.schedule.kind, poll.schedule.id)}>予定を見る</Link>
           </>
         )}
+        {poll.scheduleDeleted && (
+          <>
+            <span className="sep">|</span>
+            予定は削除されました
+          </>
+        )}
         <span className="sep">|</span>
         {displayName(poll.createdBy)}（{formatInstant(poll.createdAt, 'shortDate')}）
       </div>

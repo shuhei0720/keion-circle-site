@@ -38,6 +38,7 @@ const poll = (over: Partial<PollSummary> = {}): PollSummary => ({
   answeredByViewer: false,
   decidedAt: null,
   schedule: null,
+  scheduleDeleted: false,
   ...over,
 })
 

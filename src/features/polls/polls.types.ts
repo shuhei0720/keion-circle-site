@@ -37,6 +37,8 @@ export type PollSummary = {
   decidedAt: Date | null
   /** 確定して作った予定。未確定なら null */
   schedule: { kind: ScheduleKind; id: string } | null
+  /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
+  scheduleDeleted: boolean
 }
 
 /** 個別ページに出す内容 */
@@ -51,6 +53,8 @@ export type PollDetail = {
   status: PollStatus
   decidedOptionId: string | null
   schedule: { kind: ScheduleKind; id: string } | null
+  /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
+  scheduleDeleted: boolean
   createdBy: PersonRef | null
   createdAt: Date
   options: PollOptionRef[]
