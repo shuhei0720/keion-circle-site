@@ -58,5 +58,10 @@ paths:
 
 - `prisma/migrations/` が現行スキーマと一致していない。`0_init` は空で、`Post.videoUrls` や `User.emailNotifications` を追加するマイグレーションが無い（スキーマは手動 SQL や `db push` で育ってきた）。
   ベースラインを取り直すまで、本番で `prisma migrate deploy` を実行しない
-- 本番 DB の実際の構造と `schema.prisma` が一致しているかは未確認（スキーマ内に「本番DBに存在」というコメントがあり、過去にずれがあった形跡がある）
+- 本番 DB の実際の構造は、`schema.prisma` と完全には一致していない（2026-12-25 に本番を読んで確認）。動作に関わる差は `prisma/sql/2026-12-renewal.sql` で埋めた。残っている差は次のとおり
+  - 本番だけにある：使っていないテーブル `Schedule`・`ScheduleResponse`、使っていない列 `EventParticipant.part`・`comment`、検索用の索引、いくつかの列の既定値
+  - 本番のほうが厳しい：`Post.content` と `User.email` が NOT NULL（コードから NULL を書くと、本番だけで失敗する）
+  - 本番のほうが緩い：`PostParticipant.status` が NULL を許す
+- 自動バックアップ（`backup-database.yml`）は手動で無効にされており、動いていない。リポジトリが公開なので、
+  再開する前に、成果物の置き場所と暗号化（`BACKUP_ENCRYPTION_KEY`）を人が確かめる
 - CI は `prisma db push` で DB を作っており、マイグレーションファイルを検証していない
