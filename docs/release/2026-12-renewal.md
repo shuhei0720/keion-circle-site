@@ -6,10 +6,16 @@
 
 ## 0. 先に知っておくこと
 
-- データベースの変更は**追加だけ**（テーブル5つ、列3つ）。既存の行・列は書き換えない
+- データベースの変更は**追加だけ**（テーブル6つ、列4つ）。既存の行・列は書き換えない
 - SQL を適用したあとも、**いまのサイトはそのまま動く**。だから「SQL を先に適用 → 動作を確認 → 新しいサイトを公開」の順で進められる
 - 困ったら、Vercel で1つ前のデプロイに戻せば元のサイトに戻る（6章）。データベースを戻す必要はない
 - 旧サイトにあって新サイトに無いもの: 活動報告テンプレートの編集画面（`Template` テーブルのデータは残る）
+- **新規登録の流れが変わる**。名前とメールアドレスだけで登録 → 届いたメールのリンクを開く → そこでパスワードを決める、の順になる
+  （他人のメールアドレスで先に登録してパスワードを決めておく、ということができなくなる）
+- 公開の時点で**すでに発行されていたメールのリンクは使えなくなる**（確認メール・パスワード再設定メールの両方）。
+  - 登録の途中（メール未確認）だった人: 新規登録の画面から、同じメールアドレスでもう一度登録してもらう。確認メールが届き直す
+  - パスワードの再設定を頼んでいた人: 「パスワードを忘れたとき」から、もう一度頼んでもらう
+  - すでにログインできている人には、影響が無い
 
 ## 1. 事前の確認（公開の前日までに）
 
@@ -67,7 +73,41 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 
 順番を逆にすると（1 より先に 2 を行うと）、写真を保存できなくなる。
 
-### 1.4 そのほかの環境変数
+### 1.4 データベースが、外から直接読めない設定になっているか（重要）
+
+Supabase は、データベースのテーブルを「公開 API」としても配っている。テーブルの**行レベルセキュリティ（RLS）が無効**だと、
+ブラウザに配っている匿名キー（`NEXT_PUBLIC_SUPABASE_ANON_KEY`。だれでも見られる値）を使って、
+サイトを通さずにテーブルを読み書きできてしまう（`User` テーブルなら、メールアドレスやパスワードのハッシュまで）。
+
+エージェントは本番に接続しないので、いまの設定は確かめられていない。**人が確かめる**。
+
+1. Supabase → SQL Editor で実行する
+
+   ```sql
+   SELECT tablename, rowsecurity AS rls_enabled, tableowner
+   FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename;
+   ```
+
+2. `rls_enabled` が `false` のテーブルがあれば、有効にする（今回追加する6つのテーブルは、3章の SQL で有効になる）
+
+   ```sql
+   -- 実行する文を作る（これ自体は何も変えない）。出てきた文を確かめてから、貼り付けて実行する
+   SELECT format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', tablename)
+   FROM pg_tables WHERE schemaname = 'public' AND NOT rowsecurity;
+   ```
+
+   - ポリシーは作らない。「RLS が有効で、ポリシーが無い」＝公開 API からは何も読み書きできない、という状態にする
+   - このサイトは、テーブルの持ち主（`tableowner`。ふつうは `postgres`）としてデータベースに接続するので、RLS を有効にしても動作は変わらない。
+     `DATABASE_URL` の利用者名が `tableowner` と違う場合は、有効にする前に相談する（サイトから読めなくなる）
+   - 写真の保存（Supabase Storage）は別の仕組みなので、影響しない
+   - 有効にしたあと、サイトを開いて活動報告・予定・メンバーが表示されることを確かめる。
+     表示されなくなったら `ALTER TABLE "<テーブル名>" DISABLE ROW LEVEL SECURITY;` で元に戻る
+
+3. Supabase のダッシュボード（Advisors → Security）に「RLS Disabled in Public」の警告が出ていないことを確かめる
+
+この確認は、今回のリニューアルとは独立している（いまのサイトでも同じ）。公開より先に済ませてよい。
+
+### 1.5 そのほかの環境変数
 
 変更なし（`AUTH_SECRET`・`NEXTAUTH_URL`・Google・Resend・R2 のキーはそのまま使う）。
 ログインの Cookie 名も変えていないので、公開後もメンバーはログインしたままになる。
@@ -97,10 +137,10 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 3. 確認する
 
    ```sql
-   -- 追加されたテーブル（5行返る）
-   SELECT table_name FROM information_schema.tables
-   WHERE table_schema = 'public' AND table_name IN ('Poll', 'PollOption', 'PollResponse', 'PollAnswer', 'VideoAsset')
-   ORDER BY table_name;
+   -- 追加されたテーブル（6行返る。rls_enabled はすべて true）
+   SELECT tablename, rowsecurity AS rls_enabled FROM pg_tables
+   WHERE schemaname = 'public' AND tablename IN ('Poll', 'PollOption', 'PollResponse', 'PollAnswer', 'VideoAsset', 'RateLimit')
+   ORDER BY tablename;
 
    -- 追加された列（3行返る。既定値が published / yes / yes）
    SELECT table_name, column_name, column_default FROM information_schema.columns
@@ -108,9 +148,14 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
      AND table_name IN ('Post', 'ActivityParticipant', 'EventParticipant')
    ORDER BY table_name;
 
-   -- 既存の行が既定値で埋まっていること（どちらも 0 が返る）
+   -- 追加された列（1行返る。中身はすべて空＝NULL のまま）
+   SELECT column_name, is_nullable FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'User' AND column_name = 'passwordChangedAt';
+
+   -- 既存の行が既定値で埋まっていること（3つとも 0 が返る）
    SELECT count(*) FROM "Post" WHERE status <> 'published';
    SELECT count(*) FROM "ActivityParticipant" WHERE status <> 'yes';
+   SELECT count(*) FROM "EventParticipant" WHERE status <> 'yes';
    ```
 
 4. 2章で控えた件数と変わっていないことを確かめる（同じクエリをもう一度実行）
@@ -137,6 +182,8 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 | 日程調整を作って、回答して、削除できる | 日程調整 |
 | 写真1枚と短い動画1本を付けて、下書きを保存できる。確認したら削除する | 活動報告 → 書く |
 | メンバーの一覧が出る。サイト管理者には「ユーザー管理」が出る | メンバー |
+| 自分の別のメールアドレスで新規登録する → メールが届く → リンクからパスワードを決める → ログインした状態になる。確認したら、ユーザー管理から削除する | 新規登録 |
+| 「パスワードを忘れたとき」からメールが届き、新しいパスワードでログインできる（試すなら、上で作った確認用の登録で） | ログイン |
 
 動画のアップロードが失敗する場合は、まず 1.2 の CORS の設定（とくに `ETag`）を確かめる。
 
@@ -148,6 +195,7 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
   - 新サイトで「未定」「不参加」と答えた人が、旧サイトでは参加者として表示される（旧サイトは行があれば参加とみなすため。データは残っている）
   - 新サイトで保存した「下書き」の活動報告が、旧サイトでは公開された報告として表示される。戻す前に、下書きを公開するか削除する
   - 日程調整は旧サイトに画面が無い（データは残る）
+  - 新サイトで登録の途中（メールのリンクを開く前）の人は、旧サイトではログインも確認もできない。新サイトに戻してから、登録をやり直してもらう
 
 ## 7. 公開後、落ち着いてからやること
 
@@ -174,6 +222,23 @@ node scripts/optimize-videos.js --env .env.production.local --apply --confirm-ho
 - 元に戻すには、`UPDATE "VideoAsset" SET "playUrl" = NULL WHERE url = '<元の動画の URL>';`（元の動画がそのまま再生される）
 - 手元で測った例: 1080p・17Mbps の 40秒の動画が 83MB → 12.6MB
 
-### 7.2 使われていないテーブル
+### 7.2 保存先に残るファイル（知っておくこと）
+
+- 活動報告のフォームで送ったあと「外す」を押した写真・動画、報告から外して保存した写真・動画、消した報告の写真・動画は、保存先からも消える
+- 写真や動画を送ったあと、**保存せずにページを閉じた場合**は、送った分が保存先に残る（どの報告にも使われないファイルになる）。
+  量が気になってきたら、保存先の一覧と `Post` の `images`・`videoUrls` を突き合わせて消す。自動で消す仕組みは、まだ無い
+- 動画の送信が途中で止まった分（まとめる前の部品）は、1.2 の「未完了のマルチパートアップロードを 1日で破棄」で消える
+
+### 7.3 サイト管理者を作る・パスワードを入れ直す
+
+`scripts/create-admin.js` は、ローカル以外のデータベースに対しては、接続先のホスト名を確かめないと動かないようにした。
+
+```bash
+node scripts/create-admin.js <メールアドレス> <パスワード> [名前] --confirm-host=<DATABASE_URL のホスト名>
+```
+
+パスワードを入れ直すと、その人の、それより前のログインは無効になる。
+
+### 7.4 使われていないテーブル
 
 `Message`・`ChatRoom` など、いまのサイトで使っていないテーブルはそのまま残している。消す場合は別の作業として、バックアップを取ってから行う。

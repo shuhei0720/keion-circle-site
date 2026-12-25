@@ -19,7 +19,8 @@ paths:
 
 - `npm test` は watch モードで終了しない。エージェントと CI は使わない
 - E2E を1ファイルだけ流すときは `npx playwright test e2e/<機能>.spec.ts --project=chromium`
-- 新しく作った `src/features/**`・`src/lib/**` のファイルは、`jest.config.js` の `collectCoverageFrom` に含める（現状は列挙式のため、足さないとカバレッジの対象外になる）
+- カバレッジの対象は、単体テストで守るもの（`*.logic.ts` と、外部に依存しない部品）だけ。`jest.config.js` の `collectCoverageFrom` に列挙している。
+  純粋関数だけのファイルを `*.logic.ts` 以外の名前で作ったら、ここに足す。service・repository・画面は、結合テストと E2E で確かめる
 
 ## 接続先の確認（テストを流す前に必ず）
 
@@ -62,6 +63,11 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 | `roleTarget` | `role-target@example.com` | member | 役割を変えられる側（テスト内で元に戻す） |
 | `profile` | `profile@example.com` | member | プロフィールを書き換えるテスト専用 |
 | `unverified` | `unverified@example.com` | member（メール未確認） | 未確認ユーザーのログイン拒否 |
+| `pending` | `e2e/users.ts` を参照 | member（登録の途中。パスワードなし） | メールのリンクから登録を完了する流れ |
+| `resetTarget` | `e2e/users.ts` を参照 | member | パスワードの再設定（テストの中でパスワードが変わる） |
+
+- メールのリンクを開く流れは、`E2E_LINK_TOKENS`（`e2e/users.ts`）の決まった値を使う。`e2e/global-setup.ts` が、その値のハッシュをデータベースに入れておく
+  （本物のメールは送らない）
 
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
@@ -76,6 +82,9 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 
 - 利用者は `src/test-support/integration.ts` の `createTestUser(役割)` で作る（メールアドレスは `@integration.test` で終わる）
 - `afterAll` で `cleanUpTestData()` を呼ぶ。作った利用者と、その利用者にひもづくデータだけを消す
+- 利用者にひもづかない行（回数制限の `RateLimit` など）を作るテストは、自分が作ったキーを控えておき、それだけを消す
+  （開発中のデータを巻き込まない）
+- メールの中身を確かめるときは、`resend` だけを代役にする（`jest.mock('resend')`）。それ以外（DB・自分のコード）は本物を使う
 - 外部サービス（メール送信・保存先）へは実際に出ていかない設定で走る。出ていく処理を足したら、結合テストでは差し替える
 
 ## 骨抜き禁止

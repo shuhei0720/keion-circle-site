@@ -17,7 +17,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 - `src/app/` — ルーティング。`page.tsx`（画面）と `api/**/route.ts`（API の受け口）
 - `src/features/` — 機能ごとのコード。新規コードの置き場所（既存コードは段階的に移す）
 - `src/components/` — 機能横断の UI 部品
-- `src/lib/` — 機能横断の基盤（auth / prisma / permissions / email / r2 / supabase）
+- `src/lib/` — 機能横断の基盤（auth / session / authorize / roles / prisma / wallclock / notifications / image-storage / video-storage / logging）
 - `prisma/` — スキーマとマイグレーション
 - `e2e/` — Playwright の E2E テスト。単体・結合テストは対象ファイルの隣の `__tests__/`
 - `docs/rules/` — 開発ルール。作業前に下表の該当ファイルを読むこと

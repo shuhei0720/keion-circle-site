@@ -53,7 +53,7 @@ src/
 
 ## 認可
 
-- 認可は service で行う。データを変更する service の関数は、第1引数に操作する人（`Actor = { id, role }`、`src/lib/session.ts`）を受け取り、
+- 認可は service で行う。データを変更する service の関数は、第1引数に操作する人（`Actor = { id, role, name }`、`src/lib/session.ts`）を受け取り、
   許されない操作は `ForbiddenError` を投げる（`src/lib/authorize.ts` の `assertAdmin` など）
 - 本人のデータだけを操作できる処理（コメント削除など）は、対象行の所有者と Actor を照合する
 - ロールの判定は `src/lib/roles.ts` の関数を使う。`role === 'admin'` のような文字列比較を各所に直書きしない（画面の出し分けも同じ）
@@ -80,6 +80,19 @@ src/
   「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
 - 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
 - `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
+- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `isToday` / `hasPassed` /
+  `happenedWithinDays` に任せる（中で日本時刻へ直す）。呼び出し側で `instantToWallClock(new Date())` を渡さない
+  （二重に9時間進み、15時以降に当日の予定が「終わった」扱いになる）
+
+## 入力フォームとボタン
+
+- 入力フォームは `useActionState` を直接使わず、`src/components/useFormAction.ts` の `useFormAction` を使う。
+  入力エラーで戻ってきたときに、書いた内容が消えないようにするため（React は `<form action>` の処理が終わるたびに入力欄を元へ戻す）
+- フォームの隠し項目の名前を `id` にしない（`form.id` が置き換わり、押したボタンの値が送られなくなる）。対象の ID は `targetId` で送る
+- ボタン1つで済む操作（出欠、いいね、削除、中止など）の Server Action は、`src/lib/action.ts` の `runButtonAction` で実行する。
+  古い画面からの操作（すでに消された対象など）でエラー画面にせず、画面を最新にして終える
+- 複数人が同時に触ると壊れる更新は、service の事前確認だけに頼らず、書き込みの条件（`updateMany` の `where`）か行の確保（`FOR UPDATE`）で守る
+  （例: 活動報告の更新は `updatedAt` が開いたときと同じ場合だけ、日程調整の確定・回答・編集は行を押さえて順番に）
 
 ## 見た目
 
@@ -96,4 +109,6 @@ src/
 
 ## 既知の乖離（解消したらこの節から消す）
 
-- `src/features/schedule/components/ScheduleForm.tsx` などの入力フォームが 300 行に近い。項目が増えるときは分割する
+- 予定の存在確認・見出しの取得など、ほかの機能のための読み取り関数が `schedule.service.ts` に増えている。300 行を超える前に、
+  「ほかの機能から呼ばれる読み取り」を別ファイルへ分ける
+- `after()` に回した処理（お知らせメール、保存先の片付け）は、失敗してもやり直さない（記録だけ残る）
