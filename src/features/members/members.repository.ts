@@ -133,3 +133,12 @@ export async function findNotificationRecipients(excludeUserId?: string): Promis
   })
   return rows.filter((row): row is { email: string; name: string | null } => row.email !== null)
 }
+
+/** サイトの運用に関わる知らせ（バックアップの失敗など）の宛先。お知らせメールを止めている人には送らない */
+export async function findSiteAdminRecipients(): Promise<{ email: string; name: string | null }[]> {
+  const rows = await prisma.user.findMany({
+    where: { role: 'site_admin', emailNotifications: true, emailVerified: { not: null }, email: { not: null } },
+    select: { email: true, name: true },
+  })
+  return rows.filter((row): row is { email: string; name: string | null } => row.email !== null)
+}

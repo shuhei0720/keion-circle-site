@@ -86,6 +86,7 @@ http://localhost:3000 を開きます。初期データのログイン情報（�
 | `npm run test:integration` | 結合テスト（ローカルのデータベースを使う） |
 | `npm run test:e2e` | E2E テスト（ローカルのデータベースと、保存先・AI の代役を使う） |
 | `npm run build` / `npm run start` | 本番用ビルド / その起動 |
+| `node scripts/restore-backup.js <ファイル>` | バックアップから、消えた行を戻す（既定では数えるだけ） |
 | `node scripts/optimize-videos.js` | 保存済みの動画を再生しやすい形に変換する（既定では一覧を出すだけ） |
 
 テストとスクリプトは、接続先が `localhost` でないと止まります（`scripts/lib/assert-local-database.js`）。
@@ -110,7 +111,7 @@ docs/                     要件定義・開発ルール・本番適用の手順
 ```
 
 機能: `auth`（登録・ログイン）、`home`（ホームの「やること」）、`polls`（日程調整）、`schedule`（予定と出欠）、
-`posts`（活動報告）、`media`（写真・動画）、`members`（メンバー）、`assistant`（AIに頼む）、`shell`（全体の枠とサイドバー）
+`posts`（活動報告）、`media`（写真・動画）、`members`（メンバー）、`assistant`（AIに頼む）、`backup`（自動バックアップ）、`shell`（全体の枠とサイドバー）
 
 ## 知っておくこと
 
@@ -130,6 +131,11 @@ docs/                     要件定義・開発ルール・本番適用の手順
 設定しない間は、この機能だけが隠れます。使った分だけ料金がかかります（1人1日100回、サイト全体で300回まで）。
 やり取りはデータベースに保存しませんが、提供元（Anthropic）には一定の期間（30日程度）保存されます。
 
+## 自動バックアップ
+
+毎日 朝4時台に、データベースの内容を Cloudflare R2 の非公開バケットへ保存します。設定の手順は、サイト管理者で「管理メニュー → バックアップ」を開くと出ます。
+復元の方法は [`docs/dbrestore/README.md`](docs/dbrestore/README.md)。
+
 ## 本番への反映
 
 `main` へのマージで Vercel が自動でデプロイします。データベースの変更を伴うときは、先に手順書に沿って適用します。
@@ -146,5 +152,6 @@ docs/                     要件定義・開発ルール・本番適用の手順
 | [`docs/rules/`](docs/rules/) | 開発ルール（構成・ログ・テスト・データベース・レビュー） |
 | [`docs/requirements/`](docs/requirements/) | 要件定義 |
 | [`.claude/plans/`](.claude/plans/) | 機能ごとのプラン（設計と判断の記録） |
+| [`docs/dbrestore/`](docs/dbrestore/) | バックアップと復元 |
 | [`docs/release/`](docs/release/) | 本番への適用手順 |
 | [`docs/textbook/`](docs/textbook/)、[`docs/archive/`](docs/archive/) | 学習用の資料と、古い版の文書（いまの仕様の根拠にしない） |

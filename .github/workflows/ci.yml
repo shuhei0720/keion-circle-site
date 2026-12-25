@@ -162,6 +162,8 @@ jobs:
       R2_ACCESS_KEY_ID: test
       R2_SECRET_ACCESS_KEY: test-secret
       R2_BUCKET_NAME: test-videos
+      BACKUP_BUCKET_NAME: test-backup
+      CRON_SECRET: test-cron-secret
       NEXT_PUBLIC_R2_PUBLIC_URL: http://localhost:3901/r2
       DEV_STORAGE_PORT: 3901
       # AI も、ローカルの代役（scripts/dev-ai.js）を使う。本物の API には接続しない
