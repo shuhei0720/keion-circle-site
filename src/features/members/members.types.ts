@@ -27,6 +27,8 @@ export type MemberAdminRow = MemberProfile & {
   emailNotifications: boolean
   emailVerified: boolean
   hasPassword: boolean
+  /** 書いた活動報告の件数（削除すると、操作した管理者へ引き継がれる） */
+  postCount: number
 }
 
 /** プロフィールで選べる楽器 */

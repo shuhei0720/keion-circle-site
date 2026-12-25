@@ -25,19 +25,19 @@ function wallClock(days, hour) {
 }
 
 const users = [
-  { email: 'admin@example.com', name: '佐藤 健', role: 'site_admin', instruments: ['ギター', 'ボーカル'] },
+  { email: 'admin@example.com', name: '佐藤 健', role: 'site_admin', instruments: ['ボーカル', 'エレキギター'] },
   { email: 'admin-role@example.com', name: '鈴木 美咲', role: 'admin', instruments: ['キーボード'] },
   { email: 'test@example.com', name: '高橋 翔', role: 'member', instruments: ['ドラム'] },
   { email: 'member04@example.com', name: '田中 陽菜', role: 'member', instruments: ['ベース'] },
-  { email: 'member05@example.com', name: '伊藤 大輔', role: 'member', instruments: ['ギター'] },
+  { email: 'member05@example.com', name: '伊藤 大輔', role: 'member', instruments: ['エレキギター'] },
   { email: 'member06@example.com', name: '渡辺 さくら', role: 'member', instruments: ['ボーカル'] },
   { email: 'member07@example.com', name: '山本 拓海', role: 'member', instruments: ['ドラム', 'パーカッション'] },
   { email: 'member08@example.com', name: '中村 結衣', role: 'member', instruments: ['キーボード', 'ボーカル'] },
   { email: 'member09@example.com', name: '小林 蓮', role: 'member', instruments: ['ベース'] },
-  { email: 'member10@example.com', name: '加藤 葵', role: 'member', instruments: ['ギター'] },
+  { email: 'member10@example.com', name: '加藤 葵', role: 'member', instruments: ['エレキギター'] },
   { email: 'member11@example.com', name: '吉田 悠真', role: 'member', instruments: ['サックス'] },
   { email: 'member12@example.com', name: '山田 美月', role: 'member', instruments: ['ボーカル'] },
-  { email: 'member13@example.com', name: '佐々木 颯', role: 'member', instruments: ['ギター', 'ベース'] },
+  { email: 'member13@example.com', name: '佐々木 颯', role: 'member', instruments: ['エレキギター', 'ベース'] },
   { email: 'member14@example.com', name: '松本 凛', role: 'member', instruments: ['ドラム'] },
 ]
 

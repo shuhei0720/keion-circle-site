@@ -2,11 +2,13 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { assertSiteAdmin } from '@/lib/authorize'
 import { isRole } from '@/lib/roles'
+import { imagePublicBase } from '@/lib/storage-urls'
 import type { Actor } from '@/lib/session'
 import {
-  deleteUser,
+  deleteUserKeepingPosts,
   findActiveMembers,
   findAllUsersForAdmin,
+  findAvatarUrl,
   findMemberProfile,
   findMemberProfiles,
   findNotificationRecipients,
@@ -17,15 +19,17 @@ import {
   updateUserNotifications,
   updateUserRole,
 } from './members.repository'
-import { INSTRUMENT_CHOICES, type MemberAdminRow, type MemberProfile, type PersonRef } from './members.types'
+import { isOwnAvatarUrl, parseProfileInput, sortMembers } from './members.logic'
+import type { MemberAdminRow, MemberProfile, PersonRef } from './members.types'
 
 /** 出欠表・参加者の選択に使うメンバーの一覧 */
 export function listActiveMembers(): Promise<PersonRef[]> {
   return findActiveMembers()
 }
 
-export function listMemberProfiles(): Promise<MemberProfile[]> {
-  return findMemberProfiles()
+/** 名簿（管理者を先に、あとは登録の古い順） */
+export async function listMemberProfiles(): Promise<MemberProfile[]> {
+  return sortMembers(await findMemberProfiles())
 }
 
 export async function getMemberProfile(id: string): Promise<MemberProfile> {
@@ -64,24 +68,37 @@ export async function changeNotifications(actor: Actor, userId: string, enabled:
   await updateUserNotifications(userId, enabled)
 }
 
-export async function removeUser(actor: Actor, userId: string): Promise<void> {
+/**
+ * ユーザーを削除する。その人が書いた活動報告は、操作したサイト管理者へ引き継いで残す。
+ * @returns 引き継いだ活動報告の件数
+ */
+export async function removeUser(actor: Actor, userId: string): Promise<{ movedPosts: number; avatarUrl: string | null }> {
   assertSiteAdmin(actor)
   if (userId === actor.id) throw new ForbiddenError('自分自身は削除できません')
   if ((await findUserRole(userId)) === null) throw new NotFoundError('メンバーが見つかりませんでした')
-  await deleteUser(userId)
+  const avatarUrl = await findAvatarUrl(userId)
+  const movedPosts = await deleteUserKeepingPosts(userId, actor.id)
+  return { movedPosts, avatarUrl }
 }
 
-export async function saveOwnProfile(actor: Actor, raw: { name: unknown; bio: unknown; instruments: unknown; emailNotifications: unknown }): Promise<void> {
-  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
-  if (!name) throw new ValidationError('名前を入力してください')
-  if (name.length > 40) throw new ValidationError('名前は40文字以内で入力してください')
-  const bio = typeof raw.bio === 'string' ? raw.bio.trim() : ''
-  if (bio.length > 1000) throw new ValidationError('自己紹介は1000文字以内で入力してください')
-  const allowed = new Set<string>(INSTRUMENT_CHOICES)
-  const instruments = (Array.isArray(raw.instruments) ? raw.instruments : []).filter((v): v is string => typeof v === 'string' && allowed.has(v))
-  await updateOwnProfile(actor.id, { name, bio: bio || null, instruments: [...new Set(instruments)], emailNotifications: raw.emailNotifications === true })
+export async function saveOwnProfile(actor: Actor, raw: Parameters<typeof parseProfileInput>[0]): Promise<void> {
+  await updateOwnProfile(actor.id, parseProfileInput(raw))
 }
 
-export async function saveOwnAvatar(actor: Actor, avatarUrl: string | null): Promise<void> {
+/**
+ * 自分のアイコンを登録する。本人がアップロードした画像だけを受け付ける。
+ * @returns 置き換えられた前のアイコンの URL（保存先から消すのに使う）
+ */
+export async function saveOwnAvatar(actor: Actor, avatarUrl: unknown): Promise<{ previousUrl: string | null }> {
+  const base = imagePublicBase()
+  if (!isOwnAvatarUrl(avatarUrl, actor.id, base)) throw new ValidationError('アイコンの画像が正しくありません。もう一度選び直してください。')
+  const previousUrl = await findAvatarUrl(actor.id)
   await updateAvatarUrl(actor.id, avatarUrl)
+  return { previousUrl: previousUrl && previousUrl !== avatarUrl && isOwnAvatarUrl(previousUrl, actor.id, base) ? previousUrl : null }
+}
+
+export async function removeOwnAvatar(actor: Actor): Promise<{ previousUrl: string | null }> {
+  const previousUrl = await findAvatarUrl(actor.id)
+  await updateAvatarUrl(actor.id, null)
+  return { previousUrl: previousUrl && isOwnAvatarUrl(previousUrl, actor.id, imagePublicBase()) ? previousUrl : null }
 }

@@ -1,37 +1,18 @@
-import { NextResponse } from 'next/server'
-import { prisma } from '@/lib/prisma'
-import { verifyEmailToken } from '@/lib/email'
+import { NextResponse, type NextRequest } from 'next/server'
+import { log } from '@/lib/logging/logger'
+import { verifyEmail } from '@/features/auth/auth.service'
 
-export async function GET(req: Request) {
+export const runtime = 'nodejs'
+
+/** 確認メールのリンクの行き先。確認を済ませて、ログイン画面へ送る */
+export async function GET(request: NextRequest) {
+  const to = (query: string) => NextResponse.redirect(new URL(`/auth/signin?${query}`, request.url))
   try {
-    const { searchParams } = new URL(req.url)
-    const token = searchParams.get('token')
-
-    if (!token) {
-      return NextResponse.redirect(new URL('/auth/signin?error=invalid_token', req.url))
-    }
-
-    // トークンを検証
-    const email = await verifyEmailToken(token)
-
-    if (!email) {
-      return NextResponse.redirect(new URL('/auth/signin?error=expired_token', req.url))
-    }
-
-    // ユーザーのメールアドレスを検証済みに更新
-    await prisma.user.update({
-      where: { email },
-      data: { emailVerified: new Date() }
-    })
-
-    // トークンを削除
-    await prisma.verificationToken.delete({
-      where: { token }
-    })
-
-    return NextResponse.redirect(new URL('/auth/signin?verified=true', req.url))
-  } catch (error) {
-    console.error('Email verification error:', error)
-    return NextResponse.redirect(new URL('/auth/signin?error=verification_failed', req.url))
+    const result = await verifyEmail(request.nextUrl.searchParams.get('token'), new Date())
+    if (result === 'verified') return to('verified=1')
+    return to(result === 'expired' ? 'error=expired_token' : 'error=invalid_token')
+  } catch (err) {
+    log.error('api.auth.verifyEmail', err)
+    return to('error=verification_failed')
   }
 }

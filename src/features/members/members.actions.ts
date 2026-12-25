@@ -1,0 +1,79 @@
+'use server'
+
+import { after } from 'next/server'
+import { actionError, formText, formTexts, refreshSite } from '@/lib/action'
+import type { FormState } from '@/lib/form-state'
+import { requireUser } from '@/lib/session'
+import { removeImages } from '@/features/media/media.service'
+import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile } from './members.service'
+
+export async function saveProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser('/profile')
+  try {
+    await saveOwnProfile(user, {
+      name: formText(formData, 'name'),
+      bio: formText(formData, 'bio'),
+      instruments: formTexts(formData, 'instruments'),
+      emailNotifications: formData.get('emailNotifications') === 'on',
+    })
+  } catch (err) {
+    return actionError('members.saveProfile', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
+}
+
+/** アップロード済みの画像を、自分のアイコンにする */
+export async function saveAvatarAction(url: string): Promise<FormState> {
+  const user = await requireUser('/profile')
+  try {
+    const { previousUrl } = await saveOwnAvatar(user, url)
+    // 前のアイコンは、応答を返したあとで保存先から消す
+    if (previousUrl) after(() => removeImages([previousUrl]))
+  } catch (err) {
+    return actionError('members.saveAvatar', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
+}
+
+export async function removeAvatarAction(): Promise<void> {
+  const user = await requireUser('/profile')
+  const { previousUrl } = await removeOwnAvatar(user)
+  if (previousUrl) after(() => removeImages([previousUrl]))
+  refreshSite()
+}
+
+export async function changeRoleAction(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser('/users/manage')
+  try {
+    await changeRole(user, userId, formText(formData, 'role'))
+  } catch (err) {
+    return actionError('members.changeRole', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
+}
+
+export async function changeNotificationsAction(userId: string, enabled: boolean, _prev: FormState): Promise<FormState> {
+  const user = await requireUser('/users/manage')
+  try {
+    await changeNotifications(user, userId, enabled)
+  } catch (err) {
+    return actionError('members.changeNotifications', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
+}
+
+export async function removeUserAction(userId: string, _prev: FormState): Promise<FormState> {
+  const user = await requireUser('/users/manage')
+  try {
+    const { avatarUrl } = await removeUser(user, userId)
+    if (avatarUrl) after(() => removeImages([avatarUrl]))
+  } catch (err) {
+    return actionError('members.removeUser', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
+}

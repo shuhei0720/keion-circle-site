@@ -1,5 +1,6 @@
 // メンバー（User）のデータベース読み書き。パスワードのハッシュ値は、ここから外へ出さない。
 import { prisma } from '@/lib/prisma'
+import type { ProfileInput } from './members.logic'
 import { PERSON_SELECT, parseInstruments, type MemberAdminRow, type MemberProfile, type PersonRef } from './members.types'
 
 const PROFILE_SELECT = { ...PERSON_SELECT, bio: true, instruments: true, role: true, createdAt: true } as const
@@ -39,11 +40,12 @@ export async function findOwnProfile(id: string) {
 /** 管理画面用の全ユーザー（未確認のユーザーも含む） */
 export async function findAllUsersForAdmin(): Promise<MemberAdminRow[]> {
   const rows = await prisma.user.findMany({
-    select: { ...PROFILE_SELECT, email: true, emailNotifications: true, emailVerified: true, password: true },
+    select: { ...PROFILE_SELECT, email: true, emailNotifications: true, emailVerified: true, password: true, _count: { select: { posts: true } } },
     orderBy: { createdAt: 'desc' },
   })
-  return rows.map(({ password, emailVerified, instruments, ...rest }) => ({
+  return rows.map(({ password, emailVerified, instruments, _count, ...rest }) => ({
     ...rest,
+    postCount: _count.posts,
     instruments: parseInstruments(instruments),
     emailVerified: emailVerified !== null,
     hasPassword: password !== null,
@@ -63,11 +65,25 @@ export async function updateUserNotifications(id: string, emailNotifications: bo
   await prisma.user.update({ where: { id }, data: { emailNotifications } })
 }
 
-export async function deleteUser(id: string): Promise<void> {
-  await prisma.user.delete({ where: { id } })
+/**
+ * ユーザーを削除する。
+ * 活動報告は「書いた人が消えると一緒に消える」設定になっているので、先に引き継ぎ先へ付け替えて残す。
+ * @returns 引き継いだ活動報告の件数
+ */
+export async function deleteUserKeepingPosts(id: string, newOwnerId: string): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    const moved = await tx.post.updateMany({ where: { userId: id }, data: { userId: newOwnerId } })
+    await tx.user.delete({ where: { id } })
+    return moved.count
+  })
 }
 
-export async function updateOwnProfile(id: string, data: { name: string; bio: string | null; instruments: string[]; emailNotifications: boolean }): Promise<void> {
+export async function findAvatarUrl(id: string): Promise<string | null> {
+  const row = await prisma.user.findUnique({ where: { id }, select: { avatarUrl: true } })
+  return row?.avatarUrl ?? null
+}
+
+export async function updateOwnProfile(id: string, data: ProfileInput): Promise<void> {
   await prisma.user.update({
     where: { id },
     data: { name: data.name, bio: data.bio, instruments: JSON.stringify(data.instruments), emailNotifications: data.emailNotifications },
