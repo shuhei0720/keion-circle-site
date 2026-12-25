@@ -14,7 +14,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         <p className="site-title">
           <Link href="/">BOLD 軽音</Link>
         </p>
-        <p className="site-desc">BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。</p>
+        <p className={user ? 'site-desc pc-only' : 'site-desc'}>BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。</p>
       </header>
       <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
       <div className="columns">

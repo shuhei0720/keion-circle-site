@@ -43,7 +43,7 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
       ))}
       {loggedIn && (
         <form action={signOutAction} onSubmit={clearChats} className="who">
-          {userName ?? '名前未設定'} さん ｜{' '}
+          <span className="pc-only">{userName ?? '名前未設定'} さん ｜ </span>
           <button type="submit" className="linklike">
             ログアウト
           </button>

@@ -51,4 +51,7 @@ export type PostInput = {
   source: PostSource | null
 }
 
+/** 前後の活動報告。無ければ null */
+export type PostNeighbors = { older: { id: string; title: string } | null; newer: { id: string; title: string } | null }
+
 export type MonthCount = { month: string; count: number }

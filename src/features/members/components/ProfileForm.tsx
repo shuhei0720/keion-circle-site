@@ -27,9 +27,8 @@ export function ProfileForm({ profile }: Props) {
         <tbody>
           <tr>
             <th scope="row">
-              <label htmlFor="profile-name">
-                名前 <span className="required">必須</span>
-              </label>
+              <label htmlFor="profile-name">名前</label>
+              <span className="required">必須</span>
             </th>
             <td>
               <input id="profile-name" name="name" type="text" required maxLength={NAME_MAX} defaultValue={profile.name ?? ''} autoComplete="name" />
@@ -38,10 +37,11 @@ export function ProfileForm({ profile }: Props) {
           <tr>
             <th scope="row">演奏できる楽器</th>
             <td>
-              <div role="group" aria-label="演奏できる楽器" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '4px 12px' }}>
+              <div role="group" aria-label="演奏できる楽器" className="check-grid">
                 {INSTRUMENT_CHOICES.map((instrument) => (
-                  <label key={instrument} style={{ display: 'block', padding: '3px 0' }}>
-                    <input type="checkbox" name="instruments" value={instrument} defaultChecked={profile.instruments.includes(instrument)} /> {instrument}
+                  <label key={instrument} className="check">
+                    <input type="checkbox" name="instruments" value={instrument} defaultChecked={profile.instruments.includes(instrument)} />
+                    <span>{instrument}</span>
                   </label>
                 ))}
               </div>
@@ -59,8 +59,9 @@ export function ProfileForm({ profile }: Props) {
           <tr>
             <th scope="row">お知らせメール</th>
             <td>
-              <label style={{ display: 'block', padding: '3px 0' }}>
-                <input type="checkbox" name="emailNotifications" defaultChecked={profile.emailNotifications} /> 新しい予定・日程調整・活動報告をメールで受け取る
+              <label className="check">
+                <input type="checkbox" name="emailNotifications" defaultChecked={profile.emailNotifications} />
+                <span>新しい予定・日程調整・活動報告をメールで受け取る</span>
               </label>
               <span className="hint" style={{ wordBreak: 'break-all' }}>送り先: {profile.email ?? '（メールアドレス未登録）'}</span>
             </td>

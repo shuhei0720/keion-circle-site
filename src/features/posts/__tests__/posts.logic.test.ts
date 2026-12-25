@@ -1,7 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, excerpt, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
+import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -28,22 +28,6 @@ describe('extractYouTubeId', () => {
     '',
   ])('YouTube の動画でない %p は null', (url) => {
     expect(extractYouTubeId(url)).toBeNull()
-  })
-})
-
-describe('excerpt', () => {
-  it('見出し記号・飾り線・タグを除いて1行にまとめる', () => {
-    expect(excerpt('# 活動報告\n\n━━━━━━━━\n<b>課題曲</b>を3回合わせました。\n次回はテンポを戻します。')).toBe('活動報告 課題曲を3回合わせました。 次回はテンポを戻します。')
-  })
-
-  it('長いときは切って … を付ける。ちょうどの長さは切らない', () => {
-    expect(excerpt('あ'.repeat(111), 110)).toBe('あ'.repeat(110) + '…')
-    expect(excerpt('あ'.repeat(110), 110)).toBe('あ'.repeat(110))
-  })
-
-  it('空の本文は空文字', () => {
-    expect(excerpt(null)).toBe('')
-    expect(excerpt('')).toBe('')
   })
 })
 

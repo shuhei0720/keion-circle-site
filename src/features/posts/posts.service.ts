@@ -9,7 +9,8 @@ import { keepExistingUserIds, listNotificationRecipients } from '@/features/memb
 import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { removePostImages, removeVideos } from '@/features/media/media.service'
-import { buildReportDraft, excerpt, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
+import { excerpt } from './post-digest'
+import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
 import {
   addLike,
   countPostsByMonth,
@@ -19,6 +20,7 @@ import {
   deletePostComment,
   filterUnusedMedia,
   findDraftPosts,
+  findNeighborPosts,
   findPostComment,
   findPostDetail,
   findPostForEdit,
@@ -28,7 +30,7 @@ import {
   removeLike,
   updatePost,
 } from './posts.repository'
-import type { MonthCount, PostDetail, PostSource, PostSummary } from './posts.types'
+import type { MonthCount, PostDetail, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
 export const POSTS_PER_PAGE = 8
 
@@ -59,6 +61,11 @@ export async function getPost(viewer: Actor | null, id: string): Promise<PostDet
   // 元の予定が削除されていたら、予定へのリンクを出さない（押した先が「見つかりません」にならないように）
   if (post.source && !(await findExistingSchedules([post.source])).has(scheduleKey(post.source))) return { ...post, source: null }
   return post
+}
+
+/** 読み終わったあとに開ける、前後の活動報告。下書きには出さない（公開した報告の並びに入っていないため） */
+export async function getPostNeighbors(post: PostDetail): Promise<PostNeighbors> {
+  return post.status === 'published' ? findNeighborPosts(post) : { older: null, newer: null }
 }
 
 export function listPostsOfMember(userId: string) {

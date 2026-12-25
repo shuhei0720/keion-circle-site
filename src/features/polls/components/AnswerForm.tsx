@@ -65,11 +65,13 @@ export function AnswerForm({ action, options, current, currentComment, answered 
           })}
         </tbody>
       </table>
-      <p className="meta">○ 参加できる　△ 未定・調整中　× 参加できない</p>
+      <p className="meta" style={{ margin: '4px 0 12px' }}>
+        ○ 参加できる　△ 未定・調整中　× 参加できない
+      </p>
       <label htmlFor="poll-comment" className="meta">
         ひとこと（任意。「20時から参加」など）
       </label>
-      <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={currentComment} />
+      <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={currentComment} style={{ width: '100%', maxWidth: 480 }} />
       <div className="button-row" style={{ marginTop: 8 }}>
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           {answered ? '回答を更新する' : '回答する'}

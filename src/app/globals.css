@@ -202,6 +202,34 @@
     line-height: 1.6;
   }
 
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--mark);
+  }
+
+  /* 写真・動画を選ぶボタンを、ほかのボタンと同じ見た目にする */
+  input[type="file"] {
+    max-width: 100%;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  input[type="file"]::file-selector-button {
+    border: 1px solid var(--btn-rule);
+    border-radius: 10px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 7px 16px;
+    margin-right: 10px;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  input[type="file"]::file-selector-button:hover {
+    background: var(--btn-hover);
+  }
+
   hr {
     border: 0;
     border-top: 1px solid var(--rule);
@@ -313,9 +341,50 @@
     text-align: center;
   }
 
+  .nowrap {
+    white-space: nowrap;
+  }
+
   @media (max-width: 760px) {
+    .pc-only {
+      display: none;
+    }
+
+    .site-header {
+      padding: 10px 14px;
+    }
+
     .site-title {
       font-size: 22px;
+    }
+
+    /* メニューは4つずつ、同じ幅で並べる（ログアウトも同じ大きさのマスにする） */
+    .site-nav {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 0;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .site-nav a,
+    .site-nav .linklike {
+      display: block;
+      width: 100%;
+      padding: 10px 0;
+      font-size: 14px;
+    }
+
+    .site-nav .who {
+      margin: 0;
+      padding: 0;
+    }
+
+    /* 管理メニューと月別は、横に並べて短くする */
+    .side-links {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      column-gap: 14px;
     }
 
     .columns {
@@ -442,6 +511,15 @@
     font-size: 1.05em;
   }
 
+  /* 前後の活動報告へのリンク */
+  .entry-nav {
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule-soft);
+    display: grid;
+    gap: 6px;
+  }
+
   /* ---------- 一覧 ---------- */
   .line-list > li {
     border-bottom: 1px dotted var(--rule);
@@ -474,6 +552,12 @@
     color: var(--ink-soft);
   }
 
+  .meta + .line-list,
+  .btn + .meta,
+  form + .meta {
+    margin-top: 8px;
+  }
+
   .tag {
     font-size: 13px;
     white-space: nowrap;
@@ -486,15 +570,30 @@
 
   /* ---------- 表 ---------- */
   .grid-table {
-    border-collapse: collapse;
+    /* 角を丸めるため、線は表の外枠と、セルの右・下だけに引く */
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--card);
     font-size: 14px;
   }
 
   .grid-table th,
   .grid-table td {
-    border: 1px solid var(--rule);
-    padding: 5px 8px;
+    border-right: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    padding: 6px 8px;
     vertical-align: middle;
+  }
+
+  .grid-table tr > :last-child {
+    border-right: 0;
+  }
+
+  .grid-table tbody:last-child > tr:last-child > * {
+    border-bottom: 0;
   }
 
   .grid-table th {
@@ -531,28 +630,49 @@
   /* 入力フォーム（項目名と入力欄を表で並べる。スマホでは縦に積む） */
   .form-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    background: var(--card);
+    overflow: hidden;
   }
 
   .form-table th,
   .form-table td {
-    border: 1px solid var(--rule);
-    padding: 8px 10px;
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 12px 14px;
     vertical-align: top;
     text-align: left;
   }
 
+  .form-table tr:last-child > * {
+    border-bottom: 0;
+  }
+
   .form-table th {
     background: var(--shade);
-    width: 9.5em;
+    width: 10.5em;
     font-weight: bold;
     font-size: 14px;
   }
 
   .form-table .hint {
     font-size: 12px;
+    line-height: 1.6;
     color: var(--ink-soft);
     font-weight: normal;
+  }
+
+  .form-table label.hint {
+    display: block;
+    margin-bottom: 4px;
+  }
+
+  /* 入力欄の下に付ける補足は、行を分けて書く */
+  .form-table span.hint {
+    display: block;
+    margin-top: 4px;
   }
 
   .form-table input[type="text"],
@@ -563,9 +683,34 @@
   }
 
   .required {
+    margin-left: 8px;
     color: var(--accent);
     font-size: 12px;
     font-weight: normal;
+    white-space: nowrap;
+  }
+
+  /* チェックの印と文字を並べる。文字が折り返しても、印の下にはもぐらせない */
+  .check-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 0 12px;
+  }
+
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 0;
+    line-height: 1.5;
+    cursor: pointer;
+  }
+
+  .check input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    flex-shrink: 0;
   }
 
   @media (max-width: 560px) {
@@ -580,11 +725,12 @@
 
     .form-table th {
       border-bottom: 0;
-      padding: 5px 10px;
+      background: none;
+      padding: 12px 14px 0;
     }
 
-    .form-table tr + tr th {
-      border-top: 0;
+    .form-table td {
+      padding: 6px 14px 14px;
     }
   }
 
@@ -684,6 +830,10 @@
     gap: 8px;
     align-items: center;
     margin-top: 12px;
+  }
+
+  .button-row + .meta {
+    margin-top: 8px;
   }
 
   /* ○△× の選択（ラジオボタンを大きなマス目として見せる） */

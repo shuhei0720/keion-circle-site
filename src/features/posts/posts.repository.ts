@@ -2,7 +2,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
-import type { MonthCount, PostDetail, PostInput, PostStatus, PostSummary } from './posts.types'
+import type { MonthCount, PostDetail, PostInput, PostNeighbors, PostStatus, PostSummary } from './posts.types'
 
 const SUMMARY_SELECT = {
   id: true,
@@ -46,6 +46,26 @@ export async function findPublishedPosts(options: { range?: { from: Date; before
     prisma.post.count({ where }),
   ])
   return { items: rows.map(toSummary), total }
+}
+
+/** 公開済みの活動報告のうち、この報告の1つ前（古いほう）と1つ後（新しいほう） */
+export async function findNeighborPosts(post: { id: string; createdAt: Date }): Promise<PostNeighbors> {
+  const select = { id: true, title: true } as const
+  const at = post.createdAt
+  // 同じ時刻に作られた報告があっても行き来できるように、時刻が同じなら id の順にする
+  const [older, newer] = await Promise.all([
+    prisma.post.findFirst({
+      where: { status: 'published', OR: [{ createdAt: { lt: at } }, { createdAt: at, id: { lt: post.id } }] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select,
+    }),
+    prisma.post.findFirst({
+      where: { status: 'published', OR: [{ createdAt: { gt: at } }, { createdAt: at, id: { gt: post.id } }] },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select,
+    }),
+  ])
+  return { older, newer }
 }
 
 export async function findDraftPosts(): Promise<PostSummary[]> {

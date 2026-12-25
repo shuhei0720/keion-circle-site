@@ -17,8 +17,9 @@ import { LiteYouTube } from '@/features/media/components/LiteYouTube'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
 import { listVideoInfos } from '@/features/media/media.service'
 import { addPostCommentAction, deletePostAction, deletePostCommentAction, setLikeAction } from '@/features/posts/posts.actions'
-import { buildPostCopyText, excerpt, extractYouTubeId } from '@/features/posts/posts.logic'
-import { getPost } from '@/features/posts/posts.service'
+import { excerpt } from '@/features/posts/post-digest'
+import { buildPostCopyText, extractYouTubeId } from '@/features/posts/posts.logic'
+import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
 import type { PostDetail } from '@/features/posts/posts.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 
@@ -43,7 +44,7 @@ export default async function PostPage({ params }: Props) {
   const { id } = await params
   const { post, user } = await loadPost(id)
   const admin = isAdminRole(user?.role)
-  const videos = await listVideoInfos(post.videoUrls)
+  const [videos, neighbors] = await Promise.all([listVideoInfos(post.videoUrls), getPostNeighbors(post)])
   const youtubeIds = post.youtubeUrls.map(extractYouTubeId).filter((v): v is string => v !== null)
   const postUrl = `${siteBaseUrl()}/posts/${post.id}`
 
@@ -143,9 +144,21 @@ export default async function PostPage({ params }: Props) {
         </section>
       )}
 
-      <p style={{ marginTop: 24 }}>
-        <Link href="/posts">« 活動報告の一覧へ</Link>
-      </p>
+      <nav className="entry-nav" aria-label="ほかの活動報告">
+        {neighbors.older && (
+          <p>
+            <span className="meta">前の報告</span> <Link href={`/posts/${neighbors.older.id}`}>« {neighbors.older.title}</Link>
+          </p>
+        )}
+        {neighbors.newer && (
+          <p>
+            <span className="meta">次の報告</span> <Link href={`/posts/${neighbors.newer.id}`}>{neighbors.newer.title} »</Link>
+          </p>
+        )}
+        <p>
+          <Link href="/posts">活動報告の一覧へ</Link>
+        </p>
+      </nav>
     </article>
   )
 }

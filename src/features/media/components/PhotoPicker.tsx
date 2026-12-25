@@ -78,7 +78,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
           ))}
         </ul>
       )}
-      <label htmlFor={inputId} className="hint" style={{ display: 'block' }}>
+      <label htmlFor={inputId} className="hint">
         写真を選ぶ（複数まとめて選べます。大きな写真は自動で小さくして送ります）
       </label>
       <input

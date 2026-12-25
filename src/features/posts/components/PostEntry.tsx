@@ -2,13 +2,13 @@ import Link from 'next/link'
 import { formatInstant } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
-import { excerpt } from '../posts.logic'
+import { digestPost, excerpt } from '../post-digest'
 import type { PostSummary } from '../posts.types'
 
 /** 一覧に出す活動報告1件（日付・題名・本文の冒頭・写真の小さな一覧） */
 export function PostEntry({ post }: { post: PostSummary }) {
   const href = `/posts/${post.id}`
-  const summary = excerpt(post.content, 140)
+  const { facts, text } = digestPost(post.content)
   const media = [
     post.images.length > 0 ? `写真 ${post.images.length}枚` : null,
     post.videoUrls.length > 0 ? `動画 ${post.videoUrls.length}本` : null,
@@ -21,7 +21,8 @@ export function PostEntry({ post }: { post: PostSummary }) {
         <Link href={href}>{post.title}</Link>
       </h2>
       <div className="entry-body">
-        {summary && <p>{summary}</p>}
+        {facts.length > 0 && <p className="meta">開催: {facts.join(' ・ ')}</p>}
+        {text && <p>{excerpt(post.content, 140)}</p>}
         <PhotoGrid urls={post.images} limit={4} moreHref={href} />
         {media.length > 0 && <p className="meta">［{media.join(' ・ ')}］</p>}
         <p>

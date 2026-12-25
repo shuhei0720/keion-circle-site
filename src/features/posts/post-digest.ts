@@ -1,0 +1,93 @@
+// 活動報告の本文から、一覧に出す内容を取り出す純粋関数。
+//
+// これまでの報告は「📅 日時」「📍 場所」「👥 参加メンバー」「📝 活動内容」のような見出しで書かれている。
+// 先頭から切り取ると、題名・日時・地図の URL だけで終わってしまうので、開催日と場所を分け、活動の内容だけを抜粋にする。
+import { stripTags } from '@/lib/rich-text'
+
+export type PostDigest = {
+  /** 開催した日時と場所（本文に書かれている場合だけ） */
+  facts: string[]
+  /** 何をしたか（1行にまとめたもの） */
+  text: string
+}
+
+type Section = 'date' | 'place' | 'people' | 'songs' | 'body'
+
+const RULE = /^[━─=＝ー\-*＿_]{3,}$/
+const URLS = /https?:\/\/\S+/g
+const MARKED_HEADING = /^(?:[\p{Extended_Pictographic}♪■●◆▼【]\uFE0F?\uFE0E?)\s*(.{1,24})$/u
+const LABEL = /^(日時|日程|場所|会場|参加(?:メンバー|者)?|課題曲\s*\d*|活動内容|内容)\s*[:：]\s*(.*)$/
+
+function sectionOf(name: string): Section {
+  if (/^(日時|日程)/.test(name)) return 'date'
+  if (/^(場所|会場)/.test(name)) return 'place'
+  if (/^参加/.test(name)) return 'people'
+  if (/^課題曲/.test(name)) return 'songs'
+  return 'body'
+}
+
+export function digestPost(content: string | null | undefined): PostDigest {
+  let date = ''
+  let place = ''
+  const songs: string[] = []
+  const body: string[] = []
+  // いま読んでいる見出しと、その中身をもう読んだか
+  const at: { section: Section; filled: boolean } = { section: 'body', filled: false }
+
+  function take(line: string) {
+    // URL だけの行（場所の下の地図など）は省く。文の途中の URL は長いので、「リンク」と書く
+    const value = line.replace(URLS, at.section === 'body' && line.replace(URLS, '').trim() ? 'リンク' : '').trim()
+    if (!value) return
+    at.filled = true
+    if (at.section === 'date') date ||= value
+    else if (at.section === 'place') place ||= value
+    else if (at.section === 'songs') {
+      const song = /^曲名\s*[:：]\s*(.+)$/.exec(value)
+      if (song) songs.push(song[1])
+    } else if (at.section === 'body') body.push(value)
+  }
+  function open(section: Section) {
+    at.section = section
+    at.filled = false
+  }
+
+  for (const raw of stripTags(content ?? '').split('\n')) {
+    const line = raw.replace(/^#+\s*/, '').trim()
+    if (RULE.test(line)) {
+      open('body')
+      continue
+    }
+    if (!line) {
+      // 日時・場所・参加メンバーは、書かれたあとの空行で終わる（課題曲は、1曲の中に空行がある）
+      if (at.filled && at.section !== 'songs') open('body')
+      continue
+    }
+    const label = LABEL.exec(line)
+    const heading = label ? null : MARKED_HEADING.exec(line)
+    if (label) {
+      open(sectionOf(label[1]))
+      // 「課題曲1: 曲名（担当）」の形は、曲名だけを取り出す
+      if (at.section === 'songs') songs.push(...[label[2].replace(/（.*$/, '').trim()].filter(Boolean))
+      else take(label[2])
+      // 1行で書かれているので、次の行からは本文に戻る
+      if (label[2]) open('body')
+    } else if (heading) {
+      open(sectionOf(heading[1]))
+    } else if (!(at.section === 'body' && body.length === 0 && /活動報告$/.test(line))) {
+      take(line)
+    }
+  }
+
+  return {
+    facts: [date, place].filter(Boolean),
+    text: body.length > 0 ? body.join(' ').replace(/\s+/g, ' ') : songs.length > 0 ? `課題曲: ${songs.join('、')}` : '',
+  }
+}
+
+/** 一覧やお知らせメールに出す、短い抜粋を作る。活動の内容が書かれていなければ、開催日と場所にする */
+export function excerpt(content: string | null | undefined, max = 110): string {
+  const { text, facts } = digestPost(content)
+  // 絵文字の途中で切れないように、文字単位で数える
+  const chars = [...(text || facts.join(' ・ '))]
+  return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('')
+}

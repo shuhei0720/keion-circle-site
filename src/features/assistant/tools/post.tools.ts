@@ -4,7 +4,8 @@ import { formatInstant } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
-import { excerpt, parsePostInput } from '@/features/posts/posts.logic'
+import { excerpt } from '@/features/posts/post-digest'
+import { parsePostInput } from '@/features/posts/posts.logic'
 import {
   addPostComment,
   cleanUpPostMedia,

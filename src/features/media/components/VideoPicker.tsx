@@ -188,7 +188,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
         </ul>
       )}
 
-      <label htmlFor={inputId} className="hint" style={{ display: 'block' }}>
+      <label htmlFor={inputId} className="hint">
         動画を選ぶ（1時間ほどの長い動画も送れます。自動で再生しやすい大きさに変換します）
       </label>
       <input
