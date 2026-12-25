@@ -176,6 +176,15 @@ export async function deletePost(id: string): Promise<void> {
   await prisma.post.delete({ where: { id } })
 }
 
+/** 動画の付いた活動報告（下書きを含む）を、新しい順に返す */
+export async function findPostsWithVideos(): Promise<{ id: string; title: string; createdAt: Date; videoUrls: string[] }[]> {
+  return prisma.post.findMany({
+    where: { videoUrls: { isEmpty: false } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, title: true, createdAt: true, videoUrls: true },
+  })
+}
+
 /** 渡した写真・動画の URL のうち、どの活動報告（下書きを含む）にも使われていないもの */
 export async function filterUnusedMedia(urls: string[]): Promise<string[]> {
   if (urls.length === 0) return []

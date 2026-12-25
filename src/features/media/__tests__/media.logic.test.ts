@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDuration,
   formatRemaining,
+  isHeavyVideo,
   isVideoKey,
   posterKeyOf,
   sniffImageType,
@@ -172,5 +173,22 @@ describe('deletableVideoKeys', () => {
 
   it('同じものが重なっても、1回だけにする', () => {
     expect(deletableVideoKeys([original, original])).toHaveLength(2)
+  })
+})
+
+describe('isHeavyVideo（軽くしたほうがよい動画か）', () => {
+  const video = (over: Partial<Parameters<typeof isHeavyVideo>[0]> = {}) => ({ url: 'https://v.example/videos/a.mp4', hasLightVersion: false, duration: 100, bytes: 30_000_000, ...over })
+
+  it('このサイトで変換して送った動画（約2.4Mbps）は、対象にしない', () => expect(isHeavyVideo(video())).toBe(false))
+  it('軽い動画がすでにあれば、元がどれだけ重くても対象にしない', () => expect(isHeavyVideo(video({ hasLightVersion: true, bytes: 900_000_000 }))).toBe(false))
+  it('変換できずにそのまま送った重い動画（16Mbps）は、対象にする', () => expect(isHeavyVideo(video({ bytes: 200_000_000 }))).toBe(true))
+  it('4Mbps ちょうどは対象にせず、超えたら対象にする', () => {
+    expect(isHeavyVideo(video({ bytes: 50_000_000 }))).toBe(false)
+    expect(isHeavyVideo(video({ bytes: 50_000_001 }))).toBe(true)
+  })
+  it.each([[{ duration: null }], [{ bytes: null }], [{ duration: 0 }]])('大きさか長さの記録が無い、以前の動画は対象にする: %p', (over) => expect(isHeavyVideo(video(over))).toBe(true))
+  it('.mov は、軽くても対象にする（再生できない端末があるため）。拡張子の大文字・小文字は問わない', () => {
+    expect(isHeavyVideo(video({ url: 'https://v.example/videos/a.MOV' }))).toBe(true)
+    expect(isHeavyVideo(video({ url: 'https://v.example/videos/a.MP4' }))).toBe(false)
   })
 })

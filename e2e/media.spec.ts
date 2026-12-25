@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, loginAsAdminRole, uniqueTitle } from './helpers'
+import { acceptDialogs, loginAsAdminRole, loginAsMember, uniqueTitle } from './helpers'
+import { attachOldVideo } from './old-video'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 
@@ -129,6 +130,63 @@ test.describe('写真と動画', () => {
     // 後片付け（保存せずに外す → 保存先から消える）
     await page.getByRole('button', { name: '外す', exact: true }).click()
     await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
+  })
+
+  test('管理者は、保存済みの動画を軽くできる。元の動画は残り、報告を消すと両方消える', async ({ page }) => {
+    test.setTimeout(150_000)
+    const title = uniqueTitle('古い動画')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+    const originalUrl = await attachOldVideo(title, fixture('iphone-spatial.mov'))
+
+    // 一覧から選んで軽くする
+    await page.goto('/posts/videos')
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await row.getByRole('button', { name: `${title} 動画 1 を軽くする` }).click()
+    await expect(row.getByText('軽くしました')).toBeVisible({ timeout: 90_000 })
+    // 開き直すと、もう一覧には出ない
+    await page.goto('/posts/videos')
+    await expect(page.getByRole('heading', { name: '動画を軽くする' })).toBeVisible()
+    await expect(page.getByRole('button', { name: `${title} 動画 1 を軽くする` })).toHaveCount(0)
+
+    // 報告の画面では、新しいほうが再生される。元の動画も残っている
+    await page.goto(postUrl)
+    await page.getByRole('button', { name: '動画 1を再生する' }).click()
+    const lightUrl = (await page.locator('video').getAttribute('src'))!
+    expect(lightUrl).toMatch(/\/videos\/\d+-[0-9a-f]+\.mp4$/)
+    expect(lightUrl).not.toBe(originalUrl)
+    for (const url of [lightUrl, originalUrl]) expect((await page.request.get(url)).status()).toBe(200)
+
+    acceptDialogs(page)
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await page.waitForURL('/posts')
+    for (const url of [lightUrl, originalUrl]) await expect.poll(async () => (await page.request.get(url)).status(), { timeout: 15_000 }).toBe(404)
+  })
+
+  test('iPhone の空間オーディオ（ブラウザで読めない2本目の音声）が入った動画も、変換して送れる', async ({ page }) => {
+    test.setTimeout(120_000)
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('iphone-spatial.mov'))
+    await expect(page.getByText(/送信が終わりました.*再生しやすい形に変換済み/)).toBeVisible({ timeout: 90_000 })
+    const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
+    // 標準の音声は残り、読めない音声だけが外れている
+    const stored = (await (await page.request.get(videoUrl)).body()).toString('latin1')
+    expect(stored).toContain('mp4a')
+    expect(stored).not.toContain('apac')
+
+    await page.getByRole('button', { name: '外す', exact: true }).click()
+    await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
+  })
+
+  test('メンバーは「動画を軽くする」を開けない', async ({ page }) => {
+    await loginAsMember(page)
+    await page.goto('/posts/videos')
+    await expect(page.getByRole('heading', { name: '動画を軽くする' })).toHaveCount(0)
   })
 
   test('写真でないファイルは断られる', async ({ page }) => {

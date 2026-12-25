@@ -26,6 +26,7 @@ import {
   cleanVideoMeta,
   deletableVideoKeys,
   isAvatarImagePath,
+  isHeavyVideo,
   isJpeg,
   isPostImagePath,
   isVideoKey,
@@ -34,8 +35,17 @@ import {
   videoContentType,
   videoExtensionOf,
 } from './media.logic'
-import { deleteVideoAsset, findPlayUrl, findVideoInfos, hasVideoAsset, upsertVideoAsset } from './media.repository'
-import type { VideoInfo } from './media.types'
+import {
+  attachLightVideo,
+  deleteVideoAsset,
+  findPlayUrl,
+  findVideoInfos,
+  findVideoWeights,
+  hasVideoAsset,
+  isLightVersion,
+  upsertVideoAsset,
+} from './media.repository'
+import type { HeavyVideo, VideoInfo } from './media.types'
 
 const MAX_POSTER_BYTES = 400 * 1024
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -50,6 +60,43 @@ export type ImagePurpose = keyof typeof IMAGE_FOLDERS
 export async function listVideoInfos(urls: string[]): Promise<VideoInfo[]> {
   const infos = await findVideoInfos(urls)
   return urls.map((url) => infos.get(url)!)
+}
+
+/** 渡した動画のうち、軽くしたほうがよいものと、その大きさを返す（順番は保つ） */
+export async function listHeavyVideos(actor: Actor, urls: string[]): Promise<HeavyVideo[]> {
+  assertAdmin(actor)
+  const weights = await findVideoWeights(urls)
+  const heavy = urls.filter((url) => videoKeyOf(url) && isHeavyVideo({ url, ...(weights.get(url) ?? { hasLightVersion: false, duration: null, bytes: null }) }))
+  return Promise.all(
+    heavy.map(async (url) => {
+      const known = weights.get(url)?.bytes
+      if (known) return { url, bytes: known }
+      // 以前のサイトで送った動画は大きさの記録が無いので、保存先に聞く。聞けなくても、一覧は出す
+      const bytes = await findVideoObjectSize(videoKeyOf(url)!).catch((err) => {
+        log.error('media.videoSize', err)
+        return null
+      })
+      return { url, bytes }
+    })
+  )
+}
+
+/**
+ * 送り終えた軽い動画を、保存済みの動画の再生用として登録する（管理者）。元の動画は残す。
+ * 呼び出し元は、url と lightUrl がどの報告で使われているかを確かめてから呼ぶこと。
+ * すでに軽い動画があれば、送ったほうを消して終わる。
+ */
+export async function setLightVideo(actor: Actor, url: string, lightUrl: string): Promise<void> {
+  assertAdmin(actor)
+  if (!videoKeyOf(url) || !isVideoKey(videoKeyOf(lightUrl)) || url === lightUrl) throw new ValidationError('動画の指定が正しくありません')
+  if (!(await hasVideoAsset(lightUrl))) {
+    // 応答が届かずにやり直された場合は、1回目で済んでいる（ほかの人が先に軽くしていた場合も、することは無い）
+    if (await findPlayUrl(url)) return
+    throw new ValidationError('送った動画が見つかりませんでした。もう一度お試しください。')
+  }
+  const attached = await attachLightVideo(url, lightUrl)
+  if (!attached) await removeVideos([lightUrl])
+  log.info('media.setLightVideo', { userId: actor.id, attached })
 }
 
 function assertUploadTarget(key: unknown, uploadId: unknown): asserts key is string {
@@ -143,7 +190,9 @@ export async function abortVideoUpload(actor: Actor, key: unknown, uploadId: unk
 export async function removeVideos(urls: string[]): Promise<void> {
   for (const url of urls) {
     try {
-      // 元の動画に加えて、再生用に変換したもの（scripts/optimize-videos.js が作る）も消す
+      // ほかの動画の再生用になっているものは消さない（消すと、その動画が再生できなくなる）
+      if (await isLightVersion(url)) continue
+      // 元の動画に加えて、再生用に変換した軽い動画も消す
       const playUrl = await findPlayUrl(url)
       for (const key of deletableVideoKeys([videoKeyOf(url), playUrl ? videoKeyOf(playUrl) : null])) {
         await deleteVideoObject(key)

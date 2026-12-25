@@ -52,6 +52,9 @@ export async function Sidebar({ user }: { user: Actor | null }) {
             <li>
               <Link href="/posts/drafts">下書きの一覧</Link>
             </li>
+            <li>
+              <Link href="/posts/videos">動画を軽くする</Link>
+            </li>
             {isSiteAdminRole(user.role) && (
               <li>
                 <Link href="/users/manage">メンバーの管理</Link>

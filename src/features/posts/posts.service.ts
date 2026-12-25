@@ -8,7 +8,7 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { keepExistingUserIds, listNotificationRecipients } from '@/features/members/members.service'
 import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { removePostImages, removeVideos } from '@/features/media/media.service'
+import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
 import { excerpt } from './post-digest'
 import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
 import {
@@ -30,7 +30,7 @@ import {
   removeLike,
   updatePost,
 } from './posts.repository'
-import type { MonthCount, PostDetail, PostNeighbors, PostSource, PostSummary } from './posts.types'
+import type { MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
 export const POSTS_PER_PAGE = 8
 
@@ -42,6 +42,20 @@ export async function listPosts(options: { month?: string | null; page?: number;
   const page = Number.isInteger(options.page) && options.page! > 0 ? options.page! : 1
   const { items, total } = await findPublishedPosts({ range: monthRange(options.month), skip: (page - 1) * perPage, take: perPage })
   return { items, total, page, pages: Math.max(1, Math.ceil(total / perPage)) }
+}
+
+/** 一覧の画面に出す活動報告。写真の無い報告には、動画の静止画を付ける */
+export async function listPostEntries(options: Parameters<typeof listPosts>[0] = {}): Promise<{ items: PostListItem[]; total: number; page: number; pages: number }> {
+  const result = await listPosts(options)
+  const videos = await listVideoInfos(result.items.flatMap((post) => (post.images.length === 0 ? post.videoUrls : [])))
+  const posters = new Map(videos.map((video) => [video.url, video.posterUrl]))
+  return {
+    ...result,
+    items: result.items.map((post) => ({
+      ...post,
+      posterUrls: post.images.length > 0 ? [] : post.videoUrls.map((url) => posters.get(url)).filter((url): url is string => Boolean(url)),
+    })),
+  }
 }
 
 export function listPostMonths(): Promise<MonthCount[]> {

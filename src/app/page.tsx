@@ -7,7 +7,7 @@ import { AskBox } from '@/features/assistant/components/AskBox'
 import { buildHomeView, todoCount } from '@/features/home/home.logic'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
-import { listPosts } from '@/features/posts/posts.service'
+import { listPostEntries } from '@/features/posts/posts.service'
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
 import { listSchedules } from '@/features/schedule/schedule.service'
 
@@ -15,7 +15,7 @@ const HOME_POSTS = 3
 
 export default async function HomePage() {
   const user = await getCurrentUser()
-  const posts = (await listPosts({ perPage: HOME_POSTS })).items
+  const posts = (await listPostEntries({ perPage: HOME_POSTS })).items
 
   const recentPosts = (
     <>

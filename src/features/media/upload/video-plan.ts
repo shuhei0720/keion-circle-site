@@ -62,6 +62,16 @@ export function planVideo(source: SourceVideo): VideoPlan {
   }
 }
 
+/**
+ * 変換すると、音の無い動画になってしまうか。
+ * iPhone 16 以降の動画には、標準の音声（AAC）とは別に「空間オーディオ」（apac）が入っている。ブラウザでは読めずに外れるが、
+ * 標準の音声が残るので変換してよい。
+ */
+export function losesAudio(kept: { type: string }[], discarded: { type: string }[]): boolean {
+  const isAudio = (track: { type: string }) => track.type === 'audio'
+  return discarded.some(isAudio) && !kept.some(isAudio)
+}
+
 /** 全体の進み具合（0〜1）。変換の進みと送信の進みの、遅いほうに合わせる */
 export function overallRatio(convertRatio: number, sentBytes: number, producedBytes: number, finished: boolean): number {
   const clamp = (v: number) => Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))

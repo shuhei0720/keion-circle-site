@@ -19,6 +19,9 @@ export type PostSummary = {
   commentCount: number
 }
 
+/** 一覧に出す1件と、動画の静止画（写真が無い報告だけ。写真があれば写真を見せる） */
+export type PostListItem = PostSummary & { posterUrls: string[] }
+
 export type PostComment = {
   id: string
   content: string
@@ -53,5 +56,17 @@ export type PostInput = {
 
 /** 前後の活動報告。無ければ null */
 export type PostNeighbors = { older: { id: string; title: string } | null; newer: { id: string; title: string } | null }
+
+/** 軽くしたほうがよい動画と、それが付いている報告 */
+export type PostVideo = {
+  url: string
+  /** 大きさ（バイト）。調べられなければ null */
+  bytes: number | null
+  postId: string
+  postTitle: string
+  postDate: Date
+  /** 報告の中で何本目か */
+  number: number
+}
 
 export type MonthCount = { month: string; count: number }

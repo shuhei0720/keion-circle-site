@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { formatBytes, formatRemaining } from '../media.logic'
+import { formatBytes } from '../media.logic'
 import { uploadVideo, type VideoUploadProgress } from '../upload/video-upload'
+import { useStayAwake } from './useStayAwake'
+import { VideoProgress } from './VideoProgress'
 
 type Existing = { url: string; posterUrl: string | null }
 
@@ -11,7 +13,6 @@ type Item = {
   name: string
   state: 'waiting' | 'working' | 'done' | 'failed'
   progress: VideoUploadProgress | null
-  startedAt: number
   url?: string
   converted?: boolean
   bytes?: number
@@ -25,13 +26,6 @@ type Props = {
   onBusyChange?: (busy: boolean) => void
   /** この画面で送り終えた動画を、保存する前に外したときに呼ばれる（保存先から消すため） */
   onDiscard?: (url: string) => void
-}
-
-const PHASE_LABEL: Record<VideoUploadProgress['phase'], string> = {
-  checking: '動画を調べています',
-  converting: '再生しやすい形に変換しながら送信しています',
-  sending: '送信しています',
-  finishing: '仕上げています',
 }
 
 /**
@@ -50,32 +44,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
   const busy = items.some((item) => item.state === 'waiting' || item.state === 'working')
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
 
-  // 送信中は、画面が消えたりページを閉じたりして中断しないようにする
-  useEffect(() => {
-    if (!busy) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
-    window.addEventListener('beforeunload', warn)
-    let lock: { release: () => Promise<void> } | null = null
-    let released = false
-    const acquire = () => {
-      if (document.visibilityState !== 'visible') return
-      void navigator.wakeLock
-        ?.request('screen')
-        .then((sentinel) => {
-          if (released) void sentinel.release()
-          else lock = sentinel
-        })
-        .catch(() => undefined)
-    }
-    acquire()
-    document.addEventListener('visibilitychange', acquire)
-    return () => {
-      released = true
-      window.removeEventListener('beforeunload', warn)
-      document.removeEventListener('visibilitychange', acquire)
-      void lock?.release().catch(() => undefined)
-    }
-  }, [busy])
+  useStayAwake(busy)
 
   useEffect(() => {
     const all = controllers.current
@@ -93,7 +62,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
         const { id, file } = next
         const controller = controllers.current.get(id)
         if (!controller || controller.signal.aborted) continue
-        patch(id, { state: 'working', startedAt: Date.now() })
+        patch(id, { state: 'working' })
         try {
           const result = await uploadVideo(file, { signal: controller.signal, onProgress: (progress) => patch(id, { progress }) })
           patch(id, { state: 'done', url: result.url, converted: result.converted, bytes: result.bytes })
@@ -114,7 +83,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
       const id = nextId.current++
       controllers.current.set(id, new AbortController())
       queue.current.push({ id, file })
-      return { id, name: file.name, state: 'waiting', progress: null, startedAt: 0 } satisfies Item
+      return { id, name: file.name, state: 'waiting', progress: null } satisfies Item
     })
     setItems((current) => [...current, ...added])
     void drain()
@@ -149,42 +118,28 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
               </button>
             </li>
           ))}
-          {items.map((item) => {
-            const ratio = item.progress?.ratio ?? 0
-            const elapsed = (Date.now() - item.startedAt) / 1000
-            const remaining = item.state === 'working' && ratio > 0.03 && elapsed > 5 ? formatRemaining((elapsed * (1 - ratio)) / ratio) : ''
-            return (
-              <li key={item.id}>
-                <strong>{item.name}</strong>
-                <span className="sep">|</span>
-                <button type="button" className="linklike danger" onClick={() => remove(item.id)}>
-                  {item.state === 'done' || item.state === 'failed' ? '外す' : 'やめる'}
-                </button>
-                {item.state === 'waiting' && <div className="meta">順番を待っています</div>}
-                {item.state === 'working' && (
-                  <div role="status">
-                    <progress className="progress" max={1} value={ratio} aria-label={`${item.name} の進み具合`} />
-                    <div className="meta">
-                      {PHASE_LABEL[item.progress?.phase ?? 'checking']}… {Math.floor(ratio * 100)}%
-                      {remaining && `（残り ${remaining}）`}
-                      {item.progress && item.progress.sentBytes > 0 && ` ／ 送信済み ${formatBytes(item.progress.sentBytes)}`}
-                    </div>
-                  </div>
-                )}
-                {item.state === 'done' && (
-                  <div className="meta">
-                    送信が終わりました（{formatBytes(item.bytes ?? 0)}
-                    {item.converted ? '・再生しやすい形に変換済み' : '・元の動画のまま'}）
-                  </div>
-                )}
-                {item.state === 'failed' && (
-                  <div className="note-error" role="alert">
-                    {item.error}
-                  </div>
-                )}
-              </li>
-            )
-          })}
+          {items.map((item) => (
+            <li key={item.id}>
+              <strong>{item.name}</strong>
+              <span className="sep">|</span>
+              <button type="button" className="linklike danger" onClick={() => remove(item.id)}>
+                {item.state === 'done' || item.state === 'failed' ? '外す' : 'やめる'}
+              </button>
+              {item.state === 'waiting' && <div className="meta">順番を待っています</div>}
+              {item.state === 'working' && <VideoProgress name={item.name} progress={item.progress} />}
+              {item.state === 'done' && (
+                <div className="meta">
+                  送信が終わりました（{formatBytes(item.bytes ?? 0)}
+                  {item.converted ? '・再生しやすい形に変換済み' : '・元の動画のまま'}）
+                </div>
+              )}
+              {item.state === 'failed' && (
+                <div className="note-error" role="alert">
+                  {item.error}
+                </div>
+              )}
+            </li>
+          ))}
         </ul>
       )}
 

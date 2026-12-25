@@ -5,7 +5,7 @@ import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
 import { PostEntry } from '@/features/posts/components/PostEntry'
 import { monthLabel, monthRange } from '@/features/posts/posts.logic'
-import { listPosts } from '@/features/posts/posts.service'
+import { listPostEntries } from '@/features/posts/posts.service'
 
 export const metadata: Metadata = { title: '活動報告' }
 
@@ -14,7 +14,7 @@ type Props = { searchParams: Promise<{ month?: string; page?: string }> }
 export default async function PostsPage({ searchParams }: Props) {
   const params = await searchParams
   const month = monthRange(params.month) ? params.month! : null
-  const [user, result] = await Promise.all([getCurrentUser(), listPosts({ month, page: Number(params.page) })])
+  const [user, result] = await Promise.all([getCurrentUser(), listPostEntries({ month, page: Number(params.page) })])
   const query = (page: number) => {
     const q = new URLSearchParams()
     if (month) q.set('month', month)
