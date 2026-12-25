@@ -1,0 +1,132 @@
+/* 「AIに頼む」の画面と、ホームの入力欄 */
+@layer components {
+  .ask-box {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+  }
+
+  .ask-box input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .ask-box .btn {
+    flex: none;
+  }
+
+  .ask-box input,
+  .chat-form textarea {
+    border: 1px solid var(--field-rule);
+    border-radius: 8px;
+    background: var(--field);
+    color: var(--ink);
+    padding: 7px 10px;
+    /* 16px より小さいと、iPhone が入力のたびに画面を拡大する */
+    font-size: 16px;
+    font-family: inherit;
+  }
+
+  .chat-form textarea {
+    display: block;
+    width: 100%;
+    resize: vertical;
+  }
+
+  .chat-form {
+    margin: 16px 0;
+  }
+
+  .chat-form label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 4px;
+  }
+
+  .chat-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .chat-examples .btn {
+    text-align: left;
+  }
+
+  .chat-log > * {
+    margin-bottom: 12px;
+  }
+
+  .chat-user {
+    margin-left: auto;
+    width: fit-content;
+    max-width: 85%;
+    border: 1px solid var(--rule);
+    border-radius: 14px 14px 2px 14px;
+    background: var(--shade);
+    padding: 8px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-reply {
+    max-width: 95%;
+    border: 1px solid var(--card-rule);
+    border-radius: 14px 14px 14px 2px;
+    background: var(--card);
+    padding: 8px 12px;
+  }
+
+  .chat-done {
+    border-left: 4px solid var(--mark);
+    padding: 2px 10px;
+    overflow-wrap: anywhere;
+  }
+
+  .chat-status {
+    min-height: 1.7em;
+    color: var(--ink-soft);
+  }
+
+  .confirm-item {
+    margin: 8px 0;
+  }
+
+  .confirm-item h3 {
+    font-weight: bold;
+  }
+
+  .confirm-item dl > div {
+    display: flex;
+    gap: 10px;
+    border-top: 1px dotted var(--rule);
+    padding: 4px 0;
+  }
+
+  .confirm-item dt {
+    flex: 0 0 6.5em;
+    color: var(--ink-soft);
+  }
+
+  .confirm-item dd {
+    min-width: 0;
+    /* 長い本文は、枠の中で動かして読む（「実行する」が画面の外へ行かないように） */
+    max-height: 14em;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .confirm-warning {
+    font-weight: bold;
+  }
+
+  .step-list {
+    list-style: decimal;
+    padding-left: 1.6em;
+  }
+
+  .step-list > li {
+    margin-bottom: 6px;
+  }
+}

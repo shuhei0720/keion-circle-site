@@ -1,6 +1,7 @@
 // 日程調整に関するユースケース（手順と認可）。
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { sendNotice } from '@/lib/notifications'
+import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
@@ -10,7 +11,6 @@ import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, sch
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { MAX_POLLS_PER_DAY, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
-  countPollsCreatedSince,
   countUnansweredPolls,
   createPoll,
   deletePoll,
@@ -68,8 +68,9 @@ async function getManagedPoll(actor: Actor, id: string): Promise<PollDetail> {
 export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: Date): Promise<string> {
   const input = parsePollInput(raw)
   if (!isAdminRole(actor.role)) {
-    const recent = await countPollsCreatedSince(actor.id, new Date(now.getTime() - 24 * 60 * 60 * 1000))
-    if (recent >= MAX_POLLS_PER_DAY) throw new ValidationError(`日程調整を続けて作れるのは、1日に${MAX_POLLS_PER_DAY}件までです。時間をおいて、もう一度お試しください。`)
+    // 残っている件数ではなく、作った回数を数える（作って消すのを繰り返しても、メールは飛んでいるため）
+    const allowed = await takeQuota([{ key: rateLimitKey('poll-create', actor.id), limit: MAX_POLLS_PER_DAY }], 24 * 60 * 60 * 1000, now)
+    if (!allowed) throw new ValidationError(`日程調整を続けて作れるのは、1日に${MAX_POLLS_PER_DAY}件までです。時間をおいて、もう一度お試しください。`)
   }
   return createPoll(input, actor.id)
 }

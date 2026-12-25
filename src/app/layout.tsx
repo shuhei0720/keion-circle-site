@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import './assistant.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
 import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
 

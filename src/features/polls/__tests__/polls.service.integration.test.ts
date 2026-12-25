@@ -7,6 +7,7 @@ import {
   cancelPoll,
   createPollAsMember,
   decidePoll,
+  deletePollAsManager,
   getPoll,
   listPolls,
   notifyPollDecided,
@@ -43,6 +44,10 @@ describe('日程調整の作成と回答', () => {
     const member = await createTestUser('member')
     for (let i = 0; i < 5; i++) await createPollAsMember(member, pollInput({ title: `連続 ${i + 1}` }), new Date())
     await expect(createPollAsMember(member, pollInput({ title: '6件目' }), new Date())).rejects.toThrow('1日に5件まで')
+    // 作って消すのを繰り返しても、増やせない（お知らせメールは、もう飛んでいるため）
+    const [mine] = (await listPolls(member)).filter((p) => p.createdBy?.id === member.id)
+    await deletePollAsManager(member, mine.id)
+    await expect(createPollAsMember(member, pollInput({ title: '消したあと' }), new Date())).rejects.toThrow('1日に5件まで')
     // 24時間たてば、また作れる
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000 + 60_000)
     await expect(createPollAsMember(member, pollInput({ title: '翌日' }), tomorrow)).resolves.toEqual(expect.any(String))

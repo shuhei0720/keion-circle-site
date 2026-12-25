@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { isAiConfigured } from '@/lib/ai'
 import { getCurrentUser } from '@/lib/session'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
@@ -15,7 +16,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         </p>
         <p className="site-desc">BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。</p>
       </header>
-      <SiteNav loggedIn={user !== null} userName={user?.name ?? null} />
+      <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
       <div className="columns">
         <main className="main">{children}</main>
         <aside className="side" aria-label="サイドバー">

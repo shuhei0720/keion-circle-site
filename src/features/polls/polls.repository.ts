@@ -216,11 +216,6 @@ export function runInTransaction<T>(fn: (tx: PollTx) => Promise<T>): Promise<T> 
   return prisma.$transaction(fn)
 }
 
-/** その人が since 以降に作った日程調整の件数（中止・削除していないものを数える） */
-export async function countPollsCreatedSince(userId: string, since: Date): Promise<number> {
-  return prisma.poll.count({ where: { userId, createdAt: { gte: since } } })
-}
-
 /** 回答を待っている日程調整のうち、見ている人がまだ答えていないものの件数 */
 export async function countUnansweredPolls(userId: string): Promise<number> {
   return prisma.poll.count({ where: { status: 'open', responses: { none: { userId } } } })

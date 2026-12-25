@@ -46,7 +46,7 @@ src/
   4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
 - 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
 - `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`）、
-  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索。画面の更新のために `route.ts` を増やさない
+  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索、返事を少しずつ流す AI アシスタント（`/api/assistant`）。画面の更新のために `route.ts` を増やさない
 - メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
 - barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する
 - `new PrismaClient()` を書いてよいのは `src/lib/prisma.ts` だけ
@@ -102,7 +102,7 @@ src/
 - 光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
 - 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
   （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
-- スタイルは `src/app/globals.css` の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+- スタイルは `src/app/globals.css`（「AIに頼む」の画面だけは `src/app/assistant.css`）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
 ## 副作用の分離（Functional Core / Imperative Shell）

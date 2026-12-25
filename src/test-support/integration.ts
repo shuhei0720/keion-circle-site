@@ -1,6 +1,7 @@
 // 結合テスト用の道具。テストごとに専用のユーザーを作り、終わったら消す（共有の開発データを書き換えない）。
 import { randomBytes } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
+import { rateLimitKey } from '@/lib/rate-limit'
 import type { Role } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 
@@ -46,6 +47,7 @@ export async function cleanUpTestData(): Promise<void> {
   await prisma.activitySchedule.deleteMany({ where: { userId: { in: ids } } })
   await prisma.event.deleteMany({ where: { userId: { in: ids } } })
   await prisma.verificationToken.deleteMany({ where: { identifier: { in: ids.flatMap((id) => [`verify:${id}`, `reset:${id}`]) } } })
+  await prisma.rateLimit.deleteMany({ where: { key: { in: ids.flatMap((id) => [rateLimitKey('poll-create', id), rateLimitKey('assistant', id)]) } } })
   await prisma.user.deleteMany({ where: { id: { in: ids } } })
 }
 

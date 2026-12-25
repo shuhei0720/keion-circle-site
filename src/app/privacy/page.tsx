@@ -28,17 +28,27 @@ export default function PrivacyPage() {
         <h2 className="section-title">3. 個人情報の第三者提供</h2>
         <p>
           本サイトは、法令に基づく場合を除き、ユーザーの同意なく個人情報を第三者に提供することはありません。
+          サイトを動かすために使う外部のサービス（「AIに頼む」については次の項目）は、これに含みません。
         </p>
       </section>
       <section>
-        <h2 className="section-title">4. 個人情報の管理</h2>
+        <h2 className="section-title">4. AI の機能について</h2>
+        <p>
+          「AIに頼む」を使うと、入力した文章と、答えるために必要な本サイトの内容（予定、出欠、日程調整の回答とひとこと、活動報告とその下書き、コメント、メンバーの名前・役割・楽器）を、
+          AI の提供元である Anthropic, PBC（米国）に送信します。ほかのメンバーが使ったときに、あなたの名前・回答・コメントなどが含まれることがあります。
+          本サイトが、メールアドレスとパスワードを付けて送ることはありません。送った内容は、安全のための確認などの目的で、提供元に一定の期間（30日程度）保存されます。
+          やり取りの文章は、本サイトのデータベースには保存しません。
+        </p>
+      </section>
+      <section>
+        <h2 className="section-title">5. 個人情報の管理</h2>
         <p>
           本サイトは、個人情報の紛失、破壊、改ざん、漏洩などを防止するため、適切なセキュリティ対策を実施します。
           個人情報は、データベースにて厳重に管理されます。
         </p>
       </section>
       <section>
-        <h2 className="section-title">5. Cookie（クッキー）について</h2>
+        <h2 className="section-title">6. Cookie（クッキー）について</h2>
         <p>
           本サイトでは、ユーザーの利便性向上のため Cookie を使用しています。
           Cookie は、ユーザーのログイン状態の維持などに利用されます。
@@ -46,26 +56,26 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="section-title">6. アクセス解析ツールについて</h2>
+        <h2 className="section-title">7. アクセス解析ツールについて</h2>
         <p>
           本サイトでは、サービス向上のため、アクセス解析ツールを使用する場合があります。
           これらのツールは Cookie を使用してユーザーの行動を分析しますが、個人を特定する情報は含まれません。
         </p>
       </section>
       <section>
-        <h2 className="section-title">7. プライバシーポリシーの変更</h2>
+        <h2 className="section-title">8. プライバシーポリシーの変更</h2>
         <p>
           本プライバシーポリシーは、必要に応じて変更されることがあります。
           変更後のプライバシーポリシーは、本ページに掲載した時点で効力を生じるものとします。
         </p>
       </section>
       <section>
-        <h2 className="section-title">8. お問い合わせ</h2>
+        <h2 className="section-title">9. お問い合わせ</h2>
         <p>
           本プライバシーポリシーに関するお問い合わせは、サークル管理者までご連絡ください。
         </p>
       </section>
-      <p className="meta">制定日: 2025年12月21日</p>
+      <p className="meta">制定日: 2025年12月21日 ｜ 改定日: 2026年12月26日（4 を追加し、3 に外部のサービスについての説明を追加）</p>
     </>
   )
 }

@@ -2,12 +2,15 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { clearChats } from '@/features/assistant/assistant.store'
 import { isCurrentSection } from '../shell.logic'
 import { signOutAction } from '../shell.actions'
 
 type Props = {
   userName: string | null
   loggedIn: boolean
+  /** AI の機能が使えるとき（鍵が設定されているとき）だけ、メニューに出す */
+  aiEnabled: boolean
 }
 
 const MEMBER_ITEMS = [
@@ -18,6 +21,7 @@ const MEMBER_ITEMS = [
   { href: '/users', label: 'メンバー' },
   { href: '/profile', label: 'マイページ' },
 ]
+const AI_ITEM = { href: '/assistant', label: 'AIに頼む' }
 
 const GUEST_ITEMS = [
   { href: '/', label: 'ホーム' },
@@ -27,9 +31,9 @@ const GUEST_ITEMS = [
 ]
 
 /** 題名の下に並ぶメニュー。いまいる場所は太字にする */
-export function SiteNav({ userName, loggedIn }: Props) {
+export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
   const pathname = usePathname()
-  const items = loggedIn ? MEMBER_ITEMS : GUEST_ITEMS
+  const items = loggedIn ? (aiEnabled ? [...MEMBER_ITEMS, AI_ITEM] : MEMBER_ITEMS) : GUEST_ITEMS
   return (
     <nav className="site-nav" aria-label="メニュー">
       {items.map((item) => (
@@ -38,7 +42,7 @@ export function SiteNav({ userName, loggedIn }: Props) {
         </Link>
       ))}
       {loggedIn && (
-        <form action={signOutAction} className="who">
+        <form action={signOutAction} onSubmit={clearChats} className="who">
           {userName ?? '名前未設定'} さん ｜{' '}
           <button type="submit" className="linklike">
             ログアウト

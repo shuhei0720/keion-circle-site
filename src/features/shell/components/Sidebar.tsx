@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { addDays, dayKey, formatInstant, formatWallClock, instantToWallClock, monthKey, parseWallClock, startOfDay } from '@/lib/wallclock'
@@ -122,6 +123,11 @@ export async function Sidebar({ user }: { user: Actor | null }) {
             {isSiteAdminRole(user.role) && (
               <li>
                 <Link href="/users/manage">メンバーの管理</Link>
+              </li>
+            )}
+            {isSiteAdminRole(user.role) && !isAiConfigured() && (
+              <li>
+                <Link href="/assistant">AIに頼む機能を使えるようにする</Link>
               </li>
             )}
           </ul>

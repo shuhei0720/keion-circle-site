@@ -1,0 +1,24 @@
+// 道具の一覧。
+import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages'
+import { isAdminRole } from '@/lib/roles'
+import { generalTools } from './general.tools'
+import { pollTools } from './poll.tools'
+import { postTools } from './post.tools'
+import { scheduleTools } from './schedule.tools'
+import type { AssistantTool } from './tool'
+
+const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...pollTools, ...postTools]
+
+/** この人が使える道具。できない操作を AI に持ちかけさせないため、管理者用の道具はメンバーに渡さない */
+export function toolsFor(role: string): AssistantTool[] {
+  return ALL.filter((tool) => !tool.adminOnly || isAdminRole(role))
+}
+
+/** API に渡す形にする。並びと中身を毎回同じにすると、同じ部分の読み込みが安く済む */
+export function toolDefinitions(role: string): BetaTool[] {
+  return toolsFor(role).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: { type: 'object', properties: tool.properties, required: tool.required ?? [] },
+  }))
+}

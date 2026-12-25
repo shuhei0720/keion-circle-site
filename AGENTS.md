@@ -29,7 +29,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 
 - `npm run dev` — 開発サーバー
 - `npm run lint` / `npx tsc --noEmit` — リント / 型チェック
-- `npm run dev:storage` / `npm run dev:seed` — 写真・動画の保存先の代役 / 初期データの投入（どちらもローカル専用）
+- `npm run dev:storage` / `npm run dev:ai` / `npm run dev:seed` — 写真・動画の保存先の代役 / AI の代役 / 初期データの投入（どれもローカル専用）
 - `npm run test:unit` — Jest を1回実行（カバレッジ付き）。`npm test` は watch モードなので使わない
 - `npm run test:integration` — 結合テスト（ローカル DB 必須）
 - `npx jest <テストファイルのパス>` — 対象テストだけを実行
