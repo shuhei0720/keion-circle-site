@@ -1,0 +1,199 @@
+// 予定 → 出欠 → 活動報告の下書き → 公開 までの流れを、DB をまたいで確かめる。
+import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
+import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
+import { answerAttendance, createScheduleAsAdmin, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
+import {
+  addPostComment,
+  createPostAsAdmin,
+  deletePostAsAdmin,
+  getPost,
+  getReportDraft,
+  listDrafts,
+  listPosts,
+  removePostComment,
+  setLike,
+  updatePostAsAdmin,
+} from '../posts.service'
+
+const now = new Date('2027-04-01T03:00:00Z')
+
+const scheduleInput = (over: Record<string, unknown> = {}) => ({
+  kind: 'activity',
+  title: '結合テストの定期練習',
+  date: '2027-03-20T19:00',
+  location: 'スタジオ梅田',
+  locationUrl: '',
+  content: '新曲を合わせます',
+  ...over,
+})
+
+const postInput = (over: Record<string, unknown> = {}) => ({
+  title: '結合テストの活動報告',
+  content: '本文',
+  youtubeUrls: [],
+  videoUrls: [],
+  images: [],
+  participantIds: [],
+  status: 'published',
+  ...over,
+})
+
+afterAll(async () => {
+  await cleanUpTestData()
+  await prisma.$disconnect()
+})
+
+describe('開催後の報告づくり', () => {
+  it('予定から、参加と答えた人を取り込んだ下書きを作れる', async () => {
+    const admin = await createTestUser('admin', { name: '報告する管理者' })
+    const going = await createTestUser('member', { name: '参加した人' })
+    const maybe = await createTestUser('member', { name: '未定の人' })
+    const absent = await createTestUser('member', { name: '欠席した人' })
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    await answerAttendance(going, 'activity', schedule.id, 'yes')
+    await answerAttendance(maybe, 'activity', schedule.id, 'maybe')
+    await answerAttendance(absent, 'activity', schedule.id, 'no')
+
+    const draft = await getReportDraft(admin, 'activity', schedule.id)
+    expect(draft.title).toBe('3月20日 結合テストの定期練習 活動報告')
+    expect(draft.participantIds).toEqual([going.id])
+    expect(draft.content).toContain('参加: 参加した人（1名）')
+    expect(draft.content).toContain('場所: スタジオ梅田')
+    expect(draft.source).toEqual({ kind: 'activity', id: schedule.id })
+    expect(draft.existingPostId).toBeNull()
+  })
+
+  it('報告を公開すると、予定の側から報告へたどれる。同じ予定の報告は2つ作れない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    const draft = await getReportDraft(admin, 'activity', schedule.id)
+
+    const saved = await createPostAsAdmin(admin, postInput({ title: draft.title, content: draft.content, status: 'draft', sourceKind: 'activity', sourceId: schedule.id }))
+    expect(saved.newlyPublished).toBe(false)
+    // 下書きのあいだは、予定の側には「下書きあり」とだけ出る
+    expect(await getSchedule(admin, 'activity', schedule.id)).toMatchObject({ reportPostId: null, draftPostId: saved.id })
+    expect((await getReportDraft(admin, 'activity', schedule.id)).existingPostId).toBe(saved.id)
+
+    const published = await updatePostAsAdmin(admin, saved.id, postInput({ title: draft.title, content: '公開する本文' }), now)
+    expect(published.newlyPublished).toBe(true)
+    expect(await getSchedule(member, 'activity', schedule.id)).toMatchObject({ reportPostId: saved.id, draftPostId: null })
+    expect((await listSchedules(member)).find((s) => s.id === schedule.id)?.reportPostId).toBe(saved.id)
+
+    await expect(createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))).rejects.toThrow('すでに作られています')
+  })
+
+  it('メンバーは、下書きを作ることも、報告を書くこともできない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    await expect(getReportDraft(member, 'activity', schedule.id)).rejects.toThrow(ForbiddenError)
+    await expect(createPostAsAdmin(member, postInput())).rejects.toThrow(ForbiddenError)
+    await expect(createScheduleAsAdmin(member, scheduleInput())).rejects.toThrow(ForbiddenError)
+  })
+})
+
+describe('下書きと公開', () => {
+  it('下書きは、管理者にしか見えない（メンバーと未ログインには存在も知らせない）', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createPostAsAdmin(admin, postInput({ title: '下書きの報告', status: 'draft' }))
+
+    await expect(getPost(admin, id)).resolves.toMatchObject({ status: 'draft' })
+    await expect(getPost(member, id)).rejects.toThrow(NotFoundError)
+    await expect(getPost(null, id)).rejects.toThrow(NotFoundError)
+    expect((await listDrafts(admin)).some((p) => p.id === id)).toBe(true)
+    await expect(listDrafts(member)).rejects.toThrow(ForbiddenError)
+    expect((await listPosts({ perPage: 100 })).items.some((p) => p.id === id)).toBe(false)
+    // 下書きには、いいねもコメントもできない
+    await expect(setLike(member, id, true)).rejects.toThrow(NotFoundError)
+    await expect(addPostComment(member, id, 'こんにちは')).rejects.toThrow(NotFoundError)
+  })
+
+  it('公開した日時が、報告の日付になる。いちど公開したら下書きには戻らない', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(admin, postInput({ status: 'draft' }))
+    await updatePostAsAdmin(admin, id, postInput(), now)
+    expect((await getPost(null, id)).createdAt.toISOString()).toBe(now.toISOString())
+
+    const again = await updatePostAsAdmin(admin, id, postInput({ status: 'draft', content: '直した本文' }), new Date('2027-05-01T00:00:00Z'))
+    expect(again.newlyPublished).toBe(false)
+    const post = await getPost(null, id)
+    expect(post.status).toBe('published')
+    expect(post.content).toBe('直した本文')
+    expect(post.createdAt.toISOString()).toBe(now.toISOString())
+  })
+
+  it('参加メンバーは、保存した一覧に置き換わる', async () => {
+    const admin = await createTestUser('admin')
+    const a = await createTestUser('member')
+    const b = await createTestUser('member')
+    const { id } = await createPostAsAdmin(admin, postInput({ participantIds: [a.id, b.id] }))
+    expect((await getPost(null, id)).participants.map((p) => p.id).sort()).toEqual([a.id, b.id].sort())
+    await updatePostAsAdmin(admin, id, postInput({ participantIds: [b.id] }), now)
+    expect((await getPost(null, id)).participants.map((p) => p.id)).toEqual([b.id])
+  })
+})
+
+describe('写真・動画の片付け', () => {
+  const image = (name: string) => `${imagePublicBase()}/event-reports/${name}.jpg`
+  const video = (name: string) => `${videoPublicBase()}/videos/1766620800000-${name}.mp4`
+
+  it('更新で外した写真・動画だけを、片付けの対象として返す', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(admin, postInput({ images: [image('keep'), image('drop')], videoUrls: [video('aaaaaaaa')] }))
+    const updated = await updatePostAsAdmin(admin, id, postInput({ images: [image('keep'), image('added')], videoUrls: [] }), now)
+    expect(updated.removedMedia.sort()).toEqual([image('drop'), video('aaaaaaaa')].sort())
+  })
+
+  it('削除すると、付いていた写真・動画をすべて返す', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(admin, postInput({ images: [image('one')], videoUrls: [video('bbbbbbbb')] }))
+    const { removedMedia } = await deletePostAsAdmin(admin, id)
+    expect(removedMedia).toEqual([image('one'), video('bbbbbbbb')])
+    await expect(getPost(admin, id)).rejects.toThrow(NotFoundError)
+  })
+
+  it('外部の画像や動画の URL は、保存できない', async () => {
+    const admin = await createTestUser('admin')
+    await expect(createPostAsAdmin(admin, postInput({ images: ['https://evil.example/x.jpg'] }))).rejects.toThrow(ValidationError)
+    await expect(createPostAsAdmin(admin, postInput({ videoUrls: ['https://evil.example/x.mp4'] }))).rejects.toThrow(ValidationError)
+  })
+})
+
+describe('いいねとコメント', () => {
+  it('いいねは1人1回。取り消せる', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createPostAsAdmin(admin, postInput())
+    await setLike(member, id, true)
+    await setLike(member, id, true)
+    expect(await getPost(member, id)).toMatchObject({ likeCount: 1, likedByViewer: true })
+    await setLike(member, id, false)
+    expect(await getPost(member, id)).toMatchObject({ likeCount: 0, likedByViewer: false })
+  })
+
+  it('コメントを消せるのは、書いた本人と管理者だけ', async () => {
+    const admin = await createTestUser('admin')
+    const writer = await createTestUser('member')
+    const other = await createTestUser('member')
+    const { id } = await createPostAsAdmin(admin, postInput())
+    await addPostComment(writer, id, '  おつかれさまでした  ')
+    await addPostComment(writer, id, '2つ目')
+    const [first, second] = (await getPost(writer, id)).comments
+    expect(first.content).toBe('おつかれさまでした')
+
+    await expect(removePostComment(other, first.id)).rejects.toThrow(ForbiddenError)
+    await removePostComment(writer, first.id)
+    await removePostComment(admin, second.id)
+    expect((await getPost(writer, id)).comments).toHaveLength(0)
+  })
+
+  it('空のコメント・長すぎるコメントは書けない', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(admin, postInput())
+    await expect(addPostComment(admin, id, '   ')).rejects.toThrow(ValidationError)
+    await expect(addPostComment(admin, id, 'あ'.repeat(1001))).rejects.toThrow(ValidationError)
+  })
+})
