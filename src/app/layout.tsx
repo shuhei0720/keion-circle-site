@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
+import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
 
 export const metadata: Metadata = {
   title: { default: 'BOLD 軽音 メンバーサイト', template: '%s - BOLD 軽音' },
@@ -16,12 +17,18 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#1b1440',
+  // 題名の帯の色（どちらの配色でも、濃い紫紺の帯が画面の上端に来る）
+  themeColor: '#2a1a5e',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ja">
+    // data-theme はブラウザ側（下のスクリプト）が付けるので、サーバーが描いた内容との違いを警告させない
+    <html lang="ja" suppressHydrationWarning>
+      <head>
+        {/* 覚えている配色を、ページを描く前に反映する */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body>
         <SiteFrame>{children}</SiteFrame>
       </body>

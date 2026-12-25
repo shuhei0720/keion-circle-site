@@ -67,8 +67,8 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
               <img src={url} alt={`写真 ${index + 1}`} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               <button
                 type="button"
-                className="btn btn-small"
-                style={{ position: 'absolute', right: 4, bottom: 4, background: 'rgba(20, 12, 50, 0.85)' }}
+                className="btn btn-small btn-over-photo"
+                style={{ position: 'absolute', right: 4, bottom: 4 }}
                 onClick={() => remove(url)}
                 aria-label={`写真 ${index + 1} を外す`}
               >

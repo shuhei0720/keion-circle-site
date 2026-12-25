@@ -40,3 +40,21 @@ export function isCurrentSection(pathname: string, href: string): boolean {
   }
   return pathname === href || pathname.startsWith(`${href}/`)
 }
+
+/** サイトの配色。light = 標準（明るい背景）、purple = 紫の配色（元のサイトに近い） */
+export type Theme = 'light' | 'purple'
+
+/** 選んだ配色を端末に覚えさせるときの名前（localStorage） */
+export const THEME_STORAGE_KEY = 'bold-theme'
+
+/** 覚えていた値から配色を決める。覚えていない・知らない値のときは標準にする */
+export function themeFromStored(value: string | null | undefined): Theme {
+  return value === 'purple' ? 'purple' : 'light'
+}
+
+/**
+ * ページを描く前に、覚えている配色を <html data-theme> に付けるスクリプト（<head> に直接置く）。
+ * 描いたあとに付けると、標準の配色が一瞬見えてから切り替わってしまう。
+ * 保存先が使えない端末（プライベートブラウズなど）では、何もせず標準の配色のままにする。
+ */
+export const THEME_BOOT_SCRIPT = `try{if(localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)})==='purple')document.documentElement.dataset.theme='purple'}catch(e){}`

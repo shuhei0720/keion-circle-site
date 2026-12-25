@@ -4,8 +4,8 @@
   "description": "BOLD 軽音のメンバー専用コミュニティサイト",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1b1440",
-  "theme_color": "#1b1440",
+  "background_color": "#f2f0f8",
+  "theme_color": "#2a1a5e",
   "icons": [
     {
       "src": "/icon.svg",

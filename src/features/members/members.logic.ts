@@ -29,7 +29,8 @@ export function isOwnAvatarUrl(url: unknown, userId: string, imageBase: string):
   if (typeof url !== 'string' || !imageBase) return false
   const prefix = `${imageBase}/avatars/${userId}_`
   if (!url.startsWith(prefix)) return false
-  return /^\d{10,}\.(jpg|png|webp|gif)$/.test(url.slice(prefix.length))
+  // jpeg は、以前のサイトが付けていた名前（いまは jpg で保存する）。差し替えたときに古いアイコンを消せるよう、通す
+  return /^\d{10,}\.(jpg|jpeg|png|webp|gif)$/.test(url.slice(prefix.length))
 }
 
 /** 名簿の並び順: 管理者を先に、あとは登録の古い順 */

@@ -1,11 +1,13 @@
 -- リニューアル（2026年12月）で追加するテーブルと列。
 --
--- ・追加のみ。既存の行・列・テーブルは変更しない（既存の行には既定値が入る）
+-- ・追加のみ（テーブル・列・索引・外部キー）。既存の行・列・テーブルは変更しない（既存の行には既定値が入る）
 -- ・何度実行しても同じ結果になる
 -- ・適用後も、適用前のアプリはそのまま動く
 -- ・手順と確認方法は docs/release/2026-12-renewal.md
 --
--- 生成元: prisma migrate diff（変更前の schema.prisma → 変更後）。IF NOT EXISTS を足して再実行できる形にしている。
+-- 生成元: prisma migrate diff（本番の実際の定義 → 変更後の schema.prisma）。IF NOT EXISTS を足して再実行できる形にしている。
+-- 本番の実際の定義は、2026-12-25 に Supabase から読み取って確かめた（変更前の schema.prisma とは一致していなかった）。
+-- 差分のうち、動作に関わらないもの（余分な索引・既定値・使っていない列とテーブル）は、そのまま残す。
 
 BEGIN;
 
@@ -93,6 +95,14 @@ CREATE UNIQUE INDEX IF NOT EXISTS "PollOption_pollId_startsAt_key" ON "PollOptio
 CREATE UNIQUE INDEX IF NOT EXISTS "PollResponse_pollId_userId_key" ON "PollResponse"("pollId", "userId");
 CREATE UNIQUE INDEX IF NOT EXISTS "PollAnswer_responseId_optionId_key" ON "PollAnswer"("responseId", "optionId");
 
+-- 本番に欠けていた制約（変更前の schema.prisma にも書いてあるが、本番のデータベースには無かったもの）。
+-- 新しいコードは、これらがある前提で動く（出欠の上書き保存、予定を消したときの出欠・コメントの連動削除）。
+-- 重複する行や、行き先の無い行があると、ここで失敗して全体が取り消される（先に確かめる手順は docs/release/2026-12-renewal.md）。
+
+-- 同じ人の出欠は、1つの予定につき1行だけ
+CREATE UNIQUE INDEX IF NOT EXISTS "ActivityParticipant_activityScheduleId_userId_key" ON "ActivityParticipant"("activityScheduleId", "userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "EventParticipant_eventId_userId_key" ON "EventParticipant"("eventId", "userId");
+
 -- 外部キー（ADD CONSTRAINT には IF NOT EXISTS が無いため、存在を確かめてから追加する）
 DO $$
 BEGIN
@@ -113,6 +123,29 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'PollAnswer_optionId_fkey') THEN
     ALTER TABLE "PollAnswer" ADD CONSTRAINT "PollAnswer_optionId_fkey" FOREIGN KEY ("optionId") REFERENCES "PollOption"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+
+  -- 本番に欠けていた外部キー
+  -- 予定・イベントを消したら、その出欠とコメントも消える
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ActivityParticipant_activityScheduleId_fkey') THEN
+    ALTER TABLE "ActivityParticipant" ADD CONSTRAINT "ActivityParticipant_activityScheduleId_fkey" FOREIGN KEY ("activityScheduleId") REFERENCES "ActivitySchedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Comment_activityScheduleId_fkey') THEN
+    ALTER TABLE "Comment" ADD CONSTRAINT "Comment_activityScheduleId_fkey" FOREIGN KEY ("activityScheduleId") REFERENCES "ActivitySchedule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Comment_eventId_fkey') THEN
+    ALTER TABLE "Comment" ADD CONSTRAINT "Comment_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+  -- イベントを消しても、その報告は残す（報告元だけを空にする）
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Post_eventId_fkey') THEN
+    ALTER TABLE "Post" ADD CONSTRAINT "Post_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "Event"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  -- 作った人が退会しても、予定・イベントは残す（作成者だけを空にする）
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ActivitySchedule_userId_fkey') THEN
+    ALTER TABLE "ActivitySchedule" ADD CONSTRAINT "ActivitySchedule_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'Event_userId_fkey') THEN
+    ALTER TABLE "Event" ADD CONSTRAINT "Event_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
   END IF;
 END $$;
 

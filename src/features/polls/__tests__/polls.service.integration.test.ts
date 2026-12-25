@@ -186,6 +186,8 @@ describe('日程の確定', () => {
 
   it('決まったお知らせのメールには、確定のときに直した題名と場所が載る', async () => {
     const { owner, id, second } = await pollWithAnswers()
+    // 宛先になる人を、このテストの中で用意する（開発用の初期データに頼らない。空のデータベースでも通す）
+    await createTestUser('member', { name: 'お知らせを受け取る人', emailNotifications: true })
     send.mockClear()
     await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '3月の定期練習（確定版の題名）', location: 'スタジオ難波' })
     await notifyPollDecided(owner.id, id)

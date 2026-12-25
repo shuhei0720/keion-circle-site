@@ -7,7 +7,10 @@ import type { Actor } from '@/lib/session'
 const createdUserIds: string[] = []
 
 /** テスト用のユーザーを作る。メールアドレスは毎回ちがうものにする */
-export async function createTestUser(role: Role = 'member', options: { verified?: boolean; name?: string; passwordHash?: string | null } = {}): Promise<Actor & { email: string }> {
+export async function createTestUser(
+  role: Role = 'member',
+  options: { verified?: boolean; name?: string; passwordHash?: string | null; emailNotifications?: boolean } = {},
+): Promise<Actor & { email: string }> {
   const tag = randomBytes(6).toString('hex')
   const email = `it-${tag}@integration.test`
   const user = await prisma.user.create({
@@ -17,7 +20,8 @@ export async function createTestUser(role: Role = 'member', options: { verified?
       role,
       emailVerified: options.verified === false ? null : new Date(),
       password: options.passwordHash ?? null,
-      emailNotifications: false,
+      // お知らせメールの宛先になるのは、テストが明示したときだけ
+      emailNotifications: options.emailNotifications ?? false,
     },
     select: { id: true, role: true, name: true },
   })

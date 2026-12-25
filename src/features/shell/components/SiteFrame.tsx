@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { getCurrentUser } from '@/lib/session'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
+import { ThemeSwitch } from './ThemeSwitch'
 
 /** すべてのページを包む枠。題名・メニュー・本文・サイドバー・フッター */
 export async function SiteFrame({ children }: { children: React.ReactNode }) {
@@ -26,6 +27,8 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
           <Link href="/terms">利用規約</Link>
           <span className="sep">|</span>
           <Link href="/privacy">プライバシーポリシー</Link>
+          <span className="sep">|</span>
+          <ThemeSwitch />
         </p>
         <p>Copyright &copy; BOLD 軽音 All Rights Reserved.</p>
       </footer>

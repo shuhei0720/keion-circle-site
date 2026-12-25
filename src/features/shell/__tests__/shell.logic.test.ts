@@ -1,4 +1,4 @@
-import { buildCalendarWeeks, isCurrentSection, isMonthKey, shiftMonth } from '../shell.logic'
+import { buildCalendarWeeks, isCurrentSection, isMonthKey, shiftMonth, THEME_BOOT_SCRIPT, THEME_STORAGE_KEY, themeFromStored } from '../shell.logic'
 
 describe('buildCalendarWeeks', () => {
   it('2027年1月は金曜始まりで、6週になる', () => {
@@ -57,5 +57,45 @@ describe('isCurrentSection', () => {
     expect(isCurrentSection('/activity-schedules/a1', '/schedule')).toBe(true)
     expect(isCurrentSection('/events/e1/edit', '/schedule')).toBe(true)
     expect(isCurrentSection('/schedule', '/schedule')).toBe(true)
+  })
+})
+
+describe('themeFromStored', () => {
+  it('「紫」を覚えていれば、紫の配色', () => expect(themeFromStored('purple')).toBe('purple'))
+  it.each(['light', '', 'dark', 'PURPLE', null, undefined])('%p は標準の配色', (value) => expect(themeFromStored(value)).toBe('light'))
+})
+
+describe('THEME_BOOT_SCRIPT（ページを描く前に配色を反映する）', () => {
+  const run = () => new Function(THEME_BOOT_SCRIPT)()
+
+  afterEach(() => {
+    localStorage.clear()
+    delete document.documentElement.dataset.theme
+    jest.restoreAllMocks()
+  })
+
+  it('紫を覚えていれば、<html> に紫の印を付ける', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'purple')
+    run()
+    expect(document.documentElement.dataset.theme).toBe('purple')
+  })
+
+  it('何も覚えていなければ、印を付けない（標準の配色）', () => {
+    run()
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+  })
+
+  it('標準を覚えていれば、印を付けない', () => {
+    localStorage.setItem(THEME_STORAGE_KEY, 'light')
+    run()
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+  })
+
+  it('保存先が使えない端末でも、エラーにせず標準の配色のままにする', () => {
+    jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('保存先が使えません')
+    })
+    expect(run).not.toThrow()
+    expect(document.documentElement.dataset.theme).toBeUndefined()
   })
 })

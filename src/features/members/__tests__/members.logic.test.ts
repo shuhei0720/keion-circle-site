@@ -45,6 +45,10 @@ describe('isOwnAvatarUrl', () => {
     expect(isOwnAvatarUrl(`${base}/avatars/user1_1766620800000.jpg`, 'user1', base)).toBe(true)
   })
 
+  it('以前のサイトが付けた名前（.jpeg）のアイコンも、本人のものとして通る', () => {
+    expect(isOwnAvatarUrl(`${base}/avatars/user1_1766620800000.jpeg`, 'user1', base)).toBe(true)
+  })
+
   it.each([
     ['ほかの人のアイコン', `${base}/avatars/user2_1766620800000.jpg`],
     ['ID が前方一致するだけの別人', `${base}/avatars/user10_1766620800000.jpg`],

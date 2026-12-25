@@ -24,7 +24,7 @@ test.describe('スマホの幅での表示', () => {
     for (const list of ['/polls', '/schedule', '/posts']) {
       await page.goto(list)
       const first = page.locator('main a[href^="/polls/c"], main a[href^="/activity-schedules/c"], main a[href^="/events/c"], main a[href^="/posts/c"]').first()
-      // 初期データ（npm run dev:seed）に、日程調整・予定・活動報告が入っている前提。空振りで通さない
+      // 見本は準備（global-setup.ts）が1件ずつ作る。リンクが無いまま、空振りで通さない
       await expect(first, `${list} に、個別ページへのリンクが無い`).toBeVisible()
       const href = await first.getAttribute('href')
       await page.goto(href!)

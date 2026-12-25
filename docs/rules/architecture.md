@@ -96,9 +96,12 @@ src/
 
 ## 見た目
 
-- 元のサイトの配色（濃い紺〜紫の背景・白い文字・角丸の枠）で統一する（`docs/requirements/2026-12-renewal.md` の 6章）。
-  光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
-- 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面に直接書かない
+- 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
+  もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
+  （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
+- 光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
+- 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
+  （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
 - スタイルは `src/app/globals.css` の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
