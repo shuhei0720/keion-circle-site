@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useCallback, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
 import { VideoPicker } from '@/features/media/components/VideoPicker'
@@ -14,6 +15,8 @@ import type { PostSource, PostStatus } from '../posts.types'
 export type PostFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
+  /** 編集のときだけ入る。画面を開いた時点の版（ほかの人の更新に気づくため） */
+  version: string | null
   title: string
   content: string
   youtubeUrls: string[]
@@ -34,7 +37,7 @@ type Props = {
 
 /** 活動報告の作成・編集フォーム */
 export function PostForm({ defaults, members, cancelHref }: Props) {
-  const [state, formAction] = useActionState(savePostAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(savePostAction, EMPTY_FORM_STATE)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [videoBusy, setVideoBusy] = useState(false)
   const [checked, setChecked] = useState(() => new Set(defaults.participantIds))
@@ -52,10 +55,11 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
     })
 
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
+      {defaults.version && <input type="hidden" name="baseVersion" value={defaults.version} />}
       {defaults.source && (
         <>
           <input type="hidden" name="sourceKind" value={defaults.source.kind} />

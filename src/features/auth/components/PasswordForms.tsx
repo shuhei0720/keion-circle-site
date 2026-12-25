@@ -1,16 +1,16 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { completeSignUpAction, forgotPasswordAction, resetPasswordAction } from '../auth.actions'
 import { PASSWORD_MIN } from '../auth.logic'
 
 /** パスワード再設定のメールを送るフォーム */
 export function ForgotPasswordForm() {
-  const [state, formAction] = useActionState(forgotPasswordAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(forgotPasswordAction, EMPTY_FORM_STATE)
   if (state.saved) {
     return (
       <div className="note" role="status">
@@ -26,7 +26,7 @@ export function ForgotPasswordForm() {
     )
   }
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       <table className="form-table">
         <tbody>
@@ -55,10 +55,10 @@ export function ForgotPasswordForm() {
  * signup は登録の完了（決めたらログインした状態になる）、reset は再設定。
  */
 export function SetPasswordForm({ token, purpose }: { token: string; purpose: 'signup' | 'reset' }) {
-  const [state, formAction] = useActionState(purpose === 'signup' ? completeSignUpAction : resetPasswordAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(purpose === 'signup' ? completeSignUpAction : resetPasswordAction, EMPTY_FORM_STATE)
   const label = purpose === 'signup' ? 'パスワード' : '新しいパスワード'
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       <input type="hidden" name="token" value={token} />
       <table className="form-table">

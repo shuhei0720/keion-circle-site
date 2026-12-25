@@ -5,17 +5,18 @@ import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { googleSignInAction, resendVerificationAction, signInAction, type SignInState } from '../auth.actions'
 
 const INITIAL: SignInState = { error: null }
 
 /** ログインのフォーム（メールアドレスとパスワード、または Google） */
 export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
-  const [state, formAction] = useActionState(signInAction, INITIAL)
+  const [state, form] = useFormAction(signInAction, INITIAL)
   const [resend, resendAction] = useActionState(resendVerificationAction, EMPTY_FORM_STATE)
   return (
     <>
-      <form action={formAction}>
+      <form {...form}>
         <FormError message={state.error} />
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <table className="form-table">

@@ -1,0 +1,51 @@
+'use client'
+
+import { startTransition, useActionState, useEffect, useRef, type FormEvent, type RefObject } from 'react'
+import type { FormState } from '@/lib/form-state'
+
+type Action<S> = (prev: S, formData: FormData) => Promise<S>
+
+type FormProps = {
+  ref: RefObject<HTMLFormElement | null>
+  action: (formData: FormData) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}
+
+/**
+ * 入力フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは1つだけ:
+ * 入力エラーで戻ってきたときに、入力した内容を消さない。
+ *
+ * React は `<form action>` の処理が終わるたびに入力欄を元の値へ戻すので、そのまま使うと
+ * 「題名を入れ忘れた」だけで、書いた本文がすべて消える。そこで送信を自前で行い、
+ * 入力欄を戻すのは保存に成功したときだけにする。
+ *
+ * @example
+ *   const [state, form] = useFormAction(saveAction, EMPTY_FORM_STATE)
+ *   return <form {...form}> ... </form>
+ */
+export function useFormAction<S extends FormState>(action: Action<S>, initial: S): [S, FormProps] {
+  // 型の都合（Awaited<S>）で initial を言い換えている。S は Promise ではないので、中身は同じ
+  const [current, formAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
+  const state = current as S
+  const ref = useRef<HTMLFormElement>(null)
+  const first = useRef(state)
+
+  useEffect(() => {
+    // 成功して同じ画面に留まるとき（コメントの投稿、回答の保存など）は、入力欄を最新の値に戻す
+    if (state !== first.current && !state.error) ref.current?.reset()
+  }, [state])
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    // 押したボタンの値（「公開する」か「下書き」か、など）は自動では入らないので、足す
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if ((submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement) && submitter.name) {
+      data.append(submitter.name, submitter.value)
+    }
+    startTransition(() => formAction(data))
+  }
+
+  // action も渡しておく（画面の準備が終わる前に押されたときは、ブラウザの標準の送信で動く）
+  return [state, { ref, action: formAction, onSubmit }]
+}

@@ -82,14 +82,27 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
   return { id, newlyPublished: input.status === 'published' }
 }
 
+const EDITED_BY_OTHERS =
+  'この報告は、あなたが編集を始めたあとで、ほかの人が更新しました。このまま保存するとその人の変更（追加した写真など）が消えてしまうため、保存を止めました。入力した内容を控えてから、ページを読み込み直して、もう一度直してください。'
+
 /**
  * 活動報告を更新する。
+ * @param baseVersion 編集画面を開いたときの version（getPost が返す）。その後にほかの人が更新していたら、保存しない
  * @returns removedMedia: この更新で外された写真・動画の URL（保存先の片付けに使う）
  */
-export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostInput, now: Date): Promise<{ id: string; newlyPublished: boolean; removedMedia: string[] }> {
+export async function updatePostAsAdmin(
+  actor: Actor,
+  id: string,
+  raw: RawPostInput,
+  now: Date,
+  baseVersion: string
+): Promise<{ id: string; newlyPublished: boolean; removedMedia: string[] }> {
   assertAdmin(actor)
   const current = await findPostForEdit(id)
   if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
+  // 2人が同じ報告を開いて順に保存すると、あとの人の保存で、先の人が足した写真・動画が外れて、保存先からも消える。
+  // それを防ぐため、開いたときから変わっていたら止める
+  if (current.updatedAt.toISOString() !== baseVersion) throw new ValidationError(EDITED_BY_OTHERS)
   const input = parsePostInput(raw, {
     imageBase: imagePublicBase(),
     videoBase: videoPublicBase(),
@@ -98,7 +111,8 @@ export async function updatePostAsAdmin(actor: Actor, id: string, raw: RawPostIn
   // いちど公開した報告は、下書きに戻さない（メンバーが開いていたページが消えるのを避ける）
   const status = current.status === 'draft' ? input.status : 'published'
   const newlyPublished = current.status === 'draft' && status === 'published'
-  await updatePost(id, { ...input, status }, newlyPublished, now)
+  // 確認してから書き込むまでの間に更新された場合も、同じように止める
+  if (!(await updatePost(id, { ...input, status }, newlyPublished, now, current.updatedAt))) throw new ValidationError(EDITED_BY_OTHERS)
   const kept = new Set([...input.images, ...input.videoUrls])
   return { id, newlyPublished, removedMedia: [...current.images, ...current.videoUrls].filter((url) => !kept.has(url)) }
 }

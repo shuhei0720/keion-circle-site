@@ -38,6 +38,8 @@ test.describe('活動報告', () => {
     await member.getByLabel('コメントを書く').fill('おつかれさまでした！')
     await member.getByRole('button', { name: 'コメントする' }).click()
     await expect(member.getByRole('heading', { name: 'コメント (1)' })).toBeVisible()
+    // 送ったあとは、入力欄が空に戻る（続けて書ける）
+    await expect(member.getByLabel('コメントを書く')).toHaveValue('')
     // メンバーには、編集と削除が出ない
     await expect(member.getByRole('link', { name: '編集', exact: true })).toHaveCount(0)
     // もう一度押すと、いいねを取り消せる
@@ -59,13 +61,69 @@ test.describe('活動報告', () => {
     expect((await page.goto(postUrl))?.status()).toBe(404)
   })
 
-  test('題名が空のままでは保存できず、YouTube 以外の URL は断られる', async ({ page }) => {
+  test('入力に誤りがあっても、書いた内容は消えない。直せばそのまま保存できる', async ({ page }) => {
+    const title = uniqueTitle('入力の確認')
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
-    await page.getByLabel('題名').fill(uniqueTitle('入力の確認'))
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('本文').fill('長い本文を書いたあとで、\nURL を1つ間違えました。')
     await page.getByLabel('YouTube').fill('https://example.com/not-youtube')
+    await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
     await page.getByRole('button', { name: '下書きとして保存' }).click()
     await expect(page.getByRole('alert').filter({ hasText: 'YouTube の URL として読めません' })).toBeVisible()
     await expect(page).toHaveURL('/posts/new')
+
+    // 書いた内容は、そのまま残っている
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByLabel('本文')).toHaveValue('長い本文を書いたあとで、\nURL を1つ間違えました。')
+    await expect(page.getByLabel('YouTube')).toHaveValue('https://example.com/not-youtube')
+    await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
+
+    // 間違えたところだけ直せば、押したボタンのとおり（下書き）に保存される
+    await page.getByLabel('YouTube').fill('')
+    await page.getByRole('button', { name: '下書きとして保存' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByText('下書き').first()).toBeVisible()
+    await expect(page.getByText('URL を1つ間違えました。')).toBeVisible()
+  })
+
+  test('2人が同じ報告を同時に編集すると、あとから保存した人は止められ、先の人の変更が残る', async ({ page, browser }) => {
+    const title = uniqueTitle('同時編集')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('本文').fill('最初の本文')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+
+    // 2人が、同じ時点の編集画面を開く
+    await page.goto(`${postUrl}/edit`)
+    const other = await newPageAs(browser, 'siteAdmin')
+    await other.goto(`${postUrl}/edit`)
+
+    // 先に、もう1人が保存する
+    await other.getByLabel('本文').fill('先に保存した人の本文')
+    await other.getByRole('button', { name: '更新する' }).click()
+    await other.waitForURL(postUrl)
+    await other.context().close()
+
+    // あとから保存しようとすると止められる。書いた内容は残っているので、控えられる
+    await page.getByLabel('本文').fill('あとから保存しようとした本文')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'ほかの人が更新しました' })).toBeVisible()
+    await expect(page.getByLabel('本文')).toHaveValue('あとから保存しようとした本文')
+
+    // 先の人の変更は消えていない
+    await page.goto(postUrl)
+    await expect(page.getByText('先に保存した人の本文')).toBeVisible()
+
+    // 読み込み直した編集画面からは、保存できる
+    await page.goto(`${postUrl}/edit`)
+    await page.getByLabel('本文').fill('読み込み直してから保存した本文')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(postUrl)
+    await expect(page.getByText('読み込み直してから保存した本文')).toBeVisible()
   })
 })

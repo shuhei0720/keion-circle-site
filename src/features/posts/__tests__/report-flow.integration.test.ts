@@ -78,7 +78,7 @@ describe('開催後の報告づくり', () => {
     expect(await getSchedule(admin, 'activity', schedule.id)).toMatchObject({ reportPostId: null, draftPostId: saved.id })
     expect((await getReportDraft(admin, 'activity', schedule.id)).existingPostId).toBe(saved.id)
 
-    const published = await updatePostAsAdmin(admin, saved.id, postInput({ title: draft.title, content: '公開する本文' }), now)
+    const published = await updatePostAsAdmin(admin, saved.id, postInput({ title: draft.title, content: '公開する本文' }), now, await versionOf(admin, saved.id))
     expect(published.newlyPublished).toBe(true)
     expect(await getSchedule(member, 'activity', schedule.id)).toMatchObject({ reportPostId: saved.id, draftPostId: null })
     expect((await listSchedules(member)).find((s) => s.id === schedule.id)?.reportPostId).toBe(saved.id)
@@ -95,6 +95,9 @@ describe('開催後の報告づくり', () => {
     await expect(createScheduleAsAdmin(member, scheduleInput())).rejects.toThrow(ForbiddenError)
   })
 })
+
+/** 編集画面を開いたときに受け取る版 */
+const versionOf = async (actor: Parameters<typeof getPost>[0], id: string) => (await getPost(actor, id)).version
 
 describe('下書きと公開', () => {
   it('下書きは、管理者にしか見えない（メンバーと未ログインには存在も知らせない）', async () => {
@@ -116,10 +119,10 @@ describe('下書きと公開', () => {
   it('公開した日時が、報告の日付になる。いちど公開したら下書きには戻らない', async () => {
     const admin = await createTestUser('admin')
     const { id } = await createPostAsAdmin(admin, postInput({ status: 'draft' }))
-    await updatePostAsAdmin(admin, id, postInput(), now)
+    await updatePostAsAdmin(admin, id, postInput(), now, await versionOf(admin, id))
     expect((await getPost(null, id)).createdAt.toISOString()).toBe(now.toISOString())
 
-    const again = await updatePostAsAdmin(admin, id, postInput({ status: 'draft', content: '直した本文' }), new Date('2027-05-01T00:00:00Z'))
+    const again = await updatePostAsAdmin(admin, id, postInput({ status: 'draft', content: '直した本文' }), new Date('2027-05-01T00:00:00Z'), await versionOf(admin, id))
     expect(again.newlyPublished).toBe(false)
     const post = await getPost(null, id)
     expect(post.status).toBe('published')
@@ -133,7 +136,7 @@ describe('下書きと公開', () => {
     const b = await createTestUser('member')
     const { id } = await createPostAsAdmin(admin, postInput({ participantIds: [a.id, b.id] }))
     expect((await getPost(null, id)).participants.map((p) => p.id).sort()).toEqual([a.id, b.id].sort())
-    await updatePostAsAdmin(admin, id, postInput({ participantIds: [b.id] }), now)
+    await updatePostAsAdmin(admin, id, postInput({ participantIds: [b.id] }), now, await versionOf(admin, id))
     expect((await getPost(null, id)).participants.map((p) => p.id)).toEqual([b.id])
   })
 })
@@ -147,8 +150,38 @@ describe('写真・動画の片付け', () => {
   it('更新で外した写真・動画だけを、片付けの対象として返す', async () => {
     const admin = await createTestUser('admin')
     const { id } = await createPostAsAdmin(admin, postInput({ images: [image('keep'), image('drop')], videoUrls: [video('aaaaaaaa')] }))
-    const updated = await updatePostAsAdmin(admin, id, postInput({ images: [image('keep'), image('added')], videoUrls: [] }), now)
+    const updated = await updatePostAsAdmin(admin, id, postInput({ images: [image('keep'), image('added')], videoUrls: [] }), now, await versionOf(admin, id))
     expect(updated.removedMedia.sort()).toEqual([image('drop'), video('aaaaaaaa')].sort())
+  })
+
+  it('2人が同じ報告を開いて順に保存すると、あとの人の保存は止まる（先の人が足した写真を消さない）', async () => {
+    const first = await createTestUser('admin')
+    const second = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(first, postInput({ images: [image('keep')] }))
+    // 2人とも、同じ時点の編集画面を開く
+    const opened = await versionOf(first, id)
+
+    // 1人目が写真を足して保存する
+    await updatePostAsAdmin(first, id, postInput({ images: [image('keep'), image('added')] }), now, opened)
+
+    // 2人目は、足された写真を知らない画面のまま保存しようとする
+    await expect(updatePostAsAdmin(second, id, postInput({ images: [image('keep')], content: '2人目の本文' }), now, opened)).rejects.toThrow('ほかの人が更新しました')
+    const post = await getPost(null, id)
+    expect(post.images).toEqual([image('keep'), image('added')])
+    expect(post.content).not.toBe('2人目の本文')
+
+    // 読み込み直せば、保存できる
+    const saved = await updatePostAsAdmin(second, id, postInput({ images: post.images, content: '2人目の本文' }), now, post.version)
+    expect(saved.removedMedia).toEqual([])
+    expect((await getPost(null, id)).content).toBe('2人目の本文')
+  })
+
+  it('版を付けずに（あるいは でたらめな版で）更新することはできない', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createPostAsAdmin(admin, postInput())
+    await expect(updatePostAsAdmin(admin, id, postInput({ content: '上書き' }), now, '')).rejects.toThrow(ValidationError)
+    await expect(updatePostAsAdmin(admin, id, postInput({ content: '上書き' }), now, '2020-01-01T00:00:00.000Z')).rejects.toThrow(ValidationError)
+    expect((await getPost(null, id)).content).not.toBe('上書き')
   })
 
   it('削除すると、付いていた写真・動画をすべて返す', async () => {

@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { saveScheduleAction } from '../schedule.actions'
 import { KIND_LABEL } from '../schedule.logic'
 import type { ScheduleKind, Song } from '../schedule.types'
@@ -25,10 +25,10 @@ export type ScheduleFormDefaults = {
 
 /** 予定（活動・イベント）の登録・編集フォーム */
 export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormDefaults; cancelHref: string }) {
-  const [state, formAction] = useActionState(saveScheduleAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}

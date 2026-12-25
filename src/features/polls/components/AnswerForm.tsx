@@ -1,10 +1,10 @@
 'use client'
 
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { formatWallClock } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { STATUS_LABEL, STATUS_MARK } from '@/features/schedule/schedule.logic'
 import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
 import type { AnswerValue, PollOptionRef } from '../polls.types'
@@ -20,9 +20,9 @@ type Props = {
 
 /** 候補ごとに ○ △ × を選んで回答するフォーム */
 export function AnswerForm({ action, options, current, currentComment, answered }: Props) {
-  const [state, formAction] = useActionState(action, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       {state.saved && (
         <p className="note" role="status">

@@ -152,12 +152,24 @@ test.describe('日程調整', () => {
     expect(response?.status()).toBe(404)
   })
 
-  test('候補が空のままでは作れない', async ({ page }) => {
+  test('候補が空のままでは作れない。書いた題名や説明は消えず、候補を足せばそのまま作れる', async ({ page }) => {
+    const title = uniqueTitle('候補なし')
     await loginAsMember(page)
     await page.goto('/polls/new')
-    await page.getByLabel('題名').fill(uniqueTitle('候補なし'))
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('場所').fill('スタジオ梅田')
+    await page.getByLabel('説明').fill('候補を入れ忘れたときの説明')
     await page.getByRole('button', { name: '日程調整を始める' }).click()
     await expect(page.getByRole('alert').filter({ hasText: '候補の日時を1つ以上入力してください' })).toBeVisible()
     await expect(page).toHaveURL('/polls/new')
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByLabel('場所')).toHaveValue('スタジオ梅田')
+    await expect(page.getByLabel('説明')).toHaveValue('候補を入れ忘れたときの説明')
+
+    await page.getByLabel('候補 1', { exact: true }).fill('2031-03-07T19:00')
+    await page.getByRole('button', { name: '日程調整を始める' }).click()
+    await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByText('候補を入れ忘れたときの説明')).toBeVisible()
   })
 })

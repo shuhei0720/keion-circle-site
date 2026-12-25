@@ -89,7 +89,7 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
       <PostForm
         members={members}
         cancelHref={path}
-        defaults={{ id: null, title: draft.title, content: draft.content, youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
+        defaults={{ id: null, version: null, title: draft.title, content: draft.content, youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
       />
     </>
   )

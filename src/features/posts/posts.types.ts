@@ -31,6 +31,8 @@ export type PostSource = { kind: ScheduleKind; id: string }
 
 /** 個別ページに出す内容 */
 export type PostDetail = PostSummary & {
+  /** 最後に保存された時点を表す値。編集中にほかの人が更新したことに気づくために使う */
+  version: string
   participants: PersonRef[]
   likedByViewer: boolean
   comments: PostComment[]

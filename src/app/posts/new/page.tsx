@@ -14,7 +14,7 @@ export default async function NewPostPage() {
       <PostForm
         members={members}
         cancelHref="/posts"
-        defaults={{ id: null, title: '', content: '', youtubeUrls: [], images: [], videos: [], participantIds: [], status: null, source: null }}
+        defaults={{ id: null, version: null, title: '', content: '', youtubeUrls: [], images: [], videos: [], participantIds: [], status: null, source: null }}
       />
     </>
   )

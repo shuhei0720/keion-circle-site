@@ -70,6 +70,7 @@ export async function findPostDetail(id: string, viewerId: string | null): Promi
     where: { id },
     select: {
       ...SUMMARY_SELECT,
+      updatedAt: true,
       eventId: true,
       activityScheduleId: true,
       participants: { where: { status: 'participating' }, select: { user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
@@ -80,6 +81,7 @@ export async function findPostDetail(id: string, viewerId: string | null): Promi
   if (!row) return null
   return {
     ...toSummary(row),
+    version: row.updatedAt.toISOString(),
     participants: row.participants.map((p) => p.user),
     likedByViewer: Array.isArray(row.likes) && row.likes.length > 0,
     comments: row.comments,
@@ -89,7 +91,7 @@ export async function findPostDetail(id: string, viewerId: string | null): Promi
 
 /** 編集の可否や URL の検証に使う、最小限の情報 */
 export async function findPostForEdit(id: string) {
-  return prisma.post.findUnique({ where: { id }, select: { id: true, status: true, userId: true, images: true, videoUrls: true } })
+  return prisma.post.findUnique({ where: { id }, select: { id: true, status: true, userId: true, images: true, videoUrls: true, updatedAt: true } })
 }
 
 function sourceColumns(input: PostInput) {
@@ -121,16 +123,14 @@ export async function createPost(input: PostInput, userId: string): Promise<stri
  * 活動報告を更新する。参加者は入力の一覧で置き換える。
  * @param publishNow 下書きを公開するとき true。作成日時を公開した時刻にする
  */
-export async function updatePost(id: string, input: PostInput, publishNow: boolean, now: Date): Promise<void> {
-  await prisma.$transaction([
-    prisma.postParticipant.deleteMany({ where: { postId: id, userId: { notIn: input.participantIds } } }),
-    prisma.postParticipant.createMany({
-      data: input.participantIds.map((userId) => ({ postId: id, userId, status: 'participating' })),
-      skipDuplicates: true,
-    }),
-    prisma.postParticipant.updateMany({ where: { postId: id, userId: { in: input.participantIds } }, data: { status: 'participating' } }),
-    prisma.post.update({
-      where: { id },
+/**
+ * 報告を更新する。読み込んだとき（expectedUpdatedAt）から誰も更新していない場合だけ書き込む。
+ * @returns 書き込めたら true。ほかの人が先に更新していたら、何も変えずに false
+ */
+export async function updatePost(id: string, input: PostInput, publishNow: boolean, now: Date, expectedUpdatedAt: Date): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.post.updateMany({
+      where: { id, updatedAt: expectedUpdatedAt },
       data: {
         title: input.title,
         content: input.content,
@@ -140,8 +140,16 @@ export async function updatePost(id: string, input: PostInput, publishNow: boole
         status: input.status,
         ...(publishNow ? { createdAt: now } : {}),
       },
-    }),
-  ])
+    })
+    if (count === 0) return false
+    await tx.postParticipant.deleteMany({ where: { postId: id, userId: { notIn: input.participantIds } } })
+    await tx.postParticipant.createMany({
+      data: input.participantIds.map((userId) => ({ postId: id, userId, status: 'participating' })),
+      skipDuplicates: true,
+    })
+    await tx.postParticipant.updateMany({ where: { postId: id, userId: { in: input.participantIds } }, data: { status: 'participating' } })
+    return true
+  })
 }
 
 export async function deletePost(id: string): Promise<void> {

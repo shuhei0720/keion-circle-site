@@ -1,10 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { decidePollAction } from '../polls.actions'
 
@@ -19,9 +19,9 @@ type Props = {
 
 /** 日程を確定するフォーム。日時を選び、予定の題名と場所を確かめてから作る */
 export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
-  const [state, formAction] = useActionState(decidePollAction.bind(null, pollId), EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(decidePollAction.bind(null, pollId), EMPTY_FORM_STATE)
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       <table className="form-table">
         <tbody>

@@ -1,10 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { savePollAction } from '../polls.actions'
 import { MAX_OPTIONS } from '../polls.logic'
@@ -35,7 +36,7 @@ function shiftDays(value: string, days: number): string {
 
 /** 日程調整の作成・編集フォーム */
 export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults; cancelHref: string }) {
-  const [state, formAction] = useActionState(savePollAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(savePollAction, EMPTY_FORM_STATE)
   const [rows, setRows] = useState<Row[]>(() => (defaults.options.length > 0 ? defaults.options : ['']).map((value, key) => ({ key, value })))
   const [nextKey, setNextKey] = useState(Math.max(1, defaults.options.length))
   const editing = defaults.id !== null
@@ -48,7 +49,7 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
   }
 
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}

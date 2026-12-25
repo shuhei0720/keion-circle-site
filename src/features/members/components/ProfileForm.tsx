@@ -1,9 +1,9 @@
 'use client'
 
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { saveProfileAction } from '../members.actions'
 import { BIO_MAX, NAME_MAX } from '../members.logic'
 import { INSTRUMENT_CHOICES } from '../members.types'
@@ -14,9 +14,9 @@ type Props = {
 
 /** 自分のプロフィールを編集するフォーム */
 export function ProfileForm({ profile }: Props) {
-  const [state, formAction] = useActionState(saveProfileAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(saveProfileAction, EMPTY_FORM_STATE)
   return (
-    <form action={formAction}>
+    <form {...form}>
       <FormError message={state.error} />
       {state.saved && (
         <p className="note" role="status">

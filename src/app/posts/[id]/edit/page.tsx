@@ -30,6 +30,7 @@ export default async function EditPostPage({ params }: Props) {
         cancelHref={`/posts/${post.id}`}
         defaults={{
           id: post.id,
+          version: post.version,
           title: post.title,
           content: post.content,
           youtubeUrls: post.youtubeUrls,

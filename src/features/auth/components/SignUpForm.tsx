@@ -1,15 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { googleSignInAction, signUpAction } from '../auth.actions'
 
 /** 新規登録のフォーム */
 export function SignUpForm() {
-  const [state, formAction] = useActionState(signUpAction, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(signUpAction, EMPTY_FORM_STATE)
   if (state.saved) {
     return (
       <div className="note" role="status">
@@ -26,7 +26,7 @@ export function SignUpForm() {
   }
   return (
     <>
-      <form action={formAction}>
+      <form {...form}>
         <FormError message={state.error} />
         <table className="form-table">
           <tbody>

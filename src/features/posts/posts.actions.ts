@@ -34,7 +34,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   }
   let saved: { id: string; newlyPublished: boolean; removedMedia?: string[] }
   try {
-    saved = id ? await updatePostAsAdmin(actor, id, raw, new Date()) : await createPostAsAdmin(actor, raw)
+    saved = id ? await updatePostAsAdmin(actor, id, raw, new Date(), formText(formData, 'baseVersion')) : await createPostAsAdmin(actor, raw)
   } catch (err) {
     return actionError('post.save', err)
   }
