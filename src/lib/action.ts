@@ -1,13 +1,9 @@
-// Server Action の共通処理。
+// Server Action の共通処理（サーバー専用。画面側のコンポーネントから import しない）。
 import { revalidatePath } from 'next/cache'
 import { unstable_rethrow } from 'next/navigation'
 import { AppError } from '@/lib/errors'
+import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
-
-/** フォームへ返す結果。error があれば画面に表示する */
-export type FormState = { error: string | null }
-
-export const EMPTY_FORM_STATE: FormState = { error: null }
 
 /**
  * Server Action の catch で呼ぶ。

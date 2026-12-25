@@ -539,6 +539,7 @@
     flex-wrap: wrap;
     gap: 8px;
     align-items: center;
+    margin-top: 12px;
   }
 
   /* ○△× の選択（ラジオボタンを大きなマス目として見せる） */
@@ -590,6 +591,58 @@
   .choice input:checked + label.no {
     background: var(--no-bg);
     font-weight: bold;
+    box-shadow: inset 0 0 0 2px #666666;
+  }
+
+  /* 出欠の回答ボタン（押すとすぐ送信される。いまの回答は色つきで示す） */
+  .att {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+
+  .att button {
+    min-width: 76px;
+    min-height: 42px;
+    border: 1px solid #777777;
+    margin-left: -1px;
+    padding: 4px 10px;
+    background: #ffffff;
+    color: var(--ink);
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  .att button:first-child {
+    margin-left: 0;
+  }
+
+  .att button:hover {
+    background: var(--shade);
+  }
+
+  .att button:disabled {
+    color: #999999;
+    cursor: default;
+  }
+
+  .att button.on {
+    font-weight: bold;
+    position: relative;
+  }
+
+  .att button.on.yes {
+    background: var(--ok-bg);
+    box-shadow: inset 0 0 0 2px #4b8a3a;
+  }
+
+  .att button.on.maybe {
+    background: var(--maybe-bg);
+    box-shadow: inset 0 0 0 2px #b8962a;
+  }
+
+  .att button.on.no {
+    background: var(--no-bg);
     box-shadow: inset 0 0 0 2px #666666;
   }
 
@@ -740,10 +793,12 @@
   }
 
   .progress {
+    display: block;
     width: 100%;
     height: 14px;
     border: 1px solid #777777;
     background: #ffffff;
+    accent-color: var(--link);
   }
 
   .progress > div {

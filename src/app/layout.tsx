@@ -1,49 +1,30 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import "./globals.css";
-import { Providers } from "@/components/Providers";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+import type { Metadata, Viewport } from 'next'
+import './globals.css'
+import { SiteFrame } from '@/features/shell/components/SiteFrame'
 
 export const metadata: Metadata = {
-  title: "BOLD 軽音 - メンバーサイト",
-  description: "BOLD 軽音のメンバー専用コミュニティサイト",
-  manifest: "/manifest.json",
+  title: { default: 'BOLD 軽音 メンバーサイト', template: '%s - BOLD 軽音' },
+  description: 'BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。',
+  manifest: '/manifest.json',
   icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
-    apple: [
-      { url: "/apple-touch-icon.svg", sizes: "180x180", type: "image/svg+xml" },
-    ],
+    icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/apple-touch-icon.svg', sizes: '180x180', type: 'image/svg+xml' }],
   },
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "BOLD軽音",
-  },
-};
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'BOLD軽音' },
+}
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  themeColor: '#222222',
+}
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ja">
-      <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased`}
-      >
-        <Providers>{children}</Providers>
+      <body>
+        <SiteFrame>{children}</SiteFrame>
       </body>
     </html>
-  );
+  )
 }

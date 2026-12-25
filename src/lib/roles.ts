@@ -2,6 +2,9 @@
 
 export type Role = 'site_admin' | 'admin' | 'member'
 
+/** 役割の選択肢（権限の弱い順） */
+export const ROLE_CHOICES: readonly Role[] = ['member', 'admin', 'site_admin']
+
 /** 管理者以上（admin / site_admin）か */
 export function isAdminRole(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'site_admin'
