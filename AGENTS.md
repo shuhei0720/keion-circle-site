@@ -1,0 +1,62 @@
+# BOLD 軽音 メンバーサイト
+
+BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント・活動スケジュール・メンバー管理を行う。
+本ファイルは AI コーディングエージェント向けの地図である。詳細は各ルールファイルを正とし、ここには重複して書かない。
+
+## 技術スタック
+
+- Next.js 16 (App Router) + React 19 + TypeScript 5、スタイルは Tailwind CSS v4
+- 認証は NextAuth v5（Google OAuth とメール+パスワード、JWT セッション）
+- データベースは PostgreSQL（本番は Supabase）+ Prisma 5
+- 画像は Supabase Storage、動画は Cloudflare R2、メールは Resend
+- テストは Jest（単体・結合）と Playwright（E2E）
+- デプロイは Vercel（`main` ブランチが本番）
+
+## ディレクトリ構成
+
+- `src/app/` — ルーティング。`page.tsx`（画面）と `api/**/route.ts`（API の受け口）
+- `src/features/` — 機能ごとのコード。新規コードの置き場所（既存コードは段階的に移す）
+- `src/components/` — 機能横断の UI 部品
+- `src/lib/` — 機能横断の基盤（auth / prisma / permissions / email / r2 / supabase）
+- `prisma/` — スキーマとマイグレーション
+- `e2e/` — Playwright の E2E テスト。単体・結合テストは対象ファイルの隣の `__tests__/`
+- `docs/rules/` — 開発ルール。作業前に下表の該当ファイルを読むこと
+- `docs/requirements/` — 要件定義。`.claude/plans/` — 機能ごとのプランドキュメント
+
+`README.md` と `docs/textbook/` は人間向けの紹介・学習用で、内容が古い箇所がある。仕様の根拠にしない。食い違ったらコードと `docs/rules/` を正とする。
+
+## 主要コマンド
+
+- `npm run dev` — 開発サーバー
+- `npm run lint` / `npx tsc --noEmit` — リント / 型チェック
+- `npm run test:unit` — Jest を1回実行（カバレッジ付き）。`npm test` は watch モードなので使わない
+- `npx jest <テストファイルのパス>` — 対象テストだけを実行
+- `npm run test:e2e` — Playwright（ローカル DB 必須。`docs/rules/testing.md` を先に読む）
+- `npm run build` — ビルド
+
+## 開発の進め方
+
+機能追加・バグ修正・リファクタリングは `docs/development-flow.md` の 8 ステップで進める。
+プランドキュメントの無い実装を始めない（1〜2行の自明な修正を除く）。
+
+## 開発ルールの適用
+
+ファイルを読む・変更する・レビューするときは、対象パスに一致するルールを先に読む。
+複数一致した場合はすべて適用する。
+
+| 対象 | 必ず読むルール |
+| --- | --- |
+| `src/**` | `docs/rules/architecture.md`、`docs/rules/logging.md` |
+| `e2e/**`、`**/__tests__/**`、`jest.*`、`playwright.config.*`、テストの追加・変更 | `docs/rules/testing.md` |
+| `prisma/**`、`scripts/**`、DB に接続するコマンドの実行 | `docs/rules/database.md` |
+| プルリクエスト前・レビュー実行時 | `docs/rules/review.md` |
+
+- ルールと仕様書（要件定義・プラン）が矛盾した場合は、推測で進めず作業を止めて矛盾を報告する
+
+## 本番データの保護（最優先）
+
+- 本番のデータベース・ストレージに接続するコマンドを、エージェントは実行しない。本番への適用は人間が行う
+- DB に書き込むコマンド（`prisma db push`、`prisma migrate *`、`scripts/*`、E2E テスト）は、接続先が `localhost` であることを確認してから実行する
+- スキーマ変更は追加のみ（テーブル追加・NULL 許容列の追加）。削除・リネーム・型変更は人間の承認なしに行わない
+
+詳細は `docs/rules/database.md`。

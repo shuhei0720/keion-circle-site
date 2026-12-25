@@ -1230,6 +1230,8 @@ graph TB
 
 ## 💻 開発ガイド
 
+> **開発の進め方**: このリポジトリは AI 駆動開発で進めます。手順は [docs/development-flow.md](./docs/development-flow.md)、AI エージェント向けの指示は [AGENTS.md](./AGENTS.md)、開発ルールは [docs/rules/](./docs/rules/) を参照してください。
+
 ### クイックスタート
 
 #### 1. リポジトリのクローン
