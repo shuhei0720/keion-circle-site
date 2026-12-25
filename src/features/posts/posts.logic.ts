@@ -1,6 +1,5 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
-import { stripTags } from '@/lib/rich-text'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -23,17 +22,6 @@ export function extractYouTubeId(url: string): string | null {
   if (parsed.pathname === '/watch') return valid(parsed.searchParams.get('v'))
   const m = /^\/(?:shorts|live|embed|v)\/([^/?#]+)/.exec(parsed.pathname)
   return m ? valid(m[1]) : null
-}
-
-/** 本文から、一覧に出す短い抜粋を作る */
-export function excerpt(content: string | null | undefined, max = 110): string {
-  if (!content) return ''
-  const text = stripTags(content)
-    .split('\n')
-    .map((line) => line.replace(/^#+\s*/, '').trim())
-    .filter((line) => line && !/^[━─=-]{3,}$/.test(line))
-    .join(' ')
-  return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
 /** `2026-12` を、その月の作成日時の範囲（本来の時刻）にする。読めなければ null */

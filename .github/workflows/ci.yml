@@ -164,6 +164,10 @@ jobs:
       R2_BUCKET_NAME: test-videos
       NEXT_PUBLIC_R2_PUBLIC_URL: http://localhost:3901/r2
       DEV_STORAGE_PORT: 3901
+      # AI も、ローカルの代役（scripts/dev-ai.js）を使う。本物の API には接続しない
+      ANTHROPIC_API_KEY: test-dummy-key
+      ANTHROPIC_BASE_URL: http://localhost:3902
+      DEV_AI_PORT: 3902
     steps:
       - uses: actions/checkout@v4
       
@@ -190,6 +194,9 @@ jobs:
       
       - name: Start local storage stand-in
         run: node scripts/dev-storage.js > dev-storage.log 2>&1 &
+      
+      - name: Start local AI stand-in
+        run: node scripts/dev-ai.js > dev-ai.log 2>&1 &
       
       # テスト用の利用者は e2e/global-setup.ts が作る。アプリは Playwright が npm run start で起動する
       - name: Run E2E tests (Chromium, Firefox, Mobile Chrome)

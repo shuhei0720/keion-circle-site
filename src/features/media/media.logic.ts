@@ -127,6 +127,20 @@ export function checkUploadedParts(parts: { partNumber: number; size: number }[]
   return null
 }
 
+/** これを超える動画（映像と音声の合計・bps）は、スマホの回線では再生が追いつかないことがある */
+const HEAVY_TOTAL_BITRATE = 4_000_000
+
+/**
+ * 保存済みの動画を、軽くしたほうがよいか。
+ * このサイトで変換してから送った動画は、必ず .mp4 で、大きさと長さが登録されている。
+ * それ以外（以前のサイトで送った動画・変換できずにそのまま送った動画）は、軽くする対象にする。
+ */
+export function isHeavyVideo(video: { url: string; hasLightVersion: boolean; duration: number | null; bytes: number | null }): boolean {
+  if (video.hasLightVersion) return false
+  if (!video.url.toLowerCase().endsWith('.mp4') || !video.duration || !video.bytes) return true
+  return (video.bytes * 8) / video.duration > HEAVY_TOTAL_BITRATE
+}
+
 /** JPEG のデータかどうか（先頭の印で判定する） */
 export function isJpeg(bytes: Uint8Array): boolean {
   return bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff

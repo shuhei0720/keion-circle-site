@@ -15,7 +15,7 @@ export default async function MembersPage() {
     <>
       <h1 className="page-title">メンバー（{members.length}名）</h1>
       {isSiteAdminRole(user.role) && (
-        <p className="meta" style={{ textAlign: 'right' }}>
+        <p className="meta" style={{ textAlign: 'right', marginBottom: 8 }}>
           <Link href="/users/manage">ユーザー管理（役割の変更・削除）»</Link>
         </p>
       )}
@@ -23,24 +23,20 @@ export default async function MembersPage() {
         <table className="grid-table" style={{ width: '100%' }}>
           <thead>
             <tr>
-              <th scope="col" style={{ textAlign: 'left' }}>
-                名前
-              </th>
-              <th scope="col" style={{ textAlign: 'left' }}>
-                楽器
-              </th>
+              <th scope="col">名前</th>
+              <th scope="col">楽器</th>
             </tr>
           </thead>
           <tbody>
             {members.map((member) => (
               <tr key={member.id}>
-                <th scope="row" style={{ textAlign: 'left', fontWeight: 'normal' }}>
+                <th scope="row" style={{ fontWeight: 'normal', whiteSpace: 'normal', width: '58%' }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Avatar url={member.avatarUrl} name={member.name} size={32} />
                     <span>
                       <Link href={`/users/${member.id}`}>{displayName(member)}</Link>
-                      {member.id === user.id && <span className="meta">（あなた）</span>}
-                      {isAdminRole(member.role) && <span className="tag">{roleLabel(member.role)}</span>}
+                      {member.id === user.id && <span className="meta nowrap">（あなた）</span>}
+                      {isAdminRole(member.role) && <span className="meta nowrap"> ［{roleLabel(member.role)}］</span>}
                     </span>
                   </span>
                 </th>
@@ -50,7 +46,7 @@ export default async function MembersPage() {
           </tbody>
         </table>
       </div>
-      <p className="meta">
+      <p className="meta" style={{ marginTop: 8 }}>
         自分の名前・楽器・アイコンは <Link href="/profile">マイページ</Link> で変えられます。
       </p>
     </>

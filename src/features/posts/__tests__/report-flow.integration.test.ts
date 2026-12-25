@@ -8,6 +8,7 @@ import {
   createPostAsAdmin,
   deletePostAsAdmin,
   getPost,
+  getPostNeighbors,
   getReportDraft,
   listDrafts,
   listPosts,
@@ -266,5 +267,24 @@ describe('いいねとコメント', () => {
     const { id } = await createPostAsAdmin(admin, postInput())
     await expect(addPostComment(admin, id, '   ')).rejects.toThrow(ValidationError)
     await expect(addPostComment(admin, id, 'あ'.repeat(1001))).rejects.toThrow(ValidationError)
+  })
+})
+
+describe('前後の活動報告', () => {
+  it('公開した順に行き来できる。下書きは飛ばし、端では片方だけになる。同じ時刻でも迷子にならない', async () => {
+    const admin = await createTestUser('admin')
+    // ほかのデータと混ざらないように、ずっと昔の日付にする
+    const create = (title: string, at: string, status = 'published') =>
+      prisma.post.create({ data: { title, content: '', createdAt: new Date(at), status, userId: admin.id }, select: { id: true } })
+    const first = await create('前後1', '1990-01-01T00:00:00Z')
+    await create('前後 下書き', '1990-01-02T00:00:00Z', 'draft')
+    const same = [await create('前後2', '1990-01-03T00:00:00Z'), await create('前後3', '1990-01-03T00:00:00Z')].sort((a, b) => (a.id < b.id ? -1 : 1))
+    const neighbors = async (id: string) => {
+      const { older, newer } = await getPostNeighbors(await getPost(admin, id))
+      return [older?.id ?? null, newer?.id ?? null]
+    }
+    expect(await neighbors(first.id)).toEqual([null, same[0].id])
+    expect(await neighbors(same[0].id)).toEqual([first.id, same[1].id])
+    expect((await neighbors(same[1].id))[0]).toBe(same[0].id)
   })
 })

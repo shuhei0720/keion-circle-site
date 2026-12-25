@@ -1,4 +1,4 @@
-import { BITRATE_LONG, BITRATE_NORMAL, overallRatio, planVideo, targetSize, type SourceVideo } from '../video-plan'
+import { BITRATE_LONG, BITRATE_NORMAL, losesAudio, overallRatio, planVideo, targetSize, type SourceVideo } from '../video-plan'
 
 const source = (over: Partial<SourceVideo> = {}): SourceVideo => ({
   codec: 'avc',
@@ -87,5 +87,15 @@ describe('overallRatio', () => {
   it('おかしな値でも 0〜1 に収まる', () => {
     expect(overallRatio(NaN, 0, 0, false)).toBe(0)
     expect(overallRatio(2, 300, 100, true)).toBe(1)
+  })
+})
+
+describe('losesAudio（変換で音が無くなるか）', () => {
+  const [video, audio] = [{ type: 'video' }, { type: 'audio' }]
+  it('音声が外れて、ほかに残らないなら true', () => expect(losesAudio([video], [audio])).toBe(true))
+  it('iPhone の空間オーディオのように、2本目の音声だけが外れるなら false', () => expect(losesAudio([video, audio], [audio])).toBe(false))
+  it('もともと音声が無い、または音声以外（小さな見本の画像など）だけが外れるなら false', () => {
+    expect(losesAudio([video], [])).toBe(false)
+    expect(losesAudio([video], [video])).toBe(false)
   })
 })

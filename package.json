@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "dev:storage": "node scripts/dev-storage.js",
+    "dev:ai": "node scripts/dev-ai.js",
     "dev:seed": "node scripts/dev-seed.js",
     "build": "prisma generate && next build",
     "start": "next start",
@@ -24,6 +25,7 @@
     "test:ci": "jest --ci --coverage --maxWorkers=2"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@auth/core": "^0.41.0",
     "@aws-sdk/client-s3": "^3.969.0",
     "@aws-sdk/s3-request-presigner": "^3.969.0",

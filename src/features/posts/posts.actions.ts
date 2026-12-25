@@ -3,9 +3,11 @@
 import { after } from 'next/server'
 import { redirect } from 'next/navigation'
 import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
-import type { FormState } from '@/lib/form-state'
+import { AppError } from '@/lib/errors'
+import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
+import { registerLightVideo } from './post-videos.service'
 import {
   addPostComment,
   cleanUpPostMedia,
@@ -63,6 +65,23 @@ export async function discardUnsavedMediaAction(urls: string[]): Promise<void> {
   } catch (err) {
     log.error('post.discardMedia', err, { userId: actor.id })
   }
+}
+
+/**
+ * 送り終えた軽い動画を、元の動画の再生用として登録する（管理者）。
+ * やり直しても直らない失敗（入力の誤り）だけ理由を返し、一時的な失敗は例外のまま投げる（画面がやり直す）。
+ */
+export async function registerLightVideoAction(url: string, lightUrl: string): Promise<FormState> {
+  const actor = await requireUser('/posts/videos')
+  try {
+    await registerLightVideo(actor, url, lightUrl)
+  } catch (err) {
+    if (err instanceof AppError) return { error: err.message }
+    log.error('post.lightVideo', err, { userId: actor.id })
+    throw err
+  }
+  refreshSite()
+  return EMPTY_FORM_STATE
 }
 
 export async function deletePostAction(id: string): Promise<void> {

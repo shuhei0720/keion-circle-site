@@ -124,11 +124,11 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
                   すべて外す
                 </button>
               </p>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '4px 12px' }}>
+              <div className="check-grid">
                 {members.map((member) => (
-                  <label key={member.id} style={{ display: 'block', padding: '3px 0' }}>
-                    <input type="checkbox" name="participantIds" value={member.id} checked={checked.has(member.id)} onChange={(event) => toggle(member.id, event.target.checked)} />{' '}
-                    {displayName(member)}
+                  <label key={member.id} className="check">
+                    <input type="checkbox" name="participantIds" value={member.id} checked={checked.has(member.id)} onChange={(event) => toggle(member.id, event.target.checked)} />
+                    <span>{displayName(member)}</span>
                   </label>
                 ))}
               </div>

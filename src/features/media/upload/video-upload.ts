@@ -4,11 +4,13 @@
 //   1. 動画を調べて、変換の方針を決める（video-plan.ts）
 //   2. 変換しながら、できた分から小分けで送る（メモリに全体を載せない。1時間の動画でも同じ動き）
 //   3. 変換できない端末・動画のときは、元の動画をそのまま小分けで送る
+//
+// 保存済みの動画を軽くするときも、読み込む元が URL になるだけで、同じ流れを使う（reconvertVideo）。
 import { PART_SIZE, PartAssembler } from './part-assembler'
 import { MAX_UPLOAD_PARTS } from '../media.logic'
 import { PartUploader, TOO_LARGE } from './part-uploader'
 import { UploadError, abortUpload, completeUpload, createUpload, type UploadTarget } from './upload-api'
-import { overallRatio, planVideo, type VideoPlan } from './video-plan'
+import { losesAudio, overallRatio, planVideo, type VideoPlan } from './video-plan'
 
 export type VideoUploadProgress = {
   /** いま何をしているか */
@@ -17,6 +19,8 @@ export type VideoUploadProgress = {
   ratio: number
   /** 送り終えた量（バイト） */
   sentBytes: number
+  /** 始めてから経った時間（秒） */
+  elapsed: number
 }
 
 export type VideoUploadResult = {
@@ -26,9 +30,20 @@ export type VideoUploadResult = {
   bytes: number
 }
 
-type Options = {
+type UploadOptions = {
   signal: AbortSignal
   onProgress?: (progress: VideoUploadProgress) => void
+}
+
+type Options = {
+  signal: AbortSignal
+  onProgress?: (progress: Omit<VideoUploadProgress, 'elapsed'>) => void
+}
+
+/** 進み具合の知らせに、始めてから経った時間を付ける（残り時間の目安を出すため） */
+function withElapsed({ signal, onProgress }: UploadOptions): Options {
+  const startedAt = Date.now()
+  return { signal, onProgress: (progress) => onProgress?.({ ...progress, elapsed: (Date.now() - startedAt) / 1000 }) }
 }
 
 type Meta = { width: number | null; height: number | null; duration: number | null; poster: string | null }
@@ -122,11 +137,38 @@ async function sendOriginal(file: File, options: Options): Promise<VideoUploadRe
   }
 }
 
-/** 変換しながら送る。変換できないと分かったら ConversionUnavailable を投げる */
-async function convertAndSend(file: File, options: Options): Promise<VideoUploadResult> {
+/** 読み込みの失敗。変換ライブラリを通ると理由が分からなくなるので、手元に控えておく */
+type ReadState = { failure: UploadError | null }
+
+/** 保存済みの動画を、URL から少しずつ読む */
+function remoteSource(mb: typeof import('mediabunny'), url: string, state: ReadState) {
+  return new mb.UrlSource(url, {
+    // 動画は大きいので、ブラウザの控え（キャッシュ）には残さない
+    requestInit: { cache: 'no-store' },
+    fetchFn: async (input, init) => {
+      const response = await fetch(input, init)
+      // 保存先の一時的な不調は、通信の途切れと同じように、間隔をあけてやり直す
+      if (response.status >= 500 || response.status === 429) throw new Error(`保存先の一時的な不調（${response.status}）`)
+      if (response.status === 403 || response.status === 404) state.failure = new UploadError('元の動画が、保存先に見つかりませんでした。')
+      return response
+    },
+    getRetryDelay: (attempts) => {
+      if (attempts < 6) return Math.min(30, 2 ** attempts)
+      state.failure = new UploadError('動画を読み込めませんでした。通信の状態を確かめて、もう一度お試しください。', { retryable: true })
+      return null
+    },
+  })
+}
+
+/**
+ * 変換しながら送る。変換できないと分かったら ConversionUnavailable を投げる
+ * @param from 端末で選んだファイルか、保存済みの動画の URL
+ */
+async function convertAndSend(from: File | string, options: Options): Promise<VideoUploadResult> {
   const { signal, onProgress } = options
   const mb = await import('mediabunny')
-  const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS })
+  const reading: ReadState = { failure: null }
+  const input = new mb.Input({ source: typeof from === 'string' ? remoteSource(mb, from, reading) : new mb.BlobSource(from), formats: mb.ALL_FORMATS })
   let target: UploadTarget | null = null
   try {
     const track = await input.getPrimaryVideoTrack().catch(() => null)
@@ -210,10 +252,12 @@ async function convertAndSend(file: File, options: Options): Promise<VideoUpload
       showWarnings: false,
     })
     if (!conversion.isValid) throw new ConversionUnavailable('変換の準備ができません')
-    // 音声が落とされる変換は行わない（音の無い動画を黙って作らない）
-    if (conversion.discardedTracks.some((d) => d.track.type === 'audio' && d.reason !== 'max_track_count_of_type_reached')) {
+    // 音の無い動画を、黙って作らない
+    if (losesAudio(conversion.utilizedTracks, conversion.discardedTracks.map((discarded) => discarded.track))) {
       throw new ConversionUnavailable('音声を引き継げません')
     }
+    // 準備の間に「やめる」を押されていたら、ここで止める
+    signal.throwIfAborted()
     conversion.onProgress = (progress) => {
       convertRatio = progress
       report()
@@ -238,7 +282,7 @@ async function convertAndSend(file: File, options: Options): Promise<VideoUpload
     return { url, converted: true, bytes: assembler.size }
   } catch (err) {
     if (target) await abortUpload(target)
-    throw err
+    throw reading.failure && !signal.aborted ? reading.failure : err
   } finally {
     input.dispose()
   }
@@ -248,7 +292,8 @@ async function convertAndSend(file: File, options: Options): Promise<VideoUpload
  * 動画を送る。まず変換して送ることを試し、変換できない端末・動画のときだけ元の動画をそのまま送る。
  * 通信の失敗や中止は、そのまま呼び出し元へ伝える（元の動画の送信に切り替えても同じ結果になるため）。
  */
-export async function uploadVideo(file: File, options: Options): Promise<VideoUploadResult> {
+export async function uploadVideo(file: File, uploadOptions: UploadOptions): Promise<VideoUploadResult> {
+  const options = withElapsed(uploadOptions)
   options.onProgress?.({ phase: 'checking', ratio: 0, sentBytes: 0 })
   try {
     return await convertAndSend(file, options)
@@ -256,5 +301,20 @@ export async function uploadVideo(file: File, options: Options): Promise<VideoUp
     if (options.signal.aborted || err instanceof UploadError) throw err
     // 変換の途中で起きた、通信以外の失敗（対応していない形式・端末の制限など）は、元の動画を送って救う
     return sendOriginal(file, options)
+  }
+}
+
+/**
+ * 保存済みの動画を読み込み、軽い形に変換して、新しい動画として送る（元の動画には触らない）。
+ * 新しく送るときと違い、変換できなければ何もしない（元の動画を送り直しても、軽くならないため）。
+ */
+export async function reconvertVideo(url: string, uploadOptions: UploadOptions): Promise<VideoUploadResult> {
+  const options = withElapsed(uploadOptions)
+  options.onProgress?.({ phase: 'checking', ratio: 0, sentBytes: 0 })
+  try {
+    return await convertAndSend(url, options)
+  } catch (err) {
+    if (options.signal.aborted || err instanceof UploadError) throw err
+    throw new UploadError('この動画は、いまの端末では軽くできませんでした（元の動画は、これまでどおり再生できます）。パソコンの Chrome で試すと、うまくいくことがあります。')
   }
 }

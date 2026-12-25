@@ -13,3 +13,10 @@ export type VideoInfo = {
   /** 長さ（秒） */
   duration: number | null
 }
+
+/** 軽くしたほうがよい、保存済みの動画 */
+export type HeavyVideo = {
+  url: string
+  /** 大きさ（バイト）。調べられなければ null */
+  bytes: number | null
+}

@@ -187,14 +187,41 @@ async function main() {
     const post = await prisma.post.create({
       data: {
         title: p.title,
-        content: reportBody([
-          '# 活動報告',
-          '',
-          `参加メンバー：${participants.map((u) => u.name).join('、')}`,
-          '',
-          '課題曲を通しで3回合わせました。サビ前のキメが揃ってきています。',
-          '次回はテンポを原曲に戻して合わせます。',
-        ]),
+        content: reportBody(
+          index % 2 === 0
+            ? // これまでの報告に多い書き方（見出しの絵文字・飾り線・地図の URL）。一覧の抜粋が崩れないかを、これで確かめる
+              [
+                p.title,
+                '',
+                '📅 日時',
+                `  ${new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long', timeZone: 'Asia/Tokyo' }).format(createdAt)}`,
+                '',
+                '📍 場所',
+                '  スタジオ（梅田）',
+                '  https://www.google.com/maps/search/?api=1&query=スタジオ（梅田）',
+                '',
+                '👥 参加メンバー',
+                `  ${participants.map((u) => u.name).join(' / ')}`,
+                '',
+                '━━━━━━━━━━━━━━━━━━━',
+                '📝 活動内容',
+                '',
+                '課題曲を通しで3回合わせました。サビ前のキメが揃ってきています。',
+                '',
+                '━━━━━━━━━━━━━━━━━━━',
+                '💭 次回に向けて',
+                '',
+                '次回はテンポを原曲に戻して合わせます。',
+              ]
+            : [
+                '# 活動報告',
+                '',
+                `参加メンバー：${participants.map((u) => u.name).join('、')}`,
+                '',
+                '課題曲を通しで3回合わせました。サビ前のキメが揃ってきています。',
+                '次回はテンポを原曲に戻して合わせます。',
+              ]
+        ),
         youtubeUrls: p.youtube,
         videoUrls: p.videos,
         images: p.images,

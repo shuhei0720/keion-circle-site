@@ -50,3 +50,37 @@ export async function clearRateLimit(keys: string[]): Promise<void> {
     log.error('rateLimit.clear', err)
   }
 }
+
+/**
+ * 1回ぶん使ってよいかを確かめて、同時に数える。どれか1つでも上限を超えたら false。
+ * 先に数えてから判定するので、同時にたくさん送られても上限を超えない（費用やメールの歯止めに使う）。
+ * 数えられないとき（データベースの不調など）は例外を投げる（歯止めの無いまま、進めないため）。
+ */
+export async function takeQuota(limits: { key: string; limit: number }[], windowMs: number, now: Date): Promise<boolean> {
+  const resetAt = new Date(now.getTime() + windowMs)
+  for (const { key, limit } of limits) {
+    const restarted = await prisma.rateLimit.updateMany({ where: { key, resetAt: { lte: now } }, data: { count: 1, resetAt } })
+    if (restarted.count > 0) continue
+    const created = await prisma.rateLimit.createMany({ data: [{ key, count: 1, resetAt }], skipDuplicates: true })
+    if (created.count > 0) continue
+    const { count } = await prisma.rateLimit.update({ where: { key }, data: { count: { increment: 1 } }, select: { count: true } })
+    if (count > limit) return false
+  }
+  return true
+}
+
+/**
+ * 同じことを2回しないための「早い者勝ち」の印を付ける。
+ * @returns 最初に呼んだときだけ true。2回目からは false
+ * 印を付けられないとき（データベースの不調など）は例外を投げる（確かめられないまま、2回目を実行しないため）。
+ */
+export async function claimOnce(key: string, now: Date): Promise<boolean> {
+  const { count } = await prisma.rateLimit.createMany({ data: [{ key, count: 1, resetAt: new Date(now.getTime() + 7 * DAY_MS) }], skipDuplicates: true })
+  return count === 1
+}
+
+/** claimOnce の印が、すでに付いているものを返す */
+export async function claimedKeys(keys: string[]): Promise<Set<string>> {
+  const rows = await prisma.rateLimit.findMany({ where: { key: { in: keys } }, select: { key: true } })
+  return new Set(rows.map((row) => row.key))
+}

@@ -43,6 +43,9 @@ async function globalSetup() {
  * 題名を E2E_PREFIX で始めるので、後始末（global-teardown.ts）で消える。
  */
 async function createSamples(prisma: PrismaClient): Promise<void> {
+  // AI に頼める回数は、サイト全体で1日の上限がある。繰り返しテストしても上限に達しないように、数え直す
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'assistant-site:' } } })
+
   const title = { startsWith: `${E2E_PREFIX}見本` }
   await prisma.poll.deleteMany({ where: { title } })
   await prisma.post.deleteMany({ where: { title } })

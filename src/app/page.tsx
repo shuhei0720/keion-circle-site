@@ -1,10 +1,13 @@
 import Link from 'next/link'
+import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
+import { exampleRequests } from '@/features/assistant/assistant.logic'
+import { AskBox } from '@/features/assistant/components/AskBox'
 import { buildHomeView, todoCount } from '@/features/home/home.logic'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
-import { listPosts } from '@/features/posts/posts.service'
+import { listPostEntries } from '@/features/posts/posts.service'
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
 import { listSchedules } from '@/features/schedule/schedule.service'
 
@@ -12,7 +15,7 @@ const HOME_POSTS = 3
 
 export default async function HomePage() {
   const user = await getCurrentUser()
-  const posts = (await listPosts({ perPage: HOME_POSTS })).items
+  const posts = (await listPostEntries({ perPage: HOME_POSTS })).items
 
   const recentPosts = (
     <>
@@ -48,6 +51,7 @@ export default async function HomePage() {
   return (
     <>
       <h1 className="page-title">ホーム</h1>
+      {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
 
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>
       {todoCount(todo) === 0 && <p>いま、やることはありません。</p>}

@@ -8,8 +8,9 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { keepExistingUserIds, listNotificationRecipients } from '@/features/members/members.service'
 import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { removePostImages, removeVideos } from '@/features/media/media.service'
-import { buildReportDraft, excerpt, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
+import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
+import { excerpt } from './post-digest'
+import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
 import {
   addLike,
   countPostsByMonth,
@@ -19,6 +20,7 @@ import {
   deletePostComment,
   filterUnusedMedia,
   findDraftPosts,
+  findNeighborPosts,
   findPostComment,
   findPostDetail,
   findPostForEdit,
@@ -28,7 +30,7 @@ import {
   removeLike,
   updatePost,
 } from './posts.repository'
-import type { MonthCount, PostDetail, PostSource, PostSummary } from './posts.types'
+import type { MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
 export const POSTS_PER_PAGE = 8
 
@@ -40,6 +42,20 @@ export async function listPosts(options: { month?: string | null; page?: number;
   const page = Number.isInteger(options.page) && options.page! > 0 ? options.page! : 1
   const { items, total } = await findPublishedPosts({ range: monthRange(options.month), skip: (page - 1) * perPage, take: perPage })
   return { items, total, page, pages: Math.max(1, Math.ceil(total / perPage)) }
+}
+
+/** 一覧の画面に出す活動報告。写真の無い報告には、動画の静止画を付ける */
+export async function listPostEntries(options: Parameters<typeof listPosts>[0] = {}): Promise<{ items: PostListItem[]; total: number; page: number; pages: number }> {
+  const result = await listPosts(options)
+  const videos = await listVideoInfos(result.items.flatMap((post) => (post.images.length === 0 ? post.videoUrls : [])))
+  const posters = new Map(videos.map((video) => [video.url, video.posterUrl]))
+  return {
+    ...result,
+    items: result.items.map((post) => ({
+      ...post,
+      posterUrls: post.images.length > 0 ? [] : post.videoUrls.map((url) => posters.get(url)).filter((url): url is string => Boolean(url)),
+    })),
+  }
 }
 
 export function listPostMonths(): Promise<MonthCount[]> {
@@ -59,6 +75,11 @@ export async function getPost(viewer: Actor | null, id: string): Promise<PostDet
   // 元の予定が削除されていたら、予定へのリンクを出さない（押した先が「見つかりません」にならないように）
   if (post.source && !(await findExistingSchedules([post.source])).has(scheduleKey(post.source))) return { ...post, source: null }
   return post
+}
+
+/** 読み終わったあとに開ける、前後の活動報告。下書きには出さない（公開した報告の並びに入っていないため） */
+export async function getPostNeighbors(post: PostDetail): Promise<PostNeighbors> {
+  return post.status === 'published' ? findNeighborPosts(post) : { older: null, newer: null }
 }
 
 export function listPostsOfMember(userId: string) {

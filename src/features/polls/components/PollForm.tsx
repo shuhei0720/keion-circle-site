@@ -105,12 +105,16 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
           <tr>
             <th scope="row">決まったら作る予定</th>
             <td>
-              <label style={{ marginRight: 16 }}>
-                <input type="radio" name="kind" value="activity" defaultChecked={defaults.kind === 'activity'} /> 活動（練習など）
-              </label>
-              <label>
-                <input type="radio" name="kind" value="event" defaultChecked={defaults.kind === 'event'} /> イベント（発表会など）
-              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 18 }}>
+                <label className="check">
+                  <input type="radio" name="kind" value="activity" defaultChecked={defaults.kind === 'activity'} />
+                  <span>活動（練習など）</span>
+                </label>
+                <label className="check">
+                  <input type="radio" name="kind" value="event" defaultChecked={defaults.kind === 'event'} />
+                  <span>イベント（発表会など）</span>
+                </label>
+              </div>
             </td>
           </tr>
           <tr>

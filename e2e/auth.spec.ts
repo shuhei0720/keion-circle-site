@@ -116,7 +116,9 @@ test.describe('新規登録', () => {
     await page.getByRole('button', { name: '登録を完了する' }).click()
     await expect(page).toHaveURL('/')
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
-    await expect(page.getByText(`${user.name} さん`)).toBeVisible()
+    // 登録した本人としてログインしている（メニューの名前は、スマホの幅では出さない）
+    await page.goto('/profile')
+    await expect(page.getByLabel('名前', { exact: true })).toHaveValue(user.name)
 
     // リンクは1回しか使えない（ログアウトが終わるのを待つ。待たずに移動すると、ブラウザがログアウトの送信を取り消すことがある）
     await page.getByRole('button', { name: 'ログアウト' }).click()
