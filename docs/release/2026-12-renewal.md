@@ -29,10 +29,11 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 
 ### 1.2 Cloudflare R2（動画の保存先）の設定
 
-新しいサイトは、長い動画を 8MB ずつに分けてブラウザから直接 R2 へ送る。R2 のバケットに次の設定が必要。
+新しいサイトは、長い動画を 8MB ずつに分けてブラウザから直接 R2 へ送る。
 
-1. Cloudflare ダッシュボード → R2 → 動画のバケット → Settings → **CORS Policy** を次の内容にする
-   （`AllowedOrigins` は実際のサイトの URL に合わせる）
+1. Cloudflare ダッシュボード → R2 → 動画のバケット → Settings → **CORS Policy** を確かめる。
+   必要なのは「サイトの URL から `PUT` で送れること」だけで、いまのサイトも同じ方法で動画を送っている。
+   **いまのサイトで動画をアップロードできているなら、変更は要らない**。設定の例:
 
    ```json
    [
@@ -40,13 +41,13 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
        "AllowedOrigins": ["https://bold-osaka-keion.fyi"],
        "AllowedMethods": ["GET", "HEAD", "PUT"],
        "AllowedHeaders": ["*"],
-       "ExposeHeaders": ["ETag"],
        "MaxAgeSeconds": 3600
      }
    ]
    ```
 
-   `ExposeHeaders` の `ETag` が無いと、動画のアップロードが必ず失敗する（分けて送った部品の受領番号を読めないため）。
+   - `ExposeHeaders`（`ETag` の公開）は要らない。分けて送った部品の受領番号は、サーバーが R2 に問い合わせて集める
+   - `AllowedOrigins` に無い URL（Vercel のプレビューなど）からは、動画を送れない
 
 2. 同じ画面の **Object lifecycle rules** に「未完了のマルチパートアップロードを 1日で破棄」を追加する
    （Abort incomplete multipart uploads: 1 day）。途中でやめたアップロードの残りが自動で消える
@@ -185,7 +186,7 @@ Supabase は、データベースのテーブルを「公開 API」としても�
 | 自分の別のメールアドレスで新規登録する → メールが届く → リンクからパスワードを決める → ログインした状態になる。確認したら、ユーザー管理から削除する | 新規登録 |
 | 「パスワードを忘れたとき」からメールが届き、新しいパスワードでログインできる（試すなら、上で作った確認用の登録で） | ログイン |
 
-動画のアップロードが失敗する場合は、まず 1.2 の CORS の設定（とくに `ETag`）を確かめる。
+動画のアップロードが失敗する場合は、まず 1.2 の CORS の設定（`AllowedOrigins` にサイトの URL があるか、`AllowedMethods` に `PUT` があるか）を確かめる。
 
 ## 6. 元に戻す方法
 

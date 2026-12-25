@@ -33,7 +33,7 @@ export default defineConfig({
       },
       {
         name: 'Mobile Chrome',
-        use: { ...devices['Pixel 5'] },
+        use: { ...devices['Pixel 5'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
       },
     ] : []),
   ],
