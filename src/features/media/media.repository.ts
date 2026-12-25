@@ -39,6 +39,12 @@ export async function upsertVideoAsset(asset: {
   await prisma.videoAsset.upsert({ where: { url: asset.url }, update: data, create: { url: asset.url, ...data } })
 }
 
+/** 再生用に変換した動画の URL（無ければ null） */
+export async function findPlayUrl(url: string): Promise<string | null> {
+  const asset = await prisma.videoAsset.findUnique({ where: { url }, select: { playUrl: true } })
+  return asset?.playUrl ?? null
+}
+
 export async function deleteVideoAsset(url: string): Promise<void> {
   await prisma.videoAsset.deleteMany({ where: { url } })
 }

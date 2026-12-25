@@ -22,6 +22,7 @@ import {
   buildVideoKey,
   checkUploadedParts,
   cleanVideoMeta,
+  deletableVideoKeys,
   isJpeg,
   isVideoKey,
   posterKeyOf,
@@ -29,7 +30,7 @@ import {
   videoContentType,
   videoExtensionOf,
 } from './media.logic'
-import { deleteVideoAsset, findVideoInfos, upsertVideoAsset } from './media.repository'
+import { deleteVideoAsset, findPlayUrl, findVideoInfos, upsertVideoAsset } from './media.repository'
 import type { VideoInfo } from './media.types'
 
 const MAX_POSTER_BYTES = 400 * 1024
@@ -123,11 +124,12 @@ export async function abortVideoUpload(actor: Actor, key: unknown, uploadId: unk
  */
 export async function removeVideos(urls: string[]): Promise<void> {
   for (const url of urls) {
-    const key = videoKeyOf(url)
-    if (!key || !isVideoKey(key)) continue
     try {
-      await deleteVideoObject(key)
-      await deleteVideoObject(posterKeyOf(key))
+      // 元の動画に加えて、再生用に変換したもの（scripts/optimize-videos.js が作る）も消す
+      const playUrl = await findPlayUrl(url)
+      for (const key of deletableVideoKeys([videoKeyOf(url), playUrl ? videoKeyOf(playUrl) : null])) {
+        await deleteVideoObject(key)
+      }
       await deleteVideoAsset(url)
     } catch (err) {
       log.error('media.removeVideo', err)

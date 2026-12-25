@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: 'html',
   timeout: 30000,
   globalSetup: './e2e/global-setup.ts',
+  globalTeardown: './e2e/global-teardown.ts',
   use: {
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',

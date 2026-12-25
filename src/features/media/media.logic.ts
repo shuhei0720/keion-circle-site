@@ -73,6 +73,22 @@ export function posterKeyOf(videoKey: string): string {
   return videoKey.replace(/\.[a-z0-9]+$/, '-poster.jpg')
 }
 
+
+/**
+ * 動画を1本消すときに、保存先から消すファイルの一覧（動画本体と静止画）。
+ * このサイトの決まりで名前を付けたファイルだけを対象にし、それ以外（古い形式の名前など）には触らない。
+ * @param keys 元の動画と、再生用に変換した動画の保存名（無ければ null）
+ */
+export function deletableVideoKeys(keys: (string | null | undefined)[]): string[] {
+  const result = new Set<string>()
+  for (const key of keys) {
+    if (!isVideoKey(key)) continue
+    result.add(key)
+    result.add(posterKeyOf(key))
+  }
+  return [...result]
+}
+
 /** 1パートの大きさ（8MiB）と、送れるパート数の上限（8GiB ぶん） */
 export const UPLOAD_PART_BYTES = 8 * 1024 * 1024
 export const MAX_UPLOAD_PARTS = 1024

@@ -93,7 +93,7 @@ describe('日程の確定', () => {
 
     const created = await prisma.activitySchedule.findUniqueOrThrow({ where: { id: schedule.id }, include: { participants: true } })
     expect(created.title).toBe('結合テストの日程調整')
-    expect(created.date.toISOString()).toBe('2027-03-13T19:00:00.000Z')
+    expect(created.date?.toISOString()).toBe('2027-03-13T19:00:00.000Z')
     expect(created.location).toBe('スタジオ梅田')
     expect(created.userId).toBe(owner.id)
     const statusOf = (userId: string) => created.participants.find((p) => p.userId === userId)?.status

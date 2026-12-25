@@ -3,6 +3,7 @@ import {
   buildVideoKey,
   checkUploadedParts,
   cleanVideoMeta,
+  deletableVideoKeys,
   fitWithin,
   formatBytes,
   formatDuration,
@@ -143,5 +144,33 @@ describe('cleanVideoMeta', () => {
     expect(cleanVideoMeta({ width: '1280', height: 720, duration: -1 })).toEqual({ width: null, height: null, duration: null })
     expect(cleanVideoMeta({ width: 1e9, height: 720, duration: NaN })).toEqual({ width: null, height: null, duration: null })
     expect(cleanVideoMeta({})).toEqual({ width: null, height: null, duration: null })
+  })
+})
+
+describe('deletableVideoKeys', () => {
+  const original = 'videos/1766620800000-abcdefgh.mp4'
+  const optimized = 'videos/1766620900000-ijklmnop.mp4'
+
+  it('動画本体と、その静止画を消す対象にする', () => {
+    expect(deletableVideoKeys([original])).toEqual([original, 'videos/1766620800000-abcdefgh-poster.jpg'])
+  })
+
+  it('再生用に変換した動画があれば、それと静止画も対象にする', () => {
+    expect(deletableVideoKeys([original, optimized])).toEqual([
+      original,
+      'videos/1766620800000-abcdefgh-poster.jpg',
+      optimized,
+      'videos/1766620900000-ijklmnop-poster.jpg',
+    ])
+  })
+
+  it('このサイトの決まりで付けた名前でないもの（古い形式・ほかのフォルダ・さかのぼる指定）には触らない', () => {
+    expect(deletableVideoKeys(['videos/live-a.mp4', 'avatars/x.jpg', 'videos/../secret.mp4', null, undefined])).toEqual([])
+    // 元の動画が古い名前でも、変換したものだけは消す
+    expect(deletableVideoKeys(['videos/live-a.mp4', optimized])).toEqual([optimized, 'videos/1766620900000-ijklmnop-poster.jpg'])
+  })
+
+  it('同じものが重なっても、1回だけにする', () => {
+    expect(deletableVideoKeys([original, original])).toHaveLength(2)
   })
 })

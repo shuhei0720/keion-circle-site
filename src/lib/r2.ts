@@ -10,6 +10,10 @@ export const r2Client = new S3Client({
   region: 'auto', // R2 は 'auto' を使う
   endpoint: endpointOverride || `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
   forcePathStyle: Boolean(endpointOverride),
+  // チェックサムは、必須の操作でだけ付ける。
+  // 既定のままだと、署名つき URL に「空データのチェックサム」が埋め込まれ、ブラウザから送る中身と合わなくなる
+  requestChecksumCalculation: 'WHEN_REQUIRED',
+  responseChecksumValidation: 'WHEN_REQUIRED',
   credentials: {
     accessKeyId: process.env.R2_ACCESS_KEY_ID!,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
