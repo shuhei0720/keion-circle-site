@@ -18,7 +18,7 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
   const error = role.error ?? mail.error ?? removal.error
   const keepNote = user.postCount > 0 ? `\n\nこの人が書いた活動報告 ${user.postCount}件は消さずに、あなたの投稿として残します。` : ''
   return (
-    <li style={{ padding: '10px 0' }}>
+    <li>
       <div>
         <strong>
           <Link href={`/users/${user.id}`}>{name}</Link>

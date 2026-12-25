@@ -10,13 +10,13 @@ export const metadata: Metadata = {
     icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],
     apple: [{ url: '/apple-touch-icon.svg', sizes: '180x180', type: 'image/svg+xml' }],
   },
-  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'BOLD軽音' },
+  appleWebApp: { capable: true, statusBarStyle: 'black', title: 'BOLD軽音' },
 }
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#222222',
+  themeColor: '#1b1440',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

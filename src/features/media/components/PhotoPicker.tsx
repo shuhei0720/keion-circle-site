@@ -62,13 +62,13 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
       {urls.length > 0 && (
         <ul className="photo-grid" style={{ listStyle: 'none', padding: 0 }}>
           {urls.map((url, index) => (
-            <li key={url} style={{ position: 'relative', aspectRatio: '1 / 1', border: '1px solid #999', background: '#eee' }}>
+            <li key={url} style={{ position: 'relative', aspectRatio: '1 / 1', border: '1px solid var(--rule)', borderRadius: 8, overflow: 'hidden', background: 'var(--shade)' }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={url} alt={`写真 ${index + 1}`} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               <button
                 type="button"
                 className="btn btn-small"
-                style={{ position: 'absolute', right: 2, bottom: 2 }}
+                style={{ position: 'absolute', right: 4, bottom: 4, background: 'rgba(20, 12, 50, 0.85)' }}
                 onClick={() => remove(url)}
                 aria-label={`写真 ${index + 1} を外す`}
               >

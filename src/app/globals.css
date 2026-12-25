@@ -1,40 +1,57 @@
 @import "tailwindcss";
 
 /*
- * 見た目の方針: 昔のブログ。
- * 白い紙・黒い文字・青い下線つきリンク・細い罫線だけで組む。
- * 角丸・影・グラデーション・動きの演出は使わない。装飾が要るときは罫線と記号（■ ・ ｜）で足す。
+ * 見た目の方針: 元のサイトの配色を引き継ぐ。
+ * 濃い紺〜紫の背景・白い文字・水色のリンク・角丸の枠で組む。
+ * 光る演出・動き・グラデーションの文字・ぼかしは使わない（読みやすさと軽さを優先する）。
  */
 
 :root {
-  --ink: #222222;
-  --ink-soft: #555555;
-  --ink-faint: #777777;
-  --paper: #ffffff;
-  --desk: #e9e7e0;
-  --rule: #bbbbbb;
-  --rule-soft: #dddddd;
-  --shade: #f3f2ed;
-  --link: #0b3d91;
-  --link-visited: #5a2d82;
-  --link-hover: #c0392b;
-  --accent: #9e2a22;
-  --ok-bg: #e3f1dd;
-  --maybe-bg: #fbf3cf;
-  --no-bg: #eeeeee;
-  --note-bg: #fffbe0;
-  --note-rule: #d4b94e;
-  --error-bg: #fdeaea;
-  --error-rule: #c0392b;
+  /* 入力欄・日付の選択・スクロールバーなど、ブラウザが描く部品も暗い配色にする */
+  color-scheme: dark;
+  --ink: #f4f1fb;
+  --ink-soft: #d5cfea;
+  --ink-faint: #c4bde0;
+  --desk: #1b1440;
+  --rule: rgba(255, 255, 255, 0.24);
+  --rule-soft: rgba(255, 255, 255, 0.15);
+  --shade: rgba(255, 255, 255, 0.08);
+  --card: rgba(255, 255, 255, 0.09);
+  --card-rule: rgba(255, 255, 255, 0.18);
+  --field: rgba(10, 6, 30, 0.55);
+  --field-rule: rgba(255, 255, 255, 0.38);
+  --link: #a9c8ff;
+  --link-visited: #cdb8ff;
+  --link-hover: #ffc4dd;
+  --accent: #d9a8ff;
+  --mark: #c084fc;
+  --primary: #7c4ddb;
+  --primary-hover: #6a3fc6;
+  --primary-rule: #a07ef0;
+  --ok-bg: #1e5a3a;
+  --ok-on: #1e6a42;
+  --ok-ring: #7ee2a8;
+  --maybe-bg: #6a5413;
+  --maybe-on: #7a6113;
+  --maybe-ring: #f5d76a;
+  --no-bg: #3b3560;
+  --no-on: #4a4470;
+  --no-ring: #cfc9ea;
+  --note-bg: rgba(250, 204, 21, 0.13);
+  --note-rule: #d6b540;
+  --error-bg: #5a1f2b;
+  --error-rule: #ff9c92;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    background: var(--desk);
   }
 
   body {
-    background: var(--desk);
+    background: linear-gradient(150deg, #0f172a 0%, #34186a 40%, #4c1d95 60%, #1a1338 100%);
+    min-height: 100vh;
     color: var(--ink);
     font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, "Yu Gothic", "MS PGothic", sans-serif;
     font-size: 15px;
@@ -73,8 +90,10 @@
   input[type="search"],
   select,
   textarea {
-    border: 1px solid #888888;
-    background: #ffffff;
+    border: 1px solid var(--field-rule);
+    background: var(--field);
+    color: var(--ink);
+    border-radius: 8px;
     padding: 6px 8px;
     max-width: 100%;
   }
@@ -86,7 +105,7 @@
 
   hr {
     border: 0;
-    border-top: 1px dotted var(--ink-faint);
+    border-top: 1px solid var(--rule);
     margin: 20px 0;
   }
 }
@@ -96,18 +115,15 @@
   .site {
     max-width: 980px;
     margin: 0 auto;
-    background: var(--paper);
-    border-left: 1px solid var(--rule);
-    border-right: 1px solid var(--rule);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
   }
 
   .site-header {
-    border-top: 6px solid var(--ink);
-    border-bottom: 1px solid var(--ink);
-    padding: 16px 16px 10px;
+    border-bottom: 1px solid var(--card-rule);
+    background: rgba(255, 255, 255, 0.05);
+    padding: 16px 16px 12px;
   }
 
   .site-title {
@@ -119,7 +135,7 @@
 
   .site-title a,
   .site-title a:visited {
-    color: var(--ink);
+    color: #ffffff;
     text-decoration: none;
   }
 
@@ -129,8 +145,8 @@
   }
 
   .site-nav {
-    background: var(--shade);
-    border-bottom: 1px solid var(--rule);
+    background: rgba(12, 8, 36, 0.5);
+    border-bottom: 1px solid var(--rule-soft);
     padding: 0 6px;
     display: flex;
     flex-wrap: wrap;
@@ -143,16 +159,25 @@
     display: inline-block;
     padding: 9px 10px;
     white-space: nowrap;
+    color: #e6e0fa;
+    text-decoration: none;
   }
 
   .site-nav a:visited {
-    color: var(--link);
+    color: #e6e0fa;
+  }
+
+  .site-nav a:hover,
+  .site-nav .linklike:hover {
+    color: #ffffff;
+    text-decoration: underline;
   }
 
   .site-nav a[aria-current="page"] {
-    color: var(--ink);
+    color: #ffffff;
     font-weight: bold;
     text-decoration: none;
+    box-shadow: inset 0 -3px 0 var(--mark);
   }
 
   .site-nav .who {
@@ -182,7 +207,7 @@
   }
 
   .site-footer {
-    border-top: 1px solid var(--ink);
+    border-top: 1px solid var(--card-rule);
     padding: 12px 16px 20px;
     font-size: 12px;
     color: var(--ink-soft);
@@ -190,11 +215,6 @@
   }
 
   @media (max-width: 760px) {
-    .site {
-      border-left: 0;
-      border-right: 0;
-    }
-
     .site-title {
       font-size: 22px;
     }
@@ -213,39 +233,44 @@
 
   /* ---------- 見出し ---------- */
   .page-title {
-    font-size: 19px;
+    font-size: 22px;
     font-weight: bold;
     line-height: 1.4;
-    border-left: 8px solid var(--ink);
-    border-bottom: 1px solid var(--ink);
-    padding: 3px 10px;
+    color: #ffffff;
     margin-bottom: 16px;
   }
 
   .section-title {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: bold;
-    border-bottom: 1px dotted var(--ink-faint);
-    padding-bottom: 2px;
-    margin: 28px 0 10px;
+    color: #ffffff;
+    margin: 30px 0 10px;
   }
 
   .section-title::before {
-    content: "■ ";
-    color: var(--accent);
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 1em;
+    background: var(--mark);
+    margin-right: 8px;
+    vertical-align: -2px;
+    border-radius: 3px;
   }
 
   /* ---------- サイドバー ---------- */
   .side-box {
     margin-bottom: 22px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
   }
 
   .side-box > h2 {
-    font-size: 13px;
+    font-size: 15px;
     font-weight: bold;
-    background: var(--ink);
     color: #ffffff;
-    padding: 3px 8px;
     margin-bottom: 6px;
   }
 
@@ -262,7 +287,11 @@
 
   /* ---------- 記事（活動報告など） ---------- */
   .entry {
-    margin-bottom: 36px;
+    margin-bottom: 24px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
   }
 
   .entry-date {
@@ -274,15 +303,12 @@
     font-size: 19px;
     font-weight: bold;
     line-height: 1.4;
-    border-left: 6px solid var(--accent);
-    border-bottom: 1px solid var(--rule);
-    padding: 0 0 3px 10px;
     margin: 2px 0 10px;
   }
 
   .entry-title a,
   .entry-title a:visited {
-    color: var(--ink);
+    color: #ffffff;
     text-decoration: none;
   }
 
@@ -298,8 +324,8 @@
 
   .entry-footer {
     margin-top: 12px;
-    padding-top: 5px;
-    border-top: 1px dotted var(--ink-faint);
+    padding-top: 8px;
+    border-top: 1px solid var(--rule-soft);
     font-size: 13px;
     color: var(--ink-soft);
     text-align: right;
@@ -323,6 +349,14 @@
 
   .line-list > li:first-child {
     border-top: 1px dotted var(--rule);
+  }
+
+  .main .line-list > li {
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 10px;
   }
 
   .dot-list > li {
@@ -357,7 +391,7 @@
 
   .grid-table th,
   .grid-table td {
-    border: 1px solid #999999;
+    border: 1px solid var(--rule);
     padding: 5px 8px;
     vertical-align: middle;
   }
@@ -385,7 +419,7 @@
 
   .cell-no {
     background: var(--no-bg);
-    color: var(--ink-faint);
+    color: var(--no-ring);
   }
 
   .cell-best {
@@ -401,7 +435,7 @@
 
   .form-table th,
   .form-table td {
-    border: 1px solid #999999;
+    border: 1px solid var(--rule);
     padding: 8px 10px;
     vertical-align: top;
     text-align: left;
@@ -456,9 +490,10 @@
   /* ---------- ボタン ---------- */
   .btn {
     display: inline-block;
-    border: 1px solid #777777;
-    background: #f0f0f0;
-    color: var(--ink);
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
     padding: 7px 16px;
     font-size: 15px;
     line-height: 1.5;
@@ -469,30 +504,30 @@
   }
 
   a.btn:visited {
-    color: var(--ink);
+    color: #ffffff;
   }
 
   .btn:hover {
-    background: #e2e2e2;
-    color: var(--ink);
+    background: rgba(255, 255, 255, 0.2);
+    color: #ffffff;
   }
 
   .btn:disabled {
-    color: #999999;
+    color: #a39cc0;
     cursor: default;
-    background: #f6f6f6;
+    background: rgba(255, 255, 255, 0.05);
   }
 
   .btn-primary,
   a.btn-primary:visited {
-    background: var(--link);
-    border-color: #082c69;
+    background: var(--primary);
+    border-color: var(--primary-rule);
     color: #ffffff;
     font-weight: bold;
   }
 
   .btn-primary:hover {
-    background: #082c69;
+    background: var(--primary-hover);
     color: #ffffff;
   }
 
@@ -503,15 +538,15 @@
   }
 
   .btn-on {
-    background: var(--ink);
-    border-color: var(--ink);
-    color: #ffffff;
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #24194f;
     font-weight: bold;
   }
 
   .btn-on:hover {
-    background: var(--ink);
-    color: #ffffff;
+    background: #ffffff;
+    color: #24194f;
   }
 
   /* リンクに見えるボタン（フォームの送信をリンクの見た目で置く） */
@@ -531,7 +566,7 @@
   }
 
   .linklike.danger {
-    color: var(--accent);
+    color: #ffb0a8;
   }
 
   .button-row {
@@ -564,9 +599,18 @@
     justify-content: center;
     min-width: 46px;
     min-height: 42px;
-    border: 1px solid #777777;
-    background: #ffffff;
+    border: 1px solid var(--field-rule);
+    background: var(--shade);
+    color: #ffffff;
     font-size: 18px;
+  }
+
+  .choice .opt:first-child label {
+    border-radius: 10px 0 0 10px;
+  }
+
+  .choice .opt:last-child label {
+    border-radius: 0 10px 10px 0;
   }
 
   .choice input {
@@ -585,21 +629,21 @@
   }
 
   .choice input:checked + label.yes {
-    background: var(--ok-bg);
+    background: var(--ok-on);
     font-weight: bold;
-    box-shadow: inset 0 0 0 2px #4b8a3a;
+    box-shadow: inset 0 0 0 2px var(--ok-ring);
   }
 
   .choice input:checked + label.maybe {
-    background: var(--maybe-bg);
+    background: var(--maybe-on);
     font-weight: bold;
-    box-shadow: inset 0 0 0 2px #b8962a;
+    box-shadow: inset 0 0 0 2px var(--maybe-ring);
   }
 
   .choice input:checked + label.no {
-    background: var(--no-bg);
+    background: var(--no-on);
     font-weight: bold;
-    box-shadow: inset 0 0 0 2px #666666;
+    box-shadow: inset 0 0 0 2px var(--no-ring);
   }
 
   /* 出欠の回答ボタン（押すとすぐ送信される。いまの回答は色つきで示す） */
@@ -611,11 +655,11 @@
   .att button {
     min-width: 76px;
     min-height: 42px;
-    border: 1px solid #777777;
+    border: 1px solid var(--field-rule);
     margin-left: -1px;
     padding: 4px 10px;
-    background: #ffffff;
-    color: var(--ink);
+    background: var(--shade);
+    color: #ffffff;
     font: inherit;
     font-size: 15px;
     cursor: pointer;
@@ -623,14 +667,19 @@
 
   .att button:first-child {
     margin-left: 0;
+    border-radius: 10px 0 0 10px;
+  }
+
+  .att button:last-child {
+    border-radius: 0 10px 10px 0;
   }
 
   .att button:hover {
-    background: var(--shade);
+    background: rgba(255, 255, 255, 0.16);
   }
 
   .att button:disabled {
-    color: #999999;
+    color: #a39cc0;
     cursor: default;
   }
 
@@ -640,23 +689,24 @@
   }
 
   .att button.on.yes {
-    background: var(--ok-bg);
-    box-shadow: inset 0 0 0 2px #4b8a3a;
+    background: var(--ok-on);
+    box-shadow: inset 0 0 0 2px var(--ok-ring);
   }
 
   .att button.on.maybe {
-    background: var(--maybe-bg);
-    box-shadow: inset 0 0 0 2px #b8962a;
+    background: var(--maybe-on);
+    box-shadow: inset 0 0 0 2px var(--maybe-ring);
   }
 
   .att button.on.no {
-    background: var(--no-bg);
-    box-shadow: inset 0 0 0 2px #666666;
+    background: var(--no-on);
+    box-shadow: inset 0 0 0 2px var(--no-ring);
   }
 
   /* ---------- お知らせ枠 ---------- */
   .note {
     border: 1px solid var(--note-rule);
+    border-radius: 12px;
     background: var(--note-bg);
     padding: 8px 12px;
     margin-bottom: 16px;
@@ -664,6 +714,7 @@
 
   .note-error {
     border: 1px solid var(--error-rule);
+    border-radius: 12px;
     background: var(--error-bg);
     padding: 8px 12px;
     margin-bottom: 16px;
@@ -671,6 +722,7 @@
 
   .note-plain {
     border: 1px solid var(--rule);
+    border-radius: 12px;
     background: var(--shade);
     padding: 8px 12px;
     margin-bottom: 16px;
@@ -703,15 +755,15 @@
   }
 
   .calendar .sun {
-    color: #b03030;
+    color: #ffa3a3;
   }
 
   .calendar .sat {
-    color: #2f55a4;
+    color: #a9c8ff;
   }
 
   .calendar .today {
-    background: var(--note-bg);
+    background: rgba(250, 204, 21, 0.24);
     font-weight: bold;
   }
 
@@ -734,7 +786,8 @@
     display: block;
     aspect-ratio: 1 / 1;
     background: var(--shade);
-    border: 1px solid var(--rule);
+    border: 1px solid var(--card-rule);
+    border-radius: 8px;
     overflow: hidden;
   }
 
@@ -750,7 +803,8 @@
     max-width: 640px;
     aspect-ratio: 16 / 9;
     background: #111111;
-    border: 1px solid var(--ink);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 12px;
     margin: 12px 0;
     overflow: hidden;
   }
@@ -795,6 +849,7 @@
   .avatar {
     display: inline-block;
     border: 1px solid var(--rule);
+    border-radius: 50%;
     background: var(--shade);
     object-fit: cover;
     vertical-align: middle;
@@ -804,13 +859,15 @@
     display: block;
     width: 100%;
     height: 14px;
-    border: 1px solid #777777;
-    background: #ffffff;
-    accent-color: var(--link);
+    border: 1px solid var(--field-rule);
+    border-radius: 7px;
+    background: var(--field);
+    accent-color: var(--mark);
+    overflow: hidden;
   }
 
   .progress > div {
     height: 100%;
-    background: var(--link);
+    background: var(--mark);
   }
 }

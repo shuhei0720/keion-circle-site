@@ -9,7 +9,7 @@ export function Avatar({ url, name, size = 32 }: { url: string | null; name: str
       <span
         className="avatar"
         aria-hidden="true"
-        style={{ width: size, height: size, lineHeight: `${size - 2}px`, textAlign: 'center', fontSize: Math.round(size * 0.45), color: '#777' }}
+        style={{ width: size, height: size, lineHeight: `${size - 2}px`, textAlign: 'center', fontSize: Math.round(size * 0.45), color: 'var(--ink-soft)' }}
       >
         {label.slice(0, 1)}
       </span>

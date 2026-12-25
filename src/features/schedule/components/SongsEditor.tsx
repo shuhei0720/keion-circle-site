@@ -52,7 +52,7 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
         </p>
       )}
       {songs.map((song, index) => (
-        <fieldset key={song.key} style={{ border: '1px solid #bbb', padding: '8px 10px', marginBottom: 10 }}>
+        <fieldset key={song.key} style={{ border: '1px solid var(--rule)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
           <legend style={{ padding: '0 6px', fontWeight: 'bold' }}>課題曲 {index + 1}</legend>
           <label className="hint" htmlFor={`song-title-${song.key}`}>
             曲名

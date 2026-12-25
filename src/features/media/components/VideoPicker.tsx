@@ -141,7 +141,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
           {existing.map((video, index) => (
             <li key={video.url}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {video.posterUrl && <img src={video.posterUrl} alt="" width={96} loading="lazy" style={{ verticalAlign: 'middle', marginRight: 8, border: '1px solid #999' }} />}
+              {video.posterUrl && <img src={video.posterUrl} alt="" width={96} loading="lazy" style={{ verticalAlign: 'middle', marginRight: 8, border: '1px solid var(--rule)', borderRadius: 6 }} />}
               登録済みの動画 {index + 1}
               <span className="sep">|</span>
               <button type="button" className="linklike danger" onClick={() => setExisting((current) => current.filter((v) => v.url !== video.url))}>
