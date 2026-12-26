@@ -79,7 +79,7 @@ export function AskForm({ text, onText, input, ready, busy, attachable, tray, se
     // 変換を確定する Enter では送らない（Mac の Safari は、確定の Enter を keyCode 229 で知らせる）。スマホの Enter は改行のままにする
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229 || !window.matchMedia('(pointer: fine)').matches) return
     event.preventDefault()
-    void submit()
+    event.currentTarget.form?.requestSubmit()
   }
 
   return (

@@ -207,9 +207,15 @@ test('iPhone でなければ、選ばずに閉じても何も出ない', async (
   await loginAsAdminRole(page)
   await page.goto('/assistant')
   const input = page.getByLabel('写真・動画', { exact: true })
-  await page.waitForLoadState('networkidle')
-  await (isMobile ? input.tap() : input.click())
+  const mark = () => page.evaluate(() => sessionStorage.getItem('bold-picking:写真・動画'))
+  // 欄が動いていることを、選んでいる間だけ付く印で確かめる。
+  // filechooser を待たないと、画面の無いブラウザは選ぶ画面をすぐに閉じ、印も消える
+  await expect(async () => {
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 5_000 }), isMobile ? input.tap() : input.click()])
+    expect(await mark()).toBe('/assistant')
+  }).toPass()
   await input.dispatchEvent('cancel')
+  expect(await mark()).toBeNull()
   await expect(page.getByText(/届くのを待っています|届いていません/)).toHaveCount(0)
 })
 
@@ -227,6 +233,7 @@ test.describe('iPhone で写真を選ぶ', () => {
       const [first] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
       expect(first.isMultiple()).toBe(true)
       await expect(waiting).toBeVisible()
+      await expect(waiting).toContainText('新しいタブで')
       // iPhone は、取り寄せに失敗したときも、選ぶのをやめたときと同じ知らせを出す
       await input.dispatchEvent('cancel')
       await expect(waiting).toBeHidden()

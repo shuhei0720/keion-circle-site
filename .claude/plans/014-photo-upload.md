@@ -22,7 +22,7 @@ iPhone で写真を選んだあと、いま何が起きているかと、届か�
 
 ## 3. 詳細設計
 
-- `src/features/media/components/FileInput.tsx`（新規） — 写真・動画を選ぶ欄。待っている間・届かなかったとき・読み込み直されたときの文を出す。待ちと「届いていません」は iPhone だけに出す（パソコンでは、やめたことが自分で分かる。iPad はパソコンと見分けられないので出ない）。前の結果が返るまで iPhone は選ぶ画面をもう一度開かないので、待っても出ないときは読み込み直してもらう
+- `src/features/media/components/FileInput.tsx`（新規） — 写真・動画を選ぶ欄。待っている間・届かなかったとき・読み込み直されたときの文を出す。待ちと「届いていません」は iPhone だけに出す（パソコンでは、やめたことが自分で分かる。iPad はパソコンと見分けられないので出ない）。前の結果が返るまで、iPhone は同じタブで選ぶ画面をもう一度開かない。読み込み直しても待ちはタブに残る（WebKit の公開コードによる。実機では確かめていない）ので、待っても出ないときは新しいタブで選んでもらう
 - `src/features/media/components/useIsIPhone.ts`（新規） — iPhone かの判定。動画の説明（`IPhoneVideoNote`）と同じものを使うために分ける
 - `src/features/media/components/picking-mark.ts`（新規） — 選んでいる間だけ付ける印（`sessionStorage`）。自分でページを離れたときは消す
 - 選ぶ欄の4か所（活動報告の写真と動画・AI・アイコン）を `FileInput` に替える
