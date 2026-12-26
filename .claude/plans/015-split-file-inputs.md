@@ -32,7 +32,7 @@ AI の画面の「写真・動画」の欄を、「写真」と「動画」の2�
 - `src/features/media/components/FileInput.tsx` — 1つの欄で両方は選ばせないことを、型（`noun`）と説明に残す。届かなかったときの案内に、選ぶ画面がひとりでに閉じるまで待つことを足す
 - `src/features/media/media.logic.ts` — 写真か動画かの見分け。写真の欄で選んだ種類の分からないものを、動画として YouTube に送らない
 - `src/app/styles/assistant.css` — 2つの欄の間を空ける
-- `scripts/iphone/`・`.github/workflows/iphone.yml`（新規） — GitHub の Mac で iPhone のシミュレータを動かし、写真を選んでサイトに届くかを調べる
+- `scripts/iphone/`・`.github/workflows/iphone.yml`（新規） — GitHub の Mac で iPhone のシミュレータを動かし、写真を選んでサイトに届くかを調べる。`probe.js` は欄の形ごとの比べ、`site.js` はサイト本体での通し（ログイン・AI の画面・活動報告・アイコン）
 - `src/features/assistant/assistant.prompt.ts` — AI が案内する欄の名前を直す
 - `scripts/lib/guide-scenes.js` と使い方のページの動画 — 新しい画面で撮り直す
 

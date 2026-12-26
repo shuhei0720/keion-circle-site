@@ -1,12 +1,13 @@
 name: iPhone
 
-# 本物の iPhone と同じ Safari と写真アプリ（シミュレータ）で、写真を選ぶところまで確かめる。
+# 本物の iPhone と同じ Safari と写真アプリ（シミュレータ）で確かめる。自動テスト（Playwright）では、写真アプリを通れない。
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/iphone.yml'
       - 'scripts/iphone/**'
+      - 'src/features/media/**'
 
 permissions:
   contents: read
@@ -16,21 +17,68 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  probe:
-    name: Photo picker (iPhone simulator)
+  simulator:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Photo picker (iPhone simulator)
+            script: probe
+          - name: Site (iPhone simulator)
+            script: site
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      DATABASE_URL: postgresql://postgres@localhost:5432/test
+      DIRECT_URL: postgresql://postgres@localhost:5432/test
+      AUTH_SECRET: test-secret
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: true
+      RESEND_API_KEY: re_test_dummy_key_for_ci
+      # 外部のサービスには接続しない。写真・動画・YouTube・AI は、ローカルの代役を使う
+      NEXT_PUBLIC_SUPABASE_URL: http://localhost:3901
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
+      R2_ENDPOINT: http://localhost:3901/s3
+      R2_ACCOUNT_ID: test
+      R2_ACCESS_KEY_ID: test
+      R2_SECRET_ACCESS_KEY: test-secret
+      R2_BUCKET_NAME: test-videos
+      NEXT_PUBLIC_R2_PUBLIC_URL: http://localhost:3901/r2
+      DEV_STORAGE_PORT: 3901
+      YOUTUBE_DEV_ENDPOINT: http://localhost:3901/youtube
+      ANTHROPIC_API_KEY: test-dummy-key
+      ANTHROPIC_BASE_URL: http://localhost:3902
+      DEV_AI_PORT: 3902
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: 'npm'
+
+      - name: Build and start the site
+        if: matrix.script == 'site'
+        run: |
+          brew list postgresql@16 > /dev/null 2>&1 || brew install postgresql@16
+          PG="$(brew --prefix postgresql@16)/bin"
+          "$PG/initdb" --username=postgres --auth=trust "$RUNNER_TEMP/pg" > /dev/null
+          "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" -w start
+          "$PG/createdb" -h localhost -U postgres test
+          npm ci
+          npx prisma db push --skip-generate
+          node scripts/dev-seed.js
+          npm run build
+          node scripts/dev-storage.js > dev-storage.log 2>&1 &
+          node scripts/dev-ai.js > dev-ai.log 2>&1 &
+          npm run start > site.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/ > /dev/null && break; sleep 1; done
+          curl -sf -o /dev/null -w '%{http_code}\n' http://localhost:3000/
 
       - name: Boot simulator
         run: |
           xcodebuild -version
-          xcrun simctl list devices available | grep -E '^--|iPhone'
           UDID=$(xcrun simctl list devices available -j | node -e "
             const { devices } = JSON.parse(require('fs').readFileSync(0, 'utf8'))
             const all = Object.entries(devices).filter(([os]) => os.includes('iOS')).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).flatMap(([os, list]) => list.map((d) => ({ ...d, os })))
@@ -47,17 +95,17 @@ jobs:
           npm install --global appium@4
           appium driver install xcuitest
 
-      - name: Try the photo picker
+      - name: Try it on the iPhone
         run: |
           appium --log appium.log --log-level error:debug &
           for i in $(seq 1 60); do curl -sf http://localhost:4723/status > /dev/null && break; sleep 1; done
-          node scripts/iphone/probe.js "$UDID" iphone-result
+          node scripts/iphone/${{ matrix.script }}.js "$UDID" iphone-result
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: iphone-result
+          name: iphone-${{ matrix.script }}
           path: |
             iphone-result/
-            appium.log
+            *.log
           retention-days: 7

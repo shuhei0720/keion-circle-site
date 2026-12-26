@@ -53,6 +53,16 @@ export async function openSafari(udid, out) {
     },
     go: (url) => post('/url', { url }),
     run: (script, ...args) => post('/execute/sync', { script, args }),
+    /** 画面の中が、条件（JavaScript の式）のとおりになるまで待つ */
+    async until(expression, timeout = 30_000) {
+      const until = Date.now() + timeout
+      while (Date.now() < until) {
+        const value = await phone.run(`return ${expression}`)
+        if (value) return value
+        await wait(500)
+      }
+      throw new Error(`${timeout / 1000}秒待っても、こうならない: ${expression}`)
+    },
     /** native の画面で、条件に合う部品を探す。見つかるまで待つ */
     async find(predicate, { timeout = 15_000 } = {}) {
       const until = Date.now() + timeout

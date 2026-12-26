@@ -1,0 +1,98 @@
+// iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
+// 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
+import { openSafari, wait } from './driver.js'
+import { closePicker, pickFromLibrary } from './picker.js'
+
+const SITE = 'http://localhost:3000'
+const [udid, out] = process.argv.slice(2)
+const phone = await openSafari(udid, out)
+const results = []
+
+/** 1つずつ試す。途中で失敗しても、次へ進む */
+async function check(name, run) {
+  try {
+    await phone.web()
+    const note = await run()
+    results.push([true, name, note ?? ''])
+  } catch (error) {
+    results.push([false, name, error.message])
+    await phone.shot('error', { source: true }).catch(() => {})
+    await closePicker(phone).catch(() => {})
+  }
+  console.log(results.at(-1).join(' | '))
+}
+
+async function open(path) {
+  await phone.web()
+  await phone.go(SITE + path)
+  await phone.until('document.readyState === "complete"')
+  // 画面の部品が動きだすのを待つ
+  await wait(2000)
+}
+
+/** iPhone 側の画面で、名前の合うボタンがあれば押す */
+async function pressIfShown(labels, timeout) {
+  await phone.native()
+  const [button] = await phone.find(`type == 'XCUIElementTypeButton' AND label IN {${labels.map((label) => `'${label}'`).join(', ')}}`, { timeout })
+  if (button) await phone.tap(button)
+  await phone.web()
+  return Boolean(button)
+}
+
+await check('ログイン', async () => {
+  await open('/auth/signin')
+  await phone.typeWeb('#signin-email', 'admin@example.com')
+  await phone.typeWeb('#signin-password', 'password123')
+  await phone.tapWeb('form .btn-primary')
+  await pressIfShown(['Not Now', '今はしない'], 5000)
+  await phone.until('document.body.innerText.includes("ログアウト")')
+})
+
+await check('AI: 写真を1枚', async () => {
+  await open('/assistant')
+  await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-1' })
+  await phone.until('document.querySelectorAll(".chat-files img").length === 1', 60_000)
+  await phone.shot('ai-photo-1')
+})
+
+await check('AI: 写真を続けて3枚', async () => {
+  await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-3', count: 3 })
+  await phone.until('document.querySelectorAll(".chat-files img").length === 4', 60_000)
+  await phone.shot('ai-photo-3')
+})
+
+await check('AI: 動画を1本', async () => {
+  await pickFromLibrary(phone, '.chat-files input[accept^="video/"]', { name: 'ai-video', kinds: ['Video'] })
+  await phone.until('document.querySelector(".chat-files").innerText.includes("動画1")', 60_000)
+  await phone.shot('ai-video')
+})
+
+await check('活動報告: 写真3枚と動画1本を付けて公開', async () => {
+  await open('/posts/new')
+  await phone.typeWeb('#post-title', 'iPhone の試し')
+  await pickFromLibrary(phone, 'form input[accept="image/*"]', { name: 'post-photo', count: 3 })
+  await phone.until('document.querySelectorAll("input[type=hidden][name=images]").length === 3', 60_000)
+  await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
+  await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
+  await phone.tapWeb('button[value=publish]')
+  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(3000)
+  await phone.shot('post')
+})
+
+await check('活動報告: 動画を1回押して再生', async () => {
+  await phone.tapWeb('.media-box .play')
+  const time = await phone.until('document.querySelector("video")?.currentTime > 0.2 && document.querySelector("video").currentTime', 30_000)
+  return `${time}秒まで進んだ`
+})
+
+await check('アイコンの写真を変える', async () => {
+  await open('/profile')
+  await pickFromLibrary(phone, 'label.btn', { name: 'avatar', single: true })
+  await phone.until('document.querySelector("img.avatar[width=\\"72\\"]")', 60_000)
+  await phone.shot('avatar')
+})
+
+await phone.close()
+console.log(`\n${results.filter(([ok]) => ok).length} / ${results.length} 件できた`)
+process.exit(results.every(([ok]) => ok) ? 0 : 1)
