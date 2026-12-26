@@ -206,8 +206,8 @@ test('iPhone でなければ、選ばずに閉じても何も出ない', async (
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }))
   await loginAsAdminRole(page)
   await page.goto('/assistant')
-  const input = page.getByLabel('写真・動画', { exact: true })
-  const mark = () => page.evaluate(() => sessionStorage.getItem('bold-picking:写真・動画'))
+  const input = page.getByLabel('写真', { exact: true })
+  const mark = () => page.evaluate(() => sessionStorage.getItem('bold-picking:写真'))
   // 欄が動いていることを、選んでいる間だけ付く印で確かめる。
   // filechooser を待たないと、画面の無いブラウザは選ぶ画面をすぐに閉じ、印も消える
   await expect(async () => {
@@ -224,7 +224,7 @@ test.describe('iPhone で写真を選ぶ', () => {
 
   test('届くまでの間と、届かなかったときに、様子とやり直し方が出る', async ({ page }) => {
     await loginAsAdminRole(page)
-    for (const [path, label] of [['/assistant', '写真・動画'], ['/posts/new', /^写真を選ぶ/]] as const) {
+    for (const [path, label] of [['/assistant', '写真'], ['/posts/new', /^写真を選ぶ/]] as const) {
       await page.goto(path)
       const input = page.getByLabel(label, typeof label === 'string' ? { exact: true } : undefined)
       const waiting = page.getByText('が届くのを待っています')
@@ -249,12 +249,12 @@ test.describe('iPhone で写真を選ぶ', () => {
 
     // 届いたもの（はじめに AI の画面で選んだ1枚）があるときに開いて閉じても、届いた分は残る。知らせは、送ったら片付く
     await page.goto('/assistant')
-    const input = page.getByLabel('写真・動画', { exact: true })
+    const input = page.getByLabel('写真', { exact: true })
     await expect(page.getByText('選んだあとの待ち時間は')).toBeVisible()
     const arrived = page.getByRole('button', { name: '写真 1 を外す' })
     await expect(arrived).toBeVisible()
     await input.dispatchEvent('cancel')
-    await expect(page.getByText('いまの操作では、写真・動画は届いていません')).toBeVisible()
+    await expect(page.getByText('いまの操作では、写真は届いていません')).toBeVisible()
     await expect(arrived).toBeVisible()
     await page.getByRole('textbox', { name: '頼みたいこと' }).fill('こんにちは')
     await page.getByRole('button', { name: '頼む', exact: true }).click()
@@ -268,7 +268,7 @@ test.describe('iPhone で写真を選ぶ', () => {
     const notice = page.getByText('ページが読み込み直されました')
     // iPhone の説明は、画面が動きはじめてから出る。知らせも同じときに出るので、これを待ってから有無を確かめる
     const started = page.getByText('選んだあとの待ち時間は')
-    const openPicker = () => Promise.all([page.waitForEvent('filechooser'), page.getByLabel('写真・動画', { exact: true }).click()])
+    const openPicker = () => Promise.all([page.waitForEvent('filechooser'), page.getByLabel('写真', { exact: true }).click()])
 
     await openPicker()
     await page.reload()
@@ -283,7 +283,7 @@ test.describe('iPhone で写真を選ぶ', () => {
     await expect(notice).toHaveCount(0)
 
     // 端末がページを捨てたときは、ページを離れる知らせが来ない。印が残ったままの状態を作る
-    await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('bold-picking:写真・動画', location.pathname)))
+    await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('bold-picking:写真', location.pathname)))
     await page.reload()
     await expect(notice).toBeVisible()
     // 選び直しはじめたら消える

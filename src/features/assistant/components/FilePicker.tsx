@@ -37,10 +37,10 @@ type Props = {
 
 /** 入力欄の下で、写真と動画を選んで送る欄 */
 export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, onCancel }: Props) {
-  const inputId = useId()
+  const photoInputId = useId()
+  const videoInputId = useId()
   const forPost = attachable.photos === 'post'
   const destination = forPost && attachable.videos !== 'expired' ? VIDEO_DESTINATIONS[attachable.videos === 'ready' ? 'youtube' : 'site'] : null
-  const noun = destination ? '写真・動画' : '写真'
 
   function addFiles(files: File[]) {
     uploads.add(
@@ -105,10 +105,17 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
           ))}
         </ul>
       )}
-      <label htmlFor={inputId}>{noun}</label>
-      <FileInput id={inputId} noun={noun} accept={destination ? `image/*,${destination.accept}` : 'image/*'} multiple={forPost} onFiles={addFiles} />
-      {destination && <IPhoneVideoNote />}
+      {/* 写真と動画を1つの欄にまとめない。iPhone では、選んでもサイトに何も届かなかった（別々の欄なら届く） */}
+      <label htmlFor={photoInputId}>写真</label>
+      <FileInput id={photoInputId} noun="写真" accept="image/*" multiple={forPost} onFiles={addFiles} />
       {!forPost && <p className="meta">アイコンを変えるときに選びます。</p>}
+      {destination && (
+        <>
+          <label htmlFor={videoInputId}>動画</label>
+          <FileInput id={videoInputId} noun="動画" accept={destination.accept} multiple onFiles={addFiles} />
+          <IPhoneVideoNote />
+        </>
+      )}
       {forPost && attachable.videos === 'expired' && (
         <p className="meta">
           YouTube との接続が切れているため、動画は選べません。サイト管理者が「<Link href="/posts/videos">動画の管理</Link>」でつなぎ直してください。

@@ -6,8 +6,8 @@ import { useIsIPhone } from './useIsIPhone'
 
 type Props = {
   id: string
-  /** 選ぶもの（例: 写真・動画） */
-  noun: string
+  /** 選ぶもの（写真か動画） */
+  noun: '写真' | '動画'
   accept: string
   multiple?: boolean
   disabled?: boolean
@@ -19,7 +19,7 @@ type Props = {
 type Stage = 'idle' | 'picking' | 'nothing' | 'reloaded'
 
 /**
- * 写真・動画を選ぶ欄。
+ * 写真か動画を選ぶ欄。1つの欄で両方は選ばせない（iPhone で、選んだものが届かなかった）。
  * iPhone は、選んだものを iCloud から取り寄せてからサイトに渡す。その間も、取り寄せに失敗して渡さなかったときも、
  * サイトには何も知らせない。何も起きていないように見えるので、いまの様子とやり直し方を出す。
  */
@@ -88,7 +88,7 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
         <p className="note" role="status">
           iPhone から{noun}が届くのを待っています。
           {/* 前の結果が返るまで、iPhone は同じタブで選ぶ画面をもう一度開かない（ページを読み込み直しても同じ） */}
-          {noun.includes('写真') && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。ホーム画面から開いているときは、アプリを終了して開き直してください。'}
+          {noun === '写真' && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。ホーム画面から開いているときは、アプリを終了して開き直してください。'}
         </p>
       )}
       {isIPhone && stage === 'nothing' && (
