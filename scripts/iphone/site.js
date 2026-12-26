@@ -14,7 +14,8 @@ const results = []
 /** 1つずつ試す。途中で失敗しても、次へ進む */
 async function check(name, run) {
   try {
-    await dismissPasswordPrompt(0)
+    await phone.dismissPasswordPrompt()
+    await phone.web()
     const note = await run()
     results.push([true, name, note ?? ''])
   } catch (error) {
@@ -35,18 +36,6 @@ async function open(path) {
   )
   await wait(2000)
 }
-
-/** iPhone 側の画面で、名前の合うボタンがあれば押す */
-async function pressIfShown(labels, timeout) {
-  await phone.native()
-  const [button] = await phone.find(`type == 'XCUIElementTypeButton' AND label IN {${labels.map((label) => `'${label}'`).join(', ')}}`, { timeout })
-  if (button) await phone.tap(button)
-  await phone.web()
-  return Boolean(button)
-}
-
-/** 「パスワードを保存しますか」を閉じる。遅れて出てきて、画面をふさぐことがある */
-const dismissPasswordPrompt = (timeout) => pressIfShown(['Not Now', '今はしない'], timeout)
 
 /** 指が触れてから、押したことになるまでの動きを記録する */
 const recordTouches = () =>
@@ -85,7 +74,6 @@ await check('ログイン', async () => {
   do await phone.tapWeb('form .btn-primary')
   while (++taps < 3 && !(await phone.until('document.body.innerText.includes("ログアウト")', 30_000).catch(() => false)))
   await phone.until('document.body.innerText.includes("ログアウト")', 1000)
-  await dismissPasswordPrompt(40_000)
   return `${taps}回押した`
 })
 
@@ -97,8 +85,9 @@ await check('AI: 写真を1枚', async () => {
 })
 
 await check('AI: 写真を続けて3枚', async () => {
+  const before = await phone.run('return document.querySelectorAll(".chat-files img").length')
   await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-3', count: 3 })
-  await phone.until('document.querySelectorAll(".chat-files img").length === 4', 60_000)
+  await phone.until(`document.querySelectorAll(".chat-files img").length === ${before + 3}`, 60_000)
   await phone.shot('ai-photo-3')
 })
 

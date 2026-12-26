@@ -58,6 +58,8 @@ export async function openSafari(udid, out) {
         'appium:webviewConnectTimeout': 60_000,
         // 画面の中の部品も、指で押したときと同じ押し方をする（そうしないと、ファイルを選ぶ画面が開かない）
         'appium:nativeWebTap': true,
+        // 「パスワードを保存しますか」「推測されやすいパスワードです」の窓を出さない。遅れて出て、試しの途中の画面をふさぐ
+        'appium:autoFillPasswords': false,
       },
     },
   })
@@ -138,10 +140,29 @@ export async function openSafari(udid, out) {
       }
       await phone.web()
     },
-    /** 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる */
+    /** パスワードの窓が出ていれば閉じる。止める設定が効かない iOS のための備え。native の画面のまま終わる */
+    async dismissPasswordPrompt() {
+      await phone.native()
+      const [notNow] = await phone.find("type == 'XCUIElementTypeButton' AND label IN {'Not Now', '今はしない'}", { timeout: 0 })
+      if (!notNow) return
+      await phone.tap(notNow)
+      await wait(1000)
+    },
+    /**
+     * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
+     * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す
+     */
     async tapWeb(css, { keyboard = false } = {}) {
+      const element = await phone.element(css)
       if (!keyboard && (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))'))) await phone.closeKeyboard()
-      await post(`/element/${await phone.element(css)}/click`)
+      const moved = await phone.run(`
+        const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
+        const middle = top + height / 2 - visualViewport.offsetTop
+        if (middle > 120 && middle < visualViewport.height - 120) return false
+        scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
+        return true`)
+      if (moved) await wait(1000)
+      await post(`/element/${element}/click`)
     },
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */
     async tapText(text) {
@@ -154,11 +175,13 @@ export async function openSafari(udid, out) {
     async typeWeb(css, text) {
       await post(`/element/${await phone.element(css)}/value`, { text })
     },
-    /** 画面の写真を残す。source を付けると、部品の一覧も残す */
+    /** 画面の写真を残す。source を付けると、iPhone 側の窓も入った部品の一覧も残す */
     async shot(name, { source = false } = {}) {
       const file = path.join(out, `${String(++shots).padStart(2, '0')}-${name}`)
       fs.writeFileSync(`${file}.png`, Buffer.from(await get('/screenshot'), 'base64'))
-      if (source) fs.writeFileSync(`${file}.xml`, await get('/source'))
+      if (!source) return
+      await phone.native()
+      fs.writeFileSync(`${file}.xml`, await get('/source'))
     },
     close: () => send('DELETE', base),
   }
