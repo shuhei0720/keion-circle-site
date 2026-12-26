@@ -137,6 +137,7 @@ test.describe('予定と出欠', () => {
     // パソコン版の LINE では送る相手を選べないので、コピーだけを出す
     if (isMobile) await expect(remind).toBeVisible()
     else await expect(remind).toBeHidden()
+    await expect(page.getByText('未回答の人には、2日前の18時台にメールが届きます（お知らせメールを止めている人を除く）。')).toBeVisible()
     const copy = page.getByRole('button', { name: '催促の文面をコピー' })
     await expect(copy).toBeVisible()
     // クリップボードの許可を出して中身を読めるのは、Chromium だけ
@@ -145,6 +146,14 @@ test.describe('予定と出欠', () => {
     await copy.click()
     await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  })
+
+  test('自動の催促の受け口は、だれが何度呼んでも、送ったかどうかを返さない', async ({ request }) => {
+    for (let i = 0; i < 2; i++) {
+      const response = await request.get('/api/cron/reminders')
+      expect(response.status()).toBe(200)
+      expect(await response.json()).toEqual({ ok: true })
+    }
   })
 
   test('前の予定をもとに登録すると、日時のほかが入っている。場所を変えれば地図も変わる。元の予定は変わらない', async ({ page }) => {

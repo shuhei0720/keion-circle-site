@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * 毎日の自動バックアップと、YouTube の接続の維持、YouTube へ移した動画の入れ替え（vercel.json の crons から呼ばれる。無料プランの定時実行は数が限られるので、まとめている）。
+ * 毎日の自動バックアップと、YouTube の接続の維持、YouTube へ移した動画の入れ替え（vercel.json の crons から呼ばれる）。
  * 合い言葉は使わない（設定の手間を無くすため）。だれが何度呼んでも、起きるのは「1日1回の保存」「1日1回の接続の確認」「1日1回の入れ替え」だけで、中身も名前も失敗の理由も返さない
  */
 export async function GET() {
