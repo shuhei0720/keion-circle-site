@@ -23,6 +23,8 @@ import { buildPostCopyText, extractYouTubeId } from '@/features/posts/posts.logi
 import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
 import type { PostDetail } from '@/features/posts/posts.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
+import { youtubeState } from '@/features/youtube/youtube-connection.service'
+import { removalNote } from '@/features/youtube/youtube.logic'
 
 type Props = { params: Promise<{ id: string }> }
 
@@ -49,6 +51,8 @@ export default async function PostPage({ params }: Props) {
   const youtubeIds = post.youtubeUrls.map(extractYouTubeId).filter((v): v is string => v !== null)
   const postUrl = `${siteBaseUrl()}/posts/${post.id}`
 
+  // 消す前の確認に、YouTube の動画がどうなるかを書く
+  const youtube = admin && youtubeIds.length > 0 ? await youtubeState() : null
   return (
     <article className="entry">
       {post.status === 'draft' && (
@@ -106,7 +110,7 @@ export default async function PostPage({ params }: Props) {
             <Link href={`/posts/${post.id}/edit`}>編集</Link>
             <span className="sep">|</span>
             <form action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
-              <SubmitButton className="linklike danger" confirm={'この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。'}>
+              <SubmitButton className="linklike danger" confirm={`この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。${youtube ? `\n${removalNote(youtube)}。` : ''}`}>
                 この報告を削除
               </SubmitButton>
             </form>

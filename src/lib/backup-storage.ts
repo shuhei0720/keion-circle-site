@@ -1,5 +1,6 @@
 // バックアップの保存先（Cloudflare R2 の非公開バケット）への操作。動画の公開バケット（video-storage.ts）とは必ず分ける。
 import { CreateBucketCommand, DeleteObjectCommand, ListObjectsV2Command, PutObjectCommand, S3ServiceException } from '@aws-sdk/client-s3'
+import { isPreviewSite } from '@/lib/deployment'
 import { ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { r2Client, R2_BUCKET_NAME } from '@/lib/r2'
@@ -12,7 +13,7 @@ const timeLimit = () => ({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) })
 export const BACKUP_BUCKET = 'keion-backup'
 
 /** バックアップをしてよい場所か。Vercel の確認用のサイト（プレビュー）の内容が、本番の分に混ざらないようにする */
-export const isBackupPlace = (): boolean => !process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production'
+export const isBackupPlace = (): boolean => !isPreviewSite()
 
 function bucket(): string {
   if (!isBackupPlace()) throw new ValidationError('バックアップは本番のサイトでだけ使えます')

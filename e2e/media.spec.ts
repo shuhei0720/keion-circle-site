@@ -150,7 +150,7 @@ test.describe('写真と動画', () => {
     await expect(row.getByText('軽くしました')).toBeVisible({ timeout: 90_000 })
     // 開き直すと、もう一覧には出ない
     await page.goto('/posts/videos')
-    await expect(page.getByRole('heading', { name: '動画を軽くする' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '動画の管理' })).toBeVisible()
     await expect(page.getByRole('button', { name: `${title} 動画 1 を軽くする` })).toHaveCount(0)
 
     // 報告の画面では、新しいほうが再生される。元の動画も残っている
@@ -183,10 +183,10 @@ test.describe('写真と動画', () => {
     await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
   })
 
-  test('メンバーは「動画を軽くする」を開けない', async ({ page }) => {
+  test('メンバーは「動画の管理」を開けない', async ({ page }) => {
     await loginAsMember(page)
     await page.goto('/posts/videos')
-    await expect(page.getByRole('heading', { name: '動画を軽くする' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: '動画の管理' })).toHaveCount(0)
   })
 
   test('写真でないファイルは断られる', async ({ page }) => {

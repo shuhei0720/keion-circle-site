@@ -8,7 +8,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 - Next.js 16 (App Router) + React 19 + TypeScript 5、スタイルは Tailwind CSS v4
 - 認証は NextAuth v5（Google OAuth とメール+パスワード、JWT セッション）
 - データベースは PostgreSQL（本番は Supabase）+ Prisma 5
-- 画像は Supabase Storage、動画は Cloudflare R2、メールは Resend
+- 画像は Supabase Storage、動画は Cloudflare R2（つないでいれば YouTube の限定公開）、メールは Resend
 - テストは Jest（単体・結合）と Playwright（E2E）
 - デプロイは Vercel（`main` ブランチが本番）
 
@@ -29,7 +29,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 
 - `npm run dev` — 開発サーバー
 - `npm run lint` / `npx tsc --noEmit` — リント / 型チェック
-- `npm run dev:storage` / `npm run dev:ai` / `npm run dev:seed` — 写真・動画の保存先の代役 / AI の代役 / 初期データの投入（どれもローカル専用）
+- `npm run dev:storage` / `npm run dev:ai` / `npm run dev:seed` — 写真・動画の保存先と YouTube の代役 / AI の代役 / 初期データの投入（どれもローカル専用）
 - `npm run test:unit` — Jest を1回実行（カバレッジ付き）。`npm test` は watch モードなので使わない
 - `npm run test:integration` — 結合テスト（ローカル DB 必須）
 - `npx jest <テストファイルのパス>` — 対象テストだけを実行

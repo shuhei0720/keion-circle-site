@@ -1,10 +1,31 @@
-// 活動報告に付いている、保存済みの動画を軽くするユースケース。
+// 「動画の管理」のユースケース（YouTube に上げた動画の一覧と削除、サイトに保存した動画を軽くする）。
 import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import type { Actor } from '@/lib/session'
 import { listHeavyVideos, setLightVideo } from '@/features/media/media.service'
-import { filterUnusedMedia, findPostsWithVideos } from './posts.repository'
-import type { PostVideo } from './posts.types'
+import { deleteSiteVideo, getVideoOverview } from '@/features/youtube/youtube.service'
+import type { VideoOverview } from '@/features/youtube/youtube.types'
+import { youtubeIds } from './posts.logic'
+import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithVideos, findPostsWithYouTube } from './posts.repository'
+import type { PostVideo, YouTubeVideo } from './posts.types'
+
+/** YouTube に上げた動画と、付いている活動報告（管理者） */
+export async function listYouTubeVideos(actor: Actor): Promise<Omit<VideoOverview, 'videos'> & { videos: YouTubeVideo[] }> {
+  assertAdmin(actor)
+  const [overview, posts] = await Promise.all([getVideoOverview(actor), findPostsWithYouTube()])
+  const places = new Map<string, { id: string; title: string }>()
+  for (const { id, title, youtubeUrls } of posts) for (const videoId of youtubeIds(youtubeUrls)) if (!places.has(videoId)) places.set(videoId, { id, title })
+  return { ...overview, videos: overview.videos.map((video) => ({ ...video, post: places.get(video.id) ?? null })) }
+}
+
+/** どの活動報告にも付いていない動画を、YouTube から消す（管理者） */
+export async function deleteUnusedYouTubeVideo(actor: Actor, id: string, forgetOnly = false): Promise<void> {
+  assertAdmin(actor)
+  const assertUnused = async () => {
+    if ((await filterUnusedYouTubeIds([id])).length === 0) throw new ValidationError('活動報告に付いている動画です。報告の編集画面で外すと、YouTube からも消えます。')
+  }
+  await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
+}
 
 /** 軽くしたほうがよい動画の一覧（管理者）。新しい報告の動画から並べる */
 export async function listPostVideosToLighten(actor: Actor): Promise<{ videos: PostVideo[]; total: number }> {

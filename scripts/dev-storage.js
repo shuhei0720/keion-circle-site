@@ -1,15 +1,18 @@
-// ローカル開発・E2E 用の、ストレージの代役。Supabase Storage と Cloudflare R2（S3 互換）のうち、このアプリが使う操作だけを真似る。
+// ローカル開発・E2E 用の、ストレージの代役。Supabase Storage・Cloudflare R2（S3 互換）・YouTube のうち、このアプリが使う操作だけを真似る。
 // 使い方: node scripts/dev-storage.js   （ファイルは .dev-storage/ に保存される）
 //
 //   Supabase Storage  POST/DELETE /storage/v1/object/<バケット>/<パス>、GET /storage/v1/object/public/<バケット>/<パス>
 //   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / ListObjectsV2 / マルチパートアップロード一式。/s3/<バケット> への CreateBucket
 //   R2（公開 URL）    GET /r2/<キー>
+//   YouTube           /youtube/...（scripts/lib/dev-youtube.js）
 //
 // 本番の R2 と同じく「マルチパートは最後以外すべて同じ大きさ・5MiB 以上」を検査する。
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pipeline } from 'node:stream'
 import crypto from 'node:crypto'
+import { createDevYouTube } from './lib/dev-youtube.js'
 
 const PORT = Number(process.env.DEV_STORAGE_PORT || 3901)
 const ROOT = path.resolve(process.env.DEV_STORAGE_DIR || '.dev-storage')
@@ -68,12 +71,20 @@ const esc = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'
 const xml = (res, status, body) => send(res, status, `<?xml version="1.0" encoding="UTF-8"?>${body}`, { 'Content-Type': 'application/xml' })
 const s3Error = (res, status, code, message) => xml(res, status, `<Error><Code>${code}</Code><Message>${message}</Message></Error>`)
 
-/** ファイルを流す。確かめた直後に消されていても（テストの後片付けなど）、この応答だけを打ち切り、代役ごと落ちないようにする */
-const streamFile = (res, file, range) => fs.createReadStream(file, range).on('error', () => res.destroy()).pipe(res)
-
-function serveFile(req, res, file) {
-  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found')
-  const size = fs.statSync(file).size
+/**
+ * ファイルを返す。先に開いてから答えを決める。
+ * 有るかどうかを確かめてから開くと、その間に消されたとき（テストの後片付けなど）に「無い」と答えられず、通信が切れてしまう
+ */
+async function serveFile(req, res, file) {
+  const handle = await fs.promises.open(file).catch(() => null)
+  const stat = await handle?.stat()
+  if (!stat?.isFile()) {
+    await handle?.close()
+    return send(res, 404, 'not found')
+  }
+  const size = stat.size
+  // 読み終わっても、途中で相手が切っても、開いたファイルは閉じられる
+  const stream = (range) => pipeline(handle.createReadStream(range), res, () => {})
   const headers = {
     ...CORS,
     'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
@@ -84,14 +95,15 @@ function serveFile(req, res, file) {
   if (m && (m[1] || m[2])) {
     const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
     const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
-    if (start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` })
+    if (start >= size || start > end) {
+      await handle.close()
+      return send(res, 416, '', { 'Content-Range': `bytes */${size}` })
+    }
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 })
-    if (req.method === 'HEAD') return res.end()
-    return streamFile(res, file, { start, end })
+    return stream({ start, end })
   }
   res.writeHead(200, { ...headers, 'Content-Length': size })
-  if (req.method === 'HEAD') return res.end()
-  streamFile(res, file)
+  stream()
 }
 
 /** multipart/form-data から、最初のファイル部分を取り出す（supabase-js が Blob を送るときの形） */
@@ -228,14 +240,18 @@ async function handleS3(req, res, rest, query) {
   s3Error(res, 405, 'MethodNotAllowed', 'not supported by dev-storage')
 }
 
+const handleYouTube = createDevYouTube(`http://localhost:${PORT}/youtube`)
+
 const server = http.createServer(async (req, res) => {
   try {
-    if (req.method === 'OPTIONS') return send(res, 204)
     const url = new URL(req.url, `http://localhost:${PORT}`)
+    // YouTube は、どのサイトから送れるかを細かく見るので、CORS も自分で返す
+    if (url.pathname.startsWith('/youtube/')) return await handleYouTube(req, res, url)
+    if (req.method === 'OPTIONS') return send(res, 204)
     const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     if (segments[0] === 'storage' && segments[1] === 'v1' && segments[2] === 'object') return await handleSupabase(req, res, segments.slice(3))
     if (segments[0] === 's3') return await handleS3(req, res, segments.slice(1), url.searchParams)
-    if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))
+    if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return await serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))
     send(res, 404, 'not found')
   } catch (err) {
     // 詳しい内容は端末に出す（応答には載せない）

@@ -164,6 +164,8 @@ jobs:
       R2_BUCKET_NAME: test-videos
       NEXT_PUBLIC_R2_PUBLIC_URL: http://localhost:3901/r2
       DEV_STORAGE_PORT: 3901
+      # 保存先の代役は、YouTube と Google の認証のまねもする
+      YOUTUBE_DEV_ENDPOINT: http://localhost:3901/youtube
       # AI も、ローカルの代役（scripts/dev-ai.js）を使う。本物の API には接続しない
       ANTHROPIC_API_KEY: test-dummy-key
       ANTHROPIC_BASE_URL: http://localhost:3902

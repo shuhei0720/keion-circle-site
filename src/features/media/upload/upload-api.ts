@@ -14,7 +14,7 @@ export class UploadError extends Error {
 export type UploadTarget = { key: string; uploadId: string }
 
 /** サーバーの一時的な不調を表す応答か（やり直す価値がある） */
-const isTemporary = (status: number) => status >= 500 || status === 408 || status === 429
+export const isTemporary = (status: number) => status >= 500 || status === 408 || status === 429
 
 const CONNECTION_LOST = 'サーバーに接続できませんでした。通信状態を確認してください。'
 

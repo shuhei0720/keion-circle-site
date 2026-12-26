@@ -26,8 +26,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       authorization: {
         params: {
+          // access_type: "offline" は付けない。使わない更新用の鍵がログインのたびに増え、
+          // 1人100個の上限を超えると、YouTube とつないだ鍵が古い順に無効にされるため
           prompt: "consent",
-          access_type: "offline",
           response_type: "code"
         }
       }

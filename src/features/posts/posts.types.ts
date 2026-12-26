@@ -1,6 +1,7 @@
 // 活動報告の型。
 import type { PersonRef } from '@/features/members/members.types'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import type { ManagedVideo } from '@/features/youtube/youtube.types'
 
 export type PostStatus = 'draft' | 'published'
 
@@ -68,5 +69,8 @@ export type PostVideo = {
   /** 報告の中で何本目か */
   number: number
 }
+
+/** YouTube に上げた動画と、付いている報告（どの報告にも付いていなければ null） */
+export type YouTubeVideo = ManagedVideo & { post: { id: string; title: string } | null }
 
 export type MonthCount = { month: string; count: number }

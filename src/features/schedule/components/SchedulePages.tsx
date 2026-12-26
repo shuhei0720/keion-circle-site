@@ -8,6 +8,7 @@ import { toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { getReportDraft } from '@/features/posts/posts.service'
+import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, schedulePath } from '../schedule.logic'
 import { getSchedule } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
@@ -79,7 +80,7 @@ export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: s
 export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const path = schedulePath(kind, id)
   const user = await requireAdminUser(`${path}/report`)
-  const [draft, members] = await Promise.all([orNotFound(getReportDraft(user, kind, id)), listActiveMembers()])
+  const [draft, members, youtube] = await Promise.all([orNotFound(getReportDraft(user, kind, id)), listActiveMembers(), youtubeState()])
   // すでに報告がある予定では、2つ目を書かせない（古いリンクや「戻る」で開いた場合）
   if (draft.existingPostPath) redirect(draft.existingPostPath)
   return (
@@ -90,6 +91,7 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
       </p>
       <PostForm
         members={members}
+        youtube={youtube}
         cancelHref={path}
         defaults={{ id: null, version: null, title: draft.title, content: draft.content, youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
       />

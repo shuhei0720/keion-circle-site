@@ -17,9 +17,12 @@ import {
   listPosts,
   notifyPostPublished,
   setLike,
+  syncPostVideoTexts,
   updatePostAsAdmin,
 } from '@/features/posts/posts.service'
 import type { PostDetail, PostSummary } from '@/features/posts/posts.types'
+import { youtubeState } from '@/features/youtube/youtube-connection.service'
+import { removalNote } from '@/features/youtube/youtube.logic'
 import { requiredKind } from './schedule.tools'
 import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, UNDO_WARNING, changedRows, commentText, optionalText, readTool, requiredText, textList, type AssistantTool, type ToolInput } from './tool'
 
@@ -52,7 +55,7 @@ async function memberIds(names: string[]): Promise<string[]> {
 }
 
 const PARTICIPANTS_SCHEMA = { type: 'array', items: { type: 'string' }, description: '参加したメンバーの名前。残す人も含めてすべて並べる' }
-const YOUTUBE_SCHEMA = { type: 'array', items: { type: 'string' }, description: 'YouTube の動画の URL。残すものも含めてすべて並べる' }
+const YOUTUBE_SCHEMA = { type: 'array', items: { type: 'string' }, description: 'YouTube の動画の URL。残すものも含めてすべて並べる。このサイトから上げた動画は、ここから外すと YouTube からも消える' }
 
 async function mergePost(current: PostDetail, input: ToolInput) {
   const names = textList(input, 'participants')
@@ -187,10 +190,13 @@ export const postTools: AssistantTool[] = [
       if (rows.length === 0 && !publishing) throw new ValidationError('変わるところがありません')
       const run = async () => {
         const saved = await updatePostAsAdmin(actor, current.id, raw, now, current.version)
+        if (saved.removedMedia.length > 0) defer('post.cleanUpMedia', () => cleanUpPostMedia(saved.removedMedia))
+        defer('post.syncVideos', () => syncPostVideoTexts(saved.id))
         if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id))
         return { result: { ok: true, path: postPath(saved.id) }, done: { label: `活動報告「${raw.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
       }
       const warnings = raw.content.length < current.content.length / 2 ? ['本文が今の半分より短くなります'] : []
+      if (current.youtubeUrls.some((url) => !raw.youtubeUrls.includes(url))) warnings.push(removalNote(await youtubeState()))
       return {
         confirm: publishing
           ? {
@@ -227,7 +233,7 @@ export const postTools: AssistantTool[] = [
             { label: '日付', value: formatInstant(post.createdAt, 'date') },
             { label: '写真・動画', value: `写真 ${post.images.length}枚、動画 ${post.videoUrls.length + post.youtubeUrls.length}本` },
           ],
-          warnings: ['付いている写真・動画・コメントも消えます', UNDO_WARNING],
+          warnings: ['付いている写真・動画・コメントも消えます', ...(post.youtubeUrls.length > 0 ? [removalNote(await youtubeState())] : []), UNDO_WARNING],
         },
         run: async () => {
           const { removedMedia } = await deletePostAsAdmin(actor, post.id)

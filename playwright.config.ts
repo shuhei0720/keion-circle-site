@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // 別の場所に入っている Chromium を使うときに指定する（版の違うブラウザしか無い環境向け）
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 
+const YOUTUBE_SPEC = '**/youtube.spec.ts'
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -23,19 +25,29 @@ export default defineConfig({
     // 常にChromiumで実行
     {
       name: 'chromium',
+      testIgnore: YOUTUBE_SPEC,
       use: { ...devices['Desktop Chrome'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
     },
     // CI拡張モードまたはローカル環境で追加ブラウザをテスト
     ...(!process.env.CI || process.env.CI_EXTENDED_BROWSERS ? [
       {
         name: 'firefox',
+        testIgnore: YOUTUBE_SPEC,
         use: { ...devices['Desktop Firefox'] },
       },
       {
         name: 'Mobile Chrome',
+        testIgnore: YOUTUBE_SPEC,
         use: { ...devices['Pixel 5'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
       },
     ] : []),
+    // YouTube とつなぐと、動画の送り先がサイト全体で変わる。ほかのテストとぶつからないように、全部終わってから流す
+    {
+      name: 'youtube',
+      testMatch: YOUTUBE_SPEC,
+      dependencies: ['chromium', ...(!process.env.CI || process.env.CI_EXTENDED_BROWSERS ? ['firefox', 'Mobile Chrome'] : [])],
+      use: { ...devices['Desktop Chrome'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
+    },
   ],
   webServer: {
     // CI では、本番と同じビルド済みのアプリに対して流す（先に npm run build が必要）

@@ -1,0 +1,155 @@
+// YouTube に置く動画の判定・変換（純粋関数）。
+import type { VideoCondition } from './youtube.types'
+
+/** このサイトから上げた動画に付ける目印（YouTube のタグ） */
+export const SITE_TAG = 'keion-circle-site'
+
+/** つなぐ操作の合い言葉を入れる Cookie */
+export const OAUTH_STATE_COOKIE = 'youtube-oauth-state'
+
+/** YouTube に上げられる大きさ */
+const MAX_BYTES = 256 * 1024 ** 3
+
+const TITLE_LENGTH = 100
+
+/** YouTube の題名に使えない記号を除き、長さを収める。空になったら「活動報告の動画」 */
+export function cleanTitle(value: string): string {
+  const text = value.replace(/[<>]/g, ' ').replace(/\s+/g, ' ').trim()
+  return cut(text, TITLE_LENGTH) || '活動報告の動画'
+}
+
+/** 絵文字の途中で切らないように縮める（長さは YouTube と同じく UTF-16 で数える） */
+function cut(text: string, length: number): string {
+  if (text.length <= length) return text
+  let result = ''
+  for (const char of text) {
+    if (result.length + char.length > length) break
+    result += char
+  }
+  return result.trim()
+}
+
+/** 報告に付いた動画の題名。2本以上あるときは番号を付ける */
+export function videoTitle(postTitle: string, index: number, total: number): string {
+  if (total <= 1) return cleanTitle(postTitle)
+  const suffix = ` ${index + 1}`
+  return cut(cleanTitle(postTitle), TITLE_LENGTH - suffix.length) + suffix
+}
+
+/** 選んだファイルを、YouTube へ送れるか。送れないときは理由を返す */
+export function fileProblem(size: unknown): string | null {
+  if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return '動画の情報が正しくありません'
+  if (size === 0) return '動画の中身が空です。選び直してください。'
+  if (size > MAX_BYTES) return '動画が大きすぎます（256GB まで）'
+  return null
+}
+
+/** 送るときに伝える種類。分からないものは、中身で判断してもらう */
+export function uploadType(type: unknown): string {
+  return typeof type === 'string' && /^video\/[\w.+-]{1,60}$/.test(type) ? type : 'application/octet-stream'
+}
+
+/** YouTube の動画の受け口の URL か。ほかの所へ通信させないために確かめる */
+export function isUploadUrl(value: unknown, endpoints: string[]): value is string {
+  if (typeof value !== 'string' || value.length > 4096 || !URL.canParse(value)) return false
+  const url = new URL(value)
+  return endpoints.includes(url.origin + url.pathname) && !url.username && !url.password && url.searchParams.has('upload_id')
+}
+
+export const isVideoId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{6,20}$/.test(value)
+
+export const watchUrl = (id: string): string => `https://www.youtube.com/watch?v=${id}`
+
+export const thumbnailUrl = (id: string): string => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+
+/** `PT1H2M3S` を秒にする。処理中の動画など、長さが分からなければ null */
+export function parseDuration(value: string): number | null {
+  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value)
+  if (!m) return null
+  const [days, hours, minutes, seconds] = m.slice(1).map((part) => Number(part ?? 0))
+  return days * 86400 + hours * 3600 + minutes * 60 + seconds || null
+}
+
+/** 秒を `1:02:03` の形にする */
+export function formatDuration(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = String(seconds % 60).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+const REJECTED: Record<string, string> = {
+  length: '15分を超える動画です。チャンネルの電話番号の確認が必要です。',
+  duplicate: '同じ動画がチャンネルにあります。',
+  copyright: '音楽などの権利で止められています。',
+  claim: '音楽などの権利で止められています。',
+  legal: '法律上の理由で止められています。',
+  trademark: '商標の権利で止められています。',
+  termsOfUse: 'YouTube の規約で止められています。',
+  inappropriate: 'YouTube のルールで止められています。',
+  uploaderAccountClosed: 'チャンネルが閉鎖されています。',
+  uploaderAccountSuspended: 'チャンネルが停止されています。',
+}
+
+type RemoteState = { uploadStatus: string; reason: string | null; blockedIn: string[]; allowedIn: string[] | null; duration: string }
+
+/** YouTube の返す状態を、このサイトで見せる状態にする。video が無ければ、YouTube に無い */
+export function videoCondition(video: RemoteState | undefined): VideoCondition {
+  if (!video || video.uploadStatus === 'deleted') return { state: 'missing' }
+  if (video.uploadStatus === 'rejected') return { state: 'blocked', reason: REJECTED[video.reason ?? ''] ?? 'YouTube に止められています。' }
+  if (video.uploadStatus === 'failed') return { state: 'failed', reason: '動画を読み込めませんでした。ファイルが壊れているか、対応していない形式です。' }
+  if (video.blockedIn.includes('JP') || (video.allowedIn && !video.allowedIn.includes('JP'))) return { state: 'blocked', reason: '音楽などの権利で、日本では再生できません。' }
+  if (video.uploadStatus === 'uploaded') return { state: 'processing' }
+  return { state: 'ready' }
+}
+
+/** 報告を消す・報告から動画を外す前に、YouTube の動画がどうなるかを伝える文 */
+export const removalNote = (state: 'none' | 'ready' | 'expired'): string =>
+  state === 'ready' ? 'サイトから上げた動画は YouTube からも消えます' : 'YouTube とつながっていない間は、YouTube の動画は残ります'
+
+/**
+ * 報告の編集で、動画を外す前に伝える文。サイトに保存した動画も混ざるので、「消えます」は必ず書く。
+ * 画面を開いている間につなぎ直されることもあるので、「残ります」とは言い切らない
+ */
+export const detachNote = (state: 'none' | 'ready' | 'expired', hasYouTubeVideo: boolean): string =>
+  `外して保存すると、動画も消えます。元に戻せません。${hasYouTubeVideo && state !== 'ready' ? `${removalNote(state)}。` : ''}`
+
+/** つなぐ操作の結果 */
+export type ConnectResult = 'connected' | 'denied' | 'expired' | 'scope' | 'channel' | 'api' | 'failed'
+
+const CONNECT_MESSAGES: Record<ConnectResult, string> = {
+  connected: 'YouTube とつなぎました。活動報告で選んだ動画は、YouTube に限定公開で上がります。',
+  denied: '接続を中止しました。',
+  expired: '時間が経ちすぎました。もう一度「YouTube とつなぐ」を押してください。',
+  scope: '権限のチェックが外れていました。もう一度つなぎ、YouTube の権限にチェックを入れてください。',
+  channel: '選んだアカウントに YouTube のチャンネルがありません。チャンネルを作ってからつないでください。',
+  api: 'Google の管理画面で「YouTube Data API v3」が有効になっていません。有効にしてからつないでください。',
+  failed: 'YouTube とつなげませんでした。時間をおいてやり直してください。',
+}
+
+/** つなぐ操作の結果を、画面に出す文にする。知らない値なら null */
+export function connectMessage(value: unknown): { ok: boolean; text: string } | null {
+  if (typeof value !== 'string' || !Object.hasOwn(CONNECT_MESSAGES, value)) return null
+  return { ok: value === 'connected', text: CONNECT_MESSAGES[value as ConnectResult] }
+}
+
+/** YouTube が断った理由のうち、利用者が直せる・待てばよいもの。それ以外は null（一時的な不調として扱う） */
+export function refusalMessage(status: number, reason: string): string | null {
+  switch (reason) {
+    case 'quotaExceeded':
+    case 'dailyLimitExceeded':
+    case 'uploadLimitExceeded':
+      return 'YouTube の1日の上限に達しました。明日やり直してください。'
+    case 'youtubeSignupRequired':
+    case 'channelNotFound':
+      return 'YouTube のチャンネルが見つかりません。チャンネルを作ってからつなぎ直してください。'
+    case 'accessNotConfigured':
+    case 'SERVICE_DISABLED':
+      return 'Google の管理画面で「YouTube Data API v3」が有効になっていません。'
+    case 'insufficientPermissions':
+    case 'ACCESS_TOKEN_SCOPE_INSUFFICIENT':
+      return 'YouTube の動画を操作する権限がありません。「動画の管理」でつなぎ直してください。'
+    default:
+      return status === 401 ? 'YouTube との接続が切れています。「動画の管理」でつなぎ直してください。' : null
+  }
+}

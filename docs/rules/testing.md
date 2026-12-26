@@ -69,9 +69,13 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   CI はブラウザ3種類を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
-- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先の代役）と
+- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube の代役）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）
+- YouTube とつなぐと、動画の送り先がサイト全体で変わる。つないだ状態を試すテストは `e2e/youtube.spec.ts` だけに書く
+  （ほかのテストが全部終わってから1つずつ流れる。`playwright.config.ts` の `youtube`）。
+  このファイルだけを流すときは `--project=youtube --no-deps` を付ける
+- YouTube の接続は1つしか持てないので、YouTube のテスト（E2E・結合）は手元の接続を消す。E2E は動画の記録も消す。代役とつないで確かめている途中に流したら、つなぎ直す
 - 読み取り専用のテストは既存シードを使う。変更を伴うテストは専用データをそのテスト内で作る。
   題名は `uniqueTitle('<内容>')` で付ける（「E2E 」で始まる）。`e2e/global-teardown.ts` が、終了時に「E2E 」で始まるデータだけを消す
 - 共有シードの利用者の役割やプロフィールを書き換えるテストは、専用の利用者（`roleTarget`・`profile`）を使う
@@ -85,7 +89,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   （開発中のデータを巻き込まない）
 - メールの中身を確かめるときは、`resend` だけを代役にする（`jest.mock('resend')`）。それ以外（DB・自分のコード）は本物を使う
 - AI（Claude の API）は、結合テストでは `runAssistant` の `ask` に決まった返事を渡し、E2E では代役（`scripts/dev-ai.js`）を使う。本物の API を呼ぶテストは書かない（料金がかかり、結果も毎回変わる）
-- 外部サービス（メール送信・保存先）へは実際に出ていかない設定で走る。出ていく処理を足したら、結合テストでは差し替える
+- 外部サービス（メール送信・保存先・YouTube）へは実際に出ていかない設定で走る。出ていく処理を足したら、結合テストでは差し替える
 
 ## 骨抜き禁止
 

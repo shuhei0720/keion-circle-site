@@ -403,7 +403,7 @@ describe('日程調整から活動報告まで', () => {
     expect(publish.confirm).toMatchObject({ items: [{ title: '活動報告を公開する', rows: expect.arrayContaining([{ label: '参加者', value: 'AI進行のメンバー' }, { label: 'YouTube', value: youtube }]) }] })
     await chat.send({ type: 'decision', approved: true, digest: publish.confirm!.type === 'confirm' ? publish.confirm!.digest : '' }, [{ text: '公開しました' }])
     expect((await prisma.post.findUniqueOrThrow({ where: { id: postId } })).status).toBe('published')
-    expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.notify'])
+    expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.notify'])
   })
 })
 
