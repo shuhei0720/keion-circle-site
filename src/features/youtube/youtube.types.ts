@@ -24,7 +24,10 @@ export type ManagedVideo = {
 }
 
 /** 保存先から移した動画の記録 */
-export type MovedVideo = { id: string; sourceUrl: string; createdAt: Date }
+export type MovedVideo = { id: string; channelId: string; sourceUrl: string; createdAt: Date }
+
+/** 移した動画の進み具合。waiting: 報告が入れ替わるのを待っている。kept: 再生できないので、報告は元の動画のまま。switched: 入れ替わった（元の動画を消せる）。broken: 入れ替わったあとで再生できなくなった（元の動画に戻す） */
+export type MoveStage = 'waiting' | 'kept' | 'switched' | 'broken'
 
 /** 保存先から YouTube へ、どこまで送ったか。gone は、送信用 URL の期限切れ（はじめから送り直す） */
 export type MoveStep = { state: 'sending'; uploadUrl: string; sent: number; size: number } | { state: 'gone' } | { state: 'done' }

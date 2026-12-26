@@ -14,7 +14,8 @@ export async function attachOldVideo(postTitle: string, file: string): Promise<s
   assertLocalDatabase(process.env.DATABASE_URL)
   const endpoint = process.env.R2_ENDPOINT ?? ''
   if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(endpoint)) throw new Error('動画の保存先がローカルではありません')
-  const key = `videos/${Date.now()}-${randomBytes(6).toString('hex')}.mov`
+  // 名前も以前の形にする（乱数が短く、拡張子が大文字のこともある）
+  const key = `videos/${Date.now()}-${randomBytes(3).toString('hex')}.MOV`
   const s3 = new S3Client({
     region: 'auto',
     endpoint,

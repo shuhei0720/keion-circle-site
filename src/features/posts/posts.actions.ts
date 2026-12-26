@@ -100,19 +100,19 @@ export async function deleteYouTubeVideoAction(id: string, forgetOnly: boolean, 
   return EMPTY_FORM_STATE
 }
 
-/** YouTube の処理が終わった動画から、報告の動画を入れ替える（管理者）。「動画の管理」を開いている間、繰り返し呼ぶ。失敗したら例外のまま投げ、画面が次の回に聞き直す */
+/** 移した動画の状態に、報告を合わせる（管理者）。「動画の管理」を開いている間、繰り返し呼ぶ。失敗したら例外のまま投げ、画面が次の回に聞き直す */
 export async function switchMovedVideosAction(): Promise<{ waiting: number }> {
   const actor = await requireUser('/posts/videos')
-  const { switched, waiting } = await switchMovedVideosAsAdmin(actor, new Date())
-  if (switched > 0) refreshSite()
+  const { changed, waiting } = await switchMovedVideosAsAdmin(actor, new Date())
+  if (changed > 0) refreshSite()
   return { waiting }
 }
 
-/** YouTube へ移し終えた動画の、元の動画を消す（管理者） */
-export async function deleteMovedOriginalsAction(_prev: FormState, _formData: FormData): Promise<FormState> {
+/** YouTube へ移し終えた動画の、元の動画を消す（管理者）。ids は、画面に出していた動画 */
+export async function deleteMovedOriginalsAction(ids: string[], _prev: FormState, _formData: FormData): Promise<FormState> {
   const actor = await requireUser('/posts/videos')
   try {
-    await deleteMovedOriginals(actor)
+    await deleteMovedOriginals(actor, ids)
   } catch (err) {
     return actionError('post.deleteOriginals', err)
   }

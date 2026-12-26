@@ -213,6 +213,8 @@ export type RemoteVideo = {
   tags: string[]
   publishedAt: string | null
   uploadStatus: string
+  /** unlisted（限定公開）・public・private */
+  privacy: string
   /** 断られた・処理に失敗した理由 */
   reason: string | null
   /** ISO 8601 の長さ（PT1H2M3S）。処理が終わるまでは空 */
@@ -226,7 +228,7 @@ export type RemoteVideo = {
 type VideoResource = {
   id: string
   snippet?: { channelId?: string; title?: string; tags?: string[]; publishedAt?: string }
-  status?: { uploadStatus?: string; rejectionReason?: string; failureReason?: string }
+  status?: { uploadStatus?: string; privacyStatus?: string; rejectionReason?: string; failureReason?: string }
   contentDetails?: { duration?: string; regionRestriction?: { blocked?: string[]; allowed?: string[] } }
 }
 
@@ -247,6 +249,7 @@ export async function getVideos(token: string, ids: string[]): Promise<RemoteVid
     title: snippet?.title ?? '',
     publishedAt: snippet?.publishedAt ?? null,
     uploadStatus: status?.uploadStatus ?? '',
+    privacy: status?.privacyStatus ?? '',
     reason: status?.rejectionReason ?? status?.failureReason ?? null,
     duration: contentDetails?.duration ?? '',
     blockedIn: contentDetails?.regionRestriction?.blocked ?? [],

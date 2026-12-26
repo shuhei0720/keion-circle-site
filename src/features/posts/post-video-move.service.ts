@@ -8,12 +8,12 @@ import { claimOnce } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
 import { dayKey, instantToWallClock } from '@/lib/wallclock'
 import { findStoredVideo, removeVideos } from '@/features/media/media.service'
-import { cleanTitle, isSettling, videoTitle, watchUrl } from '@/features/youtube/youtube.logic'
+import { cleanTitle, isSettling, isTrouble, isVideoId, videoTitle, watchUrl } from '@/features/youtube/youtube.logic'
 import { assertMovable, findMoves, forgetOriginals, moveConditions, moveToYouTube } from '@/features/youtube/youtube-move.service'
-import { pickSiteVideos } from '@/features/youtube/youtube.service'
-import type { MoveStep } from '@/features/youtube/youtube.types'
-import { videoPlaces, youtubeIds } from './posts.logic'
-import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithVideos, replaceVideosWithYouTube } from './posts.repository'
+import type { MoveStep, MovedVideo } from '@/features/youtube/youtube.types'
+import { extractYouTubeId, videoPlaces, youtubeIds } from './posts.logic'
+import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithAnyVideos, findPostsWithVideos, setPostVideos } from './posts.repository'
+import { syncPostVideoTexts } from './posts.service'
 import type { MovableVideo } from './posts.types'
 
 /** まだ移していない動画（管理者）。新しい報告の動画から並べる */
@@ -35,56 +35,72 @@ export async function movePostVideo(actor: Actor, url: unknown, uploadUrl: unkno
   if (!post) throw new ValidationError('この動画はどの活動報告にも付いていません。ページを読み込み直してください。')
   const video = await findStoredVideo(actor, url)
   if (!video) throw new ValidationError('元の動画が保存先に見つかりませんでした。')
-  // 入れ替えたあとに、報告に合わせて付ける題名と同じにする（syncVideoTexts）
-  const attached = await pickSiteVideos(youtubeIds(post.youtubeUrls))
-  const title = videoTitle(post.title, attached.size + post.videoUrls.indexOf(url), attached.size + post.videoUrls.length)
+  const title = videoTitle(post.title, post.videoUrls.indexOf(url), post.videoUrls.length)
   // 下書きの題名は、YouTube に出さない
   const text = post.status === 'published' ? { title, link: `${siteBaseUrl()}/posts/${post.id}` } : { title: cleanTitle(''), link: null }
   return moveToYouTube(actor, video, text, uploadUrl ?? null)
 }
 
 /**
- * YouTube の処理が終わった動画から、報告の動画を入れ替える。止められた動画は、元の動画のまま残す。
- * @returns switched: 入れ替えた数。waiting: 処理が終わるのを待っている数
+ * 移した動画の状態に、報告を合わせる。YouTube で再生できるようになった動画は入れ替え、
+ * 入れ替えたあとで再生できなくなった動画（あとから権利の理由で止められたなど）は、残っている元の動画に戻す。
+ * @returns changed: 入れ替えた・戻した数。waiting: 入れ替わるのを待っている数
  */
-async function switchMovedVideos(now: Date): Promise<{ switched: number; waiting: number }> {
-  const posts = await findPostsWithVideos()
-  const moves = new Map((await findMoves(posts.flatMap((post) => post.videoUrls))).map((video) => [video.sourceUrl, video]))
-  if (moves.size === 0) return { switched: 0, waiting: 0 }
-  const conditions = await moveConditions([...moves.values()])
-  let switched = 0
+async function switchMovedVideos(now: Date): Promise<{ changed: number; waiting: number }> {
+  const moves = await findMoves()
+  if (moves.length === 0) return { changed: 0, waiting: 0 }
+  const conditions = await moveConditions(moves)
+  const find = (match: (video: MovedVideo) => boolean) => moves.filter(match).map((video) => ({ ...video, condition: conditions.get(video.id)! }))
+  let changed = 0
   let waiting = 0
-  for (const post of posts) {
-    const own = post.videoUrls.flatMap((url) => moves.get(url) ?? [])
-    const ready = own.filter(({ id }) => conditions.get(id)!.state === 'ready')
+  for (const post of await findPostsWithAnyVideos()) {
+    const stored = find(({ sourceUrl }) => post.videoUrls.includes(sourceUrl))
+    const pending = stored.filter(({ condition, createdAt }) => isSettling(condition, createdAt, now))
+    const ready = stored.filter(({ condition }) => condition.state === 'ready')
     // 先に終わったものから入れると、報告の中の順番が変わる。処理中のものが無くなるまで待つ
-    const settling = own.some(({ id, createdAt }) => isSettling(conditions.get(id)!, createdAt, now))
-    const settled = !settling && ready.length > 0 && (await replaceVideosWithYouTube(post, new Map(ready.map(({ id, sourceUrl }) => [sourceUrl, watchUrl(id)]))))
-    if (settled) switched += ready.length
-    else waiting += own.filter(({ id, createdAt }) => conditions.get(id)!.state === 'ready' || isSettling(conditions.get(id)!, createdAt, now)).length
+    const incoming = new Map(pending.length > 0 ? [] : ready.map(({ id, sourceUrl }) => [sourceUrl, watchUrl(id)]))
+    const attached = new Set(youtubeIds(post.youtubeUrls))
+    const broken = find(({ id }) => attached.has(id)).filter(({ condition }) => isTrouble(condition))
+    const count = incoming.size + broken.length
+    const done =
+      count > 0 &&
+      (await setPostVideos(post, {
+        videoUrls: [...post.videoUrls.filter((url) => !incoming.has(url)), ...broken.map((video) => video.sourceUrl).filter((url) => !post.videoUrls.includes(url))],
+        youtubeUrls: [...post.youtubeUrls.filter((url) => !broken.some(({ id }) => id === extractYouTubeId(url))), ...post.videoUrls.flatMap((url) => incoming.get(url) ?? [])],
+      }))
+    if (done) {
+      changed += count
+      // 送ったあとに報告の題名が変わっていることがある。合わせられなくても、入れ替えは成功のままにする
+      await syncPostVideoTexts(post.id).catch((err) => log.error('post.syncMovedTexts', err, { postId: post.id }))
+    }
+    waiting += pending.length + (done && pending.length === 0 ? 0 : ready.length)
   }
-  if (switched > 0) log.info('post.videosSwitched', { switched, waiting })
-  return { switched, waiting }
+  if (changed > 0) log.info('post.videosSwitched', { changed, waiting })
+  return { changed, waiting }
 }
 
 /** 「動画の管理」を開いている間に呼ぶ（管理者） */
-export async function switchMovedVideosAsAdmin(actor: Actor, now: Date): Promise<{ switched: number; waiting: number }> {
+export async function switchMovedVideosAsAdmin(actor: Actor, now: Date): Promise<{ changed: number; waiting: number }> {
   assertAdmin(actor)
   assertMovable()
   return switchMovedVideos(now)
 }
 
-/** 毎日1回、画面を閉じたあとに処理が終わった動画を入れ替える。何度呼ばれても、動くのは1日1回だけ */
+/** 毎日1回、画面を閉じたあとに処理が終わった動画を入れ替える・止められた動画を元に戻す。何度呼ばれても、動くのは1日1回だけ */
 export async function switchMovedVideosDaily(now: Date): Promise<void> {
   if (isPreviewSite() || (await findMoves()).length === 0) return
   if (await claimOnce(`youtube-switch:${dayKey(instantToWallClock(now))}`, now)) await switchMovedVideos(now)
 }
 
-/** 入れ替えが済んだ動画の、元の動画を保存先から消す（管理者）。YouTube で再生できることを確かめてから消す */
-export async function deleteMovedOriginals(actor: Actor): Promise<void> {
+/**
+ * 入れ替えが済んだ動画の、元の動画を保存先から消す（管理者）。YouTube で再生できることを確かめてから消す
+ * @param ids 画面に出していた動画。画面を開いたあとに入れ替わった動画まで、確かめずに消さないため
+ */
+export async function deleteMovedOriginals(actor: Actor, ids: unknown): Promise<void> {
   assertAdmin(actor)
   assertMovable()
-  const moves = await findMoves()
+  const shown = new Set(Array.isArray(ids) ? ids.filter(isVideoId) : [])
+  const moves = (await findMoves()).filter((video) => shown.has(video.id))
   const unusedOriginals = new Set(await filterUnusedMedia(moves.map((video) => video.sourceUrl)))
   const unusedCopies = new Set(await filterUnusedYouTubeIds(moves.map((video) => video.id)))
   const switched = moves.filter(({ id, sourceUrl }) => unusedOriginals.has(sourceUrl) && !unusedCopies.has(id))

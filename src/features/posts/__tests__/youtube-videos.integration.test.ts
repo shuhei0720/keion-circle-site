@@ -33,7 +33,7 @@ const newId = () => `it-${randomBytes(4).toString('hex')}`
 const deletedIds = () => jest.mocked(deleteVideo).mock.calls.map(([, id]) => id)
 
 const remote = (id: string, over: Partial<RemoteVideo> = {}): RemoteVideo => ({
-  id, channelId: CHANNEL, title: 'IMG_0001', tags: [SITE_TAG], publishedAt: '2026-12-25T00:00:00Z', uploadStatus: 'processed', reason: null, duration: 'PT1M', blockedIn: [], allowedIn: null, ...over,
+  id, channelId: CHANNEL, title: 'IMG_0001', tags: [SITE_TAG], publishedAt: '2026-12-25T00:00:00Z', uploadStatus: 'processed', privacy: 'unlisted', reason: null, duration: 'PT1M', blockedIn: [], allowedIn: null, ...over,
 })
 
 async function connect() {
@@ -121,7 +121,7 @@ describe('YouTube とつなぐ', () => {
   it('だれかが先に切れたと気づいていても、サイト管理者にメールで知らせる。届かなければ翌日にやり直す', async () => {
     const admin = await connect()
     jest.mocked(refreshAccessToken).mockRejectedValue(new YouTubeDisconnectedError('invalid_grant'))
-    await listYouTubeVideos(admin)
+    await listYouTubeVideos(admin, NOW)
     expect(await youtubeState()).toBe('expired')
     jest.mocked(sendNotice).mockResolvedValueOnce({ sent: 0, failed: 1 })
     await keepYouTubeConnection(NOW)
@@ -189,7 +189,7 @@ describe('上げた動画の記録', () => {
     await expect(startYouTubeUpload(member, { name: 'a.mp4', size: 1, type: 'video/mp4' }, 'http://localhost')).rejects.toThrow(ForbiddenError)
     await expect(checkYouTubeUpload(member, 'x', 1)).rejects.toThrow(ForbiddenError)
     await expect(registerYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
-    await expect(listYouTubeVideos(member)).rejects.toThrow(ForbiddenError)
+    await expect(listYouTubeVideos(member, NOW)).rejects.toThrow(ForbiddenError)
     await expect(deleteUnusedYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
   })
 
@@ -218,7 +218,7 @@ describe('上げた動画の記録', () => {
     jest.mocked(listRecentUploads).mockResolvedValue([lost, manual])
     jest.mocked(getVideos).mockImplementation(async (_token, ids) => ids.map((id) => remote(id, id === manual ? { tags: [] } : id === attached ? { uploadStatus: 'rejected', reason: 'claim' } : {})))
 
-    const { videos } = await listYouTubeVideos(admin)
+    const { videos } = await listYouTubeVideos(admin, NOW)
     expect(videos.find((video) => video.id === attached)).toMatchObject({ post: { id: postId }, condition: { state: 'blocked' } })
     expect(videos.find((video) => video.id === lost)).toMatchObject({ post: null, condition: { state: 'ready' }, duration: 60 })
     expect(videos.some((video) => video.id === manual)).toBe(false)
@@ -228,7 +228,7 @@ describe('上げた動画の記録', () => {
     const admin = await connect()
     const id = await recorded()
     jest.mocked(getVideos).mockRejectedValue(new Error('timeout'))
-    const { videos, problem } = await listYouTubeVideos(admin)
+    const { videos, problem } = await listYouTubeVideos(admin, NOW)
     expect(problem).toContain('取得できませんでした')
     expect(videos.find((video) => video.id === id)).toMatchObject({ condition: { state: 'unknown' } })
   })

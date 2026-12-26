@@ -20,7 +20,7 @@ import {
   type UploadState,
 } from '@/lib/youtube-api'
 import { connectionInfo, withYouTube } from './youtube-connection.service'
-import { SITE_TAG, cleanTitle, fileProblem, isUploadUrl, isVideoId, parseDuration, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
+import { SITE_TAG, cleanTitle, fileProblem, isUploadUrl, isVideoId, parseDuration, siteVideoCondition, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
 import { addVideoRecord, findVideoRecords, listVideoRecords, removeVideoRecord, setVideoText } from './youtube.repository'
 import type { VideoOverview } from './youtube.types'
 
@@ -104,14 +104,13 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
   const connection = await connectionInfo()
   const videos = records.map(({ id, title, createdAt, channelId, sourceUrl }) => {
     const video = remote?.get(id)
-    const otherChannel = connection !== null && channelId !== connection.channelId
     return {
       id,
       title,
       createdAt,
       sourceUrl,
       duration: video ? parseDuration(video.duration) : null,
-      condition: !remote ? ({ state: 'unknown' } as const) : otherChannel ? ({ state: 'other-channel' } as const) : videoCondition(video),
+      condition: !remote || !connection ? ({ state: 'unknown' } as const) : siteVideoCondition({ channelId }, video, connection.channelId),
     }
   })
   return { connection, videos, problem: connection ? problem : null }
@@ -174,9 +173,8 @@ export async function removeSiteVideos(ids: string[], isUnused: (id: string) => 
  * 「動画の管理」から1本消す（管理者）。消せなければ理由を返す
  * @param assertUnused どこかに使われていたら例外を投げる。消す直前に呼ぶ（待っている間に、報告に付けられることがあるため）
  * @param forgetOnly 一覧から外すだけにする（もう YouTube に無い動画）。確かめて、まだあれば何もせずに断る
- * @returns 保存先に残っている、元の動画の URL
  */
-export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<string | null> {
+export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<void> {
   assertAdmin(actor)
   const [record] = await findVideoRecords([id])
   if (!record) throw new NotFoundError('動画が見つかりませんでした')
@@ -188,5 +186,4 @@ export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: ()
     await removeVideoRecord(id)
   })
   log.info(forgetOnly ? 'youtube.forgotten' : 'youtube.deleted', { userId: actor.id, videoId: id })
-  return record.sourceUrl
 }

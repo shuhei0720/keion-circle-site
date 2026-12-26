@@ -39,6 +39,9 @@ export function formatRemaining(seconds: number): string {
 /** 動画の保存キーの形（サーバーが作ったものだけを受け付ける） */
 const VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{8,16}\.(mp4|mov|m4v|webm)$/
 
+/** 保存先にある動画の名前の形。以前のサイトが付けた名前（乱数が短い・拡張子が大文字のことがある）も含む */
+const STORED_VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{1,16}\.(mp4|mov|m4v|webm)$/i
+
 export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm'] as const
 export type VideoExtension = (typeof VIDEO_EXTENSIONS)[number]
 
@@ -70,19 +73,19 @@ export function buildVideoKey(now: Date, random: string, ext: VideoExtension): s
 
 /** 動画のキーに対応する、静止画の保存キー */
 export function posterKeyOf(videoKey: string): string {
-  return videoKey.replace(/\.[a-z0-9]+$/, '-poster.jpg')
+  return videoKey.replace(/\.[a-z0-9]+$/i, '-poster.jpg')
 }
 
 
 /**
  * 動画を1本消すときに、保存先から消すファイルの一覧（動画本体と静止画）。
- * このサイトの決まりで名前を付けたファイルだけを対象にし、それ以外（古い形式の名前など）には触らない。
+ * このサイト（以前のサイトを含む）が名前を付けたファイルだけを対象にし、それ以外には触らない。
  * @param keys 元の動画と、再生用に変換した動画の保存名（無ければ null）
  */
 export function deletableVideoKeys(keys: (string | null | undefined)[]): string[] {
   const result = new Set<string>()
   for (const key of keys) {
-    if (!isVideoKey(key)) continue
+    if (!key || !STORED_VIDEO_KEY_PATTERN.test(key)) continue
     result.add(key)
     result.add(posterKeyOf(key))
   }

@@ -1,11 +1,11 @@
 import type { MoveStep } from '../../youtube.types'
-import { runMove } from '../youtube-move'
+import { runMove, type MoveSession } from '../youtube-move'
 
 const SIZE = 100
 const sending = (sent: number, uploadUrl = 'u1'): MoveStep => ({ state: 'sending', uploadUrl, sent, size: SIZE })
 
 /** 決めた順に返事をするサーバー。最後の返事は、何度でも返す */
-function setup(replies: MoveStep[]) {
+function setup(replies: MoveStep[], session: MoveSession = { uploadUrl: null }) {
   const asked: (string | null)[] = []
   const waits: number[] = []
   const sent: number[] = []
@@ -19,10 +19,11 @@ function setup(replies: MoveStep[]) {
         },
         wait: async (ms) => void waits.push(ms),
       },
+      session,
       controller.signal,
       (bytes) => void sent.push(bytes)
     )
-  return { run, asked, waits, sent, controller }
+  return { run, asked, waits, sent, controller, session }
 }
 
 describe('保存した動画を YouTube へ移す', () => {
@@ -53,6 +54,17 @@ describe('保存した動画を YouTube へ移す', () => {
     const always = setup([{ state: 'gone' }])
     await expect(always.run()).rejects.toThrow('進みません')
     expect(always.asked).toHaveLength(3)
+  })
+
+  it('途中で失敗しても、やり直すと続きから送る', async () => {
+    const failed = setup([sending(0), sending(40)])
+    const step = failed.run()
+    failed.controller.abort()
+    await expect(step).rejects.toThrow()
+    expect(failed.session).toEqual({ uploadUrl: 'u1' })
+    const again = setup([sending(80), { state: 'done' }], failed.session)
+    await again.run()
+    expect(again.asked).toEqual(['u1', 'u1'])
   })
 
   it('中止したら、次を頼まない', async () => {

@@ -3,6 +3,8 @@ import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import type { Actor } from '@/lib/session'
 import { listHeavyVideos, removeVideos, setLightVideo } from '@/features/media/media.service'
+import { findMoves } from '@/features/youtube/youtube-move.service'
+import { moveStage } from '@/features/youtube/youtube.logic'
 import { deleteSiteVideo, getVideoOverview } from '@/features/youtube/youtube.service'
 import type { VideoOverview } from '@/features/youtube/youtube.types'
 import { videoPlaces, youtubeIds } from './posts.logic'
@@ -10,7 +12,7 @@ import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithVideos, findPos
 import type { PostVideo, YouTubeVideo } from './posts.types'
 
 /** YouTube に上げた動画と、付いている活動報告（管理者） */
-export async function listYouTubeVideos(actor: Actor): Promise<Omit<VideoOverview, 'videos'> & { videos: YouTubeVideo[] }> {
+export async function listYouTubeVideos(actor: Actor, now: Date): Promise<Omit<VideoOverview, 'videos'> & { videos: YouTubeVideo[] }> {
   assertAdmin(actor)
   const overview = await getVideoOverview(actor)
   const [posts, stored] = await Promise.all([findPostsWithYouTube(), findPostsWithVideos()])
@@ -20,8 +22,10 @@ export async function listYouTubeVideos(actor: Actor): Promise<Omit<VideoOvervie
   return {
     ...overview,
     videos: overview.videos.map((video) => {
+      const post = places.get(video.id) ?? null
       const original = using(video.sourceUrl)
-      return { ...video, post: places.get(video.id) ?? null, replaces: original ? { id: original.id, title: original.title } : null }
+      const move = moveStage(video, { original: original !== undefined, copy: post !== null }, now)
+      return { ...video, post, replaces: original ? { id: original.id, title: original.title } : null, move }
     }),
   }
 }
@@ -32,9 +36,11 @@ export async function deleteUnusedYouTubeVideo(actor: Actor, id: string, forgetO
   const assertUnused = async () => {
     if ((await filterUnusedYouTubeIds([id])).length === 0) throw new ValidationError('活動報告に付いている動画です。報告の編集画面で外すと、YouTube からも消えます。')
   }
-  const original = await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
+  // YouTube から消したあとに調べると、その間に報告が入れ替わっていたときに、両方とも消してしまう。先に調べておく
+  const originals = await filterUnusedMedia((await findMoves()).filter((video) => video.id === id).map((video) => video.sourceUrl))
+  await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
   // もう YouTube に無い動画なら、元の動画が最後の1つなので残す
-  if (original && !forgetOnly) await removeVideos(await filterUnusedMedia([original]))
+  if (!forgetOnly) await removeVideos(originals)
 }
 
 /** 軽くしたほうがよい動画の一覧（管理者）。新しい報告の動画から並べる */

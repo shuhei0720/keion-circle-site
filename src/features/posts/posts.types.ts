@@ -1,7 +1,7 @@
 // 活動報告の型。
 import type { PersonRef } from '@/features/members/members.types'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import type { ManagedVideo } from '@/features/youtube/youtube.types'
+import type { ManagedVideo, MoveStage } from '@/features/youtube/youtube.types'
 
 export type PostStatus = 'draft' | 'published'
 
@@ -78,6 +78,8 @@ export type YouTubeVideo = ManagedVideo & {
   post: { id: string; title: string } | null
   /** 保存先から移した動画で、まだ元の動画を使っている報告 */
   replaces: { id: string; title: string } | null
+  /** 保存先から移した動画の進み具合。移した動画でなければ null */
+  move: MoveStage | null
 }
 
 export type MonthCount = { month: string; count: number }

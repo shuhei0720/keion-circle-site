@@ -3,14 +3,14 @@ import { randomBytes } from 'node:crypto'
 import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { videoPublicBase } from '@/lib/storage-urls'
 import { deleteVideoObject, findVideoObjectSize, readVideoRange } from '@/lib/video-storage'
-import { YouTubeApiError, deleteVideo, exchangeCode, getOwnChannel, getUploadState, getVideos, refreshAccessToken, sendChunk, startUpload, uploadEndpoints, type RemoteVideo, type UploadState } from '@/lib/youtube-api'
+import { YouTubeApiError, deleteVideo, exchangeCode, getOwnChannel, getUploadState, getVideos, refreshAccessToken, sendChunk, startUpload, updateVideoText, uploadEndpoints, type RemoteVideo, type UploadState } from '@/lib/youtube-api'
 import { CHUNK_BYTES } from '@/features/youtube/youtube-move.service'
 import { finishConnection } from '@/features/youtube/youtube-connection.service'
 import { SITE_TAG, watchUrl } from '@/features/youtube/youtube.logic'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { deleteMovedOriginals, listMovableVideos, movePostVideo, switchMovedVideosAsAdmin, switchMovedVideosDaily } from '../post-video-move.service'
 import { deleteUnusedYouTubeVideo, listYouTubeVideos } from '../post-videos.service'
-import { cleanUpPostMedia, deletePostAsAdmin, syncPostVideoTexts } from '../posts.service'
+import { cleanUpPostMedia, deletePostAsAdmin } from '../posts.service'
 
 // YouTube にも保存先にも出ていかない（何を頼んだかだけを確かめる）
 jest.mock('@/lib/youtube-api', () => ({
@@ -32,7 +32,6 @@ jest.mock('@/lib/video-storage', () => ({
   findVideoObjectSize: jest.fn(),
   readVideoRange: jest.fn(),
 }))
-const { updateVideoText } = jest.requireMock('@/lib/youtube-api') as { updateVideoText: jest.Mock }
 
 const CHANNEL = 'UCtest'
 const NOW = new Date('2026-12-26T03:00:00Z')
@@ -42,9 +41,12 @@ const newId = () => `it-${randomBytes(4).toString('hex')}`
 const keyOf = (url: string) => url.slice(videoPublicBase()!.length + 1)
 const deletedKeys = () => jest.mocked(deleteVideoObject).mock.calls.map(([key]) => key)
 
-const newVideoUrl = () => `${videoPublicBase()}/videos/1766620800000-${randomBytes(6).toString('hex')}.mov`
+/** 本番の動画と同じく、以前のサイトが付けた名前（乱数が短い） */
+const newVideoUrl = (ext = 'mov') => `${videoPublicBase()}/videos/1766620800000-${randomBytes(3).toString('hex')}.${ext}`
 const createPost = (userId: string, videoUrls: string[], over: { title?: string; status?: string; youtubeUrls?: string[] } = {}) =>
   prisma.post.create({ data: { title: '9月練習', content: '', status: 'published', userId, videoUrls, ...over }, select: { id: true } })
+/** YouTube の題名と説明を書き直した動画 */
+const rewritten = () => jest.mocked(updateVideoText).mock.calls.map(([, id, text]) => ({ id, title: text.title }))
 const mediaOf = (id: string) => prisma.post.findUniqueOrThrow({ where: { id }, select: { videoUrls: true, youtubeUrls: true } })
 
 /** 移し終えて、まだ報告を入れ替えていない動画 */
@@ -56,7 +58,7 @@ async function moved(sourceUrl: string, over: { createdAt?: Date } = {}): Promis
 /** YouTube での状態。書いていない動画は、再生できる */
 const setRemote = (states: Record<string, Partial<RemoteVideo> | null>) =>
   jest.mocked(getVideos).mockImplementation(async (_token, ids) =>
-    ids.flatMap((id) => (states[id] === null ? [] : [{ id, channelId: CHANNEL, title: '', tags: [SITE_TAG], publishedAt: null, uploadStatus: 'processed', reason: null, duration: 'PT1M', blockedIn: [], allowedIn: null, ...states[id] }]))
+    ids.flatMap((id) => (states[id] === null ? [] : [{ id, channelId: CHANNEL, title: '', tags: [SITE_TAG], publishedAt: null, uploadStatus: 'processed', privacy: 'unlisted', reason: null, duration: 'PT1M', blockedIn: [], allowedIn: null, ...states[id] }]))
   )
 
 async function connect() {
@@ -105,7 +107,7 @@ describe('保存先から YouTube へ送る', () => {
     await expect(listMovableVideos(member)).rejects.toThrow(ForbiddenError)
     await expect(movePostVideo(member, url, null)).rejects.toThrow(ForbiddenError)
     await expect(switchMovedVideosAsAdmin(member, NOW)).rejects.toThrow(ForbiddenError)
-    await expect(deleteMovedOriginals(member)).rejects.toThrow(ForbiddenError)
+    await expect(deleteMovedOriginals(member, [])).rejects.toThrow(ForbiddenError)
 
     await expect(movePostVideo(admin, url, null)).rejects.toThrow('どの活動報告にも付いていません')
     await createPost(admin.id, [url])
@@ -126,7 +128,7 @@ describe('保存先から YouTube へ送る', () => {
       process.env.VERCEL_ENV = 'preview'
       await expect(movePostVideo(admin, url, null)).rejects.toThrow('確認用のサイト')
       await expect(switchMovedVideosAsAdmin(admin, NOW)).rejects.toThrow('確認用のサイト')
-      await expect(deleteMovedOriginals(admin)).rejects.toThrow('確認用のサイト')
+      await expect(deleteMovedOriginals(admin, [])).rejects.toThrow('確認用のサイト')
       await switchMovedVideosDaily(NOW)
       expect(getVideos).not.toHaveBeenCalled()
     } finally {
@@ -140,7 +142,6 @@ describe('保存先から YouTube へ送る', () => {
     const [first, url] = [newVideoUrl(), newVideoUrl()]
     const { id: postId } = await createPost(admin.id, [first, url])
     await expect(movePostVideo(admin, url, null)).resolves.toEqual({ state: 'sending', uploadUrl: UPLOAD_URL, sent: 0, size: SIZE })
-    // 題名は、入れ替えたあとに付くものと同じ
     expect(jest.mocked(startUpload).mock.calls[0][1]).toMatchObject({ size: SIZE, type: 'video/quicktime', text: { title: '9月練習 2', description: expect.stringContaining(`/posts/${postId}`) } })
 
     const videoId = newId()
@@ -169,6 +170,16 @@ describe('保存先から YouTube へ送る', () => {
     acceptUploads(videoId, SIZE)
     await expect(movePostVideo(admin, url, UPLOAD_URL)).resolves.toEqual({ state: 'done' })
     expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: videoId } })).sourceUrl).toBe(url)
+  })
+
+  it('別の動画を移した記録は、書き換えない', async () => {
+    const admin = await connect()
+    const [url, other] = [newVideoUrl(), newVideoUrl()]
+    await createPost(admin.id, [url])
+    const videoId = await moved(other)
+    acceptUploads(videoId, SIZE)
+    await expect(movePostVideo(admin, url, UPLOAD_URL)).rejects.toThrow()
+    expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: videoId } })).sourceUrl).toBe(other)
   })
 
   it('下書きの題名は YouTube に出さない', async () => {
@@ -208,30 +219,78 @@ describe('報告の動画を入れ替える', () => {
     const second = await moved(urls[1])
     const firstId = await moved(urls[0])
     setRemote({ [firstId]: { uploadStatus: 'uploaded' } })
-    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ switched: 0, waiting: 2 })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 0, waiting: 2 })
     expect((await mediaOf(postId)).videoUrls).toEqual(urls)
 
     setRemote({})
-    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ switched: 2, waiting: 0 })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 2, waiting: 0 })
     // まだ移していない3本目は、元のまま
     expect(await mediaOf(postId)).toEqual({ videoUrls: [urls[2]], youtubeUrls: [pasted, watchUrl(firstId), watchUrl(second)] })
     expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 
-  it('送るときに付けた題名は、入れ替えたあとも変わらない', async () => {
+  it('入れ替えたあとで、YouTube の題名をいまの報告に合わせる。送ったあとで変えた題名も、順番の違う移し方も直る', async () => {
     const admin = await connect()
     const urls = [newVideoUrl(), newVideoUrl()]
-    const { id: postId } = await createPost(admin.id, urls)
-    for (const url of urls) {
+    const { id: postId } = await createPost(admin.id, urls, { title: '下書きのとき', status: 'draft' })
+    const ids: string[] = []
+    const move = async (url: string) => {
       await movePostVideo(admin, url, null)
-      acceptUploads(newId())
+      ids.push(newId())
+      acceptUploads(ids.at(-1)!)
       await movePostVideo(admin, url, UPLOAD_URL)
-      // 1本目を入れ替えたあとに2本目を送っても、番号はそろう
-      await switchMovedVideosAsAdmin(admin, NOW)
     }
-    expect((await mediaOf(postId)).youtubeUrls).toHaveLength(2)
-    await syncPostVideoTexts(postId)
-    expect(updateVideoText).not.toHaveBeenCalled()
+    await move(urls[1])
+    await prisma.post.update({ where: { id: postId }, data: { title: '9月練習', status: 'published' } })
+    await switchMovedVideosAsAdmin(admin, NOW)
+    expect(rewritten()).toEqual([{ id: ids[0], title: '9月練習' }])
+    jest.mocked(updateVideoText).mockClear()
+
+    await move(urls[0])
+    await switchMovedVideosAsAdmin(admin, NOW)
+    expect(rewritten()).toEqual([
+      { id: ids[0], title: '9月練習 1' },
+      { id: ids[1], title: '9月練習 2' },
+    ])
+  })
+
+  it('題名を合わせられなくても、入れ替えは済ませる', async () => {
+    const admin = await connect()
+    const url = newVideoUrl()
+    const { id: postId } = await createPost(admin.id, [url])
+    const id = await moved(url)
+    jest.mocked(updateVideoText).mockRejectedValueOnce(new YouTubeApiError(503, 'unknown'))
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 1, waiting: 0 })
+    expect(await mediaOf(postId)).toEqual({ videoUrls: [], youtubeUrls: [watchUrl(id)] })
+  })
+
+  it('入れ替わったあとで止められた・非公開にされた動画は、元の動画に戻す。元の動画を消したあとは、そのまま', async () => {
+    const admin = await connect()
+    const [claimed, hidden, fine] = [newVideoUrl(), newVideoUrl(), newVideoUrl()]
+    const [claimedId, hiddenId, fineId] = [await moved(claimed), await moved(hidden), await moved(fine)]
+    const goneId = newId()
+    await prisma.youTubeVideo.create({ data: { id: goneId, channelId: CHANNEL, title: '9月練習' } })
+    const { id: postId } = await createPost(admin.id, [], { youtubeUrls: [claimedId, fineId, hiddenId, goneId].map(watchUrl) })
+    setRemote({ [claimedId]: { blockedIn: ['JP'] }, [hiddenId]: { privacy: 'private' }, [goneId]: null })
+    const before = (await listYouTubeVideos(admin, NOW)).videos
+    expect(before.find((video) => video.id === claimedId)?.move).toBe('broken')
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toEqual({ changed: 2, waiting: 0 })
+    expect(await mediaOf(postId)).toEqual({ videoUrls: [claimed, hidden], youtubeUrls: [fineId, goneId].map(watchUrl) })
+    // 止められたままなら、行ったり来たりしない。止められた動画を YouTube から消しても、元の動画は残る
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toEqual({ changed: 0, waiting: 0 })
+    await deleteUnusedYouTubeVideo(admin, claimedId)
+    expect(deleteVideoObject).not.toHaveBeenCalled()
+  })
+
+  it('いまつないでいるチャンネルの動画でなければ、入れ替えず、元の動画も消さない', async () => {
+    const admin = await connect()
+    const [pending, switched] = [newVideoUrl(), newVideoUrl()]
+    const [pendingId, switchedId] = [await moved(pending), await moved(switched)]
+    const { id: postId } = await createPost(admin.id, [pending], { youtubeUrls: [watchUrl(switchedId)] })
+    setRemote({ [pendingId]: { channelId: 'UCother' }, [switchedId]: { channelId: 'UCother' } })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 0, waiting: 0 })
+    expect((await mediaOf(postId)).videoUrls).toEqual([pending])
+    await expect(deleteMovedOriginals(admin, [pendingId, switchedId])).rejects.toThrow('消せる元の動画はありません')
   })
 
   it('止められた動画は元のまま残し、待ち続けない。上げた直後で見つからない間は待つ', async () => {
@@ -241,30 +300,34 @@ describe('報告の動画を入れ替える', () => {
     const { id: latePost } = await createPost(admin.id, [late])
     const [blockedId, fineId, lateId] = [await moved(blocked), await moved(fine), await moved(late)]
     setRemote({ [blockedId]: { uploadStatus: 'rejected', reason: 'claim' }, [lateId]: null })
-    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ switched: 1, waiting: 1 })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 1, waiting: 1 })
     expect(await mediaOf(postId)).toEqual({ videoUrls: [blocked], youtubeUrls: [watchUrl(fineId)] })
     expect((await mediaOf(latePost)).videoUrls).toEqual([late])
 
-    const { videos } = await listYouTubeVideos(admin)
-    expect(videos.find((video) => video.id === blockedId)).toMatchObject({ post: null, replaces: { id: postId }, condition: { state: 'blocked' } })
+    const { videos } = await listYouTubeVideos(admin, NOW)
+    expect(videos.find((video) => video.id === blockedId)).toMatchObject({ post: null, replaces: { id: postId }, move: 'kept', condition: { state: 'blocked' } })
+    expect(videos.find((video) => video.id === fineId)).toMatchObject({ post: { id: postId }, replaces: null, move: 'switched' })
+    // まだ YouTube の一覧に出ないだけの動画は、待っている扱いにする
+    expect(videos.find((video) => video.id === lateId)).toMatchObject({ move: 'waiting', condition: { state: 'missing' } })
     // 止められた動画は、YouTube から消せる。報告で使っている元の動画は消えない
     await deleteUnusedYouTubeVideo(admin, blockedId)
     expect(deleteVideo).toHaveBeenCalledWith('access', blockedId)
     expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 
-  it('その間にほかの人が報告を保存していたら、何も変えずに次へ回す', async () => {
+  it('読み込んだあとにほかの人が報告を保存していたら、その報告は変えずに次へ回す', async () => {
     const admin = await connect()
-    const url = newVideoUrl()
-    const { id: postId } = await createPost(admin.id, [url])
-    await moved(url)
-    jest.mocked(getVideos).mockImplementationOnce(async (_token, ids) => {
-      await prisma.post.update({ where: { id: postId }, data: { content: '書き足した' } })
-      return ids.map((id) => ({ id, channelId: CHANNEL, title: '', tags: [SITE_TAG], publishedAt: null, uploadStatus: 'processed', reason: null, duration: '', blockedIn: [], allowedIn: null }))
+    const urls = [newVideoUrl(), newVideoUrl()]
+    const posts = [await createPost(admin.id, [urls[0]]), await createPost(admin.id, [urls[1]])]
+    for (const url of urls) await moved(url)
+    // 1つ目の報告を入れ替えている間に、だれかが両方を保存する
+    jest.mocked(updateVideoText).mockImplementationOnce(async () => {
+      for (const { id } of posts) await prisma.post.update({ where: { id }, data: { content: '書き足した' } })
     })
-    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ switched: 0, waiting: 1 })
-    expect((await mediaOf(postId)).videoUrls).toEqual([url])
-    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ switched: 1, waiting: 0 })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toEqual({ changed: 1, waiting: 1 })
+    const media = await Promise.all(posts.map(({ id }) => mediaOf(id)))
+    expect(media.filter(({ videoUrls, youtubeUrls }) => videoUrls.length === 1 && youtubeUrls.length === 0)).toHaveLength(1)
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toEqual({ changed: 1, waiting: 0 })
   })
 
   it('毎朝の処理でも入れ替える。同じ日に何度呼ばれても1回だけ', async () => {
@@ -282,26 +345,36 @@ describe('報告の動画を入れ替える', () => {
 })
 
 describe('元の動画を片付ける', () => {
-  it('入れ替わって、YouTube で再生できるものだけを消す。消せなかった分は、もう一度消せる', async () => {
+  it('画面に出ていて、入れ替わって、YouTube で再生できるものだけを消す。消せなかった分は、もう一度消せる', async () => {
     const admin = await connect()
-    const [fine, stuck, blocked, unswitched] = [newVideoUrl(), newVideoUrl(), newVideoUrl(), newVideoUrl()]
-    const [fineId, stuckId, blockedId] = [await moved(fine), await moved(stuck), await moved(blocked)]
-    await moved(unswitched)
-    await createPost(admin.id, [unswitched], { youtubeUrls: [fineId, stuckId, blockedId].map(watchUrl) })
+    // 本番には、拡張子が大文字の動画もある
+    const [fine, stuck, blocked, unswitched, unseen] = [newVideoUrl('MP4'), newVideoUrl(), newVideoUrl(), newVideoUrl(), newVideoUrl()]
+    const [fineId, stuckId, blockedId, unswitchedId, unseenId] = [await moved(fine), await moved(stuck), await moved(blocked), await moved(unswitched), await moved(unseen)]
+    const shown = [fineId, stuckId, blockedId, unswitchedId]
+    await createPost(admin.id, [unswitched], { youtubeUrls: [fineId, stuckId, blockedId, unseenId].map(watchUrl) })
     setRemote({ [blockedId]: { blockedIn: ['JP'] } })
     jest.mocked(deleteVideoObject).mockImplementation(async (key) => {
       if (key === keyOf(stuck)) throw new Error('timeout')
     })
-    await expect(deleteMovedOriginals(admin)).rejects.toThrow('もう一度押してください')
-    expect(deletedKeys()).toEqual(expect.arrayContaining([keyOf(fine)]))
-    expect(deletedKeys()).not.toEqual(expect.arrayContaining([keyOf(blocked)]))
-    expect(deletedKeys()).not.toEqual(expect.arrayContaining([keyOf(unswitched)]))
+    await expect(deleteMovedOriginals(admin, shown)).rejects.toThrow('もう一度押してください')
+    expect(deletedKeys()).toContain(keyOf(fine))
+    for (const kept of [blocked, unswitched, unseen]) expect(deletedKeys()).not.toContain(keyOf(kept))
 
     jest.mocked(deleteVideoObject).mockReset()
-    await deleteMovedOriginals(admin)
+    await deleteMovedOriginals(admin, shown)
     expect(deletedKeys()).toContain(keyOf(stuck))
     expect(deletedKeys()).not.toContain(keyOf(fine))
-    await expect(deleteMovedOriginals(admin)).rejects.toThrow('消せる元の動画はありません')
+    await expect(deleteMovedOriginals(admin, shown)).rejects.toThrow('消せる元の動画はありません')
+    await expect(deleteMovedOriginals(admin, 'all')).rejects.toThrow('消せる元の動画はありません')
+  })
+
+  it('名前の形が違って消せない動画は、消したことにしない', async () => {
+    const admin = await connect()
+    const url = `${videoPublicBase()}/videos/${newId()}.mov`
+    const id = await moved(url)
+    await createPost(admin.id, [], { youtubeUrls: [watchUrl(id)] })
+    await expect(deleteMovedOriginals(admin, [id])).rejects.toThrow('消せなかった動画があります')
+    expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id } })).sourceUrl).toBe(url)
   })
 
   it('報告を消すと、YouTube の動画と元の動画の両方が消える。入れ替える前でも残さない', async () => {
@@ -314,6 +387,18 @@ describe('元の動画を片付ける', () => {
     expect(jest.mocked(deleteVideo).mock.calls.map(([, videoId]) => videoId).sort()).toEqual([switchedId, pendingId].sort())
     expect(deletedKeys()).toEqual(expect.arrayContaining([keyOf(switched), keyOf(pending)]))
     expect(await prisma.youTubeVideo.count({ where: { id: { in: [switchedId, pendingId] } } })).toBe(0)
+  })
+
+  it('YouTube から消している間に報告が入れ替わっても、元の動画は消さない', async () => {
+    const admin = await connect()
+    const url = newVideoUrl()
+    const id = await moved(url)
+    const { id: postId } = await createPost(admin.id, [url])
+    jest.mocked(deleteVideo).mockImplementationOnce(async () => {
+      await prisma.post.update({ where: { id: postId }, data: { videoUrls: [], youtubeUrls: [watchUrl(id)] } })
+    })
+    await deleteUnusedYouTubeVideo(admin, id)
+    expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 
   it('YouTube で消された動画を一覧から外しても、最後の1つになった元の動画は消さない', async () => {

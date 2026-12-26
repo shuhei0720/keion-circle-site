@@ -6,12 +6,13 @@ import { formatInstant } from '@/lib/wallclock'
 import { DeleteOriginals } from '@/features/posts/components/DeleteOriginals'
 import { VideoLightener } from '@/features/posts/components/VideoLightener'
 import { VideoMover } from '@/features/posts/components/VideoMover'
-import { YouTubeVideoList, isTrouble } from '@/features/posts/components/YouTubeVideoList'
+import { YouTubeVideoList } from '@/features/posts/components/YouTubeVideoList'
 import { listMovableVideos } from '@/features/posts/post-video-move.service'
 import { listPostVideosToLighten, listYouTubeVideos } from '@/features/posts/post-videos.service'
 import { YouTubeConnection } from '@/features/youtube/components/YouTubeConnection'
-import { connectMessage } from '@/features/youtube/youtube.logic'
+import { connectMessage, isTrouble } from '@/features/youtube/youtube.logic'
 import { youtubeRedirectUri } from '@/features/youtube/youtube-connection.service'
+import type { MoveStage } from '@/features/youtube/youtube.types'
 
 export const metadata: Metadata = { title: '動画の管理' }
 
@@ -19,17 +20,19 @@ type Props = { searchParams: Promise<{ youtube?: string | string[] }> }
 
 export default async function PostVideosPage({ searchParams }: Props) {
   const user = await requireAdminUser('/posts/videos')
-  const [params, youtube] = await Promise.all([searchParams, listYouTubeVideos(user)])
+  const now = new Date()
+  const [params, youtube] = await Promise.all([searchParams, listYouTubeVideos(user, now)])
   const connected = youtube.connection !== null && !youtube.connection.expired
   const canMove = connected && !isPreviewSite()
   // つながっていれば YouTube へ移せるので、サイトの中で軽くする必要は無い
   const [movable, site] = await Promise.all([canMove ? listMovableVideos(user) : [], connected ? null : listPostVideosToLighten(user)])
   const message = connectMessage(params.youtube)
-  // 入れ替えを待っている動画は、報告では元の動画を再生できる
+  const count = (stage: MoveStage) => youtube.videos.filter((video) => video.move === stage).length
+  // まだ入れ替わっていない動画は、報告では元の動画を再生できる
   const troubles = youtube.videos.filter((video) => !video.replaces && isTrouble(video.condition)).length
-  const waiting = youtube.videos.filter((video) => video.replaces && !isTrouble(video.condition)).length
-  const originals = youtube.videos.filter((video) => video.sourceUrl && video.post && !video.replaces && video.condition.state === 'ready').length
-  const moving = canMove && movable.length + waiting + originals > 0
+  const [waiting, kept, broken] = [count('waiting'), count('kept'), count('broken')]
+  const switched = youtube.videos.filter((video) => video.move === 'switched').map((video) => video.id)
+  const moving = canMove && movable.length + waiting + kept + broken + switched.length > 0
   // 付いていないもの（消し忘れ）を先に見せる
   const videos = [...youtube.videos.filter((video) => !video.post), ...youtube.videos.filter((video) => video.post)]
   return (
@@ -52,14 +55,15 @@ export default async function PostVideosPage({ searchParams }: Props) {
         <>
           <h2 className="section-title">サイトに保存した動画を移す</h2>
           {movable.length === 0 && <p>移していない動画はありません。</p>}
+          {kept > 0 && <p className="note-error">移しても使えなかった動画が{kept}本あります。報告は元の動画のままです。理由は下の一覧に出ています。</p>}
           {/* 最後の1本を移して一覧が空になっても、結果を見せ続けるため、いつも同じ場所に置く */}
-          <VideoMover videos={movable.map(({ postDate, ...video }) => ({ ...video, dateText: formatInstant(postDate, 'date') }))} waiting={waiting} />
-          {originals > 0 && <DeleteOriginals count={originals} />}
+          <VideoMover videos={movable.map(({ postDate, ...video }) => ({ ...video, dateText: formatInstant(postDate, 'date') }))} waiting={waiting} recheck={broken > 0} />
+          {switched.length > 0 && <DeleteOriginals ids={switched} />}
           <h2 className="section-title">YouTube の動画（{videos.length}本）</h2>
         </>
       )}
       {videos.length > 0 ? (
-        <YouTubeVideoList videos={videos} canDelete={connected} now={new Date()} />
+        <YouTubeVideoList videos={videos} canDelete={connected} now={now} />
       ) : (
         youtube.connection && <p>サイトから上げた動画はまだありません。</p>
       )}

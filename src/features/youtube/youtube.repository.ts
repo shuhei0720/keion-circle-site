@@ -50,17 +50,18 @@ export async function removeVideoRecord(id: string): Promise<void> {
 
 /** 移した動画の記録。urls を渡すと、その動画を移したものだけを返す */
 export async function findMovedVideos(urls?: string[]): Promise<MovedVideo[]> {
-  const rows = await prisma.youTubeVideo.findMany({ where: { sourceUrl: urls ? { in: urls } : { not: null } }, orderBy: { createdAt: 'asc' }, select: { id: true, sourceUrl: true, createdAt: true } })
+  const rows = await prisma.youTubeVideo.findMany({ where: { sourceUrl: urls ? { in: urls } : { not: null } }, orderBy: { createdAt: 'asc' }, select: { id: true, channelId: true, sourceUrl: true, createdAt: true } })
   return rows.flatMap(({ sourceUrl, ...row }) => (sourceUrl ? [{ ...row, sourceUrl }] : []))
 }
 
 /**
- * 移した動画を記録する。「動画の管理」が先に見つけて記録していたら、元の URL だけを足す。
- * 同じ動画がもう移してあれば、例外になる（sourceUrl は一意）
+ * 移した動画を記録する。「動画の管理」が先に見つけて記録していたら、元の URL を足す。
+ * 同じ動画がもう移してあるときと、別の動画を移した記録があるときは、例外になる（id と sourceUrl は一意）
  */
-export async function addMovedVideo(video: { id: string; channelId: string; title: string; link: string | null; sourceUrl: string; createdById: string }): Promise<void> {
-  const { id, title, link, sourceUrl } = video
-  await prisma.youTubeVideo.upsert({ where: { id }, update: { title, link, sourceUrl }, create: video })
+export async function addMovedVideo(video: { id: string; channelId: string; title: string; sourceUrl: string; createdById: string }): Promise<void> {
+  const { id, title, sourceUrl } = video
+  const { count } = await prisma.youTubeVideo.updateMany({ where: { id, OR: [{ sourceUrl: null }, { sourceUrl }] }, data: { title, sourceUrl } })
+  if (count === 0) await prisma.youTubeVideo.create({ data: video })
 }
 
 /** 元の動画を消したあと、記録から元の URL を外す */

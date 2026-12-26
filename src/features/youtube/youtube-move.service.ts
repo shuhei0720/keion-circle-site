@@ -8,7 +8,7 @@ import type { Actor } from '@/lib/session'
 import { YouTubeApiError, getUploadState, getVideos, sendChunk, startUpload, uploadEndpoints } from '@/lib/youtube-api'
 import type { StoredVideo } from '@/features/media/media.types'
 import { withYouTube } from './youtube-connection.service'
-import { fileProblem, isUploadUrl, refusalMessage, videoCondition, videoText } from './youtube.logic'
+import { fileProblem, isUploadUrl, refusalMessage, siteVideoCondition, videoText } from './youtube.logic'
 import { addMovedVideo, findMovedVideos, forgetSources } from './youtube.repository'
 import type { MovedVideo, MoveStep, VideoCondition } from './youtube.types'
 
@@ -30,11 +30,12 @@ function explain(err: unknown): unknown {
   if (!(err instanceof YouTubeApiError) || (err.status !== 401 && err.status !== 403)) return err
   if (err.status === 403 && refusalMessage(err.status, err.reason)) return err
   log.warn('youtube.moveRefused', { status: err.status, reason: err.reason })
-  return new ValidationError(`YouTube が受け付けませんでした（${err.status} ${err.reason}）。`)
+  return new ValidationError(`YouTube が受け付けませんでした（${err.status} ${err.reason}）。時間をおいてやり直しても同じなら、この番号をサイト管理者に伝えてください。`)
 }
 
 /**
  * 保存先の動画を、YouTube へ少し送る（管理者）。終わるまで、画面が繰り返し呼ぶ。
+ * 題名は、報告の動画を入れ替えたあとに合わせ直す（syncVideoTexts）。そのとき必ず直るように、記録には活動報告の URL を書かない
  * @param text 公開していない報告の動画なら、link は null
  * @param uploadUrl 前の回に返した送信用 URL。はじめの回は null（受け口を作るだけで返す。続きを送るのに要るので、先に渡しておく）
  */
@@ -57,7 +58,7 @@ export async function moveToYouTube(actor: Actor, video: StoredVideo, text: { ti
       }
       if (at.state === 'gone') return { state: 'gone' }
       if (at.state === 'sending') return { state: 'sending', uploadUrl, sent: at.next, size }
-      await addMovedVideo({ id: at.videoId, channelId, title: text.title, link: text.link, sourceUrl: url, createdById: actor.id })
+      await addMovedVideo({ id: at.videoId, channelId, title: text.title, sourceUrl: url, createdById: actor.id })
       log.info('youtube.moved', { userId: actor.id, videoId: at.videoId, bytes: size })
       return { state: 'done' }
     } catch (err) {
@@ -73,8 +74,10 @@ export async function findMoves(urls?: string[]): Promise<MovedVideo[]> {
 
 /** 移した動画の、YouTube でのいまの状態 */
 export async function moveConditions(moves: MovedVideo[]): Promise<Map<string, VideoCondition>> {
-  const remote = new Map((await withYouTube((token) => getVideos(token, moves.map((video) => video.id)))).map((video) => [video.id, video]))
-  return new Map(moves.map(({ id }) => [id, videoCondition(remote.get(id))]))
+  return withYouTube(async (token, { channelId }) => {
+    const remote = new Map((await getVideos(token, moves.map((video) => video.id))).map((video) => [video.id, video]))
+    return new Map(moves.map((video) => [video.id, siteVideoCondition(video, remote.get(video.id), channelId)]))
+  })
 }
 
 /** 元の動画を消したことを記録する */

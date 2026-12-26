@@ -65,7 +65,8 @@ SELECT (SELECT count(*) FROM "YouTubeConnection") AS connections, (SELECT count(
 
 ### データベース（マージの前）
 
-`prisma/sql/2026-12-youtube-move.sql` を流す。列を1つ足すだけで、いまあるデータは変えない。何度流しても結果は同じ。
+先に「バックアップ」の画面で控えを1つ作り、一覧に出たことを確かめる。
+そのあと `prisma/sql/2026-12-youtube-move.sql` を流す。列を1つ足すだけで、いまあるデータは変えない。何度流しても結果は同じ。
 
 流す前とあとの確認:
 
@@ -82,11 +83,28 @@ SELECT indexdef FROM pg_indexes WHERE indexname = 'YouTubeVideo_sourceUrl_key';
 1. 「動画の管理」を開き、**はじめは1本だけ**「移す」を押す
 2. Vercel の使用量の画面で、Fast Origin Transfer が動画の大きさのぶん増えていないか確かめる。
    サーバーから外へ送る量が無料枠（月10GB）に数えられるかは、公式の文書に書かれていない。増えていたら、残りは月を分けて移す
-3. 「残りを移す」を押す。終わるまで画面を閉じない。途中でやめても、終わった分は残る
-4. YouTube の処理が終わると、報告の動画が自動で入れ替わる（画面を開いている間は20秒ごと、閉じていれば翌朝）
-5. 報告で再生できることを確かめてから、「元の動画を消す」を押す。消すと、撮ったままの画質の動画は取り出せなくなる
+3. 残りをまとめて移す（「すべて移す」か「残りを移す」）。終わるまで画面を閉じない。途中でやめても、終わった分は残る
+4. YouTube の処理が終わると、報告の動画が自動で入れ替わる（画面を開いている間は20秒ごと。閉じていれば、次に開いたときか、毎朝1回）
+5. 数日おいてから、「元の動画を消す」を押す。あとから音楽の権利で止められても、元の動画があれば報告は自動で元に戻る。
+   消すと、撮ったままの画質の動画は取り出せなくなる
 
 ### 元に戻す
 
-元の動画を消す前なら、入れ替えた報告も戻せる。元の動画の URL は `YouTubeVideo.sourceUrl` に残っている（報告の `youtubeUrls` から外し、`videoUrls` に戻す）。
+元の動画を消す前なら、入れ替えた報告も戻せる。**報告の編集画面では外さない**（YouTube の動画と元の動画の両方が消える）。SQL Editor で、次の2つを続けて流す。
+
+```sql
+-- <動画ID> は YouTube の動画の ID
+BEGIN;
+UPDATE "Post" p
+   SET "videoUrls" = array_append(p."videoUrls", v."sourceUrl"),
+       "youtubeUrls" = array_remove(p."youtubeUrls", 'https://www.youtube.com/watch?v=' || v.id),
+       "updatedAt" = now()
+  FROM "YouTubeVideo" v
+ WHERE v.id = '<動画ID>' AND v."sourceUrl" IS NOT NULL AND 'https://www.youtube.com/watch?v=' || v.id = ANY (p."youtubeUrls");
+-- 元の URL を外さないと、次に「動画の管理」を開いたときに、また入れ替わる
+UPDATE "YouTubeVideo" SET "sourceUrl" = NULL WHERE id = '<動画ID>';
+COMMIT;
+```
+
+戻した動画は「移していない動画」に戻る。YouTube に残ったほうは、「動画の管理」から消せる。
 列は残しておいて問題ない。

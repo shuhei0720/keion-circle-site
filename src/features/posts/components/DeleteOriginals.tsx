@@ -7,11 +7,16 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { deleteMovedOriginalsAction } from '../posts.actions'
 
 /** YouTube へ移したあとに残っている元の動画を、サイトの保存先から消すボタン */
-export function DeleteOriginals({ count }: { count: number }) {
-  const [state, action] = useActionState(deleteMovedOriginalsAction, EMPTY_FORM_STATE)
+export function DeleteOriginals({ ids }: { ids: string[] }) {
+  const count = ids.length
+  const [state, action] = useActionState(deleteMovedOriginalsAction.bind(null, ids), EMPTY_FORM_STATE)
   return (
     <form action={action}>
-      <p>移し終えた{count}本の、元の動画がサイトに残っています。報告で YouTube の動画を再生できたら、消して構いません。</p>
+      <p>
+        移し終えた{count}本の、元の動画がサイトに残っています。
+        <br />
+        上げてから数日は、音楽の権利で止められることがあります。元の動画があれば、報告は自動で元に戻ります。落ち着いてから消してください。
+      </p>
       <SubmitButton
         className="linklike danger"
         pendingLabel="削除中…"

@@ -1,12 +1,13 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { useStayAwake } from '@/features/media/components/useStayAwake'
 import { VideoProgress } from '@/features/media/components/VideoProgress'
 import { UploadError } from '@/features/media/upload/upload-api'
 import type { VideoUploadProgress } from '@/features/media/upload/video-upload'
-import { moveToYouTube } from '@/features/youtube/upload/youtube-move'
+import { moveToYouTube, type MoveSession } from '@/features/youtube/upload/youtube-move'
 import { switchMovedVideosAction } from '../posts.actions'
 
 export type MoveTarget = { url: string; postId: string; postTitle: string; dateText: string; number: number }
@@ -21,17 +22,22 @@ type Props = {
   videos: MoveTarget[]
   /** 送り終えて、YouTube の処理を待っている動画の数 */
   waiting: number
+  /** 入れ替わったあとで再生できなくなった動画があるか（開いたときに、元の動画に戻す） */
+  recheck: boolean
 }
 
 /**
  * サイトに保存した動画を、YouTube へ移す。1本ずつ順番に進め、失敗したら止まる。
  * 途中でやめても、終わった分はそのまま残る。
  */
-export function VideoMover({ videos, waiting: initialWaiting }: Props) {
+export function VideoMover({ videos, waiting: initialWaiting, recheck }: Props) {
   // 移すとサーバー側の一覧からは消えるが、この画面では「移しました」と残して見せる
   const [items, setItems] = useState<Item[]>(() => videos.map((video) => ({ ...video, state: 'idle', progress: null, error: null })))
   const [waiting, setWaiting] = useState(initialWaiting)
   const running = useRef<AbortController | null>(null)
+  // 動画ごとの送信用 URL。通信が切れて止まっても、押し直せば続きから送れる
+  const sessions = useRef(new Map<string, MoveSession>())
+  const router = useRouter()
 
   const busy = items.some((item) => item.state === 'waiting' || item.state === 'working')
   useStayAwake(busy)
@@ -39,19 +45,22 @@ export function VideoMover({ videos, waiting: initialWaiting }: Props) {
 
   // YouTube の処理が終わった動画から、報告の動画を入れ替える。聞けなかったら、次の回に聞き直す
   useEffect(() => {
-    if (waiting === 0) return
+    if (waiting === 0 && !recheck) return
     let closed = false
     const check = async () => {
       const result = await switchMovedVideosAction().catch(() => null)
-      if (!closed && result) setWaiting(result.waiting)
+      if (closed || !result) return
+      // 止められて入れ替わらなかったときも、理由を下の一覧に出す
+      if (result.waiting !== waiting) router.refresh()
+      setWaiting(result.waiting)
     }
     void check()
-    const timer = setInterval(() => void check(), CHECK_MS)
+    const timer = waiting > 0 ? setInterval(() => void check(), CHECK_MS) : undefined
     return () => {
       closed = true
       clearInterval(timer)
     }
-  }, [waiting])
+  }, [waiting, recheck, router])
 
   const patch = (url: string, change: Partial<Item>) => setItems((current) => current.map((item) => (item.url === url ? { ...item, ...change } : item)))
   /** 順番待ち・送信中の動画を、始める前の表示に戻す */
@@ -65,7 +74,9 @@ export function VideoMover({ videos, waiting: initialWaiting }: Props) {
       if (signal.aborted) return
       patch(url, { state: 'working', progress: null })
       try {
-        await moveToYouTube(url, { signal, onProgress: (progress) => patch(url, { progress }) })
+        const session = sessions.current.get(url) ?? { uploadUrl: null }
+        sessions.current.set(url, session)
+        await moveToYouTube(url, session, { signal, onProgress: (progress) => patch(url, { progress }) })
         // 「中止」と入れ違いに終わったときも、移し終えたことは見せる
         patch(url, { state: 'done' })
         setWaiting((current) => current + 1)
@@ -119,7 +130,7 @@ export function VideoMover({ videos, waiting: initialWaiting }: Props) {
         <p className="note" role="status">
           YouTube で処理中: {waiting}本。終わると、報告の動画が入れ替わります。
           <br />
-          この画面を閉じても、次に開いたときか翌朝に入れ替わります。
+          この画面を閉じても、次に開いたときに入れ替わります。開かなくても、毎朝1回確かめます。
         </p>
       )}
       {items.length > 0 && (

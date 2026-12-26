@@ -165,9 +165,18 @@ describe('deletableVideoKeys', () => {
     ])
   })
 
-  it('このサイトの決まりで付けた名前でないもの（古い形式・ほかのフォルダ・さかのぼる指定）には触らない', () => {
+  it('以前のサイトが付けた名前（乱数が短い・拡張子が大文字）も対象にする', () => {
+    expect(deletableVideoKeys(['videos/1768492560062-k3x9qa.mov', 'videos/1791821098426-0h2v1.MP4'])).toEqual([
+      'videos/1768492560062-k3x9qa.mov',
+      'videos/1768492560062-k3x9qa-poster.jpg',
+      'videos/1791821098426-0h2v1.MP4',
+      'videos/1791821098426-0h2v1-poster.jpg',
+    ])
+  })
+
+  it('このサイトが付けた名前でないもの（形の違う名前・ほかのフォルダ・さかのぼる指定）には触らない', () => {
     expect(deletableVideoKeys(['videos/live-a.mp4', 'avatars/x.jpg', 'videos/../secret.mp4', null, undefined])).toEqual([])
-    // 元の動画が古い名前でも、変換したものだけは消す
+    // 元の動画の名前の形が違っても、変換したものだけは消す
     expect(deletableVideoKeys(['videos/live-a.mp4', optimized])).toEqual([optimized, 'videos/1766620900000-ijklmnop-poster.jpg'])
   })
 

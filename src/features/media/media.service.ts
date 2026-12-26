@@ -198,7 +198,7 @@ export async function abortVideoUpload(actor: Actor, key: unknown, uploadId: unk
 /**
  * 使われなくなった動画を保存先から消す。失敗しても呼び出し元の処理は止めない
  * （報告の保存を優先し、消し残しはログから追えるようにする）。
- * @returns 消した動画の URL
+ * @returns 消した動画の URL（名前の形が違って消さなかったものは含めない）
  */
 export async function removeVideos(urls: string[]): Promise<string[]> {
   const removed: string[] = []
@@ -208,11 +208,11 @@ export async function removeVideos(urls: string[]): Promise<string[]> {
       if (await isLightVersion(url)) continue
       // 元の動画に加えて、再生用に変換した軽い動画も消す
       const playUrl = await findPlayUrl(url)
-      for (const key of deletableVideoKeys([videoKeyOf(url), playUrl ? videoKeyOf(playUrl) : null])) {
-        await deleteVideoObject(key)
-      }
+      const original = videoKeyOf(url)
+      const keys = deletableVideoKeys([original, playUrl ? videoKeyOf(playUrl) : null])
+      for (const key of keys) await deleteVideoObject(key)
       await deleteVideoAsset(url)
-      removed.push(url)
+      if (original && keys.includes(original)) removed.push(url)
     } catch (err) {
       log.error('media.removeVideo', err)
     }

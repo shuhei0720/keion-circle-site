@@ -178,27 +178,25 @@ export async function deletePost(id: string): Promise<void> {
 }
 
 /** 動画の付いた活動報告（下書きを含む）を、新しい順に返す */
-export async function findPostsWithVideos(): Promise<{ id: string; title: string; status: string; createdAt: Date; updatedAt: Date; videoUrls: string[]; youtubeUrls: string[] }[]> {
+export async function findPostsWithVideos(): Promise<{ id: string; title: string; status: string; createdAt: Date; videoUrls: string[] }[]> {
   return prisma.post.findMany({
     where: { videoUrls: { isEmpty: false } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { id: true, title: true, status: true, createdAt: true, updatedAt: true, videoUrls: true, youtubeUrls: true },
+    select: { id: true, title: true, status: true, createdAt: true, videoUrls: true },
   })
 }
 
-/**
- * 報告の動画を、YouTube に移した動画と入れ替える。
- * @param moved 元の動画の URL → YouTube の URL
- * @returns 読み込んだあとにほかの人が更新していたら、何も変えずに false
- */
-export async function replaceVideosWithYouTube(post: { id: string; updatedAt: Date; videoUrls: string[]; youtubeUrls: string[] }, moved: Map<string, string>): Promise<boolean> {
-  const { count } = await prisma.post.updateMany({
-    where: { id: post.id, updatedAt: post.updatedAt },
-    data: {
-      videoUrls: post.videoUrls.filter((url) => !moved.has(url)),
-      youtubeUrls: [...post.youtubeUrls, ...post.videoUrls.flatMap((url) => moved.get(url) ?? [])],
-    },
+/** 保存先の動画か YouTube の動画が付いた活動報告（下書きを含む） */
+export async function findPostsWithAnyVideos(): Promise<{ id: string; updatedAt: Date; videoUrls: string[]; youtubeUrls: string[] }[]> {
+  return prisma.post.findMany({
+    where: { OR: [{ videoUrls: { isEmpty: false } }, { youtubeUrls: { isEmpty: false } }] },
+    select: { id: true, updatedAt: true, videoUrls: true, youtubeUrls: true },
   })
+}
+
+/** 報告に付いている動画を書き換える。読み込んだあとにほかの人が更新していたら、何も変えずに false を返す */
+export async function setPostVideos(post: { id: string; updatedAt: Date }, videos: { videoUrls: string[]; youtubeUrls: string[] }): Promise<boolean> {
+  const { count } = await prisma.post.updateMany({ where: { id: post.id, updatedAt: post.updatedAt }, data: videos })
   return count > 0
 }
 
