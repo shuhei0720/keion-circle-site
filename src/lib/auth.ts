@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { log } from '@/lib/logging/logger'
 import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from '@/lib/login-guard'
+import { oneLine } from '@/lib/text'
 import { findUserIdByEmail } from '@/lib/user-email'
 
 /**
@@ -28,7 +29,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         params: {
           // access_type: "offline" は付けない。使わない更新用の鍵がログインのたびに増え、
           // 1人100個の上限を超えると、YouTube とつないだ鍵が古い順に無効にされるため
-          prompt: 'consent',
+          // 許可の画面は、Google が必要と判断したときだけ出る。毎回出すのは、使うアカウントを選ぶ画面
+          prompt: 'select_account',
           response_type: 'code'
         }
       }
@@ -70,7 +72,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   session: {
     strategy: 'jwt',
-    maxAge: 60 * 24 * 60 * 60,
+    // 月に1〜2回しか開かない人が、開くたびにログインし直さなくて済む長さ。パスワードを変えれば、残りの期間があっても無効になる
+    maxAge: 365 * 24 * 60 * 60,
   },
   cookies: {
     sessionToken: {
@@ -115,7 +118,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             await prisma.user.create({
               data: {
                 email: user.email,
-                name: user.name || user.email.split('@')[0],
+                name: oneLine(user.name ?? '') || user.email.split('@')[0],
                 role: 'member',
                 emailVerified: new Date(), // Google認証済みなので検証済み
                 emailNotifications: true, // デフォルトで通知を有効化

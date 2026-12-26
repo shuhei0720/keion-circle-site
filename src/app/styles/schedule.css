@@ -1,14 +1,20 @@
 /* 予定の一覧と、○△× の選択（日程調整・出欠） */
 @layer components {
-  /* 予定の一覧の1件。日付を左に大きく置く */
+  /* 予定の一覧の1件。日付を左に大きく置く。「未回答」は、読み上げの順を日付・時刻と続けるため、後ろに書いて日付の下に出す */
   .schedule-row {
-    display: flex;
-    gap: 16px;
+    display: grid;
+    grid-template: auto 1fr / 66px minmax(0, 1fr);
+    column-gap: 16px;
+  }
+
+  .schedule-row .unanswered {
+    grid-area: 2 / 1;
+    place-self: start center;
+    margin-top: 6px;
   }
 
   .schedule-info {
-    flex: 1;
-    min-width: 0;
+    grid-area: 1 / 2 / span 2;
   }
 
   .schedule-info strong {
@@ -26,8 +32,6 @@
   }
 
   .date-tile {
-    flex: none;
-    width: 66px;
     text-align: center;
     font-family: var(--font-display), "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
     line-height: 1.2;
@@ -230,7 +234,14 @@
   }
 }
 
-/* いちばん幅の狭いスマホでは、○△× のボタンが画面からはみ出すので、文字と左右を詰める */
+/* 幅の狭いスマホでは、○△× のボタンが予定の枠からはみ出すので、左右を詰める。いちばん狭いものは、文字も小さくする */
+@media (max-width: 399px) {
+  .att button {
+    min-width: 70px;
+    padding-inline: 4px;
+  }
+}
+
 @media (max-width: 374px) {
   .att button {
     min-width: 0;

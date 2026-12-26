@@ -20,7 +20,7 @@ test.describe('メンバーの権限', () => {
     }
   })
 
-  test('ユーザー管理のページは、存在しないものとして扱われる', async ({ page }) => {
+  test('メンバーの管理のページは、存在しないものとして扱われる', async ({ page }) => {
     await loginAsMember(page)
     const response = await page.goto('/users/manage')
     expect(response?.status()).toBe(404)
@@ -38,7 +38,7 @@ test.describe('管理者（admin）の権限', () => {
     await expect(page.getByLabel('日時')).toBeVisible()
   })
 
-  test('ユーザー管理は使えない（サイト管理者だけ）', async ({ page }) => {
+  test('メンバーの管理は使えない（サイト管理者だけ）', async ({ page }) => {
     await loginAsAdminRole(page)
     await expect(page.getByRole('link', { name: 'メンバーの管理' })).toHaveCount(0)
     const response = await page.goto('/users/manage')
@@ -47,10 +47,10 @@ test.describe('管理者（admin）の権限', () => {
 })
 
 test.describe('サイト管理者の権限', () => {
-  test('ユーザー管理を開ける', async ({ page }) => {
+  test('メンバーの管理を開ける', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await page.getByRole('link', { name: 'メンバーの管理' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: /^ユーザー管理/ })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: /^メンバーの管理/ })).toBeVisible()
     // メールアドレスは、この画面にだけ出る
     await expect(page.getByText('admin-role@example.com')).toBeVisible()
   })

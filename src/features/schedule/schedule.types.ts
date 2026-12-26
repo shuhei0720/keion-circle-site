@@ -23,6 +23,8 @@ export type ScheduleSummary = {
   counts: AttendanceCounts
   /** 見ている人の出欠。未回答・未ログインは null */
   myStatus: AttendanceStatus | null
+  /** 見ている人の出欠が、はじめて入った日時（本来の時刻。日程調整の確定で入ったものも含む）。答えを変えても動かない */
+  myAnsweredAt: Date | null
   commentCount: number
   /** この予定の活動報告（公開済み）。無ければ null */
   reportPostId: string | null

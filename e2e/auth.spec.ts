@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { withDatabase } from './database'
-import { loginAsMember, loginWith } from './helpers'
+import { loginAsMember, loginWith, logOut } from './helpers'
 import { createLinkUser } from './temp-users'
 import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
@@ -102,8 +102,7 @@ test.describe('ログイン', () => {
 
   test('ログアウトすると、メンバー用のページは見られなくなる', async ({ page }) => {
     await loginAsMember(page)
-    await page.getByRole('button', { name: 'ログアウト' }).click()
-    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
+    await logOut(page)
     await page.goto('/schedule')
     await expect(page).toHaveURL(/\/auth\/signin/)
   })
@@ -136,14 +135,15 @@ test.describe('新規登録', () => {
     await page.goto(`/auth/verify-email?token=${user.token}`)
     await expect(page.getByRole('heading', { level: 1, name: '登録の完了' })).toBeVisible()
 
-    // 確認用と違うパスワードは断られ、リンクは使えるまま残る
-    await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
-    await page.getByLabel('パスワード（確認）').fill('my-first-pasz')
-    await page.getByRole('button', { name: '登録を完了する' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'パスワード（確認）が一致しません' })).toBeVisible()
-
-    await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
-    await page.getByLabel('パスワード（確認）').fill('my-first-pass')
+    // 端末がパスワードと一緒に保存できるように、メールアドレスの欄も置く
+    await expect(page.getByLabel('メールアドレス')).toHaveValue(user.email)
+    // 「表示」で、打った文字を確かめられる
+    const password = page.getByLabel('パスワード', { exact: true })
+    await password.fill('my-first-pass')
+    await expect(password).toHaveAttribute('type', 'password')
+    await page.getByRole('button', { name: '表示', exact: true }).click()
+    await expect(password).toHaveAttribute('type', 'text')
+    await expect(password).toHaveValue('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
     await expect(page).toHaveURL('/')
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
@@ -151,9 +151,8 @@ test.describe('新規登録', () => {
     await page.goto('/profile')
     await expect(page.getByLabel('名前', { exact: true })).toHaveValue(user.name)
 
-    // リンクは1回しか使えない（ログアウトが終わるのを待つ。待たずに移動すると、ブラウザがログアウトの送信を取り消すことがある）
-    await page.getByRole('button', { name: 'ログアウト' }).click()
-    await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
+    // リンクは1回しか使えない
+    await logOut(page)
     await page.goto(`/auth/verify-email?token=${user.token}`)
     await expect(page.getByRole('alert').filter({ hasText: 'リンクが無効か期限切れです' })).toBeVisible()
 
@@ -171,7 +170,6 @@ test.describe('新規登録', () => {
     const newcomer = await createLinkUser('verify')
     await page.goto(`/auth/verify-email?token=${newcomer.token}`)
     await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
-    await page.getByLabel('パスワード（確認）').fill('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
     await context.clearCookies()
@@ -179,7 +177,6 @@ test.describe('新規登録', () => {
     const member = await createLinkUser('reset')
     await page.goto(`/auth/reset-password?token=${member.token}`)
     await page.getByLabel('新しいパスワード', { exact: true }).fill('renewed-pass-1')
-    await page.getByLabel('新しいパスワード（確認）').fill('renewed-pass-1')
     await page.getByRole('button', { name: 'パスワードを変更する' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'パスワードを変更しました' })).toBeVisible()
     await context.close()
@@ -189,7 +186,6 @@ test.describe('新規登録', () => {
     const user = await createLinkUser('verify')
     await page.goto(`/auth/verify-email?token=${user.token}`)
     await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
-    await page.getByLabel('パスワード（確認）').fill('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
     // 読み込み直していない画面から、外のサイトを開く
@@ -252,7 +248,6 @@ test.describe('パスワードの再設定', () => {
 
     await page.goto(`/auth/reset-password?token=${user.token}`)
     await page.getByLabel('新しいパスワード', { exact: true }).fill('renewed-pass-1')
-    await page.getByLabel('新しいパスワード（確認）').fill('renewed-pass-1')
     await page.getByRole('button', { name: 'パスワードを変更する' }).click()
     await expect(page.getByRole('status').filter({ hasText: 'パスワードを変更しました' })).toBeVisible()
 

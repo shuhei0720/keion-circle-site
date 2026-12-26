@@ -23,7 +23,7 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
-describe('ユーザー管理（サイト管理者だけ）', () => {
+describe('メンバーの管理（サイト管理者だけ）', () => {
   it('管理者（admin）とメンバーは、一覧も役割の変更も削除もできない', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')

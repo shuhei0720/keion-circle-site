@@ -48,23 +48,8 @@ export default async function HomePage() {
         <h1 className="page-title">ホーム</h1>
         <Link href="/guide">使い方 »</Link>
       </div>
-      {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
-
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>
       {todoCount(todo) === 0 && <p>特になし</p>}
-
-      {todo.schedulesToAnswer.length > 0 && (
-        <>
-          <p className="note">
-            <strong>出欠を回答してください</strong>
-          </p>
-          <ul className="line-list">
-            {todo.schedulesToAnswer.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
-            ))}
-          </ul>
-        </>
-      )}
 
       {todo.pollsToAnswer.length > 0 && (
         <>
@@ -79,6 +64,19 @@ export default async function HomePage() {
                   　候補 {poll.optionCount}件・回答 {poll.responseCount}名
                 </span>
               </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {todo.schedulesToAnswer.length > 0 && (
+        <>
+          <p className="note">
+            <strong>出欠を回答してください</strong>
+          </p>
+          <ul className="line-list">
+            {todo.schedulesToAnswer.map((item) => (
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
             ))}
           </ul>
         </>
@@ -112,6 +110,8 @@ export default async function HomePage() {
           </ul>
         </>
       )}
+
+      {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
 
       {next.length > 0 && (
         <>

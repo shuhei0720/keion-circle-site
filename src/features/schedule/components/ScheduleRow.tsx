@@ -62,10 +62,11 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false }: P
         {answerable && (
           <div style={{ marginTop: 10 }}>
             <AttendanceButtons action={answerAttendanceAction.bind(null, item.kind, item.id)} current={item.myStatus} label={item.title} />
-            {item.myStatus === null && <span className="meta">　未回答</span>}
           </div>
         )}
       </div>
+      {/* 日付の下に出る。右の欄に置くと、スマホでは折り返して1行使い、答えて消えたときに下の行がせり上がって、押す場所がずれる */}
+      {answerable && item.myStatus === null && <span className="tag unanswered">未回答</span>}
     </li>
   )
 }

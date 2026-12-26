@@ -1,11 +1,15 @@
 import { ValidationError } from '@/lib/errors'
-import { isOwnAvatarUrl, parseProfileInput, sortMembers } from '../members.logic'
+import { inviteText, isOwnAvatarUrl, parseProfileInput, sortMembers } from '../members.logic'
 
 const input = (over: Record<string, unknown> = {}) => ({ name: ' 高橋 翔 ', bio: ' ギター歴5年 ', instruments: ['ドラム', 'エレキギター'], emailNotifications: true, ...over })
 
 describe('parseProfileInput', () => {
   it('前後の空白を取り、楽器は選択肢の並び順にそろえる', () => {
     expect(parseProfileInput(input())).toEqual({ name: '高橋 翔', bio: 'ギター歴5年', instruments: ['エレキギター', 'ドラム'], emailNotifications: true })
+  })
+
+  it('名前の改行は空白にする（一覧やメールで行が崩れる）', () => {
+    expect(parseProfileInput(input({ name: '高橋\n翔' })).name).toBe('高橋 翔')
   })
 
   it('自己紹介が空なら null にする', () => {
@@ -73,4 +77,8 @@ describe('sortMembers', () => {
     const sorted = sortMembers([member('m2', 'member', 5), member('a', 'admin', 9), member('m1', 'member', 2), member('s', 'site_admin', 20)])
     expect(sorted.map((m) => m.id)).toEqual(['s', 'a', 'm1', 'm2'])
   })
+})
+
+it('招待の文面には、登録の画面の URL が入る（LINE で押しても、いつものブラウザで開く）', () => {
+  expect(inviteText('https://example.com')).toBe('BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\nhttps://example.com/auth/signup?openExternalBrowser=1')
 })

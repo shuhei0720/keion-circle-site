@@ -88,6 +88,19 @@ describe('出欠', () => {
     expect(others?.myStatus).toBeNull()
   })
 
+  it('一覧には、はじめて答えた日時が入る。答えを変えても動かない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createScheduleAsAdmin(admin, input())
+    const answeredAt = async () => (await listSchedules(member)).find((s) => s.id === id)!.myAnsweredAt
+    expect(await answeredAt()).toBeNull()
+    await answerAttendance(member, 'activity', id, 'yes', BEFORE)
+    const first = await answeredAt()
+    expect(Math.abs(first!.getTime() - Date.now())).toBeLessThan(60 * 1000)
+    await answerAttendance(member, 'activity', id, 'no', BEFORE)
+    expect(await answeredAt()).toEqual(first)
+  })
+
   it('正しくない値・存在しない予定には答えられない', async () => {
     const admin = await createTestUser('admin')
     const { id } = await createScheduleAsAdmin(admin, input())

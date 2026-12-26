@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/session'
 import { AvatarPicker } from '@/features/members/components/AvatarPicker'
 import { ProfileForm } from '@/features/members/components/ProfileForm'
 import { getOwnProfile } from '@/features/members/members.service'
+import { SignOutButton } from '@/features/shell/components/SignOutButton'
 
 export const metadata: Metadata = { title: 'マイページ' }
 
@@ -22,6 +23,8 @@ export default async function ProfilePage() {
 
       <h2 className="section-title">プロフィール</h2>
       <ProfileForm profile={profile} />
+
+      <SignOutButton />
     </>
   )
 }

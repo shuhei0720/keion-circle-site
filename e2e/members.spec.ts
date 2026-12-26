@@ -75,7 +75,7 @@ test.describe('マイページ', () => {
   })
 })
 
-test.describe('ユーザー管理（サイト管理者）', () => {
+test.describe('メンバーの管理（サイト管理者）', () => {
   test('役割とお知らせメールの設定を変えられる', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await page.goto('/users/manage')
@@ -168,4 +168,16 @@ test('iPhone でアイコンの写真が届かなかったら、やり直し方�
   await expect(page.getByText('いまの操作では、写真は届いていません')).toBeVisible()
   await expect(page.getByText('「追加」')).toHaveCount(0)
   await context.close()
+})
+
+test('メンバーの一覧から、新しいメンバーへ登録の画面の URL を送れる', async ({ page, isMobile }) => {
+  await loginAsMember(page)
+  await page.goto('/users')
+  const invite = page.getByRole('link', { name: 'LINE で招待', includeHidden: true })
+  const text = new URL((await invite.getAttribute('href'))!).searchParams.get('text')!
+  expect(text).toContain('/auth/signup?openExternalBrowser=1')
+  // パソコン版の LINE では送る相手を選べないので、コピーだけを出す
+  if (isMobile) await expect(invite).toBeVisible()
+  else await expect(invite).toBeHidden()
+  await expect(page.getByRole('button', { name: '招待の文面をコピー' })).toBeVisible()
 })

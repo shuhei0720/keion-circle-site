@@ -1,9 +1,10 @@
 // 登録・ログインまわりの純粋関数。
 import { ValidationError } from '@/lib/errors'
+import { oneLine } from '@/lib/text'
 
 export const PASSWORD_MIN = 8
-/** bcrypt が扱えるのは 72 バイトまで（それ以上は切り捨てられる） */
-const PASSWORD_MAX_BYTES = 72
+/** bcrypt が扱えるのは 72 バイトまで（それ以上は切り捨てられる）。半角だけなので、文字数と同じ */
+const PASSWORD_MAX = 72
 
 /** 確認メールのリンクの有効時間 */
 export const VERIFY_TOKEN_MS = 24 * 60 * 60 * 1000
@@ -32,13 +33,15 @@ export function parseEmail(raw: unknown): string {
 export function parsePassword(raw: unknown): string {
   const password = typeof raw === 'string' ? raw : ''
   if (password.length < PASSWORD_MIN) throw new ValidationError(`パスワードは${PASSWORD_MIN}文字以上で入力してください`)
-  if (new TextEncoder().encode(password).length > PASSWORD_MAX_BYTES) throw new ValidationError('パスワードが長すぎます（半角で72文字まで）')
+  // 「表示」で打つと、日本語のキーボードでは全角が入る。次に半角で打つと合わず、ログインできなくなる
+  if (!/^[\x20-\x7e]+$/.test(password)) throw new ValidationError('パスワードは半角の英数字と記号で入力してください')
+  if (password.length > PASSWORD_MAX) throw new ValidationError(`パスワードは${PASSWORD_MAX}文字以内で入力してください`)
   return password
 }
 
 /** 新規登録の入力。パスワードは、メールのリンクを開いたあとで決める */
 export function parseSignUp(raw: { name: unknown; email: unknown }): { name: string; email: string } {
-  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+  const name = typeof raw.name === 'string' ? oneLine(raw.name) : ''
   if (!name) throw new ValidationError('名前を入力してください')
   if (name.length > 40) throw new ValidationError('名前は40文字以内で入力してください')
   return { name, email: parseEmail(raw.email) }
