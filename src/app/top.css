@@ -97,8 +97,15 @@
   }
 
   /* 大きな帯のすぐ下は、見出しの上を空けない */
-  .main > .section-title:first-child {
+  .page-top + .section-title {
     margin-top: 0;
+  }
+
+  .page-top {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 1px;
   }
 
   @media (max-width: 760px) {
@@ -131,6 +138,9 @@
     .top-title {
       margin-left: -2px;
       font-size: 14.6vw;
+      /* 端末の設定で文字だけを大きくした人には、空白のところで折り返す */
+      white-space: normal;
+      word-break: keep-all;
     }
 
     .top-desc {

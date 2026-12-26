@@ -8,7 +8,7 @@ import red from '../images/top/red.webp'
 import violet from '../images/top/violet.webp'
 
 /**
- * 照明の色がとなり合わないように並べる。最後の1枚は、スマホでは出さない。
+ * 照明の色がとなり合わないように並べる。最後の1枚は、スマホでは出さない（読み込みもしない）。
  * だれでも見られるページなので、公開中の活動報告に載っている写真だけを使う。
  * 差し替えるときは、顔を真ん中に置いて正方形に切り出す（スマホでは、真ん中の3割ほどだけが見える）
  */
@@ -23,7 +23,14 @@ export function TopHeader() {
           <span key={photo.src} style={{ '--i': index } as React.CSSProperties}>
             {/* 大きさを合わせた写真を用意してあるので、縮小のサービスは通さない */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.src} alt="" width={photo.width} height={photo.height} />
+            <img
+              src={photo.src}
+              alt=""
+              width={photo.width}
+              height={photo.height}
+              fetchPriority={index < 3 ? 'high' : undefined}
+              loading={index === PHOTOS.length - 1 ? 'lazy' : undefined}
+            />
           </span>
         ))}
       </div>

@@ -20,7 +20,7 @@ export default async function HomePage() {
   const recentPosts = (
     <>
       <h2 className="section-title">新しい活動報告</h2>
-      {posts.length === 0 ? <p>活動報告はありません。</p> : posts.map((post, index) => <PostEntry key={post.id} post={post} eager={!user && index === 0} />)}
+      {posts.length === 0 ? <p>活動報告はありません。</p> : posts.map((post) => <PostEntry key={post.id} post={post} />)}
       <p style={{ textAlign: 'right' }}>
         <Link href="/posts">活動報告の一覧 »</Link>
       </p>
@@ -28,7 +28,14 @@ export default async function HomePage() {
   )
 
   // 題名（h1）とログインの入り口は、帯（TopHeader）にある
-  if (!user) return recentPosts
+  if (!user)
+    return (
+      <>
+        {/* リンクでトップに来たとき、本文ではなく帯の上端まで戻す（Next は本文の上端の位置だけを見て、戻すかどうかを決める） */}
+        <span className="page-top" aria-hidden="true" />
+        {recentPosts}
+      </>
+    )
 
   const [schedules, polls] = await Promise.all([listSchedules(user), listPolls(user)])
   const admin = isAdminRole(user.role)
