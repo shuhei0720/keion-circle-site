@@ -1,6 +1,7 @@
 // YouTube に上げた動画を、活動報告に合わせて片付ける・題名をそろえる手順を、DB をまたいで確かめる。
 import { randomBytes } from 'node:crypto'
 import { ForbiddenError, ValidationError } from '@/lib/errors'
+import { log } from '@/lib/logging/logger'
 import { sendNotice } from '@/lib/notifications'
 import { YouTubeApiError, YouTubeDisconnectedError, deleteVideo, exchangeCode, getOwnChannel, getVideos, listRecentUploads, refreshAccessToken, revokeToken, updateVideoText, type RemoteVideo } from '@/lib/youtube-api'
 import { dumpTables } from '@/features/backup/backup.repository'
@@ -139,6 +140,7 @@ describe('YouTube とつなぐ', () => {
       process.env.AUTH_SECRET = 'another-secret-value-for-preview'
       expect(await youtubeState()).toBe('expired')
       await expect(disconnectYouTube(siteAdmin)).rejects.toThrow(ValidationError)
+      expect(() => beginConnection(siteAdmin)).toThrow(ValidationError)
     } finally {
       if (before.vercel === undefined) delete process.env.VERCEL_ENV
       else process.env.VERCEL_ENV = before.vercel
@@ -147,6 +149,24 @@ describe('YouTube とつなぐ', () => {
     }
     expect((await prisma.youTubeConnection.findFirstOrThrow()).expiredAt).toBeNull()
     expect(await youtubeState()).toBe('ready')
+    expect(beginConnection(siteAdmin).url).toContain('state=')
+  })
+
+  it('鍵を元に戻せないまま接続を切ったら、取り消していないことを記録して消す', async () => {
+    const siteAdmin = await connect()
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const before = process.env.AUTH_SECRET
+    try {
+      process.env.AUTH_SECRET = 'another-secret-value-after-change'
+      await disconnectYouTube(siteAdmin)
+      expect(warn).toHaveBeenCalledWith('youtube.revokeSkipped', { userId: siteAdmin.id })
+    } finally {
+      warn.mockRestore()
+      if (before === undefined) delete process.env.AUTH_SECRET
+      else process.env.AUTH_SECRET = before
+    }
+    expect(revokeToken).not.toHaveBeenCalled()
+    expect(await youtubeState()).toBe('none')
   })
 
   it('接続を切ると、鍵を取り消して消す。取り消しに失敗しても消し、その間につなぎ直された接続は残す', async () => {

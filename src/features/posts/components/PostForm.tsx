@@ -9,6 +9,7 @@ import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
 import { VideoPicker, type ExistingVideo } from '@/features/media/components/VideoPicker'
+import { detachNote } from '@/features/youtube/youtube.logic'
 import { discardUnsavedMediaAction, savePostAction } from '../posts.actions'
 import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
@@ -52,7 +53,6 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
   const onDiscard = useCallback((url: string) => void discardUnsavedMediaAction([url]), [])
   const busy = photoBusy || videoBusy
   const published = defaults.status === 'published'
-  const staysOnYouTube = youtube !== 'ready' && defaults.videos.some((video) => extractYouTubeId(video.url) !== null)
 
   const toggle = (id: string, on: boolean) =>
     setChecked((current) => {
@@ -111,7 +111,7 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
                 onDiscard={onDiscard}
               />
               {defaults.videos.length > 0 && (
-                <span className="hint">{staysOnYouTube ? '外して保存しても、YouTube の動画は残ります（YouTube とつながっていないため）。' : '外して保存すると、動画も消えます。元に戻せません。'}</span>
+                <span className="hint">{detachNote(youtube, defaults.videos.some((video) => extractYouTubeId(video.url) !== null))}</span>
               )}
               {youtube === 'expired' && (
                 <p className="note-error">

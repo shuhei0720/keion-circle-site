@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { isPreviewSite } from '@/lib/deployment'
 import { isSiteAdminRole } from '@/lib/roles'
 import { requireAdminUser } from '@/lib/session'
 import { formatInstant } from '@/lib/wallclock'
@@ -31,7 +32,7 @@ export default async function PostVideosPage({ searchParams }: Props) {
 
       <h2 className="section-title">YouTube</h2>
       <div className="connection">
-        <YouTubeConnection connection={youtube.connection} canConnect={isSiteAdminRole(user.role)} redirectUri={youtubeRedirectUri()} />
+        <YouTubeConnection connection={youtube.connection} canConnect={isSiteAdminRole(user.role)} preview={isPreviewSite()} redirectUri={youtubeRedirectUri()} />
       </div>
       {youtube.problem && !youtube.connection?.expired && <p className="note-error">{youtube.problem}</p>}
       {troubles > 0 && <p className="note-error">再生できない動画が{troubles}本あります。</p>}

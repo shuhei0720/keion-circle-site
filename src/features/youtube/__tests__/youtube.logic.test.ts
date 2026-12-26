@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, fileProblem, formatDuration, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -131,5 +131,12 @@ describe('画面に出す文', () => {
     expect(removalNote('ready')).toContain('消えます')
     expect(removalNote('none')).toContain('残ります')
     expect(removalNote('expired')).toContain('残ります')
+  })
+
+  it('動画を外す前の注意では、いつも「元に戻せません」と伝える。YouTube の分が残るときだけ書き足す', () => {
+    const erased = '外して保存すると、動画も消えます。元に戻せません。'
+    expect(detachNote('ready', true)).toBe(erased)
+    expect(detachNote('none', false)).toBe(erased)
+    expect(detachNote('expired', true)).toBe(`${erased}YouTube とつながっていない間は、YouTube の動画は残ります。`)
   })
 })

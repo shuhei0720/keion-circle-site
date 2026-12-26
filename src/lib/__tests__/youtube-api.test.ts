@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { deleteVideo, getUploadState, revokeToken, startUpload } from '../youtube-api'
+import { deleteVideo, getUploadState, revokeToken, startUpload, uploadEndpoints } from '../youtube-api'
 
 const fetchMock = jest.fn<Promise<Response>, [string | URL, RequestInit?]>()
 const reply = (status: number, body: unknown = null, headers: Record<string, string> = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers })
@@ -12,6 +12,22 @@ describe('YouTube への通信', () => {
   })
   afterAll(() => {
     global.fetch = before
+  })
+
+  it('動画を受け付ける場所は YouTube だけにする。代役を指せるのは、この端末のときだけ', () => {
+    const before = process.env.YOUTUBE_DEV_ENDPOINT
+    const youtube = ['https://www.googleapis.com/upload/youtube/v3/videos', 'https://youtube.googleapis.com/upload/youtube/v3/videos']
+    try {
+      delete process.env.YOUTUBE_DEV_ENDPOINT
+      expect(uploadEndpoints()).toEqual(youtube)
+      process.env.YOUTUBE_DEV_ENDPOINT = 'https://localhost.example.com'
+      expect(uploadEndpoints()).toEqual(youtube)
+      process.env.YOUTUBE_DEV_ENDPOINT = 'http://localhost:3901/youtube'
+      expect(uploadEndpoints()).toEqual(['http://localhost:3901/youtube/upload/v3/videos'])
+    } finally {
+      if (before === undefined) delete process.env.YOUTUBE_DEV_ENDPOINT
+      else process.env.YOUTUBE_DEV_ENDPOINT = before
+    }
   })
 
   it('もう無い動画を消すのは成功にし、権限が無いときは失敗にする', async () => {

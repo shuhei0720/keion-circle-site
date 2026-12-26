@@ -7,6 +7,8 @@ type Props = {
   connection: ConnectionInfo | null
   /** つなぐ・切るができる人か（サイト管理者） */
   canConnect: boolean
+  /** 確認用のサイトか。本番の接続を変えないよう、つなぐ・切るボタンを出さない */
+  preview: boolean
   redirectUri: string
 }
 
@@ -31,7 +33,8 @@ function DisconnectForm() {
 }
 
 /** 動画を上げる先のチャンネルと、つなぐ・切るボタン */
-export function YouTubeConnection({ connection, canConnect, redirectUri }: Props) {
+export function YouTubeConnection({ connection, canConnect, preview, redirectUri }: Props) {
+  if (preview) return <p className="note">確認用のサイトでは、つなぐ・切る操作はできません。</p>
   if (connection && !connection.expired) {
     return (
       <>

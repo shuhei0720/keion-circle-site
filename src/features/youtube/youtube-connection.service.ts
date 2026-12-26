@@ -20,6 +20,8 @@ const TOKEN_PURPOSE = 'youtube-refresh-token'
 const NOTICE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000
 const RECONNECT = 'YouTube との接続が切れています。サイト管理者が「動画の管理」でつなぎ直してください。'
 const NOT_CONNECTED = 'YouTube とつながっていません。'
+/** 確認用のサイトが本番と同じデータベースを見ていると、本番の接続が変わってしまう */
+const PREVIEW = '確認用のサイトでは、つなぐ・切る操作はできません。本番のサイトで行ってください。'
 
 type Connection = NonNullable<Awaited<ReturnType<typeof findConnection>>>
 
@@ -77,6 +79,7 @@ export async function connectionInfo(): Promise<(ConnectionInfo & { channelId: s
 /** つなぐ操作を始める（サイト管理者）。state は、戻ってきたのが同じブラウザかを確かめる合い言葉 */
 export function beginConnection(actor: Actor): { url: string; state: string } {
   assertSiteAdmin(actor)
+  if (isPreviewSite()) throw new ValidationError(PREVIEW)
   const state = randomBytes(24).toString('base64url')
   return { url: consentUrl(youtubeRedirectUri(), state), state }
 }
@@ -107,8 +110,7 @@ export async function finishConnection(actor: Actor, code: string, now: Date): P
 /** 接続を切る（サイト管理者）。上げた動画はそのまま残る */
 export async function disconnectYouTube(actor: Actor): Promise<void> {
   assertSiteAdmin(actor)
-  // 本番と同じデータベースを見ていると、本番の接続が消える
-  if (isPreviewSite()) throw new ValidationError('確認用のサイトでは接続を切れません。本番のサイトで切ってください。')
+  if (isPreviewSite()) throw new ValidationError(PREVIEW)
   const connection = await findConnection()
   if (!connection) return
   const refreshToken = usableKey(connection)
@@ -134,9 +136,11 @@ export async function keepYouTubeConnection(now: Date): Promise<void> {
   }
   // だれかが動画を選んだときなど、先に切れたと分かっていた場合も、ここで知らせる
   if ((await youtubeState()) !== 'expired') return
+  // 宛先は、送る枠を取る前に読む（読めなかったときに、1週間送らなくなるため）
+  const recipients = await listSiteAdminRecipients()
   const key = `youtube-expired:${connection.connectedAt.toISOString()}`
   if (!(await takeQuota([{ key, limit: 1 }], NOTICE_INTERVAL_MS, now))) return
-  const { sent } = await sendNotice(await listSiteAdminRecipients(), {
+  const { sent } = await sendNotice(recipients, {
     subject: '【BOLD 軽音】YouTube との接続が切れました',
     lines: ['YouTube との接続が切れたため、サイトから動画を上げられません。', '「動画の管理」でつなぎ直してください。上げた動画は残っています。'],
     linkLabel: '動画の管理を開く',

@@ -34,18 +34,20 @@ export async function runUpload(size: number, transport: Transport, signal: Abor
   const { uploadUrl } = await transport.start(signal)
   let from = 0
   let failures = 0
-  const waitLonger = () => transport.wait(Math.min(30_000, 1000 * 2 ** failures))
+  const waitLonger = (count: number) => transport.wait(Math.min(30_000, 1000 * 2 ** count))
+  // 全部届いたと分かっているなら、選び直させない（同じ動画が2本になる）
+  const giveUp = () => new UploadError(from < size ? UNSTABLE : NOT_FINISHED)
   // どこまで届いたか。圏外が続いて聞けない間は、分かるまで待つ（分からないまま送ると、届いた分まで送り直してしまう）
+  // 聞けなかった回数は、送れなかった回数と分けて数える（圏外から戻った直後に、送らずにあきらめないため）
   const locate = async (): Promise<State> => {
-    for (;;) {
+    for (let count = 1; ; count += 1) {
       signal.throwIfAborted()
       try {
         return await transport.check(uploadUrl, signal)
       } catch (err) {
         if (signal.aborted || !(err instanceof UploadError) || !err.retryable) throw err
-        failures += 1
-        if (failures >= MAX_FAILURES) throw new UploadError(UNSTABLE)
-        await waitLonger()
+        if (count >= MAX_FAILURES) throw giveUp()
+        await waitLonger(count)
       }
     }
   }
@@ -69,8 +71,8 @@ export async function runUpload(size: number, transport: Transport, signal: Abor
     }
     from = Math.min(state.next, size)
     failures = from > start ? 0 : failures + 1
-    if (failures >= MAX_FAILURES) throw new UploadError(from < size ? UNSTABLE : NOT_FINISHED)
-    await waitLonger()
+    if (failures >= MAX_FAILURES) throw giveUp()
+    await waitLonger(failures)
   }
   onProgress('finishing', size)
   return (await transport.register(videoId, signal)).url

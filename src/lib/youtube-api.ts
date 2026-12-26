@@ -21,10 +21,15 @@ export class YouTubeApiError extends Error {
 
 type Endpoints = { consent: string; token: string; revoke: string; api: string; upload: string }
 
-function endpoints(): Endpoints {
-  // 開発・テストの代役（scripts/dev-storage.js）。間違って本番に設定しても、この端末以外は指せない
+/** 開発・テストの代役（scripts/dev-storage.js）。間違って本番に設定しても、この端末以外は指せない */
+function devEndpoint(): string | null {
   const dev = process.env.YOUTUBE_DEV_ENDPOINT
-  if (dev && ['localhost', '127.0.0.1'].includes(new URL(dev).hostname)) {
+  return dev && ['localhost', '127.0.0.1'].includes(new URL(dev).hostname) ? dev : null
+}
+
+function endpoints(): Endpoints {
+  const dev = devEndpoint()
+  if (dev) {
     return { consent: `${dev}/consent`, token: `${dev}/token`, revoke: `${dev}/revoke`, api: `${dev}/v3`, upload: `${dev}/upload/v3/videos` }
   }
   return {
@@ -40,7 +45,7 @@ function endpoints(): Endpoints {
 export function uploadEndpoints(): string[] {
   const { upload } = endpoints()
   // YouTube は、頼んだ先とは別の名前の受け口を返すことがある
-  return upload.includes('www.googleapis.com') ? [upload, 'https://youtube.googleapis.com/upload/youtube/v3/videos'] : [upload]
+  return devEndpoint() ? [upload] : [upload, 'https://youtube.googleapis.com/upload/youtube/v3/videos']
 }
 
 const clientId = () => process.env.GOOGLE_CLIENT_ID ?? ''

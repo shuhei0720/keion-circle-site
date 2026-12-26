@@ -105,7 +105,14 @@ export function videoCondition(video: RemoteState | undefined): VideoCondition {
 
 /** 報告を消す・報告から動画を外す前に、YouTube の動画がどうなるかを伝える文 */
 export const removalNote = (state: 'none' | 'ready' | 'expired'): string =>
-  state === 'ready' ? 'サイトから上げた動画は YouTube からも消えます' : 'YouTube とつながっていないため、YouTube の動画は残ります'
+  state === 'ready' ? 'サイトから上げた動画は YouTube からも消えます' : 'YouTube とつながっていない間は、YouTube の動画は残ります'
+
+/**
+ * 報告の編集で、動画を外す前に伝える文。サイトに保存した動画も混ざるので、「消えます」は必ず書く。
+ * 画面を開いている間につなぎ直されることもあるので、「残ります」とは言い切らない
+ */
+export const detachNote = (state: 'none' | 'ready' | 'expired', hasYouTubeVideo: boolean): string =>
+  `外して保存すると、動画も消えます。元に戻せません。${hasYouTubeVideo && state !== 'ready' ? `${removalNote(state)}。` : ''}`
 
 /** つなぐ操作の結果 */
 export type ConnectResult = 'connected' | 'denied' | 'expired' | 'scope' | 'channel' | 'api' | 'failed'
