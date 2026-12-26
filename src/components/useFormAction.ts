@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, type FormEvent, type RefObject } from 'react'
 import type { FormState } from '@/lib/form-state'
+import { lostResponseMessage } from './keepPageOnFailure'
 
 type Action<S> = (prev: S, formData: FormData) => Promise<S>
 
@@ -12,8 +13,9 @@ type FormProps = {
 }
 
 /**
- * 入力フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは1つだけ:
- * 入力エラーで戻ってきたときに、入力した内容を消さない。
+ * フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは2つ:
+ * - 入力エラーで戻ってきたときに、入力した内容を消さない
+ * - 通信が切れて返事が届かなくても、エラー画面に変えずに、フォームの中で知らせる
  *
  * React は `<form action>` の処理が終わるたびに入力欄を元の値へ戻すので、そのまま使うと
  * 「題名を入れ忘れた」だけで、書いた本文がすべて消える。そこで送信を自前で行い、
@@ -24,15 +26,23 @@ type FormProps = {
  *   return <form {...form}> ... </form>
  */
 export function useFormAction<S extends FormState>(action: Action<S>, initial: S): [S, FormProps] {
+  // 画面の準備が終わる前に押されたときの分。ブラウザの標準の送信で動き、結果はここに入る
   // 型の都合（Awaited<S>）で initial を言い換えている。S は Promise ではないので、中身は同じ
-  const [current, formAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
+  const [first, plainAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
+  const [current, send] = useActionState<S, FormData>(async (prev, data) => {
+    try {
+      return await action(prev, data)
+    } catch (err) {
+      return { ...prev, saved: false, error: lostResponseMessage(err) }
+    }
+  }, first)
   const state = current as S
   const ref = useRef<HTMLFormElement>(null)
-  const first = useRef(state)
+  const shown = useRef(state)
 
   useEffect(() => {
     // 成功して同じ画面に留まるとき（コメントの投稿、回答の保存など）は、入力欄を最新の値に戻す
-    if (state !== first.current && !state.error) ref.current?.reset()
+    if (state !== shown.current && !state.error) ref.current?.reset()
   }, [state])
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -43,9 +53,8 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
     if ((submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement) && submitter.name) {
       data.append(submitter.name, submitter.value)
     }
-    startTransition(() => formAction(data))
+    startTransition(() => send(data))
   }
 
-  // action も渡しておく（画面の準備が終わる前に押されたときは、ブラウザの標準の送信で動く）
-  return [state, { ref, action: formAction, onSubmit }]
+  return [state, { ref, action: plainAction, onSubmit }]
 }

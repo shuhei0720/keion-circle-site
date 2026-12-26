@@ -3,6 +3,7 @@ import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { formatInstant } from '@/lib/wallclock'
 import { displayName, type PersonRef } from '@/features/members/members.types'
+import { ActionForm } from './ActionForm'
 import { Avatar } from './Avatar'
 import { RichText } from './RichText'
 import { SubmitButton } from './SubmitButton'
@@ -29,12 +30,12 @@ export function CommentList({ comments, viewer, deleteAction }: Props) {
             <span className="sep">|</span>
             {formatInstant(comment.createdAt, 'short')}
             {viewer && (viewer.id === comment.user.id || isAdminRole(viewer.role)) && (
-              <form action={deleteAction.bind(null, comment.id)} style={{ display: 'inline' }}>
+              <ActionForm action={deleteAction.bind(null, comment.id)} style={{ display: 'inline' }}>
                 <span className="sep">|</span>
                 <SubmitButton className="linklike danger" confirm="このコメントを削除しますか？" ariaLabel={`${displayName(comment.user)}のコメントを削除`}>
                   削除
                 </SubmitButton>
-              </form>
+              </ActionForm>
             )}
           </div>
           <RichText text={comment.content} />

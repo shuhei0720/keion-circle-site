@@ -1,3 +1,4 @@
+import { ActionForm } from '@/components/ActionForm'
 import { SubmitButton } from '@/components/SubmitButton'
 import { formatInstant } from '@/lib/wallclock'
 import { connectYouTubeAction, disconnectYouTubeAction } from '../youtube.actions'
@@ -14,21 +15,21 @@ type Props = {
 
 function ConnectForm({ label }: { label: string }) {
   return (
-    <form action={connectYouTubeAction}>
+    <ActionForm action={connectYouTubeAction}>
       <SubmitButton className="btn btn-primary" pendingLabel="Google の画面へ移動中…">
         {label}
       </SubmitButton>
-    </form>
+    </ActionForm>
   )
 }
 
 function DisconnectForm() {
   return (
-    <form action={disconnectYouTubeAction}>
+    <ActionForm action={disconnectYouTubeAction}>
       <SubmitButton className="linklike danger" confirm={'YouTube との接続を切りますか？\n上げた動画は残りますが、サイトから消したり題名を変えたりできなくなります。'}>
         接続を切る
       </SubmitButton>
-    </form>
+    </ActionForm>
   )
 }
 

@@ -1,6 +1,6 @@
 // YouTube の限定公開に動画を置くユースケース（上げる・題名をそろえる・消す）。つなぐ・切るは youtube-connection.service.ts。
 // どの活動報告に付いているかは、活動報告の側（posts.service.ts）が確かめてから呼ぶ。
-import { NotFoundError, ValidationError } from '@/lib/errors'
+import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import { log } from '@/lib/logging/logger'
 import { siteBaseUrl } from '@/lib/notifications'
@@ -171,13 +171,15 @@ export async function removeSiteVideos(ids: string[], isUnused: (id: string) => 
 
 /**
  * 「動画の管理」から1本消す（管理者）。消せなければ理由を返す
+ * @returns 消したら true。もう消えていたら false
  * @param assertUnused どこかに使われていたら例外を投げる。消す直前に呼ぶ（待っている間に、報告に付けられることがあるため）
  * @param forgetOnly 一覧から外すだけにする（もう YouTube に無い動画）。確かめて、まだあれば何もせずに断る
  */
-export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<void> {
+export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<boolean> {
   assertAdmin(actor)
   const [record] = await findVideoRecords([id])
-  if (!record) throw new NotFoundError('動画が見つかりませんでした')
+  // もう消えている（前に押したときの返事が届かなかった、ほかの人が消したなど）。画面を最新にすれば、一覧から消える
+  if (!record) return false
   await withYouTube(async (token, { channelId }) => {
     if (record.channelId !== channelId) throw new ValidationError('別のチャンネルの動画です。そのチャンネルにつなぎ直してから消してください。')
     await assertUnused()
@@ -186,4 +188,5 @@ export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: ()
     await removeVideoRecord(id)
   })
   log.info(forgetOnly ? 'youtube.forgotten' : 'youtube.deleted', { userId: actor.id, videoId: id })
+  return true
 }

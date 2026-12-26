@@ -1,21 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { ROLE_CHOICES, roleLabel } from '@/lib/roles'
 import { formatInstant } from '@/lib/wallclock'
+import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { changeNotificationsAction, changeRoleAction, removeUserAction } from '../members.actions'
 import { displayName, type MemberAdminRow } from '../members.types'
 
-/** ユーザー管理の1行（役割の変更・お知らせメールの切り替え・削除） */
+/** ユーザー管理の1行（役割の変更・お知らせメールの切り替え・削除）。失敗の文は、押したボタンのそばに出す（別の操作の結果に見えないように） */
 export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: boolean }) {
-  const [role, roleAction] = useActionState(changeRoleAction.bind(null, user.id), EMPTY_FORM_STATE)
-  const [mail, mailAction] = useActionState(changeNotificationsAction.bind(null, user.id, !user.emailNotifications), EMPTY_FORM_STATE)
-  const [removal, removeAction] = useActionState(removeUserAction.bind(null, user.id), EMPTY_FORM_STATE)
+  const [role, roleForm] = useFormAction(changeRoleAction.bind(null, user.id), EMPTY_FORM_STATE)
+  const [mail, mailForm] = useFormAction(changeNotificationsAction.bind(null, user.id, !user.emailNotifications), EMPTY_FORM_STATE)
+  const [removal, removeForm] = useFormAction(removeUserAction.bind(null, user.id), EMPTY_FORM_STATE)
   const name = displayName(user)
-  const error = role.error ?? mail.error ?? removal.error
   const keepNote = user.postCount > 0 ? `\n\n活動報告 ${user.postCount}件は消えません。投稿者は自分に変わります。` : ''
   return (
     <li>
@@ -40,7 +40,7 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
         {isSelf ? (
           <span>役割: {roleLabel(user.role)}</span>
         ) : (
-          <form action={roleAction} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+          <form {...roleForm} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
             <label htmlFor={`role-${user.id}`}>役割:</label>
             <select id={`role-${user.id}`} name="role" defaultValue={user.role} key={user.role} style={{ width: 'auto' }}>
               {ROLE_CHOICES.map((choice) => (
@@ -52,16 +52,18 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
             <SubmitButton className="btn btn-small" pendingLabel="変更中…">
               変更
             </SubmitButton>
+            <FormError message={role.error} />
           </form>
         )}
-        <form action={mailAction} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+        <form {...mailForm} style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
           <span>お知らせメール: {user.emailNotifications ? 'オン' : 'オフ'}</span>
           <SubmitButton className="btn btn-small" pendingLabel="…">
             {user.emailNotifications ? 'オフにする' : 'オンにする'}
           </SubmitButton>
+          <FormError message={mail.error} />
         </form>
         {!isSelf && (
-          <form action={removeAction}>
+          <form {...removeForm}>
             <SubmitButton
               className="linklike danger"
               pendingLabel="削除中…"
@@ -69,14 +71,10 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
             >
               このユーザーを削除
             </SubmitButton>
+            <FormError message={removal.error} />
           </form>
         )}
       </div>
-      {error && (
-        <p className="note-error" role="alert">
-          {error}
-        </p>
-      )}
     </li>
   )
 }

@@ -6,6 +6,7 @@ import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { requireUser } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock, toWallClockInput } from '@/lib/wallclock'
+import { ActionForm } from '@/components/ActionForm'
 import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -98,11 +99,11 @@ export async function PollDetailPage({ id }: { id: string }) {
           <h2 className="section-title">{mine ? '自分の回答' : '回答する'}</h2>
           <AnswerForm action={answerPollAction.bind(null, poll.id)} options={poll.options} current={mine?.answers ?? {}} currentComment={mine?.comment ?? ''} answered={Boolean(mine)} />
           {mine && (
-            <form action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
+            <ActionForm action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
               <SubmitButton className="linklike danger" confirm="回答を取り消しますか？">
                 回答を取り消す
               </SubmitButton>
-            </form>
+            </ActionForm>
           )}
         </section>
       )}
@@ -136,27 +137,27 @@ export async function PollDetailPage({ id }: { id: string }) {
             <>
               <Link href={`/polls/${poll.id}/edit`}>編集</Link>
               <span className="sep">|</span>
-              <form action={cancelPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+              <ActionForm action={cancelPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
                 <SubmitButton className="linklike" confirm="この日程調整を中止しますか？（あとで再開できます）">
                   中止する
                 </SubmitButton>
-              </form>
+              </ActionForm>
               <span className="sep">|</span>
             </>
           )}
           {poll.status === 'canceled' && (
             <>
-              <form action={reopenPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+              <ActionForm action={reopenPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
                 <SubmitButton className="linklike">受付を再開する</SubmitButton>
-              </form>
+              </ActionForm>
               <span className="sep">|</span>
             </>
           )}
-          <form action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+          <ActionForm action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
             <SubmitButton className="linklike danger" confirm={'この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。'}>
               この日程調整を削除
             </SubmitButton>
-          </form>
+          </ActionForm>
         </div>
       )}
 

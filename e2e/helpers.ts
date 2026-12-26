@@ -48,3 +48,8 @@ export function acceptDialogs(page: Page): void {
     void dialog.accept()
   })
 }
+
+/** サーバーへの操作（POST）だけを、届く前に切る。戻すときは page.unroute(path) */
+export async function cutActions(page: Page, path: string): Promise<void> {
+  await page.route(path, (route) => (route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback()))
+}
