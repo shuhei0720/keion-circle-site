@@ -52,10 +52,9 @@ const prisma = new PrismaClient()
 try {
   const { tables, missingUsers } = await restoreBackup(prisma, text, args)
   console.table(tables.map(({ table, inBackup, restored, note }) => ({ テーブル: table, 控えの行数: inBackup, [args.apply ? '足した行' : '足せる行']: restored, 備考: note })))
-  if (missingUsers.length > 0) {
-    const names = missingUsers.map(({ name, role }) => `${name ?? '（名前なし）'}［${role}］`).join('、')
-    console.log(args.withUsers ? `${args.apply ? '戻した' : '戻る'}メンバー: ${names}` : `控えにはいて、いまはいないメンバー（戻さない。戻すときは --with-users）: ${names}`)
-  }
+  const names = (restored) => missingUsers.filter((user) => user.restored === restored).map(({ name, role }) => `${name ?? '（名前なし）'}［${role}］`).join('、')
+  if (names(true)) console.log(`${args.apply ? '戻した' : '戻る'}メンバー: ${names(true)}`)
+  if (names(false)) console.log(`控えにはいて、いまはいないメンバー（戻さない）: ${names(false)}`)
 } finally {
   await prisma.$disconnect()
 }

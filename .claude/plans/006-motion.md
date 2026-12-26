@@ -12,13 +12,21 @@
 
 ## 主役: 弦
 
-題名の帯の右側に、太さの違う6本の弦を張る。メニューの下の線も1本の弦にする。
+メニューの下の線を、1本の弦にする。ログインする前は、題名の帯の右側にも、太さの違う6本の弦を張る。
 
 - ページを移っている間は、弦が震えつづける（読み込み中の合図）。着いたら、だんだん収まる
 - PC では、マウスで触れるとはじける
 - 震え方は、張った弦をはじいたときの式（倍音の重ね合わせ）で計算する。はじいた位置で形が変わる
 - 動いているときだけ描く。止まっている間は何もしない
 - メニューの下の弦は、スクロールしても画面の上端に残る（どこでリンクを押しても、読み込み中が分かる）
+
+## 題名の帯
+
+「上のバナーのデザイン微妙」という感想を受けて、作り直した。
+
+- ログインしている人には、右側に、部の演奏の写真（以前のホームで使っていたもの）を出す。境目は斜めに切る。サイトを開いたときに一度だけ、右から斜めに開く
+- 顔がはっきり写っているので、ログインしていない人には出さない（弦の飾りだけにする）。観客が写り込まないように切り出す
+- 写真は `src/features/shell/images/` の2枚（PC 用とスマホ用。合わせて約60KB）。元の写真は `public/hero-bg.jpg`
 
 ## そのほかの動き
 
@@ -49,7 +57,7 @@
 
 - `src/features/shell/string.logic.ts` — 弦の計算（純粋関数）
 - `src/features/shell/navigation.client.ts` — 「いま移動中か」をブラウザの中で共有する
-- `src/features/shell/components/Strings.tsx`・`PageMotion.tsx`
+- `src/features/shell/components/Strings.tsx`・`HeaderPhoto.tsx`・`PageMotion.tsx`
 - `src/features/media/components/PhotoGrid.tsx`・`PhotoViewer.tsx`・`src/features/posts/components/PostAlbum.tsx`・`LikeButton.tsx`
 - `src/app/motion.css`・`src/app/photos.css`・`src/app/schedule.css`
 

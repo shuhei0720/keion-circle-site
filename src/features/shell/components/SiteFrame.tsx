@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { isAiConfigured } from '@/lib/ai'
 import { getCurrentUser } from '@/lib/session'
+import { HeaderPhoto } from './HeaderPhoto'
 import { PageMotion } from './PageMotion'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
@@ -19,8 +20,8 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         <p className="site-title">
           <Link href="/">BOLD 軽音</Link>
         </p>
-        <p className={user ? 'site-desc pc-only' : 'site-desc'}>BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。</p>
-        <Strings className="header-strings" gauges={GUITAR} height={56} amount={9} />
+        <p className={user ? 'site-desc pc-only' : 'site-desc'}>大阪軽音部のメンバーサイト</p>
+        {user ? <HeaderPhoto /> : <Strings className="header-strings" gauges={GUITAR} height={56} amount={9} />}
       </header>
       <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
       <div className="columns">

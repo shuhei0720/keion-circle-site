@@ -22,7 +22,14 @@ type Props = {
 
 /** 拡大表示を開くとき、履歴に1つ足す。スマホの「戻る」で、ページごと戻らずに写真だけを閉じるため */
 export function pushViewerHistory(): void {
+  // 閉じたときに、ブラウザが開く前の位置へ画面を戻さないようにする（いま見ていた写真の場所を見せるため）
+  window.history.scrollRestoration = 'manual'
   window.history.pushState(null, '')
+}
+
+/** いま見えている写真が何枚目か。画面の実際の位置から数える */
+function shownIndex(track: HTMLElement): number {
+  return Math.round(track.scrollLeft / Math.max(1, track.clientWidth))
 }
 
 /** 写真を画面いっぱいに見る。指で左右に送れる。PC では左右の矢印キーと Esc も使える。端末の「戻る」でも閉じる */
@@ -54,7 +61,10 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
 
   // 閉じるのは、履歴が戻ったとき。ボタンや Esc で閉じるときも、足した履歴を戻すことで閉じる
   useEffect(() => {
-    const onPopState = () => onClose(index)
+    const onPopState = () => {
+      window.history.scrollRestoration = 'auto'
+      onClose(index)
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [index, onClose])
@@ -68,8 +78,10 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
 
   function go(step: 1 | -1) {
     const element = track.current
-    const to = (heading.current ?? index) + step
-    if (!element || to < 0 || to >= urls.length) return
+    if (!element) return
+    // 続けて押すと、index は書き換わる前の値のことがあるので使わない
+    const to = (heading.current ?? shownIndex(element)) + step
+    if (to < 0 || to >= urls.length) return
     heading.current = to
     element.scrollTo({ left: to * element.clientWidth, behavior: motionAllowed() ? 'smooth' : 'instant' })
   }
@@ -95,7 +107,7 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
         className="viewer-track"
         onPointerDown={() => (heading.current = null)}
         onScroll={(event) => {
-          const shown = Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth))
+          const shown = shownIndex(event.currentTarget)
           if (shown === heading.current) heading.current = null
           setIndex(shown)
         }}

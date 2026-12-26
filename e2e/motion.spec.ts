@@ -25,7 +25,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await loginAsAdminRole(page)
       await publishPost(page, '写真を大きく見る', 3)
       const viewer = page.getByRole('dialog', { name: '写真' })
-      await page.getByRole('link', { name: '写真 1 を開く' }).click()
+      const first = page.getByRole('link', { name: '写真 1 を開く' })
+      // 1枚目を画面の下の端に置く（スマホでは、3枚目は画面の外になる）
+      await first.evaluate((element) => window.scrollTo({ top: element.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 4, behavior: 'instant' }))
+      await first.click()
       await expect(viewer).toBeVisible()
       await expect(viewer.getByText('1 / 3')).toBeVisible()
       await expect(viewer.getByRole('img', { name: '写真 1' })).toBeInViewport()
@@ -55,6 +58,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await page.keyboard.press('Escape')
       await expect(viewer).toHaveCount(0)
       await expect(page.getByRole('link', { name: '写真 3 を開く' })).toBeFocused()
+      await expect(page.getByRole('link', { name: '写真 3 を開く' })).toBeInViewport()
 
       // もう一度開いて、ボタンでも、端末の「戻る」でも閉じられる。どちらもページは戻らない
       const postUrl = page.url()
@@ -156,11 +160,11 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   await expect(member.getByLabel('コメント', { exact: false }).first()).toHaveValue('書きかけの文章')
   await member.context().setOffline(false)
 
-  // 選んであるものを表示しただけでは、動かない（動くのは、操作への返事のときだけ）
+  // 選んであるものを表示しただけでは、動かない（動くのは、操作への返事のときだけ。サイトを開いたときの題名の写真は別）
   await member.addInitScript(() => {
     const seen: string[] = []
     Object.assign(window, { seen })
-    for (const type of ['animationstart', 'transitionstart']) window.addEventListener(type, (event) => seen.push(`${type} ${(event.target as Element).className}`), true)
+    for (const type of ['animationstart', 'transitionstart']) window.addEventListener(type, (event) => (event.target as Element).matches('.header-photo') || seen.push(`${type} ${(event.target as Element).className}`), true)
   })
   await member.mouse.move(0, 0)
   await member.reload()

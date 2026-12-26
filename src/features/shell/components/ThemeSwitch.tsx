@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { transitionView } from '@/lib/view-transition'
 import { THEME_STORAGE_KEY, themeFromStored, type Theme } from '../shell.logic'
 
@@ -14,6 +14,15 @@ function apply(theme: Theme): void {
 
 function current(): Theme {
   return themeFromStored(document.documentElement.dataset.theme)
+}
+
+/** 端末が覚えている配色。読めない端末では null */
+function stored(): string | null {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY)
+  } catch {
+    return null
+  }
 }
 
 function subscribe(onChange: () => void): () => void {
@@ -58,6 +67,13 @@ function reveal(from: DOMRect, change: () => void): void {
 export function ThemeSwitch() {
   // サーバーは端末の設定を知らないので、標準の配色として描く。ブラウザで読み込んだあとに、実際の配色に合わせる
   const theme = useSyncExternalStore<Theme>(subscribe, current, () => 'light')
+
+  // React が画面全体を作り直すと、<html> に付けた配色の印が外れる。描かれる前に付け直す
+  useLayoutEffect(() => {
+    if (themeFromStored(stored()) === current()) return
+    apply(themeFromStored(stored()))
+    window.dispatchEvent(new Event(THEME_EVENT))
+  }, [])
 
   function choose(next: Theme, from: DOMRect) {
     reveal(from, () => {

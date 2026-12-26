@@ -31,6 +31,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* 題名の写真は、サイトを開いたときに一度だけ、右から斜めに開く（ページを移っても、帯はそのままなので動かない） */
+  .header-photo {
+    transition: clip-path 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    @starting-style {
+      clip-path: polygon(calc(100% + 44px) 0, calc(100% + 44px) 0, 100% 100%, 100% 100%);
+    }
+  }
+
   .nav-mark {
     transition:
       transform 0.42s cubic-bezier(0.3, 1.25, 0.4, 1),

@@ -108,16 +108,30 @@ describe('自動バックアップ', () => {
     await prisma.user.delete({ where: { id: left.id } })
 
     const { tables, missingUsers } = await restoreBackup(prisma, contentOf(key), { apply: true })
-    expect(missingUsers).toContainEqual({ name: '退会した人', role: 'admin' })
+    expect(missingUsers).toContainEqual({ name: '退会した人', role: 'admin', restored: false })
     expect(await prisma.user.findUnique({ where: { id: left.id } })).toBeNull()
     // 作った人が必須の報告は戻さず、作った人が空でもよい予定は、空にして戻す
     expect(await prisma.post.findUnique({ where: { id: post.id } })).toBeNull()
     expect(tables.find((row) => row.table === 'Post')?.note).toContain('参照先')
+    expect(tables.find((row) => row.table === 'ActivitySchedule')?.note).toContain('空にして戻す')
     expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id: schedule.id } })).toMatchObject({ title: '作った人のいない予定', userId: null })
 
-    await restoreBackup(prisma, contentOf(key), { apply: true, withUsers: true })
+    // テーブルを絞っていても、メンバーは頼まれたとおりに戻す
+    const again = await restoreBackup(prisma, contentOf(key), { apply: true, withUsers: true, only: ['Post'] })
+    expect(again.missingUsers).toContainEqual({ name: '退会した人', role: 'admin', restored: true })
     expect(await prisma.user.findUniqueOrThrow({ where: { id: left.id } })).toMatchObject({ name: '退会した人', role: 'admin' })
     expect(await prisma.post.findUnique({ where: { id: post.id } })).not.toBeNull()
+  })
+
+  it('同じメールアドレスで登録し直した人は、戻したことにしない', async () => {
+    const before = await createTestUser('member', { name: '登録し直した人' })
+    const { key } = await runScheduledBackup(new Date())
+    await prisma.user.delete({ where: { id: before.id } })
+    const now = await createTestUser('member', { name: '登録し直した人' })
+    await prisma.user.update({ where: { id: now.id }, data: { email: before.email } })
+    const { missingUsers } = await restoreBackup(prisma, contentOf(key), { apply: true, withUsers: true })
+    expect(missingUsers).toContainEqual({ name: '登録し直した人', role: 'member', restored: false })
+    expect(await prisma.user.findMany({ where: { email: before.email }, select: { id: true } })).toEqual([{ id: now.id }])
   })
 
   it('答え直した日程調整があっても、全体が失敗しない。いまの回答が残る', async () => {

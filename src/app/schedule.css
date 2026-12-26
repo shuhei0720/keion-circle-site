@@ -220,3 +220,12 @@
     font-weight: bold;
   }
 }
+
+/* いちばん幅の狭いスマホでは、○△× のボタンが画面からはみ出すので、文字と左右を詰める */
+@media (max-width: 374px) {
+  .att button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+}
