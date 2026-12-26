@@ -31,13 +31,15 @@
 
 ### 3.3 大きいファイルを分ける（300行が目安）
 
-- `src/app/globals.css`（1189行）— 配色・土台・枠・部品に分ける。並び順は変えない。ビルド後の CSS が同じになることを確かめる
-- `src/features/assistant/tools/poll.tools.ts`・`schedule.tools.ts` — 調べる道具と、書き換える道具に分ける。AI に渡す並びは変えない（変えると、読み込みの割引が効かなくなる）
-- `src/features/media/upload/video-upload.ts` — 静止画と大きさの取り出しを `video-probe.ts` に分ける
+- `src/app/globals.css`（1189行）と、並んでいた5つの CSS — `src/app/styles/` に役割ごとに分けて集め、`globals.css` はそれを順番に読み込むだけにする。
+  並び順は変えない。ビルド後の CSS が同じになることを確かめる
+- `src/features/assistant/tools/poll.tools.ts`・`schedule.tools.ts` — 調べる・答える道具と、確認してから書き込む道具（`poll-write.tools.ts`・`schedule-write.tools.ts`）に分ける。
+  AI に渡す説明と並びは変えない
+- `src/features/media/upload/video-upload.ts` — 静止画と大きさの取り出しを `video-poster.ts` に分ける
 
 ### 3.4 紛らわしい名前を直す
 
-- `src/features/schedule/youtube.service.ts`（曲名から動画を探す）→ `src/features/youtube/youtube-search.service.ts`
+- `src/features/schedule/youtube.service.ts`（曲名から動画を探す）→ `song-search.service.ts`（`features/youtube` は部のチャンネルとの接続で、別のもの）
 
 ### 3.5 古くなった説明を直す
 
