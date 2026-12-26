@@ -13,9 +13,10 @@ type FormProps = {
 }
 
 /**
- * フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは2つ:
+ * フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは3つ:
  * - 入力エラーで戻ってきたときに、入力した内容を消さない
  * - 通信が切れて返事が届かなくても、エラー画面に変えずに、フォームの中で知らせる
+ * - 結果の知らせ（「保存しました」やエラー）が画面の外にあるときは、見える所まで送る（スマホでは、下のボタンを押すと上の知らせが見えない）
  *
  * React は `<form action>` の処理が終わるたびに入力欄を元の値へ戻すので、そのまま使うと
  * 「題名を入れ忘れた」だけで、書いた本文がすべて消える。そこで送信を自前で行い、
@@ -41,8 +42,10 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
   const shown = useRef(state)
 
   useEffect(() => {
+    if (state === shown.current) return
     // 成功して同じ画面に留まるとき（コメントの投稿、回答の保存など）は、入力欄を最新の値に戻す
-    if (state !== shown.current && !state.error) ref.current?.reset()
+    if (!state.error) ref.current?.reset()
+    ref.current?.querySelector('[role="alert"], [role="status"]')?.scrollIntoView({ block: 'nearest' })
   }, [state])
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {

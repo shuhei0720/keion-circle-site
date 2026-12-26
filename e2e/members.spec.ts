@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, cutActions, loginAs, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { acceptDialogs, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -126,4 +126,13 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     await expect(self.getByLabel('役割:')).toHaveCount(0)
     await expect(self.getByRole('button', { name: 'このユーザーを削除' })).toHaveCount(0)
   })
+})
+
+test('スマホの幅で、マイページの保存の知らせが画面の中に出る', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  // プロフィールを保存するので、ほかのテストと共有しない利用者で試す
+  await loginAsNewMember(page)
+  await page.goto('/profile')
+  await page.getByRole('button', { name: '保存する' }).last().click()
+  await expect(page.getByText('保存しました。')).toBeInViewport()
 })
