@@ -1,0 +1,34 @@
+name: 不具合
+description: 動かない、表示がおかしい
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        この issue はだれでも見られます。メンバーの名前・メールアドレス・写真は書かないでください。
+        ほかの人の情報が見える、権限が無いのに操作できるといった不具合は、ここに書かず [SECURITY.md](https://github.com/shuhei0720/keion-circle-site/blob/main/SECURITY.md) の手順で知らせてください。
+  - type: textarea
+    id: what
+    attributes:
+      label: 何が起きたか
+      placeholder: 出欠の「○」を押しても、印が付かない
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 再現の手順
+      placeholder: |
+        1. 予定の一覧を開く
+        2. 「○」を押す
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: どうなるはずだったか
+  - type: input
+    id: device
+    attributes:
+      label: 端末とブラウザ
+      placeholder: iPhone 15、Safari

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全の問題（ほかの人の情報が見える、など）
+    url: https://github.com/shuhei0720/keion-circle-site/blob/main/SECURITY.md
+    about: ここには書かず、この手順で知らせてください。

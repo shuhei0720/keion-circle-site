@@ -1,0 +1,25 @@
+name: 要望
+description: ほしい機能、変えたいところ
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: この issue はだれでも見られます。メンバーの名前・メールアドレス・写真は書かないでください。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 困っていること
+      placeholder: 練習の前日に、だれが来るのか一覧で見づらい
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: こうしたい
+      description: 決まっていなければ空のままで構いません。
+  - type: checkboxes
+    id: self
+    attributes:
+      label: 作業
+      options:
+        - label: 自分で作ってみたい

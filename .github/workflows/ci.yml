@@ -247,8 +247,5 @@ jobs:
           path: .next/
           retention-days: 7
 
-  # Note: デプロイはVercelのGitHub統合で自動実行されます
-  # Vercel Dashboard > Project Settings > Git で以下を確認:
-  # - Production Branch: main
-  # - Preview Branches: develop
-  # GitHub ActionsのテストがパスしたコミットのみVercelがデプロイします
+  # デプロイは Vercel が行う。main に入ると本番、ブランチへ push すると確認用のサイトができる。
+  # Vercel はこのテストの結果を待たないので、通ってからマージする（docs/maintainers.md）

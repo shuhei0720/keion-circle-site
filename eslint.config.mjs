@@ -23,6 +23,14 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_" }],
     },
   },
+  // 書き方をそろえる（docs/rules/coding-style.md）
+  {
+    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.js"],
+    rules: {
+      semi: ["error", "never"],
+      quotes: ["error", "single", { avoidEscape: true }],
+    },
+  },
   // Allow 'any' type in test files
   {
     files: ["**/__tests__/**", "**/*.test.*", "**/*.spec.*"],

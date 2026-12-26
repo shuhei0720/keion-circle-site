@@ -69,6 +69,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   CI はブラウザ3種類を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
+- はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube の代役）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）

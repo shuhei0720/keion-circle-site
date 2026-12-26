@@ -1,17 +1,17 @@
-import NextAuth from "next-auth"
-import GoogleProvider from "next-auth/providers/google"
-import CredentialsProvider from "next-auth/providers/credentials"
-import { prisma } from "@/lib/prisma"
-import bcrypt from "bcryptjs"
-import { log } from "@/lib/logging/logger"
-import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from "@/lib/login-guard"
-import { findUserIdByEmail } from "@/lib/user-email"
+import NextAuth from 'next-auth'
+import GoogleProvider from 'next-auth/providers/google'
+import CredentialsProvider from 'next-auth/providers/credentials'
+import { prisma } from '@/lib/prisma'
+import bcrypt from 'bcryptjs'
+import { log } from '@/lib/logging/logger'
+import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from '@/lib/login-guard'
+import { findUserIdByEmail } from '@/lib/user-email'
 
 /**
  * 登録のないメールアドレスでも、パスワードの照合と同じだけ時間を掛けるための値
  * （応答の速さから「登録があるかどうか」を探られないようにする）。だれのパスワードでもない。
  */
-const DUMMY_PASSWORD_HASH = "$2b$10$moZgDx.Wt4H8luhxBgsTfOWvWXr3yeNbIolL6cujNigMGHBm0l8tG"
+const DUMMY_PASSWORD_HASH = '$2b$10$moZgDx.Wt4H8luhxBgsTfOWvWXr3yeNbIolL6cujNigMGHBm0l8tG'
 
 /**
  * NextAuth v5 認証設定
@@ -28,19 +28,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         params: {
           // access_type: "offline" は付けない。使わない更新用の鍵がログインのたびに増え、
           // 1人100個の上限を超えると、YouTube とつないだ鍵が古い順に無効にされるため
-          prompt: "consent",
-          response_type: "code"
+          prompt: 'consent',
+          response_type: 'code'
         }
       }
     }),
     CredentialsProvider({
-      name: "Credentials",
+      name: 'Credentials',
       credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" }
+        email: { label: 'Email', type: 'email' },
+        password: { label: 'Password', type: 'password' }
       },
       async authorize(credentials, request) {
-        if (typeof credentials?.email !== "string" || typeof credentials?.password !== "string") return null
+        if (typeof credentials?.email !== 'string' || typeof credentials?.password !== 'string') return null
         const email = credentials.email.trim()
         const password = credentials.password
         if (!email || !password) return null
@@ -69,15 +69,15 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     })
   ],
   session: {
-    strategy: "jwt",
+    strategy: 'jwt',
     maxAge: 60 * 24 * 60 * 60,
   },
   cookies: {
     sessionToken: {
       // localhostかどうかで判定（開発環境とCI環境はHTTPなので__Secure-は使えない）
       name: (process.env.AUTH_URL?.includes('localhost') || process.env.NEXTAUTH_URL?.includes('localhost'))
-        ? `next-auth.session-token`
-        : `__Secure-next-auth.session-token`,
+        ? 'next-auth.session-token'
+        : '__Secure-next-auth.session-token',
       options: {
         httpOnly: true,
         sameSite: 'lax',
@@ -106,7 +106,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       return baseUrl
     },
     async signIn({ user, account }) {
-      if (account?.provider === "google" && user.email) {
+      if (account?.provider === 'google' && user.email) {
         try {
           const id = await findUserIdByEmail(user.email)
           if (!id) {
@@ -114,7 +114,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               data: {
                 email: user.email,
                 name: user.name || user.email.split('@')[0],
-                role: "member",
+                role: 'member',
                 emailVerified: new Date(), // Google認証済みなので検証済み
                 emailNotifications: true, // デフォルトで通知を有効化
               },
