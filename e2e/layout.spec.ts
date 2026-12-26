@@ -96,7 +96,7 @@ test.describe('スマホの幅での表示', () => {
     await expect(top).toHaveCount(0)
   })
 
-  test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まる', async ({ page }) => {
+  test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まり、写真が5枚とも同じ幅で見える', async ({ page }) => {
     for (const [width, height] of [[320, 568], [390, 844], [667, 375], [760, 1000], [761, 1000], [1024, 768], [1280, 800], [1920, 1080], [3440, 1440]]) {
       await page.setViewportSize({ width, height })
       await page.goto('/')
@@ -114,6 +114,16 @@ test.describe('スマホの幅での表示', () => {
         expect(bottom, `幅 ${width}px の下`).toBeLessThanOrEqual(height)
         expect(inner, `幅 ${width}px で文字が枠からはみ出す`).toBe(true)
       }
+      // 写真は5枚とも、同じくらいの幅で見える（斜めに切った分は、高さの真ん中で測る）
+      const visible = await page.locator('.top-photos span').evaluateAll((all) =>
+        all.map((element) => {
+          const slant = Number.parseFloat(getComputedStyle(element).getPropertyValue('--slant'))
+          const { left, right } = element.getBoundingClientRect()
+          return Math.min(right - slant / 2, window.innerWidth) - Math.max(left + slant / 2, 0)
+        })
+      )
+      expect(visible, `幅 ${width}px の写真`).toHaveLength(5)
+      expect(Math.min(...visible) / Math.max(...visible), `幅 ${width}px の写真の幅の差`).toBeGreaterThan(0.95)
     }
   })
 
