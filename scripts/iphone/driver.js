@@ -127,10 +127,20 @@ export async function openSafari(udid, out) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
       return (await post('/element', { using: 'css selector', value: css }))[ELEMENT]
     },
+    /** キーボードが出ていれば、右上の「✓」（Done）で閉じる */
+    async closeKeyboard() {
+      await phone.native()
+      const [done] = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 0 })
+      if (done) {
+        await phone.tap(done)
+        for (let i = 0; i < 10 && (await phone.find("type == 'XCUIElementTypeKeyboard'", { timeout: 0 })).length > 0; i++) await wait(500)
+        await wait(1000)
+      }
+      await phone.web()
+    },
     /** 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる */
-    async tapWeb(css) {
-      const typing = await phone.run('const typing = document.activeElement?.matches("input, textarea"); if (typing) document.activeElement.blur(); return Boolean(typing)')
-      if (typing) await wait(1500)
+    async tapWeb(css, { keyboard = false } = {}) {
+      if (!keyboard && (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))'))) await phone.closeKeyboard()
       await post(`/element/${await phone.element(css)}/click`)
     },
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */

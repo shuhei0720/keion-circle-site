@@ -48,13 +48,45 @@ async function pressIfShown(labels, timeout) {
 /** 「パスワードを保存しますか」を閉じる。遅れて出てきて、画面をふさぐことがある */
 const dismissPasswordPrompt = (timeout) => pressIfShown(['Not Now', '今はしない'], timeout)
 
+/** 指が触れてから、押したことになるまでの動きを記録する */
+const recordTouches = () =>
+  phone.run(`window.touches = []; const from = performance.now()
+    for (const type of ['touchstart', 'touchend', 'touchcancel', 'mousemove', 'mousedown', 'click', 'submit', 'focusin', 'focusout', 'scroll', 'invalid'])
+      addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - from) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
+const touches = () => phone.run('return window.touches.filter((touch, i, all) => touch.split("@")[0] !== all[i - 1]?.split("@")[0]).slice(-14).join(" ")')
+
+// パスワードを入れたあと、キーボードをどう閉じても、ログインのボタンが1回で効くか。違うパスワードで試す
+for (const [name, close, keyboard] of [
+  ['キーボードを出したまま', async () => {}, true],
+  ['「✓」でキーボードを閉じて', () => phone.closeKeyboard()],
+  ['画面の側でキーボードを閉じて', () => phone.run('document.activeElement.blur()').then(() => wait(1500))],
+]) {
+  for (const round of [1, 2]) {
+    await check(`ログインを1回押す: ${name}（${round}）`, async () => {
+      await open('/auth/signin')
+      await phone.typeWeb('#signin-email', 'nobody@example.com')
+      await phone.typeWeb('#signin-password', 'wrong-password')
+      await recordTouches()
+      await close()
+      await phone.tapWeb('form .btn-primary', { keyboard })
+      const answered = await phone.until('document.querySelector("form [role=alert]") !== null', 20_000).catch(() => false)
+      if (!answered) throw new Error(await touches())
+      return touches()
+    })
+  }
+}
+
 await check('ログイン', async () => {
   await open('/auth/signin')
   await phone.typeWeb('#signin-email', 'admin@example.com')
   await phone.typeWeb('#signin-password', 'password123')
-  await phone.tapWeb('form .btn-primary')
-  await phone.until('document.body.innerText.includes("ログアウト")', 60_000)
+  // 1回で効くかは上で確かめている。ここで止まると、残りを何も試せないので、効かなければもう一度押す
+  let taps = 0
+  do await phone.tapWeb('form .btn-primary')
+  while (++taps < 3 && !(await phone.until('document.body.innerText.includes("ログアウト")', 30_000).catch(() => false)))
+  await phone.until('document.body.innerText.includes("ログアウト")', 1000)
   await dismissPasswordPrompt(40_000)
+  return `${taps}回押した`
 })
 
 await check('AI: 写真を1枚', async () => {
