@@ -5,18 +5,19 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
 /**
  * 接続文字列のホストがローカルかどうかを返す。
+ * `?host=` を付けると、Prisma はそちらへつなぐ。URL のホストだけでは分からないので、付いていたらローカルと見なさない。
  * @param {string | undefined} databaseUrl
  * @returns {boolean}
  */
 export function isLocalDatabaseUrl(databaseUrl) {
   if (!databaseUrl) return false
-  let host
+  let url
   try {
-    host = new URL(databaseUrl).hostname
+    url = new URL(databaseUrl)
   } catch {
     return false
   }
-  return LOCAL_HOSTS.has(host)
+  return LOCAL_HOSTS.has(url.hostname) && !url.searchParams.has('host')
 }
 
 /**

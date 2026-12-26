@@ -17,6 +17,8 @@ describe('isLocalDatabaseUrl', () => {
     'postgresql://localhost:pw@db.example.com:5432/localhost',
     'postgresql://user:pw@localhost.example.com:5432/app',
     'postgresql://user:pw@192.168.1.10:5432/app',
+    // host= を付けると、Prisma はそちらへつなぐ
+    'postgresql://user:pw@localhost:5432/app?host=db.example.com',
   ])('ローカル以外の接続先 %s は拒否する', (url) => {
     expect(isLocalDatabaseUrl(url)).toBe(false)
   })
