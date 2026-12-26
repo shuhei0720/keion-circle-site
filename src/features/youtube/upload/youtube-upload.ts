@@ -78,7 +78,8 @@ export async function runUpload(size: number, transport: Transport, signal: Abor
   return (await transport.register(videoId, signal)).url
 }
 
-async function call<T>(body: Record<string, unknown>, signal: AbortSignal, attempts = 6): Promise<T> {
+/** サイトの受け口（/api/youtube/uploads）を呼ぶ。通信の途切れなどは、間をあけてやり直す */
+export async function callUploads<T>(body: Record<string, unknown>, signal: AbortSignal, attempts = 6): Promise<T> {
   return withRetry(
     async () => {
       let response: Response
@@ -144,11 +145,11 @@ export async function uploadToYouTube(file: File, { signal, onProgress }: { sign
   const url = await runUpload(
     file.size,
     {
-      start: (s) => call({ action: 'start', name: file.name, size: file.size, type: file.type }, s),
+      start: (s) => callUploads({ action: 'start', name: file.name, size: file.size, type: file.type }, s),
       send: (uploadUrl, from, s, onSent) => sendRest(file, uploadUrl, from, s, onSent),
-      check: (uploadUrl, s) => call({ action: 'check', uploadUrl, size: file.size }, s),
+      check: (uploadUrl, s) => callUploads({ action: 'check', uploadUrl, size: file.size }, s),
       // 上げた直後は、YouTube の一覧に出るまで時間がかかることがある。2分ほど待つ
-      register: (videoId, s) => call({ action: 'register', videoId }, s, 9),
+      register: (videoId, s) => callUploads({ action: 'register', videoId }, s, 9),
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
     signal,

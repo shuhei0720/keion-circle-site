@@ -20,3 +20,12 @@ export type HeavyVideo = {
   /** 大きさ（バイト）。調べられなければ null */
   bytes: number | null
 }
+
+/** 保存先にある動画の本体。少しずつ読む */
+export type StoredVideo = {
+  url: string
+  size: number
+  type: string
+  /** start から end の手前までを読む */
+  read: (start: number, end: number) => Promise<Uint8Array<ArrayBuffer>>
+}

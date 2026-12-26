@@ -18,10 +18,9 @@ import {
   uploadEndpoints,
   type RemoteVideo,
   type UploadState,
-  type VideoText,
 } from '@/lib/youtube-api'
 import { connectionInfo, withYouTube } from './youtube-connection.service'
-import { SITE_TAG, cleanTitle, fileProblem, isUploadUrl, isVideoId, parseDuration, uploadType, videoCondition, videoTitle, watchUrl } from './youtube.logic'
+import { SITE_TAG, cleanTitle, fileProblem, isUploadUrl, isVideoId, parseDuration, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
 import { addVideoRecord, findVideoRecords, listVideoRecords, removeVideoRecord, setVideoText } from './youtube.repository'
 import type { VideoOverview } from './youtube.types'
 
@@ -35,7 +34,7 @@ export async function startYouTubeUpload(actor: Actor, file: { name: unknown; si
   // 題名は、活動報告を保存したときに、報告の題名に直る
   const title = cleanTitle(typeof file.name === 'string' ? file.name.replace(/\.\w{1,5}$/, '') : '')
   return withYouTube(async (token) => ({
-    uploadUrl: await startUpload(token, { text: { title, description: '', tags: [SITE_TAG] }, size: file.size as number, type: uploadType(file.type), origin }),
+    uploadUrl: await startUpload(token, { text: videoText(title, null), size: file.size as number, type: uploadType(file.type), origin }),
   }))
 }
 
@@ -103,13 +102,14 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
     problem = err instanceof ValidationError ? err.message : 'YouTube から動画の状態を取得できませんでした。時間をおいて開き直してください。'
   }
   const connection = await connectionInfo()
-  const videos = records.map(({ id, title, createdAt, channelId }) => {
+  const videos = records.map(({ id, title, createdAt, channelId, sourceUrl }) => {
     const video = remote?.get(id)
     const otherChannel = connection !== null && channelId !== connection.channelId
     return {
       id,
       title,
       createdAt,
+      sourceUrl,
       duration: video ? parseDuration(video.duration) : null,
       condition: !remote ? ({ state: 'unknown' } as const) : otherChannel ? ({ state: 'other-channel' } as const) : videoCondition(video),
     }
@@ -132,9 +132,8 @@ export async function syncVideoTexts(ids: string[], post: { title: string; path:
   await withYouTube(async (token, { channelId }) => {
     for (const { record, title } of changed) {
       if (record.channelId !== channelId) continue
-      const text: VideoText = { title, description: `活動報告: ${link}`, tags: [SITE_TAG] }
       try {
-        await updateVideoText(token, record.id, text)
+        await updateVideoText(token, record.id, videoText(title, link))
         await setVideoText(record.id, title, link)
       } catch (err) {
         if (err instanceof YouTubeDisconnectedError) throw err
@@ -148,10 +147,12 @@ export async function syncVideoTexts(ids: string[], post: { title: string; path:
  * 使わなくなった動画を、YouTube から消す。このサイトから上げた動画だけを消し、ほかのものには触らない。
  * 1本の失敗で残りを止めない。消せなかった動画は「動画の管理」に残る
  * @param isUnused どこにも使われていないかを確かめる。消す直前に1本ずつ呼ぶ（待っている間に、別の報告に付けられることがあるため）
+ * @returns 保存先に残っている、消した動画の元の動画の URL
  */
-export async function removeSiteVideos(ids: string[], isUnused: (id: string) => Promise<boolean>): Promise<void> {
+export async function removeSiteVideos(ids: string[], isUnused: (id: string) => Promise<boolean>): Promise<string[]> {
   const records = await findVideoRecords(ids)
-  if (records.length === 0) return
+  if (records.length === 0) return []
+  const originals: string[] = []
   await withYouTube(async (token, { channelId }) => {
     for (const record of records) {
       if (record.channelId !== channelId) continue
@@ -159,20 +160,23 @@ export async function removeSiteVideos(ids: string[], isUnused: (id: string) => 
         if (!(await isUnused(record.id))) continue
         await deleteVideo(token, record.id)
         await removeVideoRecord(record.id)
+        if (record.sourceUrl) originals.push(record.sourceUrl)
       } catch (err) {
         if (err instanceof YouTubeDisconnectedError) throw err
         log.error('youtube.remove', err, { videoId: record.id })
       }
     }
   })
+  return originals
 }
 
 /**
  * 「動画の管理」から1本消す（管理者）。消せなければ理由を返す
  * @param assertUnused どこかに使われていたら例外を投げる。消す直前に呼ぶ（待っている間に、報告に付けられることがあるため）
  * @param forgetOnly 一覧から外すだけにする（もう YouTube に無い動画）。確かめて、まだあれば何もせずに断る
+ * @returns 保存先に残っている、元の動画の URL
  */
-export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<void> {
+export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: () => Promise<void>, forgetOnly: boolean): Promise<string | null> {
   assertAdmin(actor)
   const [record] = await findVideoRecords([id])
   if (!record) throw new NotFoundError('動画が見つかりませんでした')
@@ -184,4 +188,5 @@ export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: ()
     await removeVideoRecord(id)
   })
   log.info(forgetOnly ? 'youtube.forgotten' : 'youtube.deleted', { userId: actor.id, videoId: id })
+  return record.sourceUrl
 }

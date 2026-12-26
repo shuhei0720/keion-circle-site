@@ -2,20 +2,28 @@
 import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import type { Actor } from '@/lib/session'
-import { listHeavyVideos, setLightVideo } from '@/features/media/media.service'
+import { listHeavyVideos, removeVideos, setLightVideo } from '@/features/media/media.service'
 import { deleteSiteVideo, getVideoOverview } from '@/features/youtube/youtube.service'
 import type { VideoOverview } from '@/features/youtube/youtube.types'
-import { youtubeIds } from './posts.logic'
+import { videoPlaces, youtubeIds } from './posts.logic'
 import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithVideos, findPostsWithYouTube } from './posts.repository'
 import type { PostVideo, YouTubeVideo } from './posts.types'
 
 /** YouTube に上げた動画と、付いている活動報告（管理者） */
 export async function listYouTubeVideos(actor: Actor): Promise<Omit<VideoOverview, 'videos'> & { videos: YouTubeVideo[] }> {
   assertAdmin(actor)
-  const [overview, posts] = await Promise.all([getVideoOverview(actor), findPostsWithYouTube()])
+  const overview = await getVideoOverview(actor)
+  const [posts, stored] = await Promise.all([findPostsWithYouTube(), findPostsWithVideos()])
   const places = new Map<string, { id: string; title: string }>()
   for (const { id, title, youtubeUrls } of posts) for (const videoId of youtubeIds(youtubeUrls)) if (!places.has(videoId)) places.set(videoId, { id, title })
-  return { ...overview, videos: overview.videos.map((video) => ({ ...video, post: places.get(video.id) ?? null })) }
+  const using = (url: string | null) => stored.find((post) => url !== null && post.videoUrls.includes(url))
+  return {
+    ...overview,
+    videos: overview.videos.map((video) => {
+      const original = using(video.sourceUrl)
+      return { ...video, post: places.get(video.id) ?? null, replaces: original ? { id: original.id, title: original.title } : null }
+    }),
+  }
 }
 
 /** どの活動報告にも付いていない動画を、YouTube から消す（管理者） */
@@ -24,20 +32,15 @@ export async function deleteUnusedYouTubeVideo(actor: Actor, id: string, forgetO
   const assertUnused = async () => {
     if ((await filterUnusedYouTubeIds([id])).length === 0) throw new ValidationError('活動報告に付いている動画です。報告の編集画面で外すと、YouTube からも消えます。')
   }
-  await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
+  const original = await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
+  // もう YouTube に無い動画なら、元の動画が最後の1つなので残す
+  if (original && !forgetOnly) await removeVideos(await filterUnusedMedia([original]))
 }
 
 /** 軽くしたほうがよい動画の一覧（管理者）。新しい報告の動画から並べる */
 export async function listPostVideosToLighten(actor: Actor): Promise<{ videos: PostVideo[]; total: number }> {
   assertAdmin(actor)
-  const posts = await findPostsWithVideos()
-  // 同じ動画が2つの報告に付いていても、1回だけ出す
-  const places = new Map<string, Omit<PostVideo, 'url' | 'bytes'>>()
-  for (const post of posts) {
-    post.videoUrls.forEach((url, index) => {
-      if (!places.has(url)) places.set(url, { postId: post.id, postTitle: post.title, postDate: post.createdAt, number: index + 1 })
-    })
-  }
+  const places = videoPlaces(await findPostsWithVideos())
   const heavy = await listHeavyVideos(actor, [...places.keys()])
   return { videos: heavy.map((video) => ({ ...video, ...places.get(video.url)! })), total: places.size }
 }

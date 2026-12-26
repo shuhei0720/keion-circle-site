@@ -4,7 +4,7 @@ import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallc
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import type { PostInput, PostSource, PostStatus } from './posts.types'
+import type { MovableVideo, PostInput, PostSource, PostStatus } from './posts.types'
 
 /** YouTube の URL から動画 ID を取り出す。YouTube の URL でなければ null */
 export function extractYouTubeId(url: string): string | null {
@@ -27,6 +27,17 @@ export function extractYouTubeId(url: string): string | null {
 /** YouTube の URL の一覧を、動画 ID の一覧にする（重複と、読めないものは除く） */
 export function youtubeIds(urls: string[]): string[] {
   return [...new Set(urls.map(extractYouTubeId).filter((id): id is string => id !== null))]
+}
+
+/** 動画の URL ごとに、どの報告の何本目か。同じ動画が2つの報告に付いていても、1回だけ出す */
+export function videoPlaces(posts: { id: string; title: string; createdAt: Date; videoUrls: string[] }[]): Map<string, MovableVideo> {
+  const places = new Map<string, MovableVideo>()
+  for (const { id, title, createdAt, videoUrls } of posts) {
+    videoUrls.forEach((url, index) => {
+      if (!places.has(url)) places.set(url, { url, postId: id, postTitle: title, postDate: createdAt, number: index + 1 })
+    })
+  }
+  return places
 }
 
 /** `2026-12` を、その月の作成日時の範囲（本来の時刻）にする。読めなければ null */

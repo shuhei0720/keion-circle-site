@@ -19,7 +19,15 @@ export type ManagedVideo = {
   /** 長さ（秒）。分からなければ null */
   duration: number | null
   condition: VideoCondition
+  /** サイトの保存先から移した動画の、元の URL。元の動画が無ければ null */
+  sourceUrl: string | null
 }
+
+/** 保存先から移した動画の記録 */
+export type MovedVideo = { id: string; sourceUrl: string; createdAt: Date }
+
+/** 保存先から YouTube へ、どこまで送ったか。gone は、送信用 URL の期限切れ（はじめから送り直す） */
+export type MoveStep = { state: 'sending'; uploadUrl: string; sent: number; size: number } | { state: 'gone' } | { state: 'done' }
 
 export type VideoOverview = {
   connection: ConnectionInfo | null

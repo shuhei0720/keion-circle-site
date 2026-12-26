@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isSettling, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -138,5 +138,22 @@ describe('画面に出す文', () => {
     expect(detachNote('ready', true)).toBe(erased)
     expect(detachNote('none', false)).toBe(erased)
     expect(detachNote('expired', true)).toBe(`${erased}YouTube とつながっていない間は、YouTube の動画は残ります。`)
+  })
+})
+
+describe('移した動画を待つか', () => {
+  const now = new Date('2026-12-26T03:00:00Z')
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
+
+  it('処理中と、状態が分からない間は待つ。再生できる・止められたものは待たない', () => {
+    expect(isSettling({ state: 'processing' }, ago(600), now)).toBe(true)
+    expect(isSettling({ state: 'unknown' }, ago(600), now)).toBe(true)
+    expect(isSettling({ state: 'ready' }, ago(1), now)).toBe(false)
+    expect(isSettling({ state: 'blocked', reason: '' }, ago(1), now)).toBe(false)
+  })
+
+  it('YouTube に見つからない動画は、上げてから1時間だけ待つ', () => {
+    expect(isSettling({ state: 'missing' }, ago(59), now)).toBe(true)
+    expect(isSettling({ state: 'missing' }, ago(60), now)).toBe(false)
   })
 })

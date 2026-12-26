@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { deleteVideo, getUploadState, revokeToken, startUpload, uploadEndpoints } from '../youtube-api'
+import { deleteVideo, getUploadState, revokeToken, sendChunk, startUpload, uploadEndpoints } from '../youtube-api'
 
 const fetchMock = jest.fn<Promise<Response>, [string | URL, RequestInit?]>()
 const reply = (status: number, body: unknown = null, headers: Record<string, string> = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers })
@@ -64,5 +64,23 @@ describe('YouTube への通信', () => {
     await expect(getUploadState('https://example.test/session', 5000)).resolves.toEqual({ state: 'gone' })
     fetchMock.mockResolvedValueOnce(reply(503))
     await expect(getUploadState('https://example.test/session', 5000)).rejects.toMatchObject({ status: 503 })
+  })
+
+  it('途中までのデータには、全体の中の位置を付ける。鍵は付けない', async () => {
+    fetchMock.mockResolvedValueOnce(reply(308, null, { range: 'bytes=0-29' }))
+    await expect(sendChunk('https://example.test/session', { start: 20, size: 50, type: 'video/quicktime', body: new Uint8Array(10) })).resolves.toEqual({ state: 'sending', next: 30 })
+    const { headers } = fetchMock.mock.calls[0][1]!
+    expect(headers).toEqual({ 'Content-Range': 'bytes 20-29/50', 'Content-Type': 'video/quicktime' })
+
+    fetchMock.mockResolvedValueOnce(reply(201, { id: 'abc12345' }))
+    await expect(sendChunk('https://example.test/session', { start: 30, size: 50, type: 'video/quicktime', body: new Uint8Array(20) })).resolves.toEqual({ state: 'done', videoId: 'abc12345' })
+    fetchMock.mockResolvedValueOnce(reply(403, { error: { errors: [{ reason: 'uploadLimitExceeded' }] } }))
+    await expect(sendChunk('https://example.test/session', { start: 0, size: 50, type: 'video/mp4', body: new Uint8Array(20) })).rejects.toMatchObject({ status: 403, reason: 'uploadLimitExceeded' })
+  })
+
+  it('サーバーから送る受け口には、開いているサイトを伝えない', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, null, { location: 'https://example.test/session' }))
+    await startUpload('t', { text: { title: '題名', description: '', tags: [] }, size: 10, type: 'video/mp4' })
+    expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty('Origin')
   })
 })

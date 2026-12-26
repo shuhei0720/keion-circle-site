@@ -1,4 +1,5 @@
 // YouTube に置く動画の判定・変換（純粋関数）。
+import type { VideoText } from '@/lib/youtube-api'
 import type { VideoCondition } from './youtube.types'
 
 /** このサイトから上げた動画に付ける目印（YouTube のタグ） */
@@ -35,6 +36,9 @@ export function videoTitle(postTitle: string, index: number, total: number): str
   const suffix = ` ${index + 1}`
   return cut(cleanTitle(postTitle), TITLE_LENGTH - suffix.length) + suffix
 }
+
+/** YouTube に付ける情報。link は活動報告の URL（公開していなければ null） */
+export const videoText = (title: string, link: string | null): VideoText => ({ title, description: link ? `活動報告: ${link}` : '', tags: [SITE_TAG] })
 
 /** 選んだファイルを、YouTube へ送れるか。送れないときは理由を返す */
 export function fileProblem(size: unknown): string | null {
@@ -102,6 +106,13 @@ export function videoCondition(video: RemoteState | undefined): VideoCondition {
   if (video.uploadStatus === 'uploaded') return { state: 'processing' }
   return { state: 'ready' }
 }
+
+/** 上げた直後は、YouTube の一覧に出るまで時間がかかることがある */
+const LISTING_DELAY_MS = 60 * 60 * 1000
+
+/** まだ待てば再生できるようになるか（処理中・状態が分からない・上げた直後で見つからない） */
+export const isSettling = (condition: VideoCondition, uploadedAt: Date, now: Date): boolean =>
+  condition.state === 'processing' || condition.state === 'unknown' || (condition.state === 'missing' && now.getTime() - uploadedAt.getTime() < LISTING_DELAY_MS)
 
 /** 報告を消す・報告から動画を外す前に、YouTube の動画がどうなるかを伝える文 */
 export const removalNote = (state: 'none' | 'ready' | 'expired'): string =>

@@ -22,7 +22,7 @@ export const isTrouble = ({ state }: VideoCondition) => state === 'blocked' || s
 export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVideo[]; canDelete: boolean; now: Date }) {
   return (
     <ul className="line-list video-list">
-      {videos.map(({ id, title, createdAt, duration, condition, post }) => {
+      {videos.map(({ id, title, createdAt, duration, condition, post, replaces }) => {
         const note = 'reason' in condition ? condition.reason : NOTES[condition.state]
         return (
           <li key={id}>
@@ -48,8 +48,14 @@ export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVi
                 </div>
               ) : (
                 <div>
-                  どの報告にも付いていません
-                  {condition.state !== 'other-channel' && canDelete && (
+                  {replaces ? (
+                    <>
+                      報告: <Link href={`/posts/${replaces.id}`}>{replaces.title}</Link>（{isTrouble(condition) ? '元の動画のままです' : '処理が終わると入れ替わります'}）
+                    </>
+                  ) : (
+                    'どの報告にも付いていません'
+                  )}
+                  {condition.state !== 'other-channel' && canDelete && (!replaces || isTrouble(condition)) && (
                     <>
                       <span className="sep">|</span>
                       <DeleteYouTubeVideo id={id} title={title} recent={now.getTime() - createdAt.getTime() < DAY_MS} missing={condition.state === 'missing'} />

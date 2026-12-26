@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { acceptDialogs, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
+import { attachOldVideo } from './old-video'
 import { resetYouTube } from './youtube-state'
 
 // YouTube と Google の認証は、代役（node scripts/dev-storage.js）を使う。
@@ -141,6 +143,37 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByRole('button', { name: 'YouTube とつなぐ' })).toBeVisible()
     await page.goto('/posts/new')
     await expect(page.getByLabel('動画を選ぶ（長い動画も可）')).toBeVisible()
+  })
+
+  test('サイトに保存した動画を移すと、報告の動画が入れ替わる。元の動画は、確かめてから消す', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    const title = uniqueTitle('移す動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+    const originalUrl = await attachOldVideo(title, fileURLToPath(new URL('./fixtures/iphone-spatial.mov', import.meta.url)))
+    await connect(page)
+
+    const row = page.getByRole('listitem').filter({ hasText: `${title} の動画 1` })
+    await row.getByRole('button', { name: `${title} 動画 1 を移す` }).click()
+    await expect(row.getByText('移しました')).toBeVisible({ timeout: 30_000 })
+    expect((await remoteVideos(page)).find((video) => video.snippet.title === title)).toMatchObject({ status: { privacyStatus: 'unlisted' }, snippet: { description: `活動報告: ${postUrl}` } })
+
+    // YouTube の処理が終わったことを画面が確かめ、報告を入れ替える。元の動画はまだ残っている
+    const removeOriginals = page.getByRole('button', { name: '元の動画を消す（1本）' })
+    await expect(removeOriginals).toBeVisible({ timeout: 30_000 })
+    expect((await page.request.get(originalUrl)).status()).toBe(200)
+    acceptDialogs(page)
+    await removeOriginals.click()
+    await expect.poll(async () => (await page.request.get(originalUrl)).status(), { timeout: 15_000 }).toBe(404)
+    await expect(page.getByText('元の動画がサイトに残っています')).toHaveCount(0)
+
+    await page.goto(postUrl)
+    await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '動画 1を再生する', exact: true })).toHaveCount(0)
   })
 
   test('つなげるのはサイト管理者だけ。メンバーは動画を上げられない', async ({ page, browser }) => {

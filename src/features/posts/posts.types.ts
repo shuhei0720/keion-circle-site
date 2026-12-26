@@ -70,7 +70,14 @@ export type PostVideo = {
   number: number
 }
 
+/** 保存先から YouTube へ移せる動画と、それが付いている報告 */
+export type MovableVideo = Omit<PostVideo, 'bytes'>
+
 /** YouTube に上げた動画と、付いている報告（どの報告にも付いていなければ null） */
-export type YouTubeVideo = ManagedVideo & { post: { id: string; title: string } | null }
+export type YouTubeVideo = ManagedVideo & {
+  post: { id: string; title: string } | null
+  /** 保存先から移した動画で、まだ元の動画を使っている報告 */
+  replaces: { id: string; title: string } | null
+}
 
 export type MonthCount = { month: string; count: number }

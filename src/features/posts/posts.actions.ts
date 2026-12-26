@@ -7,6 +7,7 @@ import { AppError } from '@/lib/errors'
 import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
+import { deleteMovedOriginals, switchMovedVideosAsAdmin } from './post-video-move.service'
 import { deleteUnusedYouTubeVideo, registerLightVideo } from './post-videos.service'
 import {
   addPostComment,
@@ -94,6 +95,26 @@ export async function deleteYouTubeVideoAction(id: string, forgetOnly: boolean, 
     await deleteUnusedYouTubeVideo(actor, id, forgetOnly)
   } catch (err) {
     return actionError('post.deleteVideo', err)
+  }
+  refreshSite()
+  return EMPTY_FORM_STATE
+}
+
+/** YouTube の処理が終わった動画から、報告の動画を入れ替える（管理者）。「動画の管理」を開いている間、繰り返し呼ぶ。失敗したら例外のまま投げ、画面が次の回に聞き直す */
+export async function switchMovedVideosAction(): Promise<{ waiting: number }> {
+  const actor = await requireUser('/posts/videos')
+  const { switched, waiting } = await switchMovedVideosAsAdmin(actor, new Date())
+  if (switched > 0) refreshSite()
+  return { waiting }
+}
+
+/** YouTube へ移し終えた動画の、元の動画を消す（管理者） */
+export async function deleteMovedOriginalsAction(_prev: FormState, _formData: FormData): Promise<FormState> {
+  const actor = await requireUser('/posts/videos')
+  try {
+    await deleteMovedOriginals(actor)
+  } catch (err) {
+    return actionError('post.deleteOriginals', err)
   }
   refreshSite()
   return EMPTY_FORM_STATE

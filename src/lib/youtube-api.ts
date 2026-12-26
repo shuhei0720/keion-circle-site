@@ -5,6 +5,7 @@
 export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
 
 const TIMEOUT_MS = 15_000
+const CHUNK_TIMEOUT_MS = 60_000
 
 /** 更新用の鍵が使えなくなった（取り消された・期限が切れた）。つなぎ直しが要る */
 export class YouTubeDisconnectedError extends Error {}
@@ -113,8 +114,13 @@ async function call(token: string, url: string, init: { method?: string; body?: 
     cache: 'no-store',
   })
   if (response.ok) return response
+  throw await refusalOf(response)
+}
+
+/** 断られた理由を読み取る */
+async function refusalOf(response: Response): Promise<YouTubeApiError> {
   const data = (await response.json().catch(() => null)) as { error?: { errors?: { reason?: string }[]; status?: string } } | null
-  throw new YouTubeApiError(response.status, data?.error?.errors?.[0]?.reason ?? data?.error?.status ?? 'unknown')
+  return new YouTubeApiError(response.status, data?.error?.errors?.[0]?.reason ?? data?.error?.status ?? 'unknown')
 }
 
 const apiUrl = (path: string, params: Record<string, string>) => `${endpoints().api}/${path}?${new URLSearchParams(params)}`
@@ -139,9 +145,9 @@ const snippetOf = (text: VideoText) => ({ ...text, categoryId: CATEGORY_ID, defa
 
 /**
  * 限定公開の動画の受け口を作り、データを送る URL を返す。
- * @param origin 送るブラウザが開いているサイト。これを伝えておかないと、ブラウザから送れない
+ * @param origin 送るブラウザが開いているサイト。これを伝えておかないと、ブラウザから送れない。サーバーから送るときは省く
  */
-export async function startUpload(token: string, video: { text: VideoText; size: number; type: string; origin: string }): Promise<string> {
+export async function startUpload(token: string, video: { text: VideoText; size: number; type: string; origin?: string }): Promise<string> {
   const params = new URLSearchParams({ uploadType: 'resumable', part: 'snippet,status', notifySubscribers: 'false' })
   const response = await call(token, `${endpoints().upload}?${params}`, {
     method: 'POST',
@@ -150,7 +156,7 @@ export async function startUpload(token: string, video: { text: VideoText; size:
       // privacyStatus を省くと「公開」になる
       status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false, embeddable: true },
     },
-    headers: { Origin: video.origin, 'X-Upload-Content-Length': String(video.size), 'X-Upload-Content-Type': video.type },
+    headers: { ...(video.origin ? { Origin: video.origin } : {}), 'X-Upload-Content-Length': String(video.size), 'X-Upload-Content-Type': video.type },
   })
   const location = response.headers.get('location')
   if (!location) throw new YouTubeApiError(502, 'noUploadUrl')
@@ -169,6 +175,23 @@ export async function getUploadState(uploadUrl: string, size: number): Promise<U
     signal: AbortSignal.timeout(TIMEOUT_MS),
     cache: 'no-store',
   })
+  return readUploadState(response)
+}
+
+/** 途中までのデータを送る（サーバーから送るとき）。最後以外は 256KiB の倍数にする */
+export async function sendChunk(uploadUrl: string, chunk: { start: number; size: number; type: string; body: Uint8Array<ArrayBuffer> }): Promise<UploadState> {
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Range': `bytes ${chunk.start}-${chunk.start + chunk.body.byteLength - 1}/${chunk.size}`, 'Content-Type': chunk.type },
+    body: chunk.body,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  return readUploadState(response)
+}
+
+async function readUploadState(response: Response): Promise<UploadState> {
   if (response.status === 308) {
     // Range が無いのは、まだ1バイトも届いていないとき
     const last = /^bytes=0-(\d+)$/.exec(response.headers.get('range') ?? '')
@@ -177,9 +200,10 @@ export async function getUploadState(uploadUrl: string, size: number): Promise<U
   if (response.ok) {
     const { id } = (await response.json()) as { id?: string }
     if (id) return { state: 'done', videoId: id }
+    throw new YouTubeApiError(response.status, 'noVideoId')
   }
   if (response.status === 404 || response.status === 410) return { state: 'gone' }
-  throw new YouTubeApiError(response.status, 'uploadState')
+  throw await refusalOf(response)
 }
 
 export type RemoteVideo = {

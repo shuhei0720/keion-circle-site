@@ -1,5 +1,6 @@
 // YouTube の接続と、上げた動画の記録の読み書き。
 import { prisma } from '@/lib/prisma'
+import type { MovedVideo } from './youtube.types'
 
 const MAIN = 'main'
 
@@ -22,7 +23,7 @@ export async function removeConnection(refreshToken: string): Promise<void> {
   await prisma.youTubeConnection.deleteMany({ where: { id: MAIN, refreshToken } })
 }
 
-const VIDEO_SELECT = { id: true, channelId: true, title: true, link: true, createdAt: true } as const
+const VIDEO_SELECT = { id: true, channelId: true, title: true, link: true, createdAt: true, sourceUrl: true } as const
 
 export function listVideoRecords() {
   return prisma.youTubeVideo.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: VIDEO_SELECT })
@@ -43,4 +44,26 @@ export async function setVideoText(id: string, title: string, link: string | nul
 
 export async function removeVideoRecord(id: string): Promise<void> {
   await prisma.youTubeVideo.deleteMany({ where: { id } })
+}
+
+// ---------- 保存先から移した動画 ----------
+
+/** 移した動画の記録。urls を渡すと、その動画を移したものだけを返す */
+export async function findMovedVideos(urls?: string[]): Promise<MovedVideo[]> {
+  const rows = await prisma.youTubeVideo.findMany({ where: { sourceUrl: urls ? { in: urls } : { not: null } }, orderBy: { createdAt: 'asc' }, select: { id: true, sourceUrl: true, createdAt: true } })
+  return rows.flatMap(({ sourceUrl, ...row }) => (sourceUrl ? [{ ...row, sourceUrl }] : []))
+}
+
+/**
+ * 移した動画を記録する。「動画の管理」が先に見つけて記録していたら、元の URL だけを足す。
+ * 同じ動画がもう移してあれば、例外になる（sourceUrl は一意）
+ */
+export async function addMovedVideo(video: { id: string; channelId: string; title: string; link: string | null; sourceUrl: string; createdById: string }): Promise<void> {
+  const { id, title, link, sourceUrl } = video
+  await prisma.youTubeVideo.upsert({ where: { id }, update: { title, link, sourceUrl }, create: video })
+}
+
+/** 元の動画を消したあと、記録から元の URL を外す */
+export async function forgetSources(urls: string[]): Promise<void> {
+  await prisma.youTubeVideo.updateMany({ where: { sourceUrl: { in: urls } }, data: { sourceUrl: null } })
 }

@@ -58,3 +58,35 @@ SELECT (SELECT count(*) FROM "YouTubeConnection") AS connections, (SELECT count(
 - YouTube の動画は、サイトからダウンロードできない
 - `AUTH_SECRET` を変えると、保存した鍵が読めなくなる。変える前に「接続を切る」を押し、変えたあとでつなぎ直す。先に変えてしまったら、前の鍵を <https://myaccount.google.com/permissions> で取り消す
 - 6か月使わないと鍵が切れるので、毎日の自動バックアップのときに1回使う。切れたら、お知らせメールを受け取る設定のサイト管理者にメールが届く
+
+## 6. サイトに保存した動画を YouTube へ移す
+
+プラン: `.claude/plans/009-move-videos-to-youtube.md`
+
+### データベース（マージの前）
+
+`prisma/sql/2026-12-youtube-move.sql` を流す。列を1つ足すだけで、いまあるデータは変えない。何度流しても結果は同じ。
+
+流す前とあとの確認:
+
+```sql
+SELECT column_name, is_nullable FROM information_schema.columns WHERE table_name = 'YouTubeVideo' AND column_name = 'sourceUrl';
+-- 流す前は 0行、流したあとは1行（YES）
+
+SELECT indexdef FROM pg_indexes WHERE indexname = 'YouTubeVideo_sourceUrl_key';
+-- 流したあとは1行（UNIQUE）
+```
+
+### 移す
+
+1. 「動画の管理」を開き、**はじめは1本だけ**「移す」を押す
+2. Vercel の使用量の画面で、Fast Origin Transfer が動画の大きさのぶん増えていないか確かめる。
+   サーバーから外へ送る量が無料枠（月10GB）に数えられるかは、公式の文書に書かれていない。増えていたら、残りは月を分けて移す
+3. 「残りを移す」を押す。終わるまで画面を閉じない。途中でやめても、終わった分は残る
+4. YouTube の処理が終わると、報告の動画が自動で入れ替わる（画面を開いている間は20秒ごと、閉じていれば翌朝）
+5. 報告で再生できることを確かめてから、「元の動画を消す」を押す。消すと、撮ったままの画質の動画は取り出せなくなる
+
+### 元に戻す
+
+元の動画を消す前なら、入れ替えた報告も戻せる。元の動画の URL は `YouTubeVideo.sourceUrl` に残っている（報告の `youtubeUrls` から外し、`videoUrls` に戻す）。
+列は残しておいて問題ない。

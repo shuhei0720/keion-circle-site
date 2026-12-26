@@ -13,6 +13,7 @@ import {
   isMissingUpload,
   listUploadedParts,
   putVideoObject,
+  readVideoRange,
   signDownloadUrl,
   signPartUrl,
   startMultipartUpload,
@@ -45,7 +46,7 @@ import {
   isLightVersion,
   upsertVideoAsset,
 } from './media.repository'
-import type { HeavyVideo, VideoInfo } from './media.types'
+import type { HeavyVideo, StoredVideo, VideoInfo } from './media.types'
 
 const MAX_POSTER_BYTES = 400 * 1024
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -97,6 +98,17 @@ export async function setLightVideo(actor: Actor, url: string, lightUrl: string)
   const attached = await attachLightVideo(url, lightUrl)
   if (!attached) await removeVideos([lightUrl])
   log.info('media.setLightVideo', { userId: actor.id, attached })
+}
+
+/** 保存先にある動画を、少しずつ読めるようにして返す（管理者。YouTube へ移すのに使う）。無ければ null */
+export async function findStoredVideo(actor: Actor, url: string): Promise<StoredVideo | null> {
+  assertAdmin(actor)
+  const key = videoKeyOf(url)
+  if (!key?.startsWith('videos/')) return null
+  const size = await findVideoObjectSize(key)
+  if (size === null) return null
+  const ext = videoExtensionOf(key)
+  return { url, size, type: ext ? videoContentType(ext) : 'application/octet-stream', read: (start, end) => readVideoRange(key, start, end) }
 }
 
 function assertUploadTarget(key: unknown, uploadId: unknown): asserts key is string {
@@ -186,8 +198,10 @@ export async function abortVideoUpload(actor: Actor, key: unknown, uploadId: unk
 /**
  * 使われなくなった動画を保存先から消す。失敗しても呼び出し元の処理は止めない
  * （報告の保存を優先し、消し残しはログから追えるようにする）。
+ * @returns 消した動画の URL
  */
-export async function removeVideos(urls: string[]): Promise<void> {
+export async function removeVideos(urls: string[]): Promise<string[]> {
+  const removed: string[] = []
   for (const url of urls) {
     try {
       // ほかの動画の再生用になっているものは消さない（消すと、その動画が再生できなくなる）
@@ -198,10 +212,12 @@ export async function removeVideos(urls: string[]): Promise<void> {
         await deleteVideoObject(key)
       }
       await deleteVideoAsset(url)
+      removed.push(url)
     } catch (err) {
       log.error('media.removeVideo', err)
     }
   }
+  return removed
 }
 
 async function removeImages(urls: string[], isOurs: (path: unknown) => boolean): Promise<void> {
