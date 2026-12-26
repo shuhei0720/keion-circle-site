@@ -39,7 +39,13 @@ BOLD 大阪軽音部のメンバー専用サイトです。練習やライブの
 
 本番のデータベースや保存先には**つながずに**、すべて手元で動かせます。
 
-必要なもの: Node.js 20 以上、PostgreSQL 15 以上（手元で起動しておく）
+必要なもの: [Node.js](https://nodejs.org/) 20 以上、[PostgreSQL](https://www.postgresql.org/download/) 15 以上（手元で起動しておく）
+
+Docker があるなら、PostgreSQL は次の1行で用意できます。見本の設定のままつながります。
+
+```bash
+docker run -d --name keion-db -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:16
+```
 
 ```bash
 # 1. 依存パッケージ
@@ -73,6 +79,13 @@ http://localhost:3000 を開きます。初期データのログイン情報（�
 | `test@example.com` | メンバー |
 
 メール（確認メール・パスワード再設定）は送られず、リンクが開発サーバーの出力に表示されます。
+
+## 開発に参加する
+
+部員が中心になって直しています。部の外の方の直しも歓迎します。招待は要りません。フォークして PR を送ってください。
+進め方と必ず守ることは [`CONTRIBUTING.md`](CONTRIBUTING.md) にあります。
+
+不具合や要望は [issue](https://github.com/shuhei0720/keion-circle-site/issues/new/choose) へ。ほかの人の情報が見える、権限が無いのに操作できるといった安全の問題は、issue に書かず [`SECURITY.md`](SECURITY.md) の手順で知らせてください。
 
 ## コマンド
 
@@ -148,11 +161,26 @@ docs/                     要件定義・開発ルール・本番適用の手順
 
 | 文書 | 内容 |
 | --- | --- |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 開発に参加するときの決まり（はじめ方、作業の流れ） |
+| [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) | やりとりの約束 |
+| [`SECURITY.md`](SECURITY.md) | 安全の決まり（入れてはいけないもの、見つけたとき・漏らしたとき） |
+| [`docs/maintainers.md`](docs/maintainers.md) | メンテナーの手引き（`main` の保護、PR の受け取り方、鍵の作り直し） |
 | [`AGENTS.md`](AGENTS.md) | AI コーディングエージェント向けの地図 |
 | [`docs/development-flow.md`](docs/development-flow.md) | 開発の進め方（要件 → プラン → テスト → 実装 → レビュー） |
-| [`docs/rules/`](docs/rules/) | 開発ルール（構成・ログ・テスト・データベース・レビュー） |
+| [`docs/rules/`](docs/rules/) | 開発ルール（構成・書き方・ログ・テスト・データベース・レビュー） |
 | [`docs/requirements/`](docs/requirements/) | 要件定義 |
 | [`.claude/plans/`](.claude/plans/) | 機能ごとのプラン（設計と判断の記録） |
 | [`docs/dbrestore/`](docs/dbrestore/) | バックアップと復元 |
 | [`docs/release/`](docs/release/) | 本番への適用手順 |
 | [`docs/textbook/`](docs/textbook/)、[`docs/archive/`](docs/archive/) | 学習用の資料と、古い版の文書（いまの仕様の根拠にしない） |
+
+## ライセンス
+
+コードと文書は [MIT License](LICENSE) です。直して使っても、配っても構いません。
+
+次のものは対象外です。使うときは、部の了承が要ります。
+
+- 人や部の活動が写っている写真（`src/features/shell/images/`、`public/hero-bg.jpg` と、これから足すもの）
+- 部の名前とアイコン（`public/icon.svg`、`public/apple-touch-icon.svg`、`src/app/favicon.ico`）
+
+題名の文字（`src/app/fonts/`）は Dela Gothic One で、[SIL Open Font License](src/app/fonts/OFL.txt) です。

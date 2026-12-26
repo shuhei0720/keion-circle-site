@@ -63,7 +63,7 @@ describe('isOwnAvatarUrl', () => {
 
   it('文字列でない値・保存先が未設定のときは通さない', () => {
     expect(isOwnAvatarUrl(null, 'user1', base)).toBe(false)
-    expect(isOwnAvatarUrl(`/avatars/user1_1766620800000.jpg`, 'user1', '')).toBe(false)
+    expect(isOwnAvatarUrl('/avatars/user1_1766620800000.jpg', 'user1', '')).toBe(false)
   })
 })
 

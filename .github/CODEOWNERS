@@ -1,0 +1,27 @@
+# ここにある場所を変えた PR は、メンテナーにレビューの依頼が自動で届く。
+# 間違えると、本番のデータ・ログイン・鍵・公開の手順に響くものだけを書く。
+
+/prisma/                      @shuhei0720
+/scripts/                     @shuhei0720
+/.github/                     @shuhei0720
+/src/lib/                     @shuhei0720
+/src/app/api/                 @shuhei0720
+/src/features/auth/           @shuhei0720
+/src/features/members/        @shuhei0720
+/src/features/backup/         @shuhei0720
+/src/features/youtube/        @shuhei0720
+/next.config.ts               @shuhei0720
+/vercel.json                  @shuhei0720
+/package.json                 @shuhei0720
+/package-lock.json            @shuhei0720
+
+# 決まりそのもの
+/AGENTS.md                    @shuhei0720
+/CLAUDE.md                    @shuhei0720
+/.claude/                     @shuhei0720
+/CONTRIBUTING.md              @shuhei0720
+/SECURITY.md                  @shuhei0720
+/CODE_OF_CONDUCT.md           @shuhei0720
+/LICENSE                      @shuhei0720
+/docs/rules/                  @shuhei0720
+/docs/maintainers.md          @shuhei0720

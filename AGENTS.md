@@ -48,9 +48,11 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 
 | 対象 | 必ず読むルール |
 | --- | --- |
-| `src/**` | `docs/rules/architecture.md`、`docs/rules/logging.md` |
+| `src/**` | `docs/rules/architecture.md`、`docs/rules/coding-style.md`、`docs/rules/logging.md` |
 | `e2e/**`、`**/__tests__/**`、`jest.*`、`playwright.config.*`、テストの追加・変更 | `docs/rules/testing.md` |
 | `prisma/**`、`scripts/**`、DB に接続するコマンドの実行 | `docs/rules/database.md` |
+| `e2e/**`、`scripts/**` | `docs/rules/coding-style.md` |
+| ブランチを切る・コミットする・プルリクエストを出すとき | `CONTRIBUTING.md` の「作業の流れ」 |
 | プルリクエスト前・レビュー実行時 | `docs/rules/review.md` |
 
 - ルールと仕様書（要件定義・プラン）が矛盾した場合は、推測で進めず作業を止めて矛盾を報告する

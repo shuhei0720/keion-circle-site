@@ -1,6 +1,7 @@
 # 開発フロー
 
-このリポジトリは AI 駆動開発で進める。本書はその手順書である。
+このリポジトリは AI 駆動開発で進める。本書はその手順書で、AI エージェントとメンテナーが対象である。
+人が手で直すときは、[`CONTRIBUTING.md`](../CONTRIBUTING.md) のとおり issue で相談すれば足りる（プランと AI レビューは要らない）。
 考え方の出典は [AI-Driven-Development](https://github.com/shuhei0720/AI-Driven-Development/blob/main/AI-Driven-Development-book-samples.md)。
 
 ## 考え方
@@ -48,11 +49,9 @@ flowchart TD
 
 ## ブランチと PR の運用
 
-- `main` が本番。直接 push しない。作業ブランチから PR を出す
+ブランチ名、コミットメッセージ、レビュー、マージの決まりは [`CONTRIBUTING.md`](../CONTRIBUTING.md) の「作業の流れ」を正とする。
+
 - 1プラン = 1ブランチ = 1 PR を基本にする。大きいプランは実装順の区切りで PR を分ける
-- リファクタリングと機能変更を同じ PR に混ぜない
-- コミットメッセージは `種別: 日本語の要約`。種別は `feat` / `fix` / `refactor` / `test` / `docs` / `chore`
-- CI（Lint・型チェック・単体テスト・E2E・ビルド）が通らない PR はマージしない
 
 ## 8 ステップ
 
@@ -189,6 +188,6 @@ AI に判定させない。説明させて、人間が判断する。
 
 ## 最初に一度だけ人間が設定すること
 
-- GitHub の `main` ブランチ保護：PR 必須、CI のチェック（Lint / Type Check / Unit Tests / E2E Tests / Build）合格を必須にする
-- Vercel のプレビュー環境が本番 DB を見ていないことの確認（見ている場合は、別の DB を用意して環境変数を分ける）
+- `main` の保護（[`docs/maintainers.md`](maintainers.md) の1章）
+- マージを任せる人を増やす前に、Vercel のプレビュー環境から本番の鍵を外すこと（同 3章）
 - ローカル開発用の PostgreSQL の用意（本番の接続文字列を手元に置かない）
