@@ -61,6 +61,218 @@ test.describe('活動報告', () => {
     expect((await page.goto(postUrl))?.status()).toBe(404)
   })
 
+  test('書いている途中で画面を閉じても、続きから書ける。公開したら、新しい報告は空で始まる', async ({ page }) => {
+    const title = uniqueTitle('書きかけ')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('本文').fill('1行目\n2行目')
+    await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    // 手が止まってから少しあとに残る
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')).toContain('/storage/')
+
+    await page.reload()
+    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByLabel('本文')).toHaveValue('1行目\n2行目')
+    await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible()
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('link', { name: '写真 1 を開く' })).toBeVisible()
+
+    await page.goto('/posts/new')
+    await expect(page.getByLabel('題名')).toHaveValue('')
+    await expect(page.getByText('書きかけの続きです。')).toHaveCount(0)
+  })
+
+  test('続きを出す前に打った文字で、残っている書きかけを上書きしない', async ({ page }) => {
+    const title = uniqueTitle('上書きしない')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const kept = () => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')
+    await page.getByLabel('題名').fill(title)
+    await expect.poll(kept).toContain(title)
+    // 遅い端末では、書きかけを読むより先に打てる。読む直前に打った形にする
+    await page.addInitScript(() => {
+      const read = Storage.prototype.getItem
+      Storage.prototype.getItem = function (key) {
+        const input = document.querySelector<HTMLInputElement>('#post-title')
+        if (key.startsWith('bold-post:') && input) {
+          input.value = '先に打った文字'
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        }
+        return read.call(this, key)
+      }
+    })
+    await page.reload()
+    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    expect(await kept()).toContain(title)
+  })
+
+  test('書きかけは、「最初から書く」と「キャンセル」で消せる。編集では、保存した内容に戻る', async ({ page }) => {
+    const title = uniqueTitle('書きかけを消す')
+    acceptDialogs(page)
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-post:')).length)
+    await page.getByLabel('題名').fill('消す題名')
+    await expect.poll(kept).toBe(1)
+    await page.reload()
+    await page.getByRole('button', { name: '最初から書く' }).click()
+    await expect(page.getByLabel('題名')).toHaveValue('')
+    expect(await kept()).toBe(0)
+
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('本文').fill('保存した本文')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+
+    await page.getByRole('link', { name: '編集', exact: true }).click()
+    await page.getByLabel('本文').fill('直しかけ')
+    await expect.poll(kept).toBe(1)
+    await page.reload()
+    await expect(page.getByLabel('本文')).toHaveValue('直しかけ')
+    await page.getByRole('button', { name: '保存した内容に戻す' }).click()
+    await expect(page.getByLabel('本文')).toHaveValue('保存した本文')
+
+    await page.getByLabel('本文').fill('やめる直し')
+    await expect.poll(kept).toBe(1)
+    await page.getByRole('link', { name: 'キャンセル' }).click()
+    await page.waitForURL(postUrl)
+    expect(await kept()).toBe(0)
+  })
+
+  test('写真は1枚送り終えるたびに残る。選んでいる間に読み込み直されたことも、続きから書くときに知らせる', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(uniqueTitle('途中まで送った'))
+    // 2枚目は、届く前で止めておく
+    let sent = 0
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/media/images', async (route) => {
+      if (++sent === 2) await held
+      await route.continue().catch(() => undefined)
+    })
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles(['e2e/fixtures/photo.jpg', 'e2e/fixtures/photo.jpg'])
+    await expect(page.getByText('写真を送信中…（残り 1 枚）')).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')).toContain('/storage/')
+
+    // 端末がページを捨てたときは、ページを離れる知らせが来ない。選んでいる途中の印が残ったままの状態を作る
+    await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('bold-picking:写真', location.pathname)))
+    await page.reload()
+    release()
+    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible()
+    await expect(page.getByText('写真を選んでいる間に、ページが読み込み直されました。')).toBeVisible()
+  })
+
+  test('ほかのタブで同じ書きかけを開いて「最初から書く」を押しても、写真は消えず、公開できる', async ({ page, context }) => {
+    const title = uniqueTitle('2つのタブ')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    const kept = () => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')
+    await expect.poll(kept).toContain('/storage/')
+
+    const other = await context.newPage()
+    acceptDialogs(other)
+    const discards: string[] = []
+    other.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/posts/new')) discards.push(request.url())
+    })
+    await other.goto('/posts/new')
+    await other.getByRole('button', { name: '最初から書く' }).click()
+    await expect(other.getByLabel('題名')).toHaveValue('')
+    // 何も書いていないタブを触っても、もとのタブの書きかけは消えない
+    await page.getByLabel('本文').fill('続き')
+    await expect.poll(kept).toContain('続き')
+    await other.getByLabel('題名').click()
+    await other.getByRole('navigation').getByRole('link', { name: 'メンバー' }).first().click()
+    await other.waitForURL('/users')
+    expect(await kept()).toContain('続き')
+    expect(discards).toEqual([])
+
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    const photo = page.getByRole('link', { name: '写真 1 を開く' }).locator('img')
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+    expect(await kept()).toBe('')
+  })
+
+  test('保存に失敗したら書きかけは残り、送っている間にほかのページへ移っても、保存できたら消える', async ({ page }) => {
+    const title = uniqueTitle('送っている間に移る')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-post:')).length)
+    await page.getByLabel('題名').fill(title)
+    await cutActions(page, '**/posts/new')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '通信が切れて' })).toBeVisible()
+    expect(await kept()).toBe(1)
+    await page.unroute('**/posts/new')
+
+    // サーバーでは保存できていて、返事だけが遅い
+    let answer = () => {}
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/posts/new', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      const response = await route.fetch({ maxRedirects: 0 })
+      await slow
+      await route.fulfill({ response })
+    })
+    await page.getByRole('button', { name: '公開する' }).click()
+    await expect(page.getByRole('button', { name: '保存中…' }).first()).toBeVisible()
+    await page.getByRole('navigation').getByRole('link', { name: 'メンバー' }).first().click()
+    answer()
+    await expect.poll(kept).toBe(0)
+  })
+
+  test('写真の1枚目を選び直せて、一覧からいいねできる', async ({ page, browser }) => {
+    const title = uniqueTitle('1枚目')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    for (const number of [1, 2]) {
+      await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+      await expect(page.getByRole('button', { name: `写真 ${number} を外す` })).toBeVisible({ timeout: 30_000 })
+    }
+    const images = () => page.locator('input[type="hidden"][name="images"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
+    const [first, second] = await images()
+    await page.getByRole('button', { name: '写真 2 を1枚目にする' }).click()
+    expect(await images()).toEqual([second, first])
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+
+    const member = await newPageAs(browser, 'member')
+    await member.goto('/posts')
+    const entry = member.locator('article').filter({ hasText: title })
+    await expect(entry.locator('.album img').first()).toHaveAttribute('src', new RegExp(encodeURIComponent(second).slice(-40)))
+    await entry.getByRole('button', { name: /いいね/ }).click()
+    await expect(entry.getByRole('button', { name: /いいね.*1/ })).toHaveAttribute('aria-pressed', 'true')
+    // 印は、返事を待たずに変わる。保存が終わってから移る
+    await expect(entry.getByRole('button', { name: /いいね/ })).toHaveAttribute('aria-disabled', 'false')
+    await member.goto(postUrl)
+    await expect(member.getByRole('button', { name: /いいね.*1/ })).toHaveAttribute('aria-pressed', 'true')
+    await member.context().close()
+
+    // ログインしていない人には、数だけが出る
+    const guest = await (await browser.newContext()).newPage()
+    await guest.goto('/posts')
+    await expect(guest.locator('article').filter({ hasText: title })).toContainText('いいね (1)')
+    await expect(guest.getByRole('button', { name: /いいね/ })).toHaveCount(0)
+    await guest.context().close()
+  })
+
   test('存在しないページ番号を開くと、最後のページへ送られる（空の一覧を出さない）', async ({ page }) => {
     await page.goto('/posts?page=9999')
     await expect(page).not.toHaveURL(/page=9999/)

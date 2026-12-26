@@ -15,7 +15,7 @@ const HOME_POSTS = 3
 
 export default async function HomePage() {
   const user = await getCurrentUser()
-  const posts = (await listPostEntries({ perPage: HOME_POSTS })).items
+  const posts = (await listPostEntries(user, { perPage: HOME_POSTS })).items
 
   const recentPosts = (
     <>
@@ -103,7 +103,7 @@ export default async function HomePage() {
       {todo.reportsToWrite.length > 0 && (
         <>
           <p className="note">
-            <strong>活動報告を書いてください</strong>（出欠と内容は入力済み）
+            <strong>活動報告を書いてください</strong>（日時・場所・参加した人は入力済み）
           </p>
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (

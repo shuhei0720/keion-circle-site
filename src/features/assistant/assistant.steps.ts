@@ -4,6 +4,7 @@ import type { BetaToolResultBlockParam, BetaToolUseBlockParam } from '@anthropic
 import { AppError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { claimOnce, claimedKeys, clearRateLimit, rateLimitKey } from '@/lib/rate-limit'
+import { cutText } from '@/lib/text'
 import type { AssistantEvent, AssistantRequest, Confirmation } from './assistant.types'
 import { toolsFor } from './tools'
 import type { AssistantTool, Prepared, ToolContext, ToolInput } from './tools/tool'
@@ -23,7 +24,7 @@ type StepIo = { emit: (event: AssistantEvent) => void; signal: AbortSignal }
 
 function toolResult(use: BetaToolUseBlockParam, content: string, isError = false): BetaToolResultBlockParam {
   // 絵文字の途中で切ると壊れた文字が残り、次の要求が断られるので、半分だけ残った文字は落とす
-  const text = content.length > MAX_RESULT_CHARS ? `${content.slice(0, MAX_RESULT_CHARS).replace(/[\uD800-\uDBFF]$/, '')}\n（長いので、ここまで）` : content
+  const text = content.length > MAX_RESULT_CHARS ? `${cutText(content, MAX_RESULT_CHARS)}\n（長いので、ここまで）` : content
   return { type: 'tool_result', tool_use_id: use.id, content: text, ...(isError ? { is_error: true } : {}) }
 }
 

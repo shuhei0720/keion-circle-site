@@ -170,7 +170,7 @@ describe('一覧に出す動画の静止画', () => {
     const createdAt = new Date('1991-05-10T00:00:00Z')
     const plain = await createPost(admin.id, [newVideoUrl('mov'), withPoster], { createdAt })
     const withPhoto = await createPost(admin.id, [withPoster], { createdAt, images: ['https://example.com/a.jpg'] })
-    const { items } = await listPostEntries({ month: '1991-05', perPage: 50 })
+    const { items } = await listPostEntries(null, { month: '1991-05', perPage: 50 })
     expect(items.find((post) => post.id === plain.id)?.posterUrls).toEqual([`${withPoster}-poster`])
     expect(items.find((post) => post.id === withPhoto.id)?.posterUrls).toEqual([])
   })

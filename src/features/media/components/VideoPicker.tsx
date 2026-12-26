@@ -31,23 +31,34 @@ type Props = {
   /** 送り先。null のときは、新しい動画を選べない */
   destination: VideoDestination | null
   defaultVideos: ExistingVideo[]
-  onBusyChange?: (busy: boolean) => void
+  /** defaultVideos のうち、まだ保存していない動画の URL（書きかけの続きから始めたとき） */
+  unsavedUrls?: string[]
+  /** まだ作り直されることがある間は false */
+  ready?: boolean
+  /** 送り終えていない本数が変わるたびに呼ばれる */
+  onPendingChange?: (count: number) => void
   /** この画面で送り終えた動画を、保存する前に外したときに呼ばれる（保存先から消すため） */
   onDiscard?: (url: string) => void
 }
 
 /** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
-export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscard }: Props) {
+export function VideoPicker({ destination, defaultVideos, unsavedUrls, ready, onPendingChange, onDiscard }: Props) {
   const inputId = useId()
   const [existing, setExisting] = useState(defaultVideos)
   // 送り先は選んだときのものを覚えておく（あとで送り先が変わっても、送った動画には影響しない）
   const { items, busy, add, remove: removeItem } = useUploadQueue<{ destination: VideoDestination; video: SentVideo }>()
 
-  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
+  const pending = items.filter((item) => item.state === 'waiting' || item.state === 'working').length
+  useEffect(() => onPendingChange?.(pending), [pending, onPendingChange])
   useStayAwake(busy)
 
   function addFiles(files: File[], to: VideoDestination) {
     add(files.map((file) => ({ name: file.name, run: async (options) => ({ destination: to, video: await to.upload(file, options) }) })))
+  }
+
+  function removeExisting(url: string) {
+    if (unsavedUrls?.includes(url)) onDiscard?.(url)
+    setExisting((current) => current.filter((video) => video.url !== url))
   }
 
   function remove(id: number) {
@@ -70,9 +81,9 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
             <li key={video.url}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {video.posterUrl && <img src={video.posterUrl} alt="" width={96} loading="lazy" style={{ verticalAlign: 'middle', marginRight: 8, border: '1px solid var(--rule)', borderRadius: 6 }} />}
-              登録済みの動画 {index + 1}
+              {unsavedUrls?.includes(video.url) ? '送り終えた動画' : '登録済みの動画'} {index + 1}
               <span className="sep">|</span>
-              <button type="button" className="linklike danger" onClick={() => setExisting((current) => current.filter((v) => v.url !== video.url))}>
+              <button type="button" className="linklike danger" onClick={() => removeExisting(video.url)}>
                 外す
               </button>
             </li>
@@ -102,7 +113,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
           <label htmlFor={inputId} className="hint">
             {destination.label}
           </label>
-          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple onFiles={(files) => addFiles(files, destination)} />
+          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple ready={ready} onFiles={(files) => addFiles(files, destination)} />
           <IPhoneVideoNote />
         </>
       )}

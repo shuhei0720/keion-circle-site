@@ -58,6 +58,18 @@
     gap: 8px;
   }
 
+  /* 一覧では、まわりの文字に合わせて低くする */
+  .like-in-list {
+    display: inline-block;
+    margin-left: 12px;
+  }
+
+  .like-in-list .btn {
+    min-height: 36px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+
   .like .pick {
     fill: transparent;
     stroke: var(--accent);

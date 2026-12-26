@@ -14,7 +14,8 @@ type Props = { searchParams: Promise<{ month?: string; page?: string }> }
 export default async function PostsPage({ searchParams }: Props) {
   const params = await searchParams
   const month = monthRange(params.month) ? params.month! : null
-  const [user, result] = await Promise.all([getCurrentUser(), listPostEntries({ month, page: Number(params.page) })])
+  const user = await getCurrentUser()
+  const result = await listPostEntries(user, { month, page: Number(params.page) })
   const query = (page: number) => {
     const q = new URLSearchParams()
     if (month) q.set('month', month)

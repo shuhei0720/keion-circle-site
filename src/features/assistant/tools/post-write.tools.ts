@@ -105,7 +105,7 @@ export const postWriteTools: AssistantTool[] = [
       schedule_kind: KIND_SCHEMA,
       schedule_id: { type: 'string', description: 'もとになる予定の id' },
       title: { type: 'string', description: '100文字まで' },
-      content: { type: 'string', description: '本文。予定を指定して省略すると自動で作られる。書くときは、日時・場所・参加した人・課題曲の行も含めて全体を渡す' },
+      content: { type: 'string', description: '本文。予定を指定して省略すると自動で作られる。書くときは、日時・場所・課題曲の行も含めて全体を渡す。参加した人は participants で渡し、本文には書かない' },
       participants: { ...PARTICIPANTS_SCHEMA, description: '参加したメンバーの名前。予定を指定して省略すると、出欠で「参加」の人が入る' },
       ...MEDIA_SCHEMA,
       publish: { type: 'boolean', description: 'true で公開、省略すると下書き' },
