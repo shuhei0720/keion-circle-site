@@ -18,6 +18,14 @@
     margin-bottom: 18px;
   }
 
+  /* 題名の右に、関係するページへのリンクを置く */
+  .title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
   .section-title {
     font-size: 20px;
     line-height: 1.4;

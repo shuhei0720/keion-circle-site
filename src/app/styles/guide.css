@@ -1,0 +1,62 @@
+/* 使い方のページ */
+
+@layer components {
+  .guide-toc {
+    columns: 2 220px;
+    margin-bottom: 12px;
+  }
+
+  .guide-topic {
+    display: flex;
+    gap: 24px;
+    align-items: flex-start;
+    justify-content: space-between;
+    /* 目次から移ったとき、上に貼り付いたメニューに隠れないようにする */
+    scroll-margin-top: 80px;
+  }
+
+  .guide-steps {
+    margin-top: 10px;
+    padding-left: 1.5em;
+    list-style: decimal;
+  }
+
+  .guide-steps li {
+    margin-bottom: 6px;
+  }
+
+  /* 絵の上に動画を重ねる。動画を読み込む間も、枠の大きさと見た目が変わらない */
+  .guide-clip {
+    position: relative;
+    flex: none;
+    width: 270px;
+    padding: 0;
+    border: 1px solid var(--field-rule);
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .guide-clip img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .guide-clip img + img {
+    position: absolute;
+    inset: 0;
+  }
+
+  @media (max-width: 760px) {
+    .guide-topic {
+      display: block;
+    }
+
+    .guide-clip {
+      display: block;
+      width: min(100%, 300px);
+      margin: 14px auto 0;
+    }
+  }
+}

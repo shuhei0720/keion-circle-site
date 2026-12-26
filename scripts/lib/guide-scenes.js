@@ -1,0 +1,125 @@
+// 使い方のページの動画ごとの、だれの画面で・どこから始めて・何を押すか。撮る処理は scripts/record-guide.js。
+import { ADMIN, MEMBER, wallClock } from './guide-data.js'
+
+/** 日時の入力欄に入れる形（`2027-01-16T13:00`） */
+const dateTime = (days, hour) => wallClock(days, hour).toISOString().slice(0, 16)
+
+export const SCENES = {
+  attendance: {
+    as: MEMBER,
+    from: () => '/',
+    play: async ({ page, tap, wait }) => {
+      const buttons = page.getByRole('group', { name: '定期練習の出欠' }).first()
+      await tap(buttons.getByRole('button', { name: '○ 参加' }), { after: 1200 })
+      await tap(page.getByRole('link', { name: '定期練習' }).first(), { after: 900 })
+      await page.getByRole('heading', { name: '定期練習' }).waitFor()
+      await wait(1500)
+    },
+  },
+  'poll-answer': {
+    as: MEMBER,
+    from: () => '/polls',
+    play: async ({ page, tap, type, show, wait }) => {
+      await tap(page.getByRole('link', { name: '2月の練習' }), { after: 900 })
+      const rows = page.getByRole('radiogroup')
+      await rows.first().waitFor()
+      for (const [index, mark] of ['yes', 'yes', 'maybe'].entries()) await tap(rows.nth(index).locator(`label.${mark}`), { after: 250 })
+      await type(page.getByLabel(/^ひとこと/), '最後の日は19時から')
+      await tap(page.getByRole('button', { name: '回答する' }), { after: 1200 })
+      await show(page.getByRole('heading', { name: '回答の集計' }), 0.2)
+      await wait(1200)
+    },
+  },
+  'poll-new': {
+    as: MEMBER,
+    from: () => '/polls',
+    play: async ({ page, tap, type, show, wait }) => {
+      await tap(page.getByRole('link', { name: '日程調整を作る' }).first(), { after: 900 })
+      await type(page.getByLabel('題名'), '新曲の練習')
+      const first = page.getByLabel('候補 1', { exact: true })
+      await tap(first, { after: 200 })
+      await first.fill(dateTime(20, 13))
+      await wait(700)
+      await tap(page.getByRole('button', { name: '1週間後の同じ時刻を追加' }))
+      await tap(page.getByRole('button', { name: '1週間後の同じ時刻を追加' }))
+      await tap(page.getByRole('button', { name: '作成する' }), { after: 1200 })
+      await show(page.getByRole('button', { name: 'LINE 用の案内文をコピー' }))
+      await tap(page.getByRole('button', { name: 'LINE 用の案内文をコピー' }), { after: 1200 })
+    },
+  },
+  posts: {
+    as: MEMBER,
+    from: () => '/posts',
+    play: async ({ page, tap, type, wait }) => {
+      await tap(page.getByRole('link', { name: '12月の練習' }).first(), { after: 1100 })
+      await tap(page.getByRole('link', { name: '写真 1 を開く' }), { after: 1100 })
+      const viewer = page.getByRole('dialog')
+      await viewer.evaluate((element) => element.querySelector('.viewer-track')?.scrollBy({ left: window.innerWidth, behavior: 'smooth' }))
+      await wait(1200)
+      await tap(viewer.getByRole('button', { name: '閉じる' }), { after: 700 })
+      await tap(page.getByRole('button', { name: /いいね/ }), { after: 800 })
+      await type(page.locator('#comment-content'), 'おつかれさま！')
+      await tap(page.getByRole('button', { name: 'コメントする' }), { after: 1300 })
+    },
+  },
+  profile: {
+    as: MEMBER,
+    from: () => '/',
+    play: async ({ page, tap, type, wait }) => {
+      await tap(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }), { after: 1000 })
+      await tap(page.getByRole('group', { name: '演奏できる楽器' }).getByText('キーボード', { exact: true }))
+      await type(page.getByLabel('自己紹介'), 'よろしくお願いします。')
+      await tap(page.locator('form').filter({ has: page.locator('#profile-name') }).getByRole('button', { name: /保存/ }), { after: 1300 })
+      await wait(300)
+    },
+  },
+  assistant: {
+    as: MEMBER,
+    from: () => '/',
+    play: async ({ page, type, tap, wait }) => {
+      await type(page.locator('#ask-text'), '「定期練習」の出欠を参加にして')
+      await tap(page.locator('.ask-box').getByRole('button'), { after: 300 })
+      await page.getByText('終わりました。').waitFor()
+      await wait(1500)
+    },
+  },
+  'poll-decide': {
+    as: ADMIN,
+    from: ({ poll }) => `/polls/${poll.id}`,
+    play: async ({ page, tap, show, wait }) => {
+      await show(page.getByRole('heading', { name: '回答の集計' }), 0.15)
+      await wait(900)
+      await tap(page.getByRole('link', { name: /に決める$/ }).nth(1), { after: 1200 })
+      await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
+      await wait(800)
+    },
+  },
+  'schedule-new': {
+    as: ADMIN,
+    from: () => '/schedule',
+    play: async ({ page, tap, type, wait }) => {
+      await tap(page.getByRole('link', { name: '活動の予定を登録する' }).first(), { after: 900 })
+      await type(page.getByLabel('題名'), '3月の練習')
+      const date = page.getByLabel('日時')
+      await tap(date, { after: 200 })
+      await date.fill(dateTime(70, 13))
+      await wait(600)
+      await type(page.locator('#schedule-location'), 'スタジオ 梅田')
+      await tap(page.locator('form').filter({ has: page.locator('#schedule-title') }).locator('button.btn-primary'), { after: 1500 })
+      await wait(600)
+    },
+  },
+  report: {
+    as: ADMIN,
+    from: () => '/',
+    play: async ({ page, tap, show, wait }, { files }) => {
+      await tap(page.getByRole('link', { name: '報告を書く' }).first(), { after: 1300 })
+      const photos = page.locator('input[type="file"]').first()
+      await show(photos)
+      await photos.setInputFiles(files.slice(0, 2))
+      await wait(1800)
+      await tap(page.getByRole('button', { name: /公開/ }).first(), { after: 1800 })
+      await wait(900)
+    },
+  },
+}

@@ -1,0 +1,148 @@
+// 使い方のページに載せる手順。動画は scripts/record-guide.js で撮り直せる。
+import type { StaticImageData } from 'next/image'
+import assistantGif from './images/assistant.gif'
+import assistantStill from './images/assistant.webp'
+import attendanceGif from './images/attendance.gif'
+import attendanceStill from './images/attendance.webp'
+import pollAnswerGif from './images/poll-answer.gif'
+import pollAnswerStill from './images/poll-answer.webp'
+import pollDecideGif from './images/poll-decide.gif'
+import pollDecideStill from './images/poll-decide.webp'
+import pollNewGif from './images/poll-new.gif'
+import pollNewStill from './images/poll-new.webp'
+import postsGif from './images/posts.gif'
+import postsStill from './images/posts.webp'
+import profileGif from './images/profile.gif'
+import profileStill from './images/profile.webp'
+import reportGif from './images/report.gif'
+import reportStill from './images/report.webp'
+import scheduleNewGif from './images/schedule-new.gif'
+import scheduleNewStill from './images/schedule-new.webp'
+
+export type Clip = {
+  gif: StaticImageData
+  /** 動かす前に見せる絵 */
+  still: StaticImageData
+}
+
+export type GuideTopic = {
+  /** ページの中のリンク先（`#attendance`） */
+  id: string
+  title: string
+  steps: string[]
+  clip?: Clip
+}
+
+export const MEMBER_TOPICS: GuideTopic[] = [
+  {
+    id: 'start',
+    title: '登録する',
+    steps: [
+      '「新規登録」で名前とメールアドレスを入力する。',
+      '届いたメールのリンクを開き、パスワードを決める。リンクの期限は24時間。',
+      'Google アカウントなら、「ログイン」の「Google でログイン」で登録も済む。',
+      'スマホのホーム画面に置くとき: iPhone は Safari の共有ボタンから「ホーム画面に追加」。Android は Chrome のメニューから「ホーム画面に追加」。',
+    ],
+  },
+  {
+    id: 'attendance',
+    title: '出欠を答える',
+    steps: [
+      'ホームの「やること」に、未回答の予定が出る。',
+      '○ △ × のどれかを押すと保存される。あとで変えられる。',
+      '題名を押すと、参加する人と、持ち物などの内容が見られる。',
+    ],
+    clip: { gif: attendanceGif, still: attendanceStill },
+  },
+  {
+    id: 'poll-answer',
+    title: '日程調整に答える',
+    steps: ['候補ごとに ○ △ × を選ぶ。', '「回答する」を押す。日程が決まるまでは変えられる。'],
+    clip: { gif: pollAnswerGif, still: pollAnswerStill },
+  },
+  {
+    id: 'poll-new',
+    title: '日程調整を作る',
+    steps: [
+      '「日程調整」の「日程調整を作る」を押し、題名と候補の日時を入力する。',
+      '候補は「翌日の同じ時刻を追加」「1週間後の同じ時刻を追加」で増やせる。',
+      '「作成する」を押す。メンバーにお知らせメールが届く。',
+      '「LINE 用の案内文をコピー」を押し、LINE に貼る。',
+    ],
+    clip: { gif: pollNewGif, still: pollNewStill },
+  },
+  {
+    id: 'poll-decide',
+    title: '日程を決める（作った人と管理者）',
+    steps: [
+      '「回答の集計」で、決める日の「決める」を押す。',
+      '「この日程に決める」を押すと予定ができる。回答は出欠として登録される。',
+      'メンバーにお知らせメールが届く。',
+    ],
+    clip: { gif: pollDecideGif, still: pollDecideStill },
+  },
+  {
+    id: 'posts',
+    title: '活動報告を見る',
+    steps: ['写真を押すと大きくなる。横に送ると次の写真。', '「いいね！」とコメントを付けられる。自分のコメントは消せる。'],
+    clip: { gif: postsGif, still: postsStill },
+  },
+  {
+    id: 'profile',
+    title: 'マイページを書く',
+    steps: ['名前・楽器・自己紹介・アイコンを変えられる。', 'お知らせメールを止めるときは「お知らせメール」のチェックを外す。', '「保存する」を押す。'],
+    clip: { gif: profileGif, still: profileStill },
+  },
+]
+
+/** AI の機能が使えるとき（鍵が設定されているとき）だけ出す */
+export const ASSISTANT_TOPIC: GuideTopic = {
+  id: 'assistant',
+  title: 'AIに頼む',
+  steps: [
+    'ホームの欄に、頼みたいことを書く（例: 次の予定、参加で答えて）。',
+    '作成や変更など、ほかの人に関わる操作は、先に内容が出る。「実行する」を押すまで保存されない。',
+  ],
+  clip: { gif: assistantGif, still: assistantStill },
+}
+
+export const ADMIN_TOPICS: GuideTopic[] = [
+  {
+    id: 'schedule-new',
+    title: '予定を登録する',
+    steps: [
+      '「予定」の「活動の予定を登録する」か「イベントを登録する」を押す。',
+      '題名・日時・場所を入力する。場所の地図は自動で付く。イベントは課題曲も書ける。',
+      '「登録する」を押す。メンバーにお知らせメールが届く。',
+    ],
+    clip: { gif: scheduleNewGif, still: scheduleNewStill },
+  },
+  {
+    id: 'report',
+    title: '活動報告を書く',
+    steps: [
+      '終わった予定は、ホームの「やること」に出る。「報告を書く」を押す。',
+      '日時・場所・参加した人は入力済み。写真を選び、感想を足す。',
+      '「公開する」を押す。メンバーにお知らせメールが届く。書きかけは「下書き保存」。',
+    ],
+    clip: { gif: reportGif, still: reportStill },
+  },
+  {
+    id: 'video',
+    title: '活動報告に動画を付ける',
+    steps: [
+      '活動報告を書く画面の「動画」で選ぶ。部の YouTube に限定公開で上がる。',
+      'iPhone は、選んだあとに待ち時間がある。iPhone が動画を変換している時間で、長い動画ほどかかる。',
+      '送り終わるまで、画面を閉じない。',
+      '「YouTube の1日の上限に達しました」と出たら、翌日の同じ時刻よりあとにやり直す。',
+    ],
+  },
+]
+
+export const SITE_ADMIN_TOPICS: GuideTopic[] = [
+  {
+    id: 'members',
+    title: 'メンバーを管理する',
+    steps: ['管理メニューの「メンバーの管理」で、役割を変える・削除する。', '「管理者」は、予定と活動報告を作れる。「サイト管理者」は、メンバーの管理とバックアップもできる。'],
+  },
+]

@@ -95,6 +95,7 @@ http://localhost:3000 を開きます。初期データのログイン情報（�
 | `npm run dev:storage` | 写真・動画の保存先の代役（`.dev-storage/` に保存） |
 | `npm run dev:ai` | 「AIに頼む」の代役（決まった言い方にだけ答える。`.env.example` の2行を有効にして使う） |
 | `npm run dev:seed` | 初期データの投入（ローカル専用。既存の内容を消して入れ直す） |
+| `npm run guide:record` | 使い方のページ（`/guide`）の動画を撮り直す。準備は `scripts/record-guide.js` の先頭を見る |
 | `npm run lint` / `npx tsc --noEmit` | リント / 型チェック |
 | `npm run test:unit` | 単体テスト（カバレッジつき）。`npm test` は終了しない watch モード |
 | `npm run test:integration` | 結合テスト（ローカルのデータベースを使う） |
