@@ -19,11 +19,12 @@ import { SCENES } from './lib/guide-scenes.js'
 dotenv.config({ path: '.env.local', quiet: true })
 assertLocalDatabase(process.env.DATABASE_URL)
 // 中身を全部消して入れ直すので、ふだん使っているデータベースでは動かさない
-if (!/\/keion_guide(\?|$)/.test(process.env.DATABASE_URL)) throw new Error('撮影専用のデータベース（keion_guide）を DATABASE_URL に指定してください')
+if (new URL(process.env.DATABASE_URL).pathname !== '/keion_guide') throw new Error('撮影専用のデータベース（keion_guide）を DATABASE_URL に指定してください')
 
 const SITE = 'http://localhost:3000'
 const OUT = 'src/features/guide/images'
 const SIZE = { width: 375, height: 620 }
+/** スマホで見ても文字がぼやけない細かさ */
 const SCALE = 1.6
 /** 撮る間隔（ミリ秒） */
 const FRAME_MS = 100
@@ -32,7 +33,7 @@ const HOLD_MS = 2200
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** 指で押した場所に付ける印と、題名の帯の写真（部員が写っている）を隠す指定 */
+/** 指で押した場所に付ける印と、題名の帯の写真の場所を詰める指定 */
 const OVERLAY = `
   .header-photo { display: none !important; }
   .site-header { min-height: 0 !important; padding-bottom: 8px !important; }
@@ -48,15 +49,13 @@ class Recorder {
   }
 
   async start() {
-    this.cdp = await this.page.context().newCDPSession(this.page)
     this.running = true
     this.loop = (async () => {
       while (this.running) {
         const at = Date.now()
-        const { data } = await this.cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
-        const last = this.frames.at(-1)
+        const data = await this.page.screenshot({ caret: 'initial' })
         // 前と同じ画面なら、撮った枚数を増やさない（前の画面を長く見せる）
-        if (last?.data !== data) this.frames.push({ data, at })
+        if (!this.frames.at(-1)?.data.equals(data)) this.frames.push({ data, at })
         await wait(Math.max(0, FRAME_MS - (Date.now() - at)))
       }
     })()
@@ -70,7 +69,7 @@ class Recorder {
   }
 
   async save(name) {
-    const buffers = this.frames.map((frame) => Buffer.from(frame.data, 'base64'))
+    const buffers = this.frames.map((frame) => frame.data)
     const delay = this.frames.map((frame, i) => (i + 1 < this.frames.length ? this.frames[i + 1].at - frame.at : HOLD_MS))
     const gif = path.join(OUT, `${name}.gif`)
     await sharp(buffers, { join: { animated: true } }).gif({ delay, loop: 0, colours: 64, dither: 0, effort: 8, interFrameMaxError: 6 }).toFile(gif)
@@ -158,6 +157,8 @@ async function main() {
         if (document.head) add()
         else document.addEventListener('DOMContentLoaded', add)
       }, OVERLAY)
+      // 題名の帯の写真には部員が写っている。このページはだれでも見られるので、読み込ませない
+      await page.route('**/band-*', (route) => route.abort())
       page.on('dialog', (dialog) => dialog.accept())
       await login(page, scene.as)
       await page.goto(scene.from(data))

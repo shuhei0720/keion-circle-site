@@ -1,5 +1,5 @@
 // 使い方のページの動画ごとの、だれの画面で・どこから始めて・何を押すか。撮る処理は scripts/record-guide.js。
-import { ADMIN, MEMBER, wallClock } from './guide-data.js'
+import { ADMIN, MEMBER, monthlyPractice, wallClock } from './guide-data.js'
 
 /** 日時の入力欄に入れる形（`2027-01-16T13:00`） */
 const dateTime = (days, hour) => wallClock(days, hour).toISOString().slice(0, 16)
@@ -20,7 +20,7 @@ export const SCENES = {
     as: MEMBER,
     from: () => '/polls',
     play: async ({ page, tap, type, show, wait }) => {
-      await tap(page.getByRole('link', { name: '2月の練習' }), { after: 900 })
+      await tap(page.getByRole('link', { name: monthlyPractice(38) }), { after: 900 })
       const rows = page.getByRole('radiogroup')
       await rows.first().waitFor()
       for (const [index, mark] of ['yes', 'yes', 'maybe'].entries()) await tap(rows.nth(index).locator(`label.${mark}`), { after: 250 })
@@ -51,7 +51,7 @@ export const SCENES = {
     as: MEMBER,
     from: () => '/posts',
     play: async ({ page, tap, type, wait }) => {
-      await tap(page.getByRole('link', { name: '12月の練習' }).first(), { after: 1100 })
+      await tap(page.getByRole('link', { name: monthlyPractice(-5) }).first(), { after: 1100 })
       await tap(page.getByRole('link', { name: '写真 1 を開く' }), { after: 1100 })
       const viewer = page.getByRole('dialog')
       await viewer.evaluate((element) => element.querySelector('.viewer-track')?.scrollBy({ left: window.innerWidth, behavior: 'smooth' }))
@@ -99,7 +99,7 @@ export const SCENES = {
     from: () => '/schedule',
     play: async ({ page, tap, type, wait }) => {
       await tap(page.getByRole('link', { name: '活動の予定を登録する' }).first(), { after: 900 })
-      await type(page.getByLabel('題名'), '3月の練習')
+      await type(page.getByLabel('題名'), monthlyPractice(70))
       const date = page.getByLabel('日時')
       await tap(date, { after: 200 })
       await date.fill(dateTime(70, 13))

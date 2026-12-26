@@ -135,4 +135,9 @@ test('スマホの幅で、マイページの保存の知らせが画面の中�
   await page.goto('/profile')
   await page.getByRole('button', { name: '保存する' }).last().click()
   await expect(page.getByText('保存しました。')).toBeInViewport()
+
+  // エラーも同じ。空の名前はブラウザが止めるので、空白だけの名前で試す
+  await page.getByLabel('名前').fill('　')
+  await page.getByRole('button', { name: '保存する' }).last().click()
+  await expect(page.getByRole('alert').filter({ hasText: '名前' })).toBeInViewport()
 })

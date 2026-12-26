@@ -35,6 +35,9 @@ const amp = (x) => `<g transform="translate(${x} 430)"><rect width="300" height=
 const drums = `<g><ellipse cx="600" cy="600" rx="190" ry="190" fill="#b9382f"/><ellipse cx="600" cy="600" rx="160" ry="160" fill="#f3efe6"/><rect x="330" y="400" width="190" height="120" rx="14" fill="#b9382f"/><rect x="680" y="400" width="190" height="120" rx="14" fill="#b9382f"/>
   <ellipse cx="425" cy="400" rx="95" ry="26" fill="#f3efe6"/><ellipse cx="775" cy="400" rx="95" ry="26" fill="#f3efe6"/><ellipse cx="250" cy="300" rx="130" ry="20" fill="#e0b84a"/><ellipse cx="950" cy="300" rx="130" ry="20" fill="#e0b84a"/><rect x="246" y="300" width="8" height="440" fill="#888"/><rect x="946" y="300" width="8" height="440" fill="#888"/></g>`
 
+/** その日の月を入れた題名（「2月の練習」）。撮り直す時期が変わっても、日付と食い違わない */
+export const monthlyPractice = (days) => `${wallClock(days, 0).getUTCMonth() + 1}月の練習`
+
 const PICTURES = [
   picture('#3d2a78', '#231746', drums),
   picture('#e9d9b6', '#b08a5a', guitar(430, '#c8452f') + amp(640)),
@@ -88,7 +91,7 @@ export async function resetData(prisma, pictureUrls) {
   await prisma.activityParticipant.createMany({ data: users.slice(0, 5).map((user) => ({ activityScheduleId: past.id, userId: user.id })) })
   const poll = await prisma.poll.create({
     data: {
-      title: '2月の練習',
+      title: monthlyPractice(38),
       description: '来られる日に ○ を付けてください。',
       kind: 'activity',
       location: 'スタジオ 梅田',
@@ -105,7 +108,7 @@ export async function resetData(prisma, pictureUrls) {
   }
 
   const report = await prisma.post.create({
-    data: { title: '12月の練習', content: REPORT_BODY, images: pictureUrls, videoUrls: [], youtubeUrls: [], userId: admin.id, createdAt: new Date(Date.now() - 5 * 86400_000) },
+    data: { title: monthlyPractice(-5), content: REPORT_BODY, images: pictureUrls, videoUrls: [], youtubeUrls: [], userId: admin.id, createdAt: new Date(Date.now() - 5 * 86400_000) },
   })
   await prisma.postLike.createMany({ data: others.slice(0, 2).map((user) => ({ postId: report.id, userId: user.id })) })
   await prisma.comment.create({ data: { content: '写真ありがとう！', userId: others[1].id, postId: report.id } })

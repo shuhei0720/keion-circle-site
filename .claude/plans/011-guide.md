@@ -1,6 +1,6 @@
 # プラン: 使い方のページ
 
-- 状態: 実装中
+- 状態: 実装済み
 - 元資料: 依頼者の指示（サイトの使い方を GIF の動画付きで説明するページを作る）
 
 ## 1. 概要
@@ -48,6 +48,12 @@ E2E:
 
 撮る道具（`npm run guide:record`）→ 動画 → ページ → 不具合の直し → テスト → 見直し
 
-## 7. スコープ外
+## 7. コミット前テスト実行
+
+- `npm run lint` と `npx tsc --noEmit`
+- `npm run test:unit`
+- `npx playwright test e2e/guide.spec.ts e2e/members.spec.ts e2e/layout.spec.ts --project=chromium`
+
+## 8. スコープ外
 
 - 操作の声や字幕。言葉はページの手順で足りる
