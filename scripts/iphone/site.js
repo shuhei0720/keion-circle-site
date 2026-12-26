@@ -14,7 +14,7 @@ const results = []
 /** 1つずつ試す。途中で失敗しても、次へ進む */
 async function check(name, run) {
   try {
-    await phone.web()
+    await dismissPasswordPrompt(0)
     const note = await run()
     results.push([true, name, note ?? ''])
   } catch (error) {
@@ -45,13 +45,16 @@ async function pressIfShown(labels, timeout) {
   return Boolean(button)
 }
 
+/** 「パスワードを保存しますか」を閉じる。遅れて出てきて、画面をふさぐことがある */
+const dismissPasswordPrompt = (timeout) => pressIfShown(['Not Now', '今はしない'], timeout)
+
 await check('ログイン', async () => {
   await open('/auth/signin')
   await phone.typeWeb('#signin-email', 'admin@example.com')
   await phone.typeWeb('#signin-password', 'password123')
   await phone.tapWeb('form .btn-primary')
-  await pressIfShown(['Not Now', '今はしない'], 5000)
-  await phone.until('document.body.innerText.includes("ログアウト")')
+  await phone.until('document.body.innerText.includes("ログアウト")', 60_000)
+  await dismissPasswordPrompt(40_000)
 })
 
 await check('AI: 写真を1枚', async () => {
