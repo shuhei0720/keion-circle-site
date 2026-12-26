@@ -66,6 +66,17 @@ export async function openSafari(udid, out) {
   const base = `/session/${sessionId}`
   const post = (url, body = {}) => send('POST', base + url, body)
   const get = (url) => send('GET', base + url)
+  /** 画面の中の部品を押す。iPhone 側の窓がふさいでいて届かなければ、閉じてからもう1度押す */
+  async function pressWeb(url, body) {
+    try {
+      await post(url, body)
+    } catch (error) {
+      const closed = await phone.dismissWindow()
+      await phone.web()
+      if (!closed) throw error
+      await post(url, body)
+    }
+  }
   let shots = 0
 
   const phone = {
@@ -140,13 +151,19 @@ export async function openSafari(udid, out) {
       }
       await phone.web()
     },
-    /** パスワードの窓が出ていれば閉じる。止める設定が効かない iOS のための備え。native の画面のまま終わる */
-    async dismissPasswordPrompt() {
+    /**
+     * 画面をふさぐ窓が出ていれば閉じる。native の画面のまま終わる。
+     * パスワードを保存するかの窓（止める設定が効かない iOS のため）と、Safari を初めて開いたときに遅れて出る案内の吹き出し
+     */
+    async dismissWindow() {
       await phone.native()
-      const [notNow] = await phone.find("type == 'XCUIElementTypeButton' AND label IN {'Not Now', '今はしない'}", { timeout: 0 })
-      if (!notNow) return
-      await phone.tap(notNow)
+      // 吹き出しが無いときに「×」の印だけで探すと、写真を選ぶ画面の別のボタンを押しかねない
+      const [tip] = await phone.find("name == 'TipView'", { timeout: 0 })
+      const [button] = await phone.find(tip ? "type == 'XCUIElementTypeButton' AND name == 'xmark.circle.fill'" : "type == 'XCUIElementTypeButton' AND label IN {'Not Now', '今はしない'}", { timeout: 0 })
+      if (!button) return false
+      await phone.tap(button)
       await wait(1000)
+      return true
     },
     /**
      * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
@@ -162,7 +179,7 @@ export async function openSafari(udid, out) {
         scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
         return true`)
       if (moved) await wait(1000)
-      await post(`/element/${element}/click`)
+      await pressWeb(`/element/${element}/click`)
     },
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */
     async tapText(text) {
@@ -173,7 +190,7 @@ export async function openSafari(udid, out) {
       await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), 100)
     },
     async typeWeb(css, text) {
-      await post(`/element/${await phone.element(css)}/value`, { text })
+      await pressWeb(`/element/${await phone.element(css)}/value`, { text })
     },
     /** 画面の写真を残す。source を付けると、iPhone 側の窓も入った部品の一覧も残す */
     async shot(name, { source = false } = {}) {

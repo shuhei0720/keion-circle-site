@@ -14,7 +14,7 @@ const results = []
 /** 1つずつ試す。途中で失敗しても、次へ進む */
 async function check(name, run) {
   try {
-    await phone.dismissPasswordPrompt()
+    await phone.dismissWindow()
     await phone.web()
     const note = await run()
     results.push([true, name, note ?? ''])
