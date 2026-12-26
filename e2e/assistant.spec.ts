@@ -150,8 +150,9 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(log(page)).toContainText('当日の様子と、写真・動画をください。')
 
     // 送り終わるのを待たずに「頼む」を押せる。終わったら、そのまま頼む
-    const input = page.getByLabel('写真・動画', { exact: true })
-    await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg'), fixture('clip.mp4')])
+    const input = page.getByLabel('写真', { exact: true })
+    await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg')])
+    await page.getByLabel('動画', { exact: true }).setInputFiles(fixture('clip.mp4'))
     await ask(page, `公開して「${title}」`)
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
     await expect(log(page)).toContainText('写真2枚・動画1本')
@@ -183,7 +184,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
   test('送れなかったものがあれば、頼まずに止まる。もう一度押すと、送れた分で頼む', async ({ page }) => {
     await loginAsNewMember(page, 'admin')
     await open(page)
-    const input = page.getByLabel('写真・動画', { exact: true })
+    const input = page.getByLabel('写真', { exact: true })
     const broken = { name: '壊れた写真.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') }
     const stopped = page.getByText('まだ頼んでいません')
     await input.setInputFiles(broken)
@@ -218,7 +219,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await held
       await route.continue().catch(() => {})
     })
-    await page.getByLabel('写真・動画', { exact: true }).setInputFiles(fixture('photo.jpg'))
+    await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
     await ask(page, '前の会話の頼み')
     await expect(page.getByText('送信が終わったら頼みます')).toBeVisible()
     await page.getByRole('button', { name: '新しい会話' }).click()
@@ -234,8 +235,21 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await loginAsNewMember(page, role)
       await open(page)
       // メンバーが選べるのは、アイコンにする写真だけ
-      const input = page.getByLabel(role === 'admin' ? '写真・動画' : '写真', { exact: true })
-      await expect(input).toHaveAttribute('accept', role === 'admin' ? /video/ : 'image/*')
+      const input = page.getByLabel('写真', { exact: true })
+      const video = page.getByLabel('動画', { exact: true })
+      // 1つの欄で両方は選ばせない（iPhone は、1つでも用意に失敗すると全部を取り消す）
+      await expect(input).toHaveAttribute('accept', 'image/*')
+      await expect(video).toHaveCount(role === 'admin' ? 1 : 0)
+      if (role === 'admin') await expect(video).toHaveAttribute('accept', /^video\//)
+      // 写真の欄に来た種類の分からないものは、動画として送らない。メンバーは、動画も断られる
+      await input.setInputFiles({ name: '楽譜.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+      await expect(page.getByRole('main').getByRole('alert')).toContainText('この写真は読み込めませんでした')
+      await page.getByRole('button', { name: '外す', exact: true }).click()
+      if (role === 'member') {
+        await input.setInputFiles(fixture('clip.mp4'))
+        await expect(page.getByRole('main').getByRole('alert')).toContainText('ここで選べるのは写真だけです')
+        await page.getByRole('button', { name: '外す', exact: true }).click()
+      }
       await input.setInputFiles(fixture('photo.jpg'))
       await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
       await ask(page, 'アイコンにして')

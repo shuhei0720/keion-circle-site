@@ -93,7 +93,7 @@ export const SCENES = {
       await tap(ask, { after: 300 })
       await page.getByText('当日の様子と、写真・動画をください。').waitFor()
       await wait(900)
-      const input = page.locator('input[type="file"]')
+      const input = page.getByLabel('写真', { exact: true })
       await show(input)
       await input.setInputFiles(files.slice(0, 2))
       await wait(1500)

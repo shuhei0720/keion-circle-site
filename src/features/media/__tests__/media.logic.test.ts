@@ -4,6 +4,7 @@ import {
   checkUploadedParts,
   cleanVideoMeta,
   deletableVideoKeys,
+  fileKind,
   fitWithin,
   formatBytes,
   formatDuration,
@@ -199,5 +200,23 @@ describe('isHeavyVideo（軽くしたほうがよい動画か）', () => {
   it('.mov は、軽くても対象にする（再生できない端末があるため）。拡張子の大文字・小文字は問わない', () => {
     expect(isHeavyVideo(video({ url: 'https://v.example/videos/a.MOV' }))).toBe(true)
     expect(isHeavyVideo(video({ url: 'https://v.example/videos/a.MP4' }))).toBe(false)
+  })
+})
+
+describe('fileKind', () => {
+  it.each([
+    ['IMG_0001.HEIC', '', 'photo'],
+    ['photo', 'image/jpeg', 'photo'],
+    ['IMG_0002.MOV', '', 'video'],
+    ['clip', 'video/mp4', 'video'],
+  ] as const)('%s（種類: "%s"）は、選んだ欄に関係なく %s', (name, type, expected) => {
+    expect(fileKind({ name, type }, 'photo')).toBe(expected)
+    expect(fileKind({ name, type }, 'video')).toBe(expected)
+  })
+
+  it('手がかりが無いものは、欄のとおりに扱う（写真の欄で選んだ書類を、動画として YouTube に送らない）', () => {
+    expect(fileKind({ name: '楽譜.pdf', type: 'application/pdf' }, 'photo')).toBe('photo')
+    expect(fileKind({ name: 'IMG_0003.dng', type: '' }, 'photo')).toBe('photo')
+    expect(fileKind({ name: 'clip.3gp', type: '' }, 'video')).toBe('video')
   })
 })

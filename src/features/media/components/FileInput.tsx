@@ -6,8 +6,8 @@ import { useIsIPhone } from './useIsIPhone'
 
 type Props = {
   id: string
-  /** 選ぶもの（例: 写真・動画） */
-  noun: string
+  /** 選ぶもの（写真か動画） */
+  noun: '写真' | '動画'
   accept: string
   multiple?: boolean
   disabled?: boolean
@@ -19,7 +19,7 @@ type Props = {
 type Stage = 'idle' | 'picking' | 'nothing' | 'reloaded'
 
 /**
- * 写真・動画を選ぶ欄。
+ * 写真か動画を選ぶ欄。1つの欄で両方は選ばせない（iPhone は、1つでも用意に失敗すると全部を取り消す）。
  * iPhone は、選んだものを iCloud から取り寄せてからサイトに渡す。その間も、取り寄せに失敗して渡さなかったときも、
  * サイトには何も知らせない。何も起きていないように見えるので、いまの様子とやり直し方を出す。
  */
@@ -32,6 +32,14 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     clearPicking(noun)
     setStage('nothing')
   })
+  // iPhone は、前の結果を返すまで次の選ぶ画面を開かない。待っている間に押された欄には、何も知らせない。
+  // ほかの欄に結果が返ったら、この欄は待っていないことにする
+  const onOtherResult = useEffectEvent((event: Event) => {
+    const other = event.target
+    if (stage !== 'picking' || other === input.current || !(other instanceof HTMLInputElement) || other.type !== 'file') return
+    clearPicking(noun)
+    setStage('idle')
+  })
   useEffect(() => {
     const element = input.current
     const form = element?.form
@@ -40,9 +48,13 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     // React の onCancel は <dialog> 用で、この欄の知らせを受け取れない
     element?.addEventListener('cancel', onCancel)
     form?.addEventListener('submit', tidy)
+    document.addEventListener('change', onOtherResult, true)
+    document.addEventListener('cancel', onOtherResult, true)
     return () => {
       element?.removeEventListener('cancel', onCancel)
       form?.removeEventListener('submit', tidy)
+      document.removeEventListener('change', onOtherResult, true)
+      document.removeEventListener('cancel', onOtherResult, true)
     }
   }, [])
 
@@ -88,13 +100,15 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
         <p className="note" role="status">
           iPhone から{noun}が届くのを待っています。
           {/* 前の結果が返るまで、iPhone は同じタブで選ぶ画面をもう一度開かない（ページを読み込み直しても同じ） */}
-          {noun.includes('写真') && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。ホーム画面から開いているときは、アプリを終了して開き直してください。'}
+          {noun === '写真' && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。ホーム画面から開いているときは、アプリを終了して開き直してください。'}
         </p>
       )}
       {isIPhone && stage === 'nothing' && (
         <p className="note" role="status">
-          {/* 1枚だけ選ぶ欄は、押した時点で選び終わる（「追加」のボタンが出ない） */}
-          いまの操作では、{noun}は届いていません。{multiple && '選んだあと、右上の「追加」か「✓」を押してください。'}
+          {/* 1枚だけ選ぶ欄では「追加」が出ない。iOS の版によっては、確認の画面が出て「✓」を押すまで選び終わらない */}
+          いまの操作では、{noun}は届いていません。
+          {multiple ? '選んだあと、右上の「追加」か「✓」を押してください。' : '確認の画面が出たら、右上の「✓」を押してください。'}
+          選ぶ画面は、ひとりでに閉じるまで待ってください。
           <br />
           選んだのに出ないときは、「写真」アプリで一度開いてから選び直してください。iCloud にあるものは、iPhone が取り寄せに失敗することがあります。
         </p>
