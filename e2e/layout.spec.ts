@@ -117,10 +117,10 @@ test.describe('スマホの幅での表示', () => {
   })
 
   test('ログイン前に、ほかのページから「ホーム」を押すと、帯の上端から見える', async ({ page }) => {
-    // 背の低い画面（スマホの横向き）と、途中まで読んだところ
+    // 背の低い画面（スマホの横向き）と、途中まで読んだところ。活動報告が1件も無くても長いページで試す
     for (const [width, height, scrolled] of [[844, 340, 0], [1366, 625, 400]]) {
       await page.setViewportSize({ width, height })
-      await page.goto('/posts')
+      await page.goto('/terms')
       await page.evaluate((y) => window.scrollTo(0, y), scrolled)
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrolled)
       await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ホーム' }).click()
