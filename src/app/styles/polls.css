@@ -223,7 +223,7 @@
     margin-top: 8px;
   }
   /* パソコン版の LINE では「送る相手を選ぶ」画面が開かないので、指で触る端末にだけ出す */
-  @media (hover: hover) and (pointer: fine) {
+  @media not all and (pointer: coarse) {
     .send-line {
       display: none;
     }
