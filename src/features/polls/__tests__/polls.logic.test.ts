@@ -1,12 +1,15 @@
+import { lineShareUrl } from '@/lib/in-app-browser'
 import { ValidationError } from '@/lib/errors'
 import {
   attendanceFromAnswers,
   buildPollCopyText,
+  buildPollLineText,
   buildReminderText,
   canManagePoll,
   isPastDeadline,
   parseAnswers,
   parsePollInput,
+  partlyAnswered,
   tallyPoll,
   toPollStatus,
   unansweredMembers,
@@ -43,6 +46,10 @@ describe('parsePollInput', () => {
 
   it('候補の日時は、入力した数字のまま保存する（19:00 と入れたら 19:00）', () => {
     expect(parsePollInput(rawInput({ options: ['2027-01-11T19:00'] })).options[0].toISOString()).toBe('2027-01-11T19:00:00.000Z')
+  })
+
+  it.each(['2027-01-11', '2027-01-11T', '2027-01-11T9:00'])('開始時刻の無い候補（%s）は、0:00 にせずに断る', (value) => {
+    expect(() => parsePollInput(rawInput({ options: [value] }))).toThrow('候補の開始時刻を入力してください')
   })
 
   it('締切は日付だけで受け取り、その日の終わりまで有効にする', () => {
@@ -133,6 +140,19 @@ describe('unansweredMembers', () => {
   it('回答していないメンバーだけを返す', () => {
     const members = [person('u1'), person('u2'), person('u3')]
     expect(unansweredMembers(members, [{ user: { id: 'u2' } }]).map((m) => m.id)).toEqual(['u1', 'u3'])
+  })
+})
+
+describe('partlyAnswered', () => {
+  const options = [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00')]
+
+  it('答えていない候補が残っている人だけを返す', () => {
+    const all = { user: person('u1'), answers: { a: 'yes' as const, b: 'no' as const } }
+    const some = { user: person('u2'), answers: { a: 'yes' as const } }
+    expect(partlyAnswered(options, [all, some], new Date('2027-01-10T03:00:00.000Z'))).toEqual([some])
+    // 空いている候補の日が過ぎたら、もう数えない（1月18日のうちは数える）
+    expect(partlyAnswered(options, [some], new Date('2027-01-18T14:59:00.000Z'))).toEqual([some])
+    expect(partlyAnswered(options, [some], new Date('2027-01-18T15:00:00.000Z'))).toEqual([])
   })
 })
 
@@ -235,5 +255,27 @@ describe('文面', () => {
     const text = buildReminderText(poll, ['佐藤', '鈴木'], 'https://example.com/polls/p1')
     expect(text).toContain('佐藤さん、鈴木さん')
     expect(text).toContain('締切: 1月5日(火)')
+  })
+})
+
+describe('buildPollLineText', () => {
+  const poll = { title: '練習', location: null, deadline: null, options: [option('a', '2027-01-11T19:00')] }
+
+  it('長い説明は途中までにする。回答の URL は必ず入る', () => {
+    const text = buildPollLineText({ ...poll, description: 'あ'.repeat(5000) }, 'https://example.com/polls/1')
+    expect(text).toContain(`${'あ'.repeat(200)}…\n`)
+    expect(text).toContain('https://example.com/polls/1')
+    expect(encodeURIComponent(text).length).toBeLessThan(4000)
+  })
+
+  it('絵文字の途中で切らない（切ると URL を作れず、ページが開けなくなる）', () => {
+    const text = buildPollLineText({ ...poll, description: `${'あ'.repeat(199)}🎸いい` }, 'https://example.com/polls/1')
+    expect(text).toContain(`${'あ'.repeat(199)}🎸…\n`)
+    expect(() => lineShareUrl(text)).not.toThrow()
+  })
+
+  it('短い説明は、コピーの文面と同じ', () => {
+    const short = { ...poll, description: '新曲を合わせます' }
+    expect(buildPollLineText(short, 'https://example.com/polls/1')).toBe(buildPollCopyText(short, 'https://example.com/polls/1'))
   })
 })

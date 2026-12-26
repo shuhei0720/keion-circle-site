@@ -36,15 +36,19 @@ export const SCENES = {
     play: async ({ page, tap, type, show, wait }) => {
       await tap(page.getByRole('link', { name: '日程調整を作る' }).first(), { after: 900 })
       await type(page.getByLabel('題名'), '新曲の練習')
-      const first = page.getByLabel('候補 1', { exact: true })
-      await tap(first, { after: 200 })
-      await first.fill(dateTime(20, 13))
+      const time = page.getByLabel('開始時刻', { exact: true })
+      await show(time, 0.15)
+      await time.fill('13:00')
       await wait(700)
-      await tap(page.getByRole('button', { name: '1週間後の同じ時刻を追加' }))
-      await tap(page.getByRole('button', { name: '1週間後の同じ時刻を追加' }))
+      await tap(page.getByRole('button', { name: '土曜日をまとめて選ぶ' }), { after: 900 })
+      const day = page.locator('.day-picker .day:not(:disabled)[aria-pressed="false"]')
+      await tap(day.nth(2), { after: 500 })
+      await tap(day.nth(6), { after: 700 })
+      await show(page.locator('.candidates-list'), 0.2)
+      await wait(1200)
       await tap(page.getByRole('button', { name: '作成する' }), { after: 1200 })
-      await show(page.getByRole('button', { name: 'LINE 用の案内文をコピー' }))
-      await tap(page.getByRole('button', { name: 'LINE 用の案内文をコピー' }), { after: 1200 })
+      await show(page.getByRole('link', { name: 'LINE で送る' }))
+      await wait(1200)
     },
   },
   posts: {

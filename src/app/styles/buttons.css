@@ -101,6 +101,12 @@
     color: var(--danger);
   }
 
+  .linklike:disabled {
+    color: var(--disabled-ink);
+    text-decoration: none;
+    cursor: default;
+  }
+
   .button-row {
     display: flex;
     flex-wrap: wrap;

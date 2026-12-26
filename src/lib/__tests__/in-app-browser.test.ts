@@ -1,4 +1,4 @@
-import { inAppBrowserName, shareUrl } from '@/lib/in-app-browser'
+import { inAppBrowserName, lineShareUrl, shareUrl } from '@/lib/in-app-browser'
 
 describe('shareUrl', () => {
   it('LINE でいつものブラウザを開かせる印を付ける。元の URL の値は残す', () => {
@@ -28,5 +28,16 @@ describe('inAppBrowserName', () => {
     null,
   ])('ふつうのブラウザでは null: %s', (userAgent) => {
     expect(inAppBrowserName(userAgent)).toBeNull()
+  })
+})
+
+describe('lineShareUrl', () => {
+  it('改行・記号・絵文字を、そのまま渡せる形にする', () => {
+    const text = '【日程調整】練習 & 🎸\n1/11(月) 19:00\nhttps://example.com/polls/1?a=1#b'
+    expect(new URL(lineShareUrl(text)).searchParams.get('text')).toBe(text)
+  })
+
+  it('壊れた文字（絵文字の片割れ）が混ざっても、止まらない', () => {
+    expect(() => lineShareUrl('練習\ud83d')).not.toThrow()
   })
 })

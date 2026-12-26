@@ -10,6 +10,12 @@ export function shareUrl(url: string): string {
   return shared.toString()
 }
 
+/** 文面を入れて、LINE の「送る相手を選ぶ」画面を開く URL（LINE の公式の指定。パソコン版の LINE では動かない） */
+export function lineShareUrl(text: string): string {
+  // 絵文字の片割れなど、壊れた文字があると encodeURIComponent が例外を投げ、ページごと開けなくなる
+  return `https://line.me/R/share?text=${encodeURIComponent(text.toWellFormed())}`
+}
+
 /** アプリの中の画面なら、そのアプリの名前。ふつうのブラウザなら null */
 export function inAppBrowserName(userAgent: string | null): string | null {
   if (!userAgent) return null

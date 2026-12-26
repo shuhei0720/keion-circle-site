@@ -47,31 +47,22 @@ export const MEMBER_TOPICS: GuideTopic[] = [
     ],
   },
   {
-    id: 'attendance',
-    title: '出欠を答える',
+    id: 'poll-new',
+    title: '日程調整を作る',
     steps: [
-      'ホームの「やること」に、未回答の予定が出る。',
-      '○ △ × のどれかを押すと保存される。予定の日までは変えられる。',
-      '題名を押すと、参加する人や持ち物が見られる。',
+      '「日程調整」の「日程調整を作る」を押し、題名を書く。',
+      '開始時刻を決めて、カレンダーの日付を押す。押した日が候補に入る。もう一度押すと外れる。',
+      '「土」や「日」を押すと、その曜日がまとめて入る。時刻は日ごとに変えられる。',
+      '「作成する」を押す。メンバーにお知らせメールが届く。',
+      '「LINE で送る」を押し、送る相手を選ぶ。パソコンでは「案内文をコピー」を押し、LINE に貼る。',
     ],
-    clip: { gif: attendanceGif, still: attendanceStill },
+    clip: { gif: pollNewGif, still: pollNewStill },
   },
   {
     id: 'poll-answer',
     title: '日程調整に答える',
-    steps: ['候補ごとに ○ △ × を選ぶ。', '「回答する」を押す。日程が決まるまでは変えられる。'],
+    steps: ['候補ごとに ○ △ × を選ぶ。「全部 ○」を押してから、違う日だけ直してもよい。', '「回答する」を押す。日程が決まるまでは変えられる。'],
     clip: { gif: pollAnswerGif, still: pollAnswerStill },
-  },
-  {
-    id: 'poll-new',
-    title: '日程調整を作る',
-    steps: [
-      '「日程調整」の「日程調整を作る」を押し、題名と候補の日時を入力する。',
-      '候補は「翌日の同じ時刻を追加」「1週間後の同じ時刻を追加」で増やせる。',
-      '「作成する」を押す。メンバーにお知らせメールが届く。',
-      '「LINE 用の案内文をコピー」を押し、LINE に貼る。',
-    ],
-    clip: { gif: pollNewGif, still: pollNewStill },
   },
   {
     id: 'poll-decide',
@@ -82,6 +73,16 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       'メンバーにお知らせメールが届く。',
     ],
     clip: { gif: pollDecideGif, still: pollDecideStill },
+  },
+  {
+    id: 'attendance',
+    title: '出欠を答える',
+    steps: [
+      'ホームの「やること」に、未回答の予定が出る。',
+      '○ △ × のどれかを押すと保存される。予定の日までは変えられる。',
+      '題名を押すと、参加する人や持ち物が見られる。',
+    ],
+    clip: { gif: attendanceGif, still: attendanceStill },
   },
   {
     id: 'posts',
