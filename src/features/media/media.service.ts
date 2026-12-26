@@ -100,6 +100,16 @@ export async function setLightVideo(actor: Actor, url: string, lightUrl: string)
   log.info('media.setLightVideo', { userId: actor.id, attached })
 }
 
+/** 保存先に実物が無い動画だけを返す（管理画面から直接消された・消したあとの記録に失敗したなど） */
+export async function filterMissingVideos(urls: string[]): Promise<string[]> {
+  const missing: string[] = []
+  for (const url of urls) {
+    const key = videoKeyOf(url)
+    if (!key || (await findVideoObjectSize(key)) === null) missing.push(url)
+  }
+  return missing
+}
+
 /** 保存先にある動画を、少しずつ読めるようにして返す（管理者。YouTube へ移すのに使う）。無ければ null */
 export async function findStoredVideo(actor: Actor, url: string): Promise<StoredVideo | null> {
   assertAdmin(actor)

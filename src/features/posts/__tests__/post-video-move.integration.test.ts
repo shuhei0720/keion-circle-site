@@ -282,6 +282,23 @@ describe('報告の動画を入れ替える', () => {
     expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 
+  it('元の動画が保存先にもう無ければ、止められても戻さない。記録だけを外す', async () => {
+    const admin = await connect()
+    const [lost, kept] = [newVideoUrl(), newVideoUrl()]
+    const [lostId, keptId] = [await moved(lost), await moved(kept)]
+    const { id: postId } = await createPost(admin.id, [], { youtubeUrls: [lostId, keptId].map(watchUrl) })
+    setRemote({ [lostId]: { blockedIn: ['JP'] }, [keptId]: { blockedIn: ['JP'] } })
+    jest.mocked(findVideoObjectSize).mockImplementation(async (key) => (key === keyOf(lost) ? null : SIZE))
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toEqual({ changed: 1, waiting: 0 })
+    expect(await mediaOf(postId)).toEqual({ videoUrls: [kept], youtubeUrls: [watchUrl(lostId)] })
+    expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: lostId } })).sourceUrl).toBeNull()
+    // 保存先に聞けなかったときは、無いことにしない
+    jest.mocked(findVideoObjectSize).mockRejectedValue(new Error('timeout'))
+    await prisma.post.update({ where: { id: postId }, data: { videoUrls: [], youtubeUrls: [watchUrl(keptId)] } })
+    await expect(switchMovedVideosAsAdmin(admin, NOW)).rejects.toThrow('timeout')
+    expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: keptId } })).sourceUrl).toBe(kept)
+  })
+
   it('いまつないでいるチャンネルの動画でなければ、入れ替えず、元の動画も消さない', async () => {
     const admin = await connect()
     const [pending, switched] = [newVideoUrl(), newVideoUrl()]

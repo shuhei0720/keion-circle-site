@@ -7,7 +7,7 @@ import { siteBaseUrl } from '@/lib/notifications'
 import { claimOnce } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
 import { dayKey, instantToWallClock } from '@/lib/wallclock'
-import { findStoredVideo, removeVideos } from '@/features/media/media.service'
+import { filterMissingVideos, findStoredVideo, removeVideos } from '@/features/media/media.service'
 import { cleanTitle, isSettling, isTrouble, isVideoId, videoTitle, watchUrl } from '@/features/youtube/youtube.logic'
 import { assertMovable, findMoves, forgetOriginals, moveConditions, moveToYouTube } from '@/features/youtube/youtube-move.service'
 import type { MoveStep, MovedVideo } from '@/features/youtube/youtube.types'
@@ -60,7 +60,11 @@ async function switchMovedVideos(now: Date): Promise<{ changed: number; waiting:
     // 先に終わったものから入れると、報告の中の順番が変わる。処理中のものが無くなるまで待つ
     const incoming = new Map(pending.length > 0 ? [] : ready.map(({ id, sourceUrl }) => [sourceUrl, watchUrl(id)]))
     const attached = new Set(youtubeIds(post.youtubeUrls))
-    const broken = find(({ id }) => attached.has(id)).filter(({ condition }) => isTrouble(condition))
+    const stopped = find(({ id }) => attached.has(id)).filter(({ condition }) => isTrouble(condition))
+    // 元の動画がもう無ければ、戻さない。YouTube の動画が最後の1つで、設定を直せばまた再生できることがある
+    const missing = await filterMissingVideos(stopped.map((video) => video.sourceUrl))
+    if (missing.length > 0) await forgetOriginals(missing)
+    const broken = stopped.filter(({ sourceUrl }) => !missing.includes(sourceUrl))
     const count = incoming.size + broken.length
     const done =
       count > 0 &&
