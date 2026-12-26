@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { formatInstant } from '@/lib/wallclock'
-import { formatDuration, thumbnailUrl, watchUrl } from '@/features/youtube/youtube.logic'
+import { formatDuration, isTrouble, thumbnailUrl, watchUrl } from '@/features/youtube/youtube.logic'
 import type { VideoCondition } from '@/features/youtube/youtube.types'
 import type { YouTubeVideo } from '../posts.types'
 import { DeleteYouTubeVideo } from './DeleteYouTubeVideo'
@@ -15,14 +15,13 @@ const NOTES: Record<Exclude<VideoCondition['state'], 'blocked' | 'failed'>, stri
   'other-channel': '前につないでいたチャンネルの動画です。サイトからは消せません。',
 }
 
-/** 再生できない動画か（直すか、差し替える必要がある） */
-export const isTrouble = ({ state }: VideoCondition) => state === 'blocked' || state === 'failed' || state === 'missing'
-
 /** YouTube に上げた動画の一覧。状態と、付いている活動報告を出す。canDelete は、YouTube とつながっているか */
 export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVideo[]; canDelete: boolean; now: Date }) {
   return (
     <ul className="line-list video-list">
-      {videos.map(({ id, title, createdAt, duration, condition, post }) => {
+      {videos.map(({ id, title, createdAt, duration, post, replaces, move, ...video }) => {
+        // 移した直後で、まだ YouTube の一覧に出ないだけのもの
+        const condition: VideoCondition = move === 'waiting' && video.condition.state === 'missing' ? { state: 'processing' } : video.condition
         const note = 'reason' in condition ? condition.reason : NOTES[condition.state]
         return (
           <li key={id}>
@@ -48,8 +47,14 @@ export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVi
                 </div>
               ) : (
                 <div>
-                  どの報告にも付いていません
-                  {condition.state !== 'other-channel' && canDelete && (
+                  {replaces ? (
+                    <>
+                      報告: <Link href={`/posts/${replaces.id}`}>{replaces.title}</Link>（{move === 'waiting' ? '処理が終わると入れ替わります' : '元の動画のままです'}）
+                    </>
+                  ) : (
+                    'どの報告にも付いていません'
+                  )}
+                  {condition.state !== 'other-channel' && canDelete && move !== 'waiting' && (
                     <>
                       <span className="sep">|</span>
                       <DeleteYouTubeVideo id={id} title={title} recent={now.getTime() - createdAt.getTime() < DAY_MS} missing={condition.state === 'missing'} />

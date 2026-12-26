@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isSettling, isUploadUrl, isVideoId, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -86,13 +86,19 @@ describe('長さ', () => {
 })
 
 describe('YouTube での状態', () => {
-  const base = { uploadStatus: 'processed', reason: null, blockedIn: [], allowedIn: null, duration: 'PT1M' }
+  const base = { uploadStatus: 'processed', privacy: 'unlisted', reason: null, blockedIn: [], allowedIn: null, duration: 'PT1M' }
 
   it('再生できる・処理中・無い', () => {
     expect(videoCondition(base)).toEqual({ state: 'ready' })
     expect(videoCondition({ ...base, uploadStatus: 'uploaded' })).toEqual({ state: 'processing' })
     expect(videoCondition({ ...base, uploadStatus: 'deleted' })).toEqual({ state: 'missing' })
     expect(videoCondition(undefined)).toEqual({ state: 'missing' })
+  })
+
+  it('「処理が終わった」と分かるまでは、再生できる扱いにしない。非公開の動画も同じ', () => {
+    expect(videoCondition({ ...base, uploadStatus: '' })).toEqual({ state: 'processing' })
+    expect(videoCondition({ ...base, privacy: 'private' })).toMatchObject({ state: 'blocked', reason: expect.stringContaining('非公開') })
+    expect(videoCondition({ ...base, privacy: 'public' })).toEqual({ state: 'ready' })
   })
 
   it('権利や長さで止められたときは、理由を出す', () => {
@@ -138,5 +144,56 @@ describe('画面に出す文', () => {
     expect(detachNote('ready', true)).toBe(erased)
     expect(detachNote('none', false)).toBe(erased)
     expect(detachNote('expired', true)).toBe(`${erased}YouTube とつながっていない間は、YouTube の動画は残ります。`)
+  })
+})
+
+describe('移した動画を待つか', () => {
+  const now = new Date('2026-12-26T03:00:00Z')
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000)
+
+  it('処理中と、状態が分からない間は待つ。再生できる・止められたものは待たない', () => {
+    expect(isSettling({ state: 'processing' }, ago(600), now)).toBe(true)
+    expect(isSettling({ state: 'unknown' }, ago(600), now)).toBe(true)
+    expect(isSettling({ state: 'ready' }, ago(1), now)).toBe(false)
+    expect(isSettling({ state: 'blocked', reason: '' }, ago(1), now)).toBe(false)
+  })
+
+  it('YouTube に見つからない動画は、上げてから1時間だけ待つ', () => {
+    expect(isSettling({ state: 'missing' }, ago(59), now)).toBe(true)
+    expect(isSettling({ state: 'missing' }, ago(60), now)).toBe(false)
+  })
+})
+
+describe('移した動画の進み具合', () => {
+  const now = new Date('2026-12-26T03:00:00Z')
+  const video = (state: 'ready' | 'processing' | 'missing' | 'other-channel', over: { sourceUrl?: null; createdAt?: Date } = {}) => ({ sourceUrl: 'https://v.example/videos/a.mov', createdAt: now, condition: { state }, ...over })
+  const waiting = { original: true, copy: false }
+  const replaced = { original: false, copy: true }
+
+  it('入れ替わる前は、待てば再生できるものだけを待っている扱いにする', () => {
+    expect(moveStage(video('processing'), waiting, now)).toBe('waiting')
+    expect(moveStage(video('ready'), waiting, now)).toBe('waiting')
+    expect(moveStage(video('missing'), waiting, now)).toBe('waiting')
+    expect(moveStage(video('missing', { createdAt: new Date('2026-12-25T03:00:00Z') }), waiting, now)).toBe('kept')
+    expect(moveStage(video('other-channel'), waiting, now)).toBe('kept')
+  })
+
+  it('元の動画を消せるのは、入れ替わって再生できるものだけ。再生できなくなったものは区別する', () => {
+    expect(moveStage(video('ready'), replaced, now)).toBe('switched')
+    expect(moveStage(video('missing'), replaced, now)).toBe('broken')
+    expect(moveStage(video('other-channel'), replaced, now)).toBeNull()
+    expect(moveStage(video('ready'), { original: false, copy: false }, now)).toBeNull()
+    expect(moveStage(video('ready'), { original: true, copy: true }, now)).toBe('waiting')
+    expect(moveStage(video('ready', { sourceUrl: null }), replaced, now)).toBeNull()
+  })
+})
+
+describe('このサイトから見た動画の状態', () => {
+  const remote = { channelId: 'UCa', uploadStatus: 'processed', privacy: 'unlisted', reason: null, duration: 'PT1M', blockedIn: [], allowedIn: null }
+  it('記録か、YouTube での持ち主が、いまのチャンネルと違えば区別する', () => {
+    expect(siteVideoCondition({ channelId: 'UCa' }, remote, 'UCa')).toEqual({ state: 'ready' })
+    expect(siteVideoCondition({ channelId: 'UCb' }, remote, 'UCa')).toEqual({ state: 'other-channel' })
+    expect(siteVideoCondition({ channelId: 'UCa' }, { ...remote, channelId: 'UCb' }, 'UCa')).toEqual({ state: 'other-channel' })
+    expect(siteVideoCondition({ channelId: 'UCa' }, undefined, 'UCa')).toEqual({ state: 'missing' })
   })
 })

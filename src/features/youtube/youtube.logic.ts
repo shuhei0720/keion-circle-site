@@ -1,5 +1,6 @@
 // YouTube に置く動画の判定・変換（純粋関数）。
-import type { VideoCondition } from './youtube.types'
+import type { VideoText } from '@/lib/youtube-api'
+import type { ManagedVideo, MoveStage, VideoCondition } from './youtube.types'
 
 /** このサイトから上げた動画に付ける目印（YouTube のタグ） */
 export const SITE_TAG = 'keion-circle-site'
@@ -35,6 +36,9 @@ export function videoTitle(postTitle: string, index: number, total: number): str
   const suffix = ` ${index + 1}`
   return cut(cleanTitle(postTitle), TITLE_LENGTH - suffix.length) + suffix
 }
+
+/** YouTube に付ける情報。link は活動報告の URL（公開していなければ null） */
+export const videoText = (title: string, link: string | null): VideoText => ({ title, description: link ? `活動報告: ${link}` : '', tags: [SITE_TAG] })
 
 /** 選んだファイルを、YouTube へ送れるか。送れないときは理由を返す */
 export function fileProblem(size: unknown): string | null {
@@ -91,7 +95,7 @@ const REJECTED: Record<string, string> = {
   uploaderAccountSuspended: 'チャンネルが停止されています。',
 }
 
-type RemoteState = { uploadStatus: string; reason: string | null; blockedIn: string[]; allowedIn: string[] | null; duration: string }
+type RemoteState = { uploadStatus: string; privacy: string; reason: string | null; blockedIn: string[]; allowedIn: string[] | null; duration: string }
 
 /** YouTube の返す状態を、このサイトで見せる状態にする。video が無ければ、YouTube に無い */
 export function videoCondition(video: RemoteState | undefined): VideoCondition {
@@ -99,8 +103,34 @@ export function videoCondition(video: RemoteState | undefined): VideoCondition {
   if (video.uploadStatus === 'rejected') return { state: 'blocked', reason: REJECTED[video.reason ?? ''] ?? 'YouTube に止められています。' }
   if (video.uploadStatus === 'failed') return { state: 'failed', reason: '動画を読み込めませんでした。ファイルが壊れているか、対応していない形式です。' }
   if (video.blockedIn.includes('JP') || (video.allowedIn && !video.allowedIn.includes('JP'))) return { state: 'blocked', reason: '音楽などの権利で、日本では再生できません。' }
-  if (video.uploadStatus === 'uploaded') return { state: 'processing' }
-  return { state: 'ready' }
+  if (video.privacy === 'private') return { state: 'blocked', reason: 'YouTube で非公開になっています。YouTube Studio で「限定公開」にすると見られます。' }
+  return { state: video.uploadStatus === 'processed' ? 'ready' : 'processing' }
+}
+
+/** 再生できない動画か（直すか、差し替える必要がある） */
+export const isTrouble = ({ state }: VideoCondition): boolean => state === 'blocked' || state === 'failed' || state === 'missing'
+
+/** このサイトから見た状態。いまつないでいるチャンネルの動画でなければ、消すことも題名を変えることもできない */
+export const siteVideoCondition = (record: { channelId: string }, video: (RemoteState & { channelId: string }) | undefined, channelId: string): VideoCondition =>
+  record.channelId !== channelId || (video && video.channelId !== channelId) ? { state: 'other-channel' } : videoCondition(video)
+
+/** 上げた直後は、YouTube の一覧に出るまで時間がかかることがある */
+const LISTING_DELAY_MS = 60 * 60 * 1000
+
+/** まだ待てば再生できるようになるか（処理中・状態が分からない・上げた直後で見つからない） */
+export const isSettling = (condition: VideoCondition, uploadedAt: Date, now: Date): boolean =>
+  condition.state === 'processing' || condition.state === 'unknown' || (condition.state === 'missing' && now.getTime() - uploadedAt.getTime() < LISTING_DELAY_MS)
+
+/**
+ * 保存先から移した動画の進み具合。移した動画でなければ null
+ * @param used 元の動画をまだ使っている報告があるか（original）と、YouTube の動画が報告に付いているか（copy）
+ */
+export function moveStage(video: Pick<ManagedVideo, 'sourceUrl' | 'condition' | 'createdAt'>, used: { original: boolean; copy: boolean }, now: Date): MoveStage | null {
+  if (!video.sourceUrl) return null
+  const ready = video.condition.state === 'ready'
+  if (used.original) return ready || isSettling(video.condition, video.createdAt, now) ? 'waiting' : 'kept'
+  if (!used.copy) return null
+  return ready ? 'switched' : isTrouble(video.condition) ? 'broken' : null
 }
 
 /** 報告を消す・報告から動画を外す前に、YouTube の動画がどうなるかを伝える文 */

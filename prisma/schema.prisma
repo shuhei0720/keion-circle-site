@@ -324,6 +324,7 @@ model YouTubeVideo {
   channelId   String // 上げたときのチャンネル（つなぎ直して別のチャンネルになったときに見分ける）
   title       String // YouTube 側の題名
   link        String? // YouTube 側の説明に書いた、活動報告の URL
+  sourceUrl   String?  @unique // サイトの保存先から移した動画の、元の URL。元の動画を消したら null
   createdById String?
   createdAt   DateTime @default(now())
 }

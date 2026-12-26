@@ -10,6 +10,7 @@ import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/sche
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
 import { thumbnailUrl } from '@/features/youtube/youtube.logic'
+import { findMoves } from '@/features/youtube/youtube-move.service'
 import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
 import { excerpt } from './post-digest'
 import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
@@ -168,13 +169,16 @@ export async function deletePostAsAdmin(actor: Actor, id: string): Promise<{ rem
 /**
  * 報告から外された写真・動画を、保存先から消す。このサイトから YouTube に上げた動画は、YouTube から消す。
  * ほかの報告で使われているものと、このサイトから上げていないもの（手で貼った YouTube など）には触らない。
+ * 保存先から YouTube へ移した動画は、元の動画と YouTube の動画の両方を消す（片方だけ残さない）。
  */
 export async function cleanUpPostMedia(urls: string[]): Promise<void> {
   const unused = await filterUnusedMedia(urls)
   const { images, videos } = splitMediaByStore(unused, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
   await removePostImages(images)
   await removeVideos(videos)
-  await removeSiteVideos(await filterUnusedYouTubeIds(youtubeIds(urls)), async (id) => (await filterUnusedYouTubeIds([id])).length > 0)
+  const ids = [...youtubeIds(urls), ...(await findMoves(videos)).map((video) => video.id)]
+  const originals = await removeSiteVideos(await filterUnusedYouTubeIds(ids), async (id) => (await filterUnusedYouTubeIds([id])).length > 0)
+  await removeVideos(await filterUnusedMedia(originals))
 }
 
 /**
