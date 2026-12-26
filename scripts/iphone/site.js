@@ -181,11 +181,14 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   const saturdays = await count()
   for (let i = 0; i < 3; i++) await phone.tapWeb('.day-picker .day:not(:disabled)[aria-pressed="false"]')
   await phone.shot('poll-new')
-  const { total, scale, wrapped } = await phone.run(`
+  // 操作の道具が、返した値の一部（拡大率）を落とすことがあるので、1つの文字にして受け取る
+  const measured = await phone.run(`
     const rows = [...document.querySelectorAll('.candidates-list li')]
-    // 時刻の欄とボタンが、1行に収まっているか
-    const wrapped = rows.filter((row) => row.lastElementChild.getBoundingClientRect().top > row.firstElementChild.getBoundingClientRect().bottom).length
-    return { total: rows.length, scale: visualViewport.scale, wrapped }`)
+    // 日付とボタンが、1行に収まっているか
+    const box = (row, css) => row.querySelector(css).getBoundingClientRect()
+    const wrapped = rows.filter((row) => box(row, '.btn:last-of-type').top > box(row, '.candidates-day').bottom).length
+    return [rows.length, visualViewport.scale, wrapped].join()`)
+  const [total, scale, wrapped] = measured.split(',').map(Number)
   const place = `土曜 ${saturdays}件、合わせて ${total}件、拡大 ${scale}倍、折り返した行 ${wrapped}`
   if (saturdays < 1 || total !== saturdays + 3 || scale !== 1) throw new Error(place)
   await phone.tapWeb('form .btn-primary')
@@ -206,11 +209,11 @@ await check('予定: キーボードの改行では登録されない。日時�
   await phone.typeWeb('#schedule-title', 'iPhone の試し\n')
   await wait(3000)
   if ((await phone.run('return location.pathname')) !== '/activity-schedules/new') throw new Error('キーボードの改行で、フォームが送られた')
-  // 日時の欄は、開いて閉じるだけで今の時刻が入る
+  // 日時の欄は、開いて「✓」で閉じるだけで今の時刻が入る（閉じるボタンの名前は、キーボードと同じ）
   await phone.tapWeb('#schedule-date')
   await wait(2000)
   await phone.shot('schedule-date', { source: true })
-  await phone.tapWeb('#schedule-title')
+  await phone.closeKeyboard()
   const date = await phone.until('document.querySelector("#schedule-date").value')
   // 始まった予定には、カレンダーのリンクが出ない。1年先にする
   await phone.run(`

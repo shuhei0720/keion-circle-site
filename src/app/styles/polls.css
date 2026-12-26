@@ -130,14 +130,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 6px;
+    gap: 4px;
     border-top: 1px solid var(--rule-soft);
     padding: 6px 0;
   }
 
   .candidates-list .btn {
     min-height: 38px;
-    padding: 3px 9px;
+    padding: 3px 7px;
   }
 
   .candidates-list .meta {
