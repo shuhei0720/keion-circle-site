@@ -2,7 +2,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { isAdminRole, isSiteAdminRole, roleLabel } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
+import { siteBaseUrl } from '@/lib/notifications'
 import { Avatar } from '@/components/Avatar'
+import { ShareButtons } from '@/components/ShareButtons'
+import { inviteText } from '@/features/members/members.logic'
 import { listMemberProfiles } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 
@@ -16,7 +19,7 @@ export default async function MembersPage() {
       <h1 className="page-title">メンバー（{members.length}名）</h1>
       {isSiteAdminRole(user.role) && (
         <p className="meta" style={{ textAlign: 'right', marginBottom: 8 }}>
-          <Link href="/users/manage">ユーザー管理（役割の変更・削除）»</Link>
+          <Link href="/users/manage">メンバーの管理（役割の変更・削除）»</Link>
         </p>
       )}
       <div className="table-scroll">
@@ -49,6 +52,12 @@ export default async function MembersPage() {
       <p className="meta" style={{ marginTop: 8 }}>
         自分の名前・楽器・アイコンの変更は <Link href="/profile">マイページ</Link>
       </p>
+
+      <h2 className="section-title">新しいメンバーを招待する</h2>
+      <p>登録の画面の URL を送ります。</p>
+      <div className="button-row">
+        <ShareButtons text={inviteText(siteBaseUrl())} lineLabel="LINE で招待" copyLabel="招待の文面をコピー" />
+      </div>
     </>
   )
 }

@@ -10,6 +10,12 @@ export async function findUserForAuth(email: string): Promise<{ id: string; emai
   return user?.email ? { id: user.id, email: user.email, emailVerified: user.emailVerified } : null
 }
 
+/** 利用者のメールアドレス。いなければ null */
+export async function findUserEmail(id: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id }, select: { email: true } })
+  return user?.email ?? null
+}
+
 /** 登録の途中の利用者を作る。パスワードは、メールのリンクを開いたあとで決めるので、まだ持たない */
 export async function createPendingUser(data: { name: string; email: string }): Promise<string> {
   const user = await prisma.user.create({

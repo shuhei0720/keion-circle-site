@@ -73,6 +73,18 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
+  test('出欠のボタンは、どの幅のスマホでも、予定の枠からはみ出さない', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await page.goto('/')
+    const buttons = page.getByRole('main').getByRole('group', { name: /の出欠$/ })
+    await expect(buttons.first()).toBeVisible()
+    for (const width of [390, 375, 360, 320]) {
+      await page.setViewportSize({ width, height: 700 })
+      const over = await buttons.evaluateAll((groups) => Math.max(...groups.map((group) => group.getBoundingClientRect().right - group.closest('.schedule-info')!.getBoundingClientRect().right)))
+      expect(over, `幅 ${width}px で ${over}px はみ出している`).toBeLessThanOrEqual(0)
+    }
+  })
+
   test('題名の帯の写真は、ログインしている人にだけ出る', async ({ page }) => {
     await page.goto('/auth/signin')
     await expect(page.locator('.site-header')).toBeVisible()

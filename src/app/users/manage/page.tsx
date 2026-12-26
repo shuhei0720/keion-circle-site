@@ -6,7 +6,7 @@ import { requireUser } from '@/lib/session'
 import { UserManageRow } from '@/features/members/components/UserManageRow'
 import { listUsersForAdmin } from '@/features/members/members.service'
 
-export const metadata: Metadata = { title: 'ユーザー管理' }
+export const metadata: Metadata = { title: 'メンバーの管理' }
 
 export default async function UserManagePage() {
   const user = await requireUser('/users/manage')
@@ -16,7 +16,7 @@ export default async function UserManagePage() {
   const unverified = users.filter((row) => !row.emailVerified).length
   return (
     <>
-      <h1 className="page-title">ユーザー管理（{users.length}名）</h1>
+      <h1 className="page-title">メンバーの管理（{users.length}名）</h1>
       <p className="note-plain">
         役割: <strong>メンバー</strong>＝閲覧・出欠・日程調整 ／ <strong>管理者</strong>＝予定と活動報告の作成・編集 ／ <strong>サイト管理者</strong>＝この画面を使える
         {unverified > 0 && (

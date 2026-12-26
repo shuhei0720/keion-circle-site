@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SetPasswordForm } from '@/features/auth/components/PasswordForms'
-import { isLinkUsable } from '@/features/auth/auth.service'
+import { findLinkOwner } from '@/features/auth/auth.service'
 
 // リンクの値を、ほかのサイトへ送らない（送るのはサイトの住所だけ）。no-referrer にすると、画面の準備が終わる前の送信を Next.js が断り、
 // このあと開いた YouTube も再生できなくなる
@@ -12,16 +12,16 @@ type Props = { searchParams: Promise<{ token?: string }> }
 /** 確認メールのリンクの行き先。パスワードを決めると、登録が終わってログインした状態になる */
 export default async function VerifyEmailPage({ searchParams }: Props) {
   const { token } = await searchParams
-  const usable = await isLinkUsable('verify', token, new Date())
+  const email = await findLinkOwner('verify', token, new Date())
   return (
     <>
       <h1 className="page-title">登録の完了</h1>
-      {usable && token ? (
+      {email && token ? (
         <>
           <p className="note" role="status">
             ログインに使うパスワードを決めてください。
           </p>
-          <SetPasswordForm token={token} purpose="signup" />
+          <SetPasswordForm token={token} email={email} purpose="signup" />
         </>
       ) : (
         <p className="note-error" role="alert">

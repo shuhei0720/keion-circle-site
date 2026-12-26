@@ -3,7 +3,7 @@
   .ask-box {
     display: flex;
     gap: 8px;
-    margin-bottom: 20px;
+    margin: 20px 0;
   }
 
   .ask-box input {

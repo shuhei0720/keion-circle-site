@@ -9,7 +9,14 @@ export async function loginWith(page: Page, email: string, password: string): Pr
   await page.getByLabel('パスワード').fill(password)
   await page.getByRole('button', { name: 'ログイン', exact: true }).click()
   await page.waitForURL('/')
-  await expect(page.getByRole('button', { name: 'ログアウト' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' })).toBeVisible()
+}
+
+/** マイページのいちばん下からログアウトする（終わるのを待つ。待たずに移動すると、ブラウザがログアウトの送信を取り消すことがある） */
+export async function logOut(page: Page): Promise<void> {
+  await page.goto('/profile')
+  await page.getByRole('button', { name: 'ログアウト' }).click()
+  await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
 }
 
 /** 固定の利用者（e2e/users.ts）でログインする */

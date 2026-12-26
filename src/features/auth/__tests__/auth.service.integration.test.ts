@@ -4,7 +4,7 @@ import { ValidationError } from '@/lib/errors'
 import { rateLimitKey } from '@/lib/rate-limit'
 import { cleanUpTestData, createTestUser, prisma, trackUser } from '@/test-support/integration'
 import { MAILS_PER_DAY, MAIL_REQUESTS_PER_ADDRESS, RESEND_INTERVAL_MS } from '../auth.logic'
-import { isLinkUsable, isPendingSignUp, requestPasswordReset, requestPasswordResetFromForm, resendVerification, setPasswordWithLink, signUp } from '../auth.service'
+import { findLinkOwner, isPendingSignUp, requestPasswordReset, requestPasswordResetFromForm, resendVerification, setPasswordWithLink, signUp } from '../auth.service'
 
 // メールの送信（外部サービス）だけを代役にする。送られた文面からリンクを取り出して、利用者と同じ道筋をたどる
 const send = jest.fn()
@@ -47,7 +47,7 @@ async function register(name = '登録する人') {
   return { email, user, token: lastToken('verify-email') }
 }
 
-const password = (value = 'password123') => ({ password: value, passwordConfirm: value })
+const password = (value = 'password123') => ({ password: value })
 
 let savedKey: string | undefined
 beforeAll(() => {
@@ -75,7 +75,7 @@ describe('新規登録', () => {
     const { email, user, token } = await register()
     expect(user).toMatchObject({ role: 'member', emailVerified: null, password: null, emailNotifications: true })
     expect(lastMail().to).toBe(email)
-    expect(await isLinkUsable('verify', token, later(HOUR))).toBe(true)
+    expect(await findLinkOwner('verify', token, later(HOUR))).toBe(email)
 
     expect(await setPasswordWithLink('verify', { token, ...password() }, later(HOUR))).toEqual({ email })
     const done = await prisma.user.findUniqueOrThrow({ where: { email } })
@@ -84,7 +84,7 @@ describe('新規登録', () => {
     expect(await bcrypt.compare('password123', done.password!)).toBe(true)
 
     // リンクは1回しか使えない
-    expect(await isLinkUsable('verify', token, later(HOUR))).toBe(false)
+    expect(await findLinkOwner('verify', token, later(HOUR))).toBeNull()
     await expect(setPasswordWithLink('verify', { token, ...password('another1234') }, later(HOUR))).rejects.toThrow(ValidationError)
   })
 
@@ -94,29 +94,28 @@ describe('新規登録', () => {
     expect(stored.token).not.toBe(token)
     expect(stored.token).toBe(createHash('sha256').update(token).digest('hex'))
     // 保存されている値をリンクに入れても、使えない
-    expect(await isLinkUsable('verify', stored.token, now)).toBe(false)
+    expect(await findLinkOwner('verify', stored.token, now)).toBeNull()
   })
 
   it('24時間を過ぎたリンクは使えない', async () => {
     const { email, token } = await register()
-    expect(await isLinkUsable('verify', token, later(24 * HOUR))).toBe(true)
-    expect(await isLinkUsable('verify', token, later(24 * HOUR + 1000))).toBe(false)
+    expect(await findLinkOwner('verify', token, later(24 * HOUR))).not.toBeNull()
+    expect(await findLinkOwner('verify', token, later(24 * HOUR + 1000))).toBeNull()
     await expect(setPasswordWithLink('verify', { token, ...password() }, later(25 * HOUR))).rejects.toThrow('期限切れです')
     expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ emailVerified: null, password: null })
   })
 
   it('形の正しくないトークンは使えない', async () => {
     for (const token of ['abc', null, 'g'.repeat(64), 'a'.repeat(64)]) {
-      expect(await isLinkUsable('verify', token, now)).toBe(false)
+      expect(await findLinkOwner('verify', token, now)).toBeNull()
       await expect(setPasswordWithLink('verify', { token, ...password() }, now)).rejects.toThrow(ValidationError)
     }
   })
 
-  it('短すぎるパスワード・確認と違うパスワードは決められず、リンクは使えるまま残る', async () => {
+  it('短すぎるパスワードは決められず、リンクは使えるまま残る', async () => {
     const { token } = await register()
     await expect(setPasswordWithLink('verify', { token, ...password('short') }, later(1000))).rejects.toThrow('8文字以上')
-    await expect(setPasswordWithLink('verify', { token, password: 'brandnew123', passwordConfirm: 'brandnew124' }, later(1000))).rejects.toThrow('一致しません')
-    expect(await isLinkUsable('verify', token, later(1000))).toBe(true)
+    expect(await findLinkOwner('verify', token, later(1000))).not.toBeNull()
   })
 
   it('登録の済んだメールアドレスでは、もう一度登録できない（大文字・小文字が違っても同じ人）', async () => {
@@ -134,8 +133,8 @@ describe('新規登録', () => {
     expect(users).toHaveLength(1)
     expect(users[0]).toMatchObject({ id: user.id, name: '打ち直した名前' })
     // 古いリンクは使えなくなり、新しいリンクが使える
-    expect(await isLinkUsable('verify', first, later(HOUR))).toBe(false)
-    expect(await isLinkUsable('verify', lastToken('verify-email'), later(HOUR))).toBe(true)
+    expect(await findLinkOwner('verify', first, later(HOUR))).toBeNull()
+    expect(await findLinkOwner('verify', lastToken('verify-email'), later(HOUR))).not.toBeNull()
   })
 
   it('他人のメールアドレスで先に登録されていても、パスワードを決められるのは、メールを受け取った本人だけ', async () => {
@@ -159,7 +158,7 @@ describe('新規登録', () => {
     expect(send).toHaveBeenCalledTimes(1)
     await signUp({ name: '登録する人', email }, ADDRESS, later(RESEND_INTERVAL_MS - 1000))
     expect(send).toHaveBeenCalledTimes(1)
-    expect(await isLinkUsable('verify', first, later(RESEND_INTERVAL_MS - 1000))).toBe(true)
+    expect(await findLinkOwner('verify', first, later(RESEND_INTERVAL_MS - 1000))).not.toBeNull()
     await signUp({ name: '登録する人', email }, ADDRESS, later(RESEND_INTERVAL_MS + 1000))
     expect(send).toHaveBeenCalledTimes(2)
   })
@@ -186,7 +185,7 @@ describe('新規登録', () => {
     // 直後のやり直しで、メールが送られる
     await signUp({ name: '登録する人', email }, ADDRESS, later(1000))
     expect(send).toHaveBeenCalledTimes(2)
-    expect(await isLinkUsable('verify', lastToken('verify-email'), later(1000))).toBe(true)
+    expect(await findLinkOwner('verify', lastToken('verify-email'), later(1000))).not.toBeNull()
   })
 
   it('登録のないメールアドレスへの送り直しは、何もせず成功を返す（登録の有無を答えない）', async () => {
@@ -214,7 +213,7 @@ describe('パスワードの再設定', () => {
     await requestPasswordReset(member.email, now)
     const token = lastToken('reset-password')
     expect(lastMail().to).toBe(member.email)
-    expect(await isLinkUsable('reset', token, later(1000))).toBe(true)
+    expect(await findLinkOwner('reset', token, later(1000))).not.toBeNull()
 
     await setPasswordWithLink('reset', { token, ...password('brandnew123') }, later(1000))
     const user = await prisma.user.findUniqueOrThrow({ where: { id: member.id } })
@@ -223,7 +222,7 @@ describe('パスワードの再設定', () => {
     // 変えた日時を残す（これより前のログインは無効になる）
     expect(user.passwordChangedAt).toEqual(later(1000))
 
-    expect(await isLinkUsable('reset', token, later(2000))).toBe(false)
+    expect(await findLinkOwner('reset', token, later(2000))).toBeNull()
     await expect(setPasswordWithLink('reset', { token, ...password('another1234') }, later(2000))).rejects.toThrow(ValidationError)
   })
 
@@ -237,19 +236,19 @@ describe('パスワードの再設定', () => {
     const member = await createTestUser('member', { passwordHash: await bcrypt.hash('old-password', 4) })
     await requestPasswordReset(member.email, now)
     const token = lastToken('reset-password')
-    expect(await isLinkUsable('reset', token, later(2 * HOUR))).toBe(false)
+    expect(await findLinkOwner('reset', token, later(2 * HOUR))).toBeNull()
     await expect(setPasswordWithLink('reset', { token, ...password('brandnew123') }, later(2 * HOUR))).rejects.toThrow('期限切れです')
     expect(await bcrypt.compare('old-password', (await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).password!)).toBe(true)
   })
 
   it('登録の完了用のリンクでは再設定できず、再設定用のリンクでは登録を完了できない', async () => {
     const { email, token: verifyToken } = await register()
-    expect(await isLinkUsable('reset', verifyToken, now)).toBe(false)
+    expect(await findLinkOwner('reset', verifyToken, now)).toBeNull()
     await expect(setPasswordWithLink('reset', { token: verifyToken, ...password('brandnew123') }, now)).rejects.toThrow(ValidationError)
 
     await requestPasswordReset(email, now)
     const resetToken = lastToken('reset-password')
-    expect(await isLinkUsable('verify', resetToken, now)).toBe(false)
+    expect(await findLinkOwner('verify', resetToken, now)).toBeNull()
     await expect(setPasswordWithLink('verify', { token: resetToken, ...password('brandnew123') }, now)).rejects.toThrow(ValidationError)
     expect(await prisma.user.findUniqueOrThrow({ where: { email } })).toMatchObject({ emailVerified: null, password: null })
   })
@@ -270,7 +269,7 @@ describe('パスワードの再設定', () => {
     await signUp({ name: '細工する人', email: tricky }, ADDRESS, later(MINUTE))
     trackUser((await prisma.user.findUniqueOrThrow({ where: { email: tricky } })).id)
 
-    expect(await isLinkUsable('reset', token, later(2 * MINUTE))).toBe(true)
+    expect(await findLinkOwner('reset', token, later(2 * MINUTE))).not.toBeNull()
     // 2分たてば、ふつうに送り直せる
     await requestPasswordReset(victim.email, later(3 * MINUTE))
     expect(lastMail().to).toBe(victim.email)

@@ -12,7 +12,7 @@ const LIST_SELECT = {
   title: true,
   date: true,
   locationUrl: true,
-  participants: { select: { userId: true, status: true } },
+  participants: { select: { userId: true, status: true, createdAt: true } },
   _count: { select: { comments: true } },
 } as const
 
@@ -43,7 +43,7 @@ type Row = {
   date: Date | null
   location: string | null
   locationUrl: string | null
-  participants: { userId: string; status: string }[]
+  participants: { userId: string; status: string; createdAt: Date }[]
   _count: { comments: number }
 }
 
@@ -59,6 +59,7 @@ function toSummary(kind: ScheduleKind, row: Row, viewerId: string | null, report
     locationUrl: row.locationUrl,
     counts: countAttendance(row.participants),
     myStatus: mine ? toAttendanceStatus(mine.status) : null,
+    myAnsweredAt: mine?.createdAt ?? null,
     commentCount: row._count.comments,
     reportPostId: report?.published ?? null,
     draftPostId: report?.draft ?? null,
@@ -84,7 +85,7 @@ const DETAIL_SELECT = {
   updatedAt: true,
   content: true,
   user: { select: PERSON_SELECT },
-  participants: { select: { userId: true, status: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
+  participants: { select: { userId: true, status: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
   comments: { select: { id: true, content: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
 } as const
 

@@ -128,7 +128,7 @@ async function login(page, email) {
   await page.getByLabel('メールアドレス').fill(email)
   await page.getByLabel('パスワード', { exact: true }).fill(PASSWORD)
   await page.locator('main, .columns').getByRole('button', { name: 'ログイン', exact: true }).click()
-  await page.getByRole('button', { name: 'ログアウト' }).waitFor()
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }).waitFor()
 }
 
 async function main() {

@@ -65,7 +65,7 @@ export async function forgotPasswordAction(_prev: FormState, formData: FormData)
   return { error: null, saved: true }
 }
 
-const linkInput = (formData: FormData) => ({ token: formText(formData, 'token'), password: formText(formData, 'password'), passwordConfirm: formText(formData, 'passwordConfirm') })
+const linkInput = (formData: FormData) => ({ token: formText(formData, 'token'), password: formText(formData, 'password') })
 
 /** 登録の完了。メールのリンクを開いた人がパスワードを決め、そのままログインする */
 export async function completeSignUpAction(_prev: FormState, formData: FormData): Promise<FormState> {

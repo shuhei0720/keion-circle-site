@@ -81,8 +81,8 @@ await check('ログイン', async () => {
   // 1回で効くかは上で確かめている。ここで止まると、残りを何も試せないので、効かなければもう一度押す
   let taps = 0
   do await phone.tapWeb('form .btn-primary')
-  while (++taps < 3 && !(await phone.until('document.body.innerText.includes("ログアウト")', 30_000).catch(() => false)))
-  await phone.until('document.body.innerText.includes("ログアウト")', 1000)
+  while (++taps < 3 && !(await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 30_000).catch(() => false)))
+  await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 1000)
   return `${taps}回押した`
 })
 

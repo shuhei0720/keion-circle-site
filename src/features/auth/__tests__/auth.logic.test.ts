@@ -11,6 +11,10 @@ describe('parseSignUp', () => {
     expect(parseSignUp(signUp())).toEqual({ name: '高橋 翔', email: 'sho@example.com' })
   })
 
+  it('名前の改行は空白にする', () => {
+    expect(parseSignUp(signUp({ name: '高橋\n翔' })).name).toBe('高橋 翔')
+  })
+
   it('メールアドレスの大文字・小文字は変えない（登録済みの人がログインできなくならないように）', () => {
     expect(parseSignUp(signUp({ email: 'Sho@Example.com' })).email).toBe('Sho@Example.com')
   })
@@ -37,10 +41,17 @@ describe('parsePassword', () => {
     expect(parsePassword(' 1234567')).toBe(' 1234567')
   })
 
-  it('72バイトを超えるとエラー（切り捨てられて別のパスワードでも通るのを防ぐ）', () => {
+  it('72文字を超えるとエラー（切り捨てられて別のパスワードでも通るのを防ぐ）', () => {
     expect(parsePassword('a'.repeat(72))).toHaveLength(72)
-    expect(() => parsePassword('a'.repeat(73))).toThrow('長すぎます')
-    expect(() => parsePassword('あ'.repeat(25))).toThrow('長すぎます')
+    expect(() => parsePassword('a'.repeat(73))).toThrow('72文字以内')
+  })
+
+  it.each(['１２３４５６７８', 'pass１234', 'パスワードです1', 'password🎸'])('全角などの混ざった %s はエラー（次に半角で打つと合わない）', (value) => {
+    expect(() => parsePassword(value)).toThrow('半角の英数字と記号')
+  })
+
+  it('半角の記号は使える', () => {
+    expect(parsePassword('aB3~!@ #$')).toBe('aB3~!@ #$')
   })
 })
 

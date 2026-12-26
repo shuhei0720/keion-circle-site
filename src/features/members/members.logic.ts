@@ -1,5 +1,7 @@
 // メンバーまわりの純粋関数。
 import { ValidationError } from '@/lib/errors'
+import { shareUrl } from '@/lib/in-app-browser'
+import { oneLine } from '@/lib/text'
 import { INSTRUMENT_CHOICES } from './members.types'
 
 export const NAME_MAX = 40
@@ -9,7 +11,7 @@ export type ProfileInput = { name: string; bio: string | null; instruments: stri
 
 /** プロフィールの入力を確かめて、保存する形にする */
 export function parseProfileInput(raw: { name: unknown; bio: unknown; instruments: unknown; emailNotifications: unknown }): ProfileInput {
-  const name = typeof raw.name === 'string' ? raw.name.trim() : ''
+  const name = typeof raw.name === 'string' ? oneLine(raw.name) : ''
   if (!name) throw new ValidationError('名前を入力してください')
   if (name.length > NAME_MAX) throw new ValidationError(`名前は${NAME_MAX}文字以内で入力してください`)
   const bio = typeof raw.bio === 'string' ? raw.bio.trim() : ''
@@ -31,6 +33,11 @@ export function isOwnAvatarUrl(url: unknown, userId: string, imageBase: string):
   if (!url.startsWith(prefix)) return false
   // jpeg は、以前のサイトが付けていた名前（いまは jpg で保存する）。差し替えたときに古いアイコンを消せるよう、通す
   return /^\d{10,}\.(jpg|jpeg|png|webp|gif)$/.test(url.slice(prefix.length))
+}
+
+/** 新しいメンバーへ LINE で送る文面 */
+export function inviteText(baseUrl: string): string {
+  return `BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\n${shareUrl(`${baseUrl}/auth/signup`)}`
 }
 
 /** 名簿の並び順: 管理者を先に、あとは登録の古い順 */

@@ -7,6 +7,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { completeSignUpAction, forgotPasswordAction, resetPasswordAction } from '../auth.actions'
 import { PASSWORD_MIN } from '../auth.logic'
+import { PasswordInput } from './PasswordInput'
 
 /** パスワード再設定のメールを送るフォーム */
 export function ForgotPasswordForm() {
@@ -53,8 +54,9 @@ export function ForgotPasswordForm() {
 /**
  * パスワードを決めるフォーム。メールのリンクから開く。
  * signup は登録の完了（決めたらログインした状態になる）、reset は再設定。
+ * @param email 登録のメールアドレス。欄として置くと、端末がパスワードと一緒に保存する（無いと、次のログインでパスワードしか入らない）
  */
-export function SetPasswordForm({ token, purpose }: { token: string; purpose: 'signup' | 'reset' }) {
+export function SetPasswordForm({ token, email, purpose }: { token: string; email: string; purpose: 'signup' | 'reset' }) {
   const [state, form] = useFormAction(purpose === 'signup' ? completeSignUpAction : resetPasswordAction, EMPTY_FORM_STATE)
   const label = purpose === 'signup' ? 'パスワード' : '新しいパスワード'
   return (
@@ -65,19 +67,19 @@ export function SetPasswordForm({ token, purpose }: { token: string; purpose: 's
         <tbody>
           <tr>
             <th scope="row">
-              <label htmlFor="set-password">{label}</label>
+              <label htmlFor="set-password-email">メールアドレス</label>
             </th>
             <td>
-              <input id="set-password" name="password" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
-              <span className="hint">{PASSWORD_MIN}文字以上</span>
+              <input id="set-password-email" type="email" value={email} autoComplete="username" readOnly />
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="set-password-confirm">{label}（確認）</label>
+              <label htmlFor="set-password">{label}</label>
             </th>
             <td>
-              <input id="set-password-confirm" name="passwordConfirm" type="password" required minLength={PASSWORD_MIN} autoComplete="new-password" />
+              <PasswordInput id="set-password" minLength={PASSWORD_MIN} autoComplete="new-password" />
+              <span className="hint">{PASSWORD_MIN}文字以上</span>
             </td>
           </tr>
         </tbody>

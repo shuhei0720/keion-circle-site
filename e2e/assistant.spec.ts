@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsNewMember, uniqueTitle } from './helpers'
+import { loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
 
 // AI は代役（scripts/dev-ai.js）が、決まった言い方に決まった動きを返す。ここで確かめるのは、画面と安全装置のほう。
 
@@ -104,8 +104,7 @@ test('別の人がログインしたら、前の人の会話は出ない', async
   await open(page)
   await ask(page, 'こんにちは、ひみつの相談です')
   await expect(log(page)).toContainText('お手伝いします')
-  await page.getByRole('button', { name: 'ログアウト' }).click()
-  await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
+  await logOut(page)
   await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'AIに頼む' })).toHaveCount(0)
 
   await loginAsAdminRole(page)

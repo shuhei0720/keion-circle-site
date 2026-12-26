@@ -57,7 +57,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 | キー（`E2E_USERS`） | メール | ロール | 用途 |
 | --- | --- | --- | --- |
 | `siteAdmin` | `admin@example.com` | site_admin | サイト管理者の操作 |
-| `admin` | `admin-role@example.com` | admin | 管理者の操作（ユーザー管理は不可） |
+| `admin` | `admin-role@example.com` | admin | 管理者の操作（メンバーの管理は不可） |
 | `member` | `test@example.com` | member | 一般メンバーの操作 |
 | `member2` | `member2@example.com` | member | 2人目のメンバー（ほかの人からの見え方） |
 | `roleTarget` | `role-target@example.com` | member | 役割を変えられる側（テスト内で元に戻す） |

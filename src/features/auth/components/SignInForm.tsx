@@ -6,6 +6,7 @@ import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { resendVerificationAction, signInAction, type SignInState } from '../auth.actions'
+import { PasswordInput } from './PasswordInput'
 
 const INITIAL: SignInState = { error: null }
 
@@ -25,7 +26,7 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
                 <label htmlFor="signin-email">メールアドレス</label>
               </th>
               <td>
-                <input id="signin-email" name="email" type="email" required autoComplete="email" inputMode="email" />
+                <input id="signin-email" name="email" type="email" required autoComplete="username" inputMode="email" />
               </td>
             </tr>
             <tr>
@@ -33,7 +34,7 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
                 <label htmlFor="signin-password">パスワード</label>
               </th>
               <td>
-                <input id="signin-password" name="password" type="password" required autoComplete="current-password" />
+                <PasswordInput id="signin-password" autoComplete="current-password" />
                 <span className="hint">
                   <Link href="/auth/forgot-password">パスワードを忘れた場合</Link>
                 </span>

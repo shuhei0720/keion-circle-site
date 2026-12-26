@@ -20,6 +20,7 @@ const schedule = (over: Partial<ScheduleSummary> = {}): ScheduleSummary => ({
   locationUrl: null,
   counts: { yes: 0, maybe: 0, no: 0 },
   myStatus: null,
+  myAnsweredAt: null,
   commentCount: 0,
   reportPostId: null,
   draftPostId: null,
@@ -52,6 +53,24 @@ describe('buildHomeView', () => {
       now
     )
     expect(view.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['soon', 'later'])
+  })
+
+  it('答えたばかりの予定は、ほかに未回答がある間は同じ場所に残す（下の行がせり上がって、押し間違えないように）。件数には数えない', () => {
+    const answered = (minutes: number) => schedule({ id: 'answered', date: at('2027-01-12T19:00'), myStatus: 'yes', myAnsweredAt: new Date(now.getTime() - minutes * 60 * 1000) })
+    const waiting = schedule({ id: 'waiting', date: at('2027-01-13T19:00') })
+    const kept = buildHomeView([answered(9), waiting], [], member, now)
+    expect(kept.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['answered', 'waiting'])
+    expect(kept.next).toEqual([])
+    expect(todoCount(kept.todo)).toBe(1)
+
+    const later = buildHomeView([answered(10), waiting], [], member, now)
+    expect(later.todo.schedulesToAnswer.map((s) => s.id)).toEqual(['waiting'])
+    expect(later.next.map((s) => s.id)).toEqual(['answered'])
+
+    // 未回答が無くなったら、次の予定に移る
+    const done = buildHomeView([answered(1)], [], member, now)
+    expect(done.todo.schedulesToAnswer).toEqual([])
+    expect(done.next.map((s) => s.id)).toEqual(['answered'])
   })
 
   it('もう始まった今日の予定は、出欠の催促に出さない', () => {

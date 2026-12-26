@@ -1,21 +1,54 @@
 import { expect, test, type Page } from '@playwright/test'
-import { acceptDialogs, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, loginAsAdminRole, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
-/** 管理者として活動の予定を登録し、個別ページまで進む */
-async function createActivity(page: Page, title: string, date: string): Promise<string> {
-  await page.goto('/activity-schedules/new')
+/** 管理者として予定を登録し、個別ページまで進む */
+async function createActivity(page: Page, title: string, date: string, kind: 'activity-schedules' | 'events' = 'activity-schedules'): Promise<string> {
+  await page.goto(`/${kind}/new`)
   await page.getByLabel('題名').fill(title)
   await page.getByLabel('日時').fill(date)
   await page.getByLabel('場所', { exact: true }).fill('スタジオ難波')
   await page.getByLabel('内容').fill('集合は10分前です')
   await page.getByRole('button', { name: '登録する' }).click()
-  await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
+  await page.waitForURL(new RegExp(`/${kind}/c[a-z0-9]{20,}$`))
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   return page.url()
 }
 
 test.describe('予定と出欠', () => {
+  test('ホームで続けて出欠を答えても、答えた行がその場に残り、押す場所がずれない', async ({ page, browser }) => {
+    const first = uniqueTitle('続けて1')
+    const second = uniqueTitle('続けて2')
+    acceptDialogs(page)
+    await loginAsAdminRole(page)
+    await createActivity(page, second, '2031-09-07T19:00')
+    // 印がいちばん多く付く行（イベント・あと N 日・未回答）を、Android に多い細い画面で見る
+    const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' })
+    await createActivity(page, first, `${soon}T19:00`, 'events')
+
+    const member = await (await browser.newContext({ viewport: { width: 360, height: 740 } })).newPage()
+    await loginAsNewMember(member)
+    const list = member.getByRole('main').getByRole('list').filter({ hasText: second })
+    const buttons = (title: string) => list.getByRole('group', { name: `${title}の出欠` })
+    // 動きの途中の位置ではなく、割り付けの高さで比べる
+    const row = list.getByRole('listitem').filter({ hasText: first })
+    const height = () => row.evaluate((element: HTMLElement) => element.offsetHeight)
+    const before = await height()
+    await buttons(first).getByRole('button', { name: /○/ }).click()
+    // 保存が終わったあとも（読み込み直しても）、未回答の予定と同じ一覧にある
+    await expect(row).toContainText('○ 1')
+    await expect(row).not.toContainText('未回答')
+    expect(await height()).toBe(before)
+    await member.reload()
+    await expect(buttons(first).getByRole('button', { pressed: true })).toHaveText(/○/)
+    await buttons(second).getByRole('button', { name: /×/ }).click()
+    await expect(member.getByRole('listitem').filter({ hasText: second })).toContainText('× 1')
+    await member.context().close()
+    // 近い日の予定は、ほかの試しの画面にも出るので消す
+    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await page.waitForURL(/\/schedule/)
+  })
+
   test('管理者が登録した予定に、メンバーが一覧から出欠を答えられる', async ({ page, browser }) => {
     const title = uniqueTitle('定期練習')
     await loginAsAdminRole(page)

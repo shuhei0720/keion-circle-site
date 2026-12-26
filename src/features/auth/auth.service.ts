@@ -25,6 +25,7 @@ import {
   deleteTokensFor,
   findToken,
   findTokenExpiry,
+  findUserEmail,
   findUserForAuth,
   renamePendingUser,
   replaceToken,
@@ -139,9 +140,13 @@ async function resolveLink(kind: LinkKind, token: unknown, now: Date): Promise<{
   return { userId: owner.userId, tokenHash }
 }
 
-/** リンクが使えるかを確かめる（パスワードを決める欄を出す前の確認） */
-export async function isLinkUsable(kind: LinkKind, token: unknown, now: Date): Promise<boolean> {
-  return (await resolveLink(kind, token, now)) !== null
+/**
+ * パスワードを決める欄を出す前に、リンクを確かめる。
+ * @returns リンクを送った先のメールアドレス。使えないリンクでは null
+ */
+export async function findLinkOwner(kind: LinkKind, token: unknown, now: Date): Promise<string | null> {
+  const link = await resolveLink(kind, token, now)
+  return link && (await findUserEmail(link.userId))
 }
 
 /**
@@ -149,10 +154,9 @@ export async function isLinkUsable(kind: LinkKind, token: unknown, now: Date): P
  * verify は登録の完了（メールアドレスも確認済みになる）、reset は再設定。
  * @returns 利用者のメールアドレス（続けてログインさせるため）
  */
-export async function setPasswordWithLink(kind: LinkKind, raw: { token: unknown; password: unknown; passwordConfirm: unknown }, now: Date): Promise<{ email: string }> {
+export async function setPasswordWithLink(kind: LinkKind, raw: { token: unknown; password: unknown }, now: Date): Promise<{ email: string }> {
   // 入力の誤りでは、リンクを使い切らない（直してもう一度送れる）
   const password = parsePassword(raw.password)
-  if (raw.passwordConfirm !== password) throw new ValidationError('パスワード（確認）が一致しません')
   const link = await resolveLink(kind, raw.token, now)
   if (!link) throw new ValidationError(UNUSABLE_LINK)
   const email = await setPassword(link.userId, await bcrypt.hash(password, BCRYPT_ROUNDS), now)

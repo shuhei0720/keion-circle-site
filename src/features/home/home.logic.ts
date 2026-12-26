@@ -6,7 +6,7 @@ import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedul
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 
 type HomeTodo = {
-  /** 出欠をまだ答えていない、これからの予定（近い順） */
+  /** 出欠をまだ答えていない、これからの予定（近い順）。ほかに未回答が残っている間は、いま答えたばかりの予定も同じ場所に残す */
   schedulesToAnswer: ScheduleSummary[]
   /** まだ答えていない、受付中の日程調整（候補の日がすべて過ぎたものは除く） */
   pollsToAnswer: PollSummary[]
@@ -25,6 +25,12 @@ type HomeView = {
 /** 報告を催促する期間（日）。これより前に終わった予定は、ホームには出さない */
 const REPORT_REMINDER_DAYS = 60
 const UPCOMING_LIMIT = 3
+/** 答えたばかりの予定を、その場に残す時間（分）。消すと下の行がせり上がり、続けて押したときに次の予定に答えてしまう */
+const KEEP_ANSWERED_MINUTES = 10
+
+const isUnanswered = (item: ScheduleSummary) => item.myStatus === null
+const isJustAnswered = (item: ScheduleSummary, now: Date) =>
+  item.myAnsweredAt !== null && now.getTime() - item.myAnsweredAt.getTime() < KEEP_ANSWERED_MINUTES * 60 * 1000
 
 /**
  * @param now 現在の本来の時刻（`new Date()`）。壁時計時刻に直したものを渡さない
@@ -37,7 +43,8 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
     .filter((item) => isAwaitingReport(item, now) && happenedWithinDays(item.date!, now, REPORT_REMINDER_DAYS))
     .sort((a, b) => b.date!.getTime() - a.date!.getTime())
   // 始まった予定の出欠は催促しない（その日のうちは「次の予定」から答えられる）
-  const schedulesToAnswer = upcoming.filter((item) => item.myStatus === null && (item.date === null || !hasPassed(item.date, now)))
+  const answerable = upcoming.filter((item) => item.date === null || !hasPassed(item.date, now))
+  const schedulesToAnswer = answerable.some(isUnanswered) ? answerable.filter((item) => isUnanswered(item) || isJustAnswered(item, now)) : []
   const asked = new Set(schedulesToAnswer)
   return {
     todo: {
@@ -51,5 +58,5 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
 }
 
 export function todoCount(todo: HomeTodo): number {
-  return todo.schedulesToAnswer.length + todo.pollsToAnswer.length + todo.pollsToDecide.length + todo.reportsToWrite.length
+  return todo.schedulesToAnswer.filter(isUnanswered).length + todo.pollsToAnswer.length + todo.pollsToDecide.length + todo.reportsToWrite.length
 }
