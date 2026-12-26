@@ -294,7 +294,7 @@ test.describe('日程調整', () => {
     await expect(rows).toHaveCount(0)
 
     // 押せるのは今日から
-    await expect(page.locator('.day-picker .day:enabled').first()).toHaveAccessibleName(new RegExp(`^${dayLabel(0).replace(/[()]/g, '\\$&')}`))
+    await expect(page.locator('.day-picker .day:enabled').first().and(page.getByRole('button', { name: dayLabel(0) }))).toBeVisible()
   })
 
   test('全部 ○ を押してから、違う日だけ直して答えられる。日付を押すと、だれがどう答えたかが出る', async ({ page }) => {
