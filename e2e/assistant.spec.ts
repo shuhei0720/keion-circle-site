@@ -254,9 +254,20 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await expect(page.getByRole('button', { name: '中止' })).toBeHidden()
     }
     await page.evaluate(() => scrollTo(0, 0))
+    // 遅い回線では、写真を読み終えるのが、返事を見せたあとになる。ブラウザはそのときに元の位置へ戻そうとする
+    await page.route(/_next\/(image|static\/media)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      await route.continue()
+    })
     await page.reload()
     await expect(replies).toHaveCount(4)
+    await page.waitForTimeout(300)
     await expect(replies.last()).toBeInViewport({ ratio: 1 })
+
+    // ほかの画面へ移ったら、元の動きに戻す
+    await page.getByRole('navigation').getByRole('link', { name: '予定', exact: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: /予定/ })).toBeVisible()
+    expect(await page.evaluate(() => history.scrollRestoration)).toBe('auto')
   })
 
   test('送れなかったものがあれば、頼まずに止まる。もう一度押すと、送れた分で頼む', async ({ page }) => {

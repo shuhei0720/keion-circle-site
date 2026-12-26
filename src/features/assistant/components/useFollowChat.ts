@@ -17,6 +17,14 @@ export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
   const tail = useRef<HTMLDivElement>(null)
   const last = useRef<Shown & { end: number }>({ items: [], confirm: null, streaming: '', busy: false, end: 0 })
 
+  // 読み込み直すと、ブラウザは写真を読み終えたあとで、元の位置に戻す。最後の返事を見せたあとで上に戻されるので、この画面では止める
+  useEffect(() => {
+    history.scrollRestoration = 'manual'
+    return () => {
+      history.scrollRestoration = 'auto'
+    }
+  }, [])
+
   useEffect(() => {
     const before = last.current
     const bottom = tail.current?.getBoundingClientRect().bottom ?? 0
