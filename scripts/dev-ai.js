@@ -1,10 +1,13 @@
 // ローカル開発・E2E 用の、Claude の API の代役。決まった言い方にだけ、決まった動きを返す。外部には接続しない。
 // 使い方: node scripts/dev-ai.js  （アプリの側は ANTHROPIC_API_KEY=dev-dummy-key、ANTHROPIC_BASE_URL=http://localhost:3902）
 //
-// 「題名」は、頼みごとの文の 「」 の中から取る。
+// 「題名」は、頼みごとの文の 「」 の中から取る。無ければ、前の頼みごとの題名を使う。
 //   日程調整を作って「題名」        → create_poll
 //   出欠を参加にして「題名」        → list_schedules → answer_attendance
-//   下書き「題名」                  → list_schedules → create_report_draft
+//   下書き「題名」                  → list_schedules → create_report
+//   報告を書いて「題名」            → 当日の様子と写真・動画を聞く
+//   公開して「題名」                → list_schedules → create_report（一緒に選んだ写真と動画を付けて公開）
+//   アイコンにして                  → set_my_avatar（一緒に選んだ写真）
 //   やることある？                  → get_overview
 //   ゆっくり話して                  → 少しずつ長く返事をする（「止める」を試す）
 //   壊れて                          → エラーを返す
@@ -55,18 +58,21 @@ function daysLater(days, time) {
 function decide(messages) {
   // 最後の頼みごとと、そのあとに返ってきた道具の結果
   let ask = ''
+  let title = ''
+  let files = []
   let results = []
   for (const message of messages) {
     if (message.role !== 'user') continue
-    const texts = message.content.filter((b) => b.type === 'text' && !b.text.startsWith('<context>'))
+    const texts = message.content.filter((b) => b.type === 'text').map((b) => b.text)
     if (texts.length > 0) {
-      ask = texts.at(-1).text
+      ask = texts.filter((text) => !/^<(context|files)>/.test(text)).at(-1) ?? ''
+      title = ask.match(/「(.+?)」/)?.[1] ?? title
+      files = texts.find((text) => text.startsWith('<files>'))?.match(/(写真|動画)\d+(〜(写真|動画)\d+)?/g) ?? []
       results = []
     } else {
       results.push(...message.content.filter((b) => b.type === 'tool_result'))
     }
   }
-  const title = ask.match(/「(.+?)」/)?.[1] ?? ''
   const last = results.at(-1)
   if (last?.is_error) return { text: `できませんでした。${last.content}` }
   if (last && last.content.includes('キャンセル')) return { text: '行っていません。' }
@@ -80,13 +86,17 @@ function decide(messages) {
     if (last) return { text: '作りました。' }
     return { tool: ['create_poll', { title, kind: 'activity', options: [daysLater(30, '13:00'), daysLater(31, '13:00')], location: 'スタジオ（AI）' }] }
   }
-  if (ask.includes('出欠を参加にして') || ask.includes('下書き')) {
-    if (results.length === 0) return { tool: ['list_schedules', ask.includes('下書き') ? { period: 'past' } : {}] }
+  if (ask.includes('報告を書いて')) return { text: '当日の様子と、写真・動画をください。' }
+  if (ask.includes('アイコンにして')) return last ? { text: '変えました。' } : { tool: ['set_my_avatar', { photo: files[0] ?? '写真1' }] }
+  const reporting = ask.includes('下書き') || ask.includes('公開して')
+  if (ask.includes('出欠を参加にして') || reporting) {
+    if (results.length === 0) return { tool: ['list_schedules', reporting ? { period: 'past' } : {}] }
     if (results.length > 1) return { text: '終わりました。' }
     const schedule = findSchedule()
     if (!schedule) return { text: '見つかりませんでした。' }
-    return ask.includes('下書き')
-      ? { tool: ['create_report_draft', { schedule_kind: schedule.kind, schedule_id: schedule.id }] }
+    const media = { photos: files.filter((name) => name.startsWith('写真')), videos: files.filter((name) => name.startsWith('動画')) }
+    return reporting
+      ? { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...media, publish: ask.includes('公開して') }] }
       : { tool: ['answer_attendance', { kind: schedule.kind, id: schedule.id, status: 'yes' }] }
   }
   if (ask.includes('やることある')) {

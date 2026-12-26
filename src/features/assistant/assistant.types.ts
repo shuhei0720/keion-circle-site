@@ -9,13 +9,18 @@ export type Confirmation = {
   /** 何をするか（例:「日程調整を作る」） */
   title: string
   rows: { label: string; value: string }[]
+  /** 小さく並べて見せる写真 */
+  photos?: string[]
   /** 気をつけてほしいこと（全員にメールが届く、元に戻せない、など） */
   warnings: string[]
 }
 
+/** 会話の中で選び、保存先へ送り終えた写真・動画 */
+export type ChatFile = { kind: 'photo' | 'video'; url: string }
+
 export type AssistantRequest =
-  /** 新しい頼みごと */
-  | { type: 'message'; text: string }
+  /** 新しい頼みごと。added は、一緒に選んだ写真・動画の数（要求に付ける一覧の、末尾の分） */
+  | { type: 'message'; text: string; added?: number }
   /** 確認の枠への返事。digest は、枠に出ていた内容を表す値 */
   | { type: 'decision'; approved: boolean; digest: string }
   /** 途中で止まったところから続ける */

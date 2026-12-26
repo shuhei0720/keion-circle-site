@@ -76,7 +76,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）
 - YouTube とつなぐと、動画の送り先がサイト全体で変わる。つないだ状態を試すテストは `e2e/youtube.spec.ts` だけに書く
-  （ほかのテストが全部終わってから1つずつ流れる。`playwright.config.ts` の `youtube`）。
+  （ほかのテストが全部終わってから1つずつ流れる。`playwright.config.ts` の `youtube` と `iPhone youtube`）。
   このファイルだけを流すときは `--project=youtube --no-deps` を付ける
 - YouTube の接続は1つしか持てないので、YouTube のテスト（E2E・結合）は手元の接続を消す。E2E は動画の記録も消す。代役とつないで確かめている途中に流したら、つなぎ直す
 - 読み取り専用のテストは既存シードを使う。変更を伴うテストは専用データをそのテスト内で作る。

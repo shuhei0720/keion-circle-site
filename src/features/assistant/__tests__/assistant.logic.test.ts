@@ -44,10 +44,15 @@ describe('parseHistory', () => {
 
 describe('parseRequest', () => {
   it('頼みごとは前後の空白を除く。空と長すぎるものは断る', () => {
-    expect(parseRequest({ type: 'message', text: '  次の予定は？\n' })).toEqual({ type: 'message', text: '次の予定は？' })
+    expect(parseRequest({ type: 'message', text: '  次の予定は？\n' })).toEqual({ type: 'message', text: '次の予定は？', added: 0 })
     expect(() => parseRequest({ type: 'message', text: ' ' })).toThrow('頼みたいことを入力してください')
     expect(() => parseRequest({ type: 'message', text: 'あ'.repeat(2001) })).toThrow('2000文字以内')
-    expect(parseRequest({ type: 'message', text: 'あ'.repeat(2000) })).toEqual({ type: 'message', text: 'あ'.repeat(2000) })
+    expect(parseRequest({ type: 'message', text: 'あ'.repeat(2000) })).toEqual({ type: 'message', text: 'あ'.repeat(2000), added: 0 })
+  })
+
+  it('写真や動画を選んでいれば、文章が無くてもよい。数でないものは、選んでいないものとして扱う', () => {
+    expect(parseRequest({ type: 'message', text: '', added: 3 })).toEqual({ type: 'message', text: '', added: 3 })
+    for (const added of [0, -1, 1.5, '3', null]) expect(() => parseRequest({ type: 'message', text: '', added })).toThrow('頼みたいことを入力してください')
   })
 
   it('確認への返事は、はい・いいえがはっきりしたものだけ', () => {

@@ -6,7 +6,6 @@ import {
   cancelPoll,
   createPollAsMember,
   decidePoll,
-  deletePollAsManager,
   getPoll,
   notifyPollCreated,
   notifyPollDecided,
@@ -20,7 +19,6 @@ import {
   ID_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
-  UNDO_WARNING,
   assertDateTimes,
   changedRows,
   optionalText,
@@ -103,7 +101,7 @@ export const pollWriteTools: AssistantTool[] = [
   {
     name: 'update_poll',
     description:
-      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる（外した候補への回答は消える）。実行の前に、画面で利用者の確認が入る。',
+      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる。回答が集まっているときは、候補を足せるが、外せない。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, description: { type: 'string' } },
     required: ['id'],
     status: '日程調整の変更を準備中',
@@ -134,9 +132,12 @@ export const pollWriteTools: AssistantTool[] = [
       ])
       if (rows.length === 0) throw new ValidationError('変わるところがありません')
       const kept = new Set(next.options.map((date) => date.getTime()))
-      const lost = before.some((date) => !kept.has(date.getTime())) && poll.responses.length > 0
+      // 外した候補への回答は消えて戻せない。AI には行わせず、編集画面に任せる
+      if (poll.responses.length > 0 && before.some((date) => !kept.has(date.getTime()))) {
+        throw new ValidationError(`回答が集まっているので、候補は外せません。外すと回答が消えます。編集画面（${pollPath(poll.id)}/edit）で行うように、利用者に伝えてください`)
+      }
       return {
-        confirm: { title: `日程調整「${poll.title}」を変更する`, rows, warnings: [...(lost ? ['外した候補への回答は消えます'] : []), ...pastWarnings(next, ctx.now)] },
+        confirm: { title: `日程調整「${poll.title}」を変更する`, rows, warnings: pastWarnings(next, ctx.now) },
         run: async () => {
           await updatePollAsManager(ctx.actor, poll.id, raw)
           return { result: { ok: true, path: pollPath(poll.id) }, done: { label: `日程調整「${next.title}」を変更しました`, href: pollPath(poll.id) } }
@@ -190,8 +191,8 @@ export const pollWriteTools: AssistantTool[] = [
   },
   {
     name: 'change_poll_status',
-    description: '日程調整を中止する（cancel）、中止したものの受付を再開する（reopen）、削除する（delete）。作った人と管理者だけ。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, action: { type: 'string', enum: ['cancel', 'reopen', 'delete'] } },
+    description: '日程調整を中止する（cancel）、中止したものの受付を再開する（reopen）。作った人と管理者だけ。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, action: { type: 'string', enum: ['cancel', 'reopen'] } },
     required: ['id', 'action'],
     status: '日程調整の操作を準備中',
     writes: true,
@@ -200,11 +201,9 @@ export const pollWriteTools: AssistantTool[] = [
       const action = {
         cancel: { label: '中止', run: cancelPoll, from: 'open' },
         reopen: { label: '受付を再開', run: reopenPoll, from: 'canceled' },
-        delete: { label: '削除', run: deletePollAsManager, from: null },
       }[String(input.action)]
-      if (!action) throw new ValidationError('action は cancel・reopen・delete のどれかで指定してください')
-      if (action.from && poll.status !== action.from) throw new ValidationError(`この日程調整は「${POLL_STATUS_LABEL[poll.status]}」なので、${action.label}できません`)
-      const deleting = input.action === 'delete'
+      if (!action) throw new ValidationError('action は cancel か reopen で指定してください')
+      if (poll.status !== action.from) throw new ValidationError(`この日程調整は「${POLL_STATUS_LABEL[poll.status]}」なので、${action.label}できません`)
       return {
         confirm: {
           title: `日程調整を${action.label}する`,
@@ -212,11 +211,11 @@ export const pollWriteTools: AssistantTool[] = [
             { label: '題名', value: poll.title },
             { label: '回答', value: `${poll.responses.length}名` },
           ],
-          warnings: deleting ? ['集まった回答も消えます', UNDO_WARNING] : [],
+          warnings: [],
         },
         run: async () => {
           await action.run(ctx.actor, poll.id)
-          return { result: { ok: true }, done: { label: `日程調整「${poll.title}」を${action.label}しました`, href: deleting ? null : pollPath(poll.id) } }
+          return { result: { ok: true }, done: { label: `日程調整「${poll.title}」を${action.label}しました`, href: pollPath(poll.id) } }
         },
       }
     },

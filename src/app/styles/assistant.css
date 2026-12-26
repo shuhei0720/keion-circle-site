@@ -117,6 +117,17 @@
     overflow-wrap: anywhere;
   }
 
+  .photo-grid.confirm-photos {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+    /* 何十枚あっても、「実行する」が画面の外へ行かないように */
+    max-height: 14em;
+    overflow-y: auto;
+  }
+
+  .chat-files {
+    margin-top: 8px;
+  }
+
   .confirm-warning {
     font-weight: bold;
   }

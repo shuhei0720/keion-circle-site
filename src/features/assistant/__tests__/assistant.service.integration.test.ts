@@ -1,12 +1,30 @@
 // AI は代役（決まった返事を順に返す）、データベースと各機能の service は本物で、進行と安全装置を確かめる。
 import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages'
+import { deleteBackup } from '@/lib/backup-storage'
 import { AppError, ValidationError } from '@/lib/errors'
 import { rateLimitKey } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
+import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
+import { backupKey } from '@/features/backup/backup.logic'
+import { takeBackupNow } from '@/features/backup/backup.service'
 import { createPollAsMember } from '@/features/polls/polls.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { MAX_REQUESTS_PER_SITE, MAX_REQUESTS_PER_USER, runAssistant } from '../assistant.service'
-import type { AssistantEvent, AssistantRequest, HistoryMessage } from '../assistant.types'
+import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from '../assistant.types'
+
+// 外の保存先とメールだけを代役にする。gone に入れた写真・動画は、保存先から消えたものとして扱う
+const mockGone = new Set<string>()
+const mockBackups: { key: string; size: number }[] = []
+jest.mock('@/lib/image-storage', () => ({ ...jest.requireActual('@/lib/image-storage'), hasImage: async (url: string) => !mockGone.has(url) }))
+jest.mock('@/lib/video-storage', () => ({ ...jest.requireActual('@/lib/video-storage'), findVideoObjectSize: async (key: string) => ([...mockGone].some((url) => url.endsWith(key)) ? null : 1000) }))
+jest.mock('@/lib/backup-storage', () => ({
+  isBackupPlace: () => true,
+  listBackupObjects: async () => mockBackups,
+  putBackup: async (key: string, body: Uint8Array) => void mockBackups.push({ key, size: body.length }),
+  deleteBackup: jest.fn(),
+}))
+const mockMail = jest.fn(async () => ({ error: null }))
+jest.mock('resend', () => ({ Resend: jest.fn().mockImplementation(() => ({ emails: { send: () => mockMail() } })) }))
 
 const now = new Date('2027-04-01T03:00:00Z')
 
@@ -31,13 +49,14 @@ function message(turn: Turn, actorId: string): BetaMessage {
 function openChat(actor: Actor) {
   if (!actors.includes(actor.id)) actors.push(actor.id)
   const history: HistoryMessage[] = []
+  const files: ChatFile[] = []
   const deferred: string[] = []
   async function send(request: AssistantRequest, turns: Turn[], options: { history?: HistoryMessage[] } = {}) {
     const events: AssistantEvent[] = []
     const seen: { messages: HistoryMessage[]; tools: string[] }[] = []
     const queue = [...turns]
     const sent = options.history ?? structuredClone(history)
-    await runAssistant(actor, { history: sent, request }, now, {
+    await runAssistant(actor, { history: sent, request, files }, now, {
       emit: (event) => {
         events.push(event)
         if (event.type === 'history' && !options.history) history.push(event.message)
@@ -54,7 +73,11 @@ function openChat(actor: Actor) {
     const confirm = events.find((e) => e.type === 'confirm')
     return { events, seen, confirm, unused: queue.length, done: events.flatMap((e) => (e.type === 'done' ? [e.label] : [])) }
   }
-  const say = (text: string, turns: Turn[]) => send({ type: 'message', text }, turns)
+  /** picked は、頼みごとと一緒に選んだ写真と動画 */
+  const say = (text: string, turns: Turn[], picked: ChatFile[] = []) => {
+    files.push(...picked)
+    return send({ type: 'message', text, added: picked.length }, turns)
+  }
   /** 確認の枠の「実行する」「キャンセル」を押す */
   const decide = (approved: boolean) => (confirm: AssistantEvent | undefined, turns: Turn[], options: { history?: HistoryMessage[] } = {}) => {
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていません')
@@ -112,16 +135,46 @@ describe('自分の出欠', () => {
   })
 })
 
+const WRITE_TOOLS = [
+  'answer_attendance',
+  'answer_poll',
+  'change_poll_status',
+  'comment_on_post',
+  'comment_on_schedule',
+  'create_poll',
+  'create_report',
+  'create_schedule',
+  'decide_poll',
+  'like_post',
+  'send_password_mail',
+  'set_my_avatar',
+  'take_backup',
+  'update_my_profile',
+  'update_poll',
+  'update_post',
+  'update_schedule',
+]
+
 describe('権限', () => {
   it('メンバーには管理者用の道具を渡さず、名前を挙げて呼ばれても断る', async () => {
     const member = await createTestUser('member')
     const chat = openChat(member)
     const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
-    for (const name of ['create_schedule', 'update_schedule', 'delete_schedule', 'create_report_draft', 'update_post', 'delete_post', 'list_report_drafts']) expect(seen[0].tools).not.toContain(name)
+    for (const name of ['create_schedule', 'update_schedule', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)).toEqual([{ content: 'この操作は使えません', isError: true }])
     expect(await prisma.activitySchedule.count({ where: { title: 'AI権限なし' } })).toBe(0)
+  })
+
+  it('バックアップの道具は、サイト管理者にだけ渡す。消す道具は、だれにも渡さない', async () => {
+    const tools = async (role: 'admin' | 'site_admin') => (await openChat(await createTestUser(role)).say('こんにちは', [{ text: 'どうも' }])).seen[0].tools
+    expect(await tools('admin')).not.toContain('take_backup')
+    const all = await tools('site_admin')
+    expect(all).toEqual(expect.arrayContaining(['get_backup', 'take_backup', 'create_report', 'set_my_avatar']))
+    // 書き込む道具は、ここに挙げたものだけ。足すときは、消したり外したりするものでないかを確かめる（プラン013）
+    const read = /^(list|get|search|copy|find)_/
+    expect(all.filter((name) => !read.test(name)).sort()).toEqual(WRITE_TOOLS)
   })
 
   it('ほかの人が作った日程調整は、確認の枠も出さずに断る', async () => {
@@ -200,18 +253,18 @@ describe('確認の枠', () => {
 
   it('見せた内容と違う digest では実行しない（もう一度見せる）', async () => {
     const admin = await createTestUser('admin')
-    const { id } = await createActivity(admin, 'AI消す前の題名')
+    const { id } = await createActivity(admin, 'AI変える前の題名')
     const chat = openChat(admin)
-    const { confirm } = await chat.say('この予定を消して', [{ tools: [{ name: 'delete_schedule', input: { kind: 'activity', id } }] }])
+    const { confirm } = await chat.say('場所を難波にして', [{ tools: [{ name: 'update_schedule', input: { kind: 'activity', id, location: 'スタジオ難波' } }] }])
     // 確認の枠を見ている間に、ほかの人が書き換えた
     await prisma.activitySchedule.update({ where: { id }, data: { title: 'AI書き換わった題名' } })
     const second = await chat.send({ type: 'decision', approved: true, digest: confirm!.type === 'confirm' ? confirm!.digest : '' }, [])
-    expect(second.confirm).toMatchObject({ changed: true, items: [{ rows: expect.arrayContaining([{ label: '題名', value: 'AI書き換わった題名' }]) }] })
-    expect(await prisma.activitySchedule.count({ where: { id } })).toBe(1)
+    expect(second.confirm).toMatchObject({ changed: true, items: [{ title: '予定「AI書き換わった題名」を変更する' }] })
+    expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id } })).location).toBe('スタジオ梅田')
 
-    const third = await chat.send({ type: 'decision', approved: true, digest: second.confirm!.type === 'confirm' ? second.confirm!.digest : '' }, [{ text: '消しました' }])
-    expect(third.done).toEqual(['予定「AI書き換わった題名」を削除しました'])
-    expect(await prisma.activitySchedule.count({ where: { id } })).toBe(0)
+    const third = await chat.send({ type: 'decision', approved: true, digest: second.confirm!.type === 'confirm' ? second.confirm!.digest : '' }, [{ text: '変えました' }])
+    expect(third.done).toEqual(['予定「AI書き換わった題名」を変更しました'])
+    expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id }, select: { title: true, location: true } })).toEqual({ title: 'AI書き換わった題名', location: 'スタジオ難波' })
   })
 
   it('入力が正しくなければ、確認を出さずに理由を AI へ返す', async () => {
@@ -386,7 +439,7 @@ describe('日程調整から活動報告まで', () => {
     const schedule = JSON.parse(lastResults(decided.seen)[0].content) as { id: string }
 
     // 下書きは確認なしで作れる。出欠から参加者が入る
-    const draft = await chat.say('この練習の報告を下書きして', [{ tools: [{ name: 'create_report_draft', input: { schedule_kind: 'activity', schedule_id: schedule.id } }] }, { text: '作りました' }])
+    const draft = await chat.say('この練習の報告を下書きして', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: schedule.id } }] }, { text: '作りました' }])
     expect(draft.confirm).toBeUndefined()
     const { id: postId } = JSON.parse(lastResults(draft.seen)[0].content) as { id: string }
     const saved = await prisma.post.findUniqueOrThrow({ where: { id: postId }, include: { participants: true } })
@@ -398,12 +451,12 @@ describe('日程調整から活動報告まで', () => {
     const read = await chat.say('見せて', [{ tools: [{ name: 'get_post', input: { id: postId } }] }, { text: 'こちらです' }])
     const { version } = JSON.parse(lastResults(read.seen)[0].content) as { version: string }
     const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
-    const publish = await chat.say('この動画を付けて公開して', [{ tools: [{ name: 'update_post', input: { id: postId, version, youtube_urls: [youtube], publish: true } }] }])
+    const publish = await chat.say('この動画を付けて公開して', [{ tools: [{ name: 'update_post', input: { id: postId, version, add_youtube_urls: [youtube], publish: true } }] }])
     // 同時に変えたものも、すべて枠に出る
     expect(publish.confirm).toMatchObject({ items: [{ title: '活動報告を公開する', rows: expect.arrayContaining([{ label: '参加者', value: 'AI進行のメンバー' }, { label: 'YouTube', value: youtube }]) }] })
     await chat.send({ type: 'decision', approved: true, digest: publish.confirm!.type === 'confirm' ? publish.confirm!.digest : '' }, [{ text: '公開しました' }])
     expect((await prisma.post.findUniqueOrThrow({ where: { id: postId } })).status).toBe('published')
-    expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.notify'])
+    expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.syncVideos', 'post.notify'])
   })
 })
 
@@ -453,5 +506,168 @@ describe('止まり方', () => {
     const next = await chat.send({ type: 'continue' }, [{ text: '終わりました' }])
     expect(next.unused).toBe(0)
     await expect(chat.send({ type: 'continue' }, [])).rejects.toThrow(ValidationError)
+  })
+})
+
+describe('会話の中で選んだ写真と動画', () => {
+  const photo = (n: number): ChatFile => ({ kind: 'photo', url: `${imagePublicBase()}/event-reports/1766620800000-00000000000${n}.jpg` })
+  const video: ChatFile = { kind: 'video', url: `${videoPublicBase()}/videos/1766620800000-000000000001.mp4` }
+
+  it('写真と動画を付けて、活動報告を公開する。URL は AI に渡さず、確認の枠に写真を並べる', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createActivity(admin, 'AI写真つきの練習', '2027-03-20T19:00:00Z')
+    const chat = openChat(admin)
+    await chat.say('この前の報告を書いて', [{ text: '当日の様子と、写真・動画をください。' }])
+    const input = { schedule_kind: 'activity', schedule_id: id, content: '新曲を通しで合わせた。', photos: ['写真1〜写真2'], videos: ['動画1'], publish: true }
+    const { seen, confirm } = await chat.say('新曲を通しで合わせた', [{ tools: [{ name: 'create_report', input }] }], [photo(1), video, photo(2)])
+    const asked = JSON.stringify(seen[0].messages)
+    expect(asked).toContain('いま選んだもの: 写真1、写真2、動画1')
+    expect(asked).not.toContain('event-reports')
+    expect(confirm).toMatchObject({
+      items: [{ title: '活動報告を公開する', photos: [photo(1).url, photo(2).url], rows: expect.arrayContaining([{ label: '写真', value: '2枚' }, { label: '動画', value: '1本' }]), warnings: expect.arrayContaining(['公開すると下書きには戻せません']) }],
+    })
+    expect(await prisma.post.count({ where: { activityScheduleId: id } })).toBe(0)
+
+    const { done } = await chat.approve(confirm, [{ text: '公開しました' }])
+    expect(done).toEqual([expect.stringContaining('を公開しました')])
+    expect(await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id } })).toMatchObject({ status: 'published', content: '新曲を通しで合わせた。', images: [photo(1).url, photo(2).url], videoUrls: [video.url] })
+    expect(chat.deferred).toEqual(['post.syncVideos', 'post.notify'])
+  })
+
+  it('報告への写真は足すだけで、前からあるものは残る', async () => {
+    const admin = await createTestUser('admin')
+    const post = await prisma.post.create({ data: { title: 'AI写真を足す', content: '本文', youtubeUrls: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ'], videoUrls: [], images: [photo(3).url], status: 'published', userId: admin.id }, select: { id: true } })
+    const chat = openChat(admin)
+    const read = await chat.say('見せて', [{ tools: [{ name: 'get_post', input: { id: post.id } }] }, { text: 'こちらです' }])
+    const { version } = JSON.parse(lastResults(read.seen)[0].content) as { version: string }
+    const { confirm } = await chat.say('これも足して', [{ tools: [{ name: 'update_post', input: { id: post.id, version, photos: ['写真1'] } }] }], [photo(4)])
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '写真', value: '1枚 → 2枚' }], photos: [photo(4).url] }] })
+    await chat.approve(confirm, [{ text: '足しました' }])
+    expect(await prisma.post.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ images: [photo(3).url, photo(4).url], youtubeUrls: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ'] })
+    expect(chat.deferred).toEqual(['post.syncVideos'])
+  })
+
+  it('選ばれていない写真や、サイトの保存先に無い写真では、確認を出さずに断る', async () => {
+    const admin = await createTestUser('admin')
+    const chat = openChat(admin)
+    const report = (photos: string[]) => ({ tools: [{ name: 'create_report', input: { title: 'AI無い写真', content: '本文', photos, publish: true } }] })
+    const none = await chat.say('報告を公開して', [report(['写真1']), { text: '選んでください' }])
+    expect(lastResults(none.seen)[0]).toMatchObject({ content: expect.stringContaining('写真はまだ選ばれていません'), isError: true })
+    const outside = await chat.say('これで', [report(['写真1']), { text: 'できませんでした' }], [{ kind: 'photo', url: 'https://evil.example/1.jpg' }])
+    expect(outside.confirm).toBeUndefined()
+    expect(lastResults(outside.seen).at(-1)).toMatchObject({ isError: true })
+    expect(await prisma.post.count({ where: { title: 'AI無い写真' } })).toBe(0)
+  })
+
+  it('保存先から消えた写真・動画は、もう付けられない。どれが無いかを AI に返す', async () => {
+    const admin = await createTestUser('admin')
+    const chat = openChat(admin)
+    const youtube: ChatFile = { kind: 'video', url: 'https://www.youtube.com/watch?v=itGoneVid01' }
+    mockGone.add(photo(5).url).add(video.url)
+    const report = { title: 'AI消えた写真', content: '本文', photos: ['写真1〜写真2'], videos: ['動画1〜動画2'], publish: true }
+    const { confirm, seen } = await chat.say('もう一度公開して', [{ tools: [{ name: 'create_report', input: report }] }, { text: '選び直してください' }], [photo(5), photo(6), video, youtube])
+    mockGone.clear()
+    expect(confirm).toBeUndefined()
+    // YouTube に上げた動画は、サイトの記録に無ければ、消えたものとして扱う
+    expect(lastResults(seen)[0]).toMatchObject({ content: expect.stringContaining('写真1・動画1・動画2は、もう保存先にありません'), isError: true })
+  })
+
+  it('メンバーは、選んだ写真を自分のアイコンにできる。ほかの人の写真は使えない', async () => {
+    const [member, other] = [await createTestUser('member'), await createTestUser('member')]
+    const avatar = (userId: string, n: number): ChatFile => ({ kind: 'photo', url: `${imagePublicBase()}/avatars/${userId}_176662080000${n}.jpg` })
+    await prisma.user.update({ where: { id: member.id }, data: { avatarUrl: avatar(member.id, 1).url } })
+    const chat = openChat(member)
+    const { confirm } = await chat.say('アイコンにして', [{ tools: [{ name: 'set_my_avatar', input: { photo: '写真1' } }] }], [avatar(member.id, 2)])
+    expect(confirm).toMatchObject({ items: [{ title: '自分のアイコンを変更する', photos: [avatar(member.id, 2).url] }] })
+    await chat.approve(confirm, [{ text: '変えました' }])
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).avatarUrl).toBe(avatar(member.id, 2).url)
+    expect(chat.deferred).toEqual(['members.removeAvatar'])
+
+    // 会話の中で選んだ写真は、差し替えても消さない。「やっぱり前のに」と戻せる
+    for (const [name, picked] of [['写真2', [avatar(member.id, 4)]], ['写真1', []]] as const) {
+      const next = await chat.say('こっちにして', [{ tools: [{ name: 'set_my_avatar', input: { photo: name } }] }], [...picked])
+      await chat.approve(next.confirm, [{ text: '変えました' }])
+    }
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).avatarUrl).toBe(avatar(member.id, 2).url)
+    expect(chat.deferred).toEqual(['members.removeAvatar'])
+
+    const wrong = await chat.say('こっちにして', [{ tools: [{ name: 'set_my_avatar', input: { photo: '写真3' } }] }], [avatar(other.id, 3)])
+    const refused = await chat.approve(wrong.confirm, [{ text: 'できませんでした' }])
+    expect(refused.done).toEqual([])
+    expect(lastResults(refused.seen)[0]).toMatchObject({ content: expect.stringContaining('アイコンの画像が正しくありません'), isError: true })
+  })
+})
+
+describe('サイトそのものの操作', () => {
+  let savedKey: string | undefined
+  beforeAll(() => {
+    savedKey = process.env.RESEND_API_KEY
+    process.env.RESEND_API_KEY = 're_integration_mocked'
+  })
+  afterAll(() => {
+    process.env.RESEND_API_KEY = savedKey
+  })
+
+  it('パスワードのメールは、確認してから自分に送る。続けて頼まれても送り直さず、送ったとも言わない', async () => {
+    const chat = openChat(await createTestUser('member'))
+    const mail = { tools: [{ name: 'send_password_mail', input: {} }] }
+    const first = await chat.say('パスワードを変えたい', [mail])
+    expect(first.confirm).toMatchObject({ items: [{ title: 'パスワードを決め直すメールを自分に送る' }] })
+    expect(mockMail).not.toHaveBeenCalled()
+    expect((await chat.approve(first.confirm, [{ text: '送りました' }])).done).toEqual(['パスワードを決め直すメールを送りました'])
+    expect(mockMail).toHaveBeenCalledTimes(1)
+
+    const second = await chat.approve((await chat.say('届かない', [mail])).confirm, [{ text: '届いているメールを使ってください' }])
+    expect(second.done).toEqual([])
+    expect(lastResults(second.seen)[0]).toMatchObject({ content: expect.stringContaining('送り直していません'), isError: true })
+    expect(mockMail).toHaveBeenCalledTimes(1)
+  })
+
+  it('バックアップは、確認してから足すだけ。期限の切れた控えも消さない', async () => {
+    const admin = await createTestUser('site_admin')
+    for (let day = 2; day <= 12; day++) mockBackups.push({ key: backupKey(new Date(Date.UTC(2026, 10, day, 19)), 'auto', '0123456789abcdef'), size: 2048 })
+    const chat = openChat(admin)
+    const state = await chat.say('バックアップは動いてる？', [{ tools: [{ name: 'get_backup', input: {} }] }, { text: '止まっています' }])
+    expect(JSON.parse(lastResults(state.seen)[0].content)).toMatchObject({ auto: '止まっている', total: 11, latest: { kind: '自動' } })
+
+    const { confirm } = await chat.say('いま保存して', [{ tools: [{ name: 'take_backup', input: {} }] }])
+    expect(mockBackups).toHaveLength(11)
+    expect((await chat.approve(confirm, [{ text: '保存しました' }])).done).toEqual(['バックアップを保存しました'])
+    expect(mockBackups).toHaveLength(12)
+    expect(deleteBackup).not.toHaveBeenCalled()
+    // 画面の「今すぐ保存」なら、同じ状態で期限切れを片付ける
+    await takeBackupNow(admin, now)
+    expect(deleteBackup).toHaveBeenCalled()
+  })
+
+  it('動画の状態を調べる。まだ報告に付いていない動画の題名（ファイル名）は、AI に渡さない', async () => {
+    const admin = await createTestUser('admin')
+    const [used, unused] = ['itListVid01', 'itListVid02']
+    await prisma.youTubeVideo.createMany({ data: [used, unused].map((id) => ({ id, channelId: 'UCintegration', title: 'IMG_ひみつ.MOV' })) })
+    try {
+      await prisma.post.create({ data: { title: 'AI動画の状態', content: '本文', youtubeUrls: [`https://www.youtube.com/watch?v=${used}`], status: 'published', userId: admin.id } })
+      const { seen } = await openChat(admin).say('動画は再生できる？', [{ tools: [{ name: 'list_videos', input: {} }] }, { text: '分かりません' }])
+      const [{ content, isError }] = lastResults(seen)
+      expect(isError).toBe(false)
+      expect(JSON.parse(content)).toMatchObject({ youtube: 'つないでいない', videos: expect.arrayContaining([expect.objectContaining({ post: { title: 'AI動画の状態', path: expect.stringMatching(/^\/posts\//) } }), expect.objectContaining({ post: 'どの報告にも付いていない' })]) })
+      expect(content).not.toContain('ひみつ')
+    } finally {
+      await prisma.youTubeVideo.deleteMany({ where: { id: { in: [used, unused] } } })
+    }
+  })
+})
+
+describe('消えると戻せないもの', () => {
+  it('回答の集まった日程調整からは、候補を外せない。足すことはできる', async () => {
+    const member = await createTestUser('member')
+    const poll = await prisma.poll.create({ data: { title: 'AI候補を外す', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }, { startsAt: new Date('2027-05-02T13:00:00Z') }] } }, select: { id: true, options: { select: { id: true } } } })
+    const chat = openChat(member)
+    await chat.say('1つ目は参加', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: poll.options[0].id, value: 'yes' }] } }] }, { text: '答えました' }])
+    const update = (options: string[]) => ({ tools: [{ name: 'update_poll', input: { id: poll.id, options } }] })
+    const removing = await chat.say('2日を外して', [update(['2027-05-01T13:00']), { text: 'できませんでした' }])
+    expect(removing.confirm).toBeUndefined()
+    expect(lastResults(removing.seen).at(-1)).toMatchObject({ content: expect.stringContaining('候補は外せません'), isError: true })
+    const adding = await chat.say('3日も足して', [update(['2027-05-01T13:00', '2027-05-02T13:00', '2027-05-03T13:00'])])
+    expect(adding.confirm).toMatchObject({ items: [{ warnings: [] }] })
   })
 })

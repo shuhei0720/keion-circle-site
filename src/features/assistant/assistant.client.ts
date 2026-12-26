@@ -1,21 +1,33 @@
 // 画面側の通信と、会話の一時保存（ブラウザのタブの中だけ。サーバーには残さない）。
-import type { AssistantEvent, AssistantRequest, Confirmation, HistoryMessage } from './assistant.types'
+import type { AssistantEvent, AssistantRequest, ChatFile, Confirmation, HistoryMessage } from './assistant.types'
 
 export type ChatItem =
-  | { kind: 'user'; text: string }
+  /** files は、一緒に選んだもの（例: 写真12枚・動画1本） */
+  | { kind: 'user'; text: string; files?: string }
   | { kind: 'reply'; text: string }
   | { kind: 'done'; label: string; href: string | null }
   | { kind: 'error'; text: string }
 
 export type PendingConfirm = { items: Confirmation[]; also: string[]; digest: string; changed: boolean }
 
+/** 選んで送り終えたもの。name は画面に出すだけで、サーバーには渡さない */
+export type PickedFile = ChatFile & { name: string }
+
 export type Chat = {
   history: HistoryMessage[]
   items: ChatItem[]
   confirm: PendingConfirm | null
+  /** この会話で AI に渡した写真と動画（選んだ順。「写真1」のような名前は、この順番で決まる） */
+  files: ChatFile[]
+  /** 選んだが、まだ頼んでいないもの */
+  tray: PickedFile[]
+  /** 途中で切れた頼みがあるか。サーバーではまだ動いていて、選んだものがこれから使われるかもしれない */
+  cut: boolean
+  /** 送ったが、まだ受け付けられていない頼み。読み込み直したときに、文章と選んだものを戻すのに使う */
+  asking: { text: string; files: PickedFile[] } | null
 }
 
-export const EMPTY_CHAT: Chat = { history: [], items: [], confirm: null }
+export const EMPTY_CHAT: Chat = { history: [], items: [], confirm: null, files: [], tray: [], cut: false, asking: null }
 
 const STORE_PREFIX = 'bold-assistant:'
 const ASK_KEY = 'bold-assistant-ask'
@@ -30,7 +42,15 @@ export function loadChat(userId: string): Chat {
     }
     const saved = JSON.parse(sessionStorage.getItem(STORE_PREFIX + userId) ?? 'null') as Partial<Chat> | null
     if (!saved || !Array.isArray(saved.history) || !Array.isArray(saved.items)) return EMPTY_CHAT
-    return { history: saved.history, items: saved.items, confirm: saved.confirm ?? null }
+    const chat = { ...EMPTY_CHAT, ...saved }
+    if (!chat.asking) return chat
+    // 頼んだ直後に読み込み直された。選んだものを、頼む前の状態に戻す（文章は、画面が asking から入力欄へ戻す）
+    return {
+      ...chat,
+      items: [...chat.items.slice(0, -1), { kind: 'error', text: '送信の途中でページが読み込み直されました。もう一度「頼む」を押してください。' }],
+      files: chat.files.slice(0, chat.files.length - chat.asking.files.length),
+      tray: [...chat.asking.files, ...chat.tray],
+    }
   } catch {
     return EMPTY_CHAT
   }
@@ -89,8 +109,8 @@ export function canResume(chat: Chat): boolean {
 }
 
 /** 頼みごとを送り、届いた知らせを1つずつ onEvent に渡す。通信が途中で切れたら例外を投げる */
-export async function sendRequest(history: HistoryMessage[], request: AssistantRequest, signal: AbortSignal, onEvent: (event: AssistantEvent) => void): Promise<void> {
-  const response = await fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history, request }), signal })
+export async function sendRequest({ history, files }: Pick<Chat, 'history' | 'files'>, request: AssistantRequest, signal: AbortSignal, onEvent: (event: AssistantEvent) => void): Promise<void> {
+  const response = await fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history, files, request }), signal })
   if (!response.ok || !response.body) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null
     onEvent({ type: 'error', message: response.status === 401 ? 'ログインが切れました。ページを読み込み直して、もう一度ログインしてください。' : (body?.error ?? '送信できませんでした。やり直してください。') })

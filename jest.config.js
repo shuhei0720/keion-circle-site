@@ -28,6 +28,7 @@ const customJestConfig = {
     // 単体テストで守る対象（純粋関数と、外部に依存しない部品）。
     // service・repository・画面は、結合テストと E2E で確かめる
     'src/features/**/*.logic.ts',
+    'src/features/assistant/assistant.files.ts',
     'src/features/media/upload/part-assembler.ts',
     'src/features/media/upload/part-uploader.ts',
     'src/features/media/upload/video-plan.ts',

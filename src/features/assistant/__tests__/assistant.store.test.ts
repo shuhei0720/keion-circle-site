@@ -1,16 +1,16 @@
 import { handOverAsk, takeAsk } from '../assistant.client'
 import { clearChats, createChatStore, getChatStore } from '../assistant.store'
-import type { AssistantEvent, AssistantRequest, HistoryMessage } from '../assistant.types'
+import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from '../assistant.types'
 
 // 通信だけを代役にする。保存（sessionStorage）と、進行の仕組みは本物を使う
-type Sent = { history: HistoryMessage[]; request: AssistantRequest; emit: (event: AssistantEvent) => void; finish: () => void; fail: () => void; signal: AbortSignal }
+type Sent = { history: HistoryMessage[]; files: ChatFile[]; request: AssistantRequest; emit: (event: AssistantEvent) => void; finish: () => void; fail: () => void; signal: AbortSignal }
 const mockSent: Sent[] = []
 jest.mock('../assistant.client', () => ({
   ...jest.requireActual('../assistant.client'),
-  sendRequest: (history: HistoryMessage[], request: AssistantRequest, signal: AbortSignal, emit: (event: AssistantEvent) => void) =>
+  sendRequest: ({ history, files }: { history: HistoryMessage[]; files: ChatFile[] }, request: AssistantRequest, signal: AbortSignal, emit: (event: AssistantEvent) => void) =>
     new Promise<void>((resolve, reject) => {
       signal.addEventListener('abort', () => reject(new Error('aborted')))
-      mockSent.push({ history, request, emit, signal, finish: resolve, fail: () => reject(new Error('lost')) })
+      mockSent.push({ history, files, request, emit, signal, finish: resolve, fail: () => reject(new Error('lost')) })
     }),
 }))
 
@@ -106,6 +106,99 @@ it('別の人がログインしたら、前の人の会話を捨てる', () => {
   expect(texts(getChatStore('u2'))).toEqual([])
   expect(mockSent[0].signal.aborted).toBe(true)
   expect(JSON.stringify({ ...sessionStorage })).not.toContain('ひみつ')
+})
+
+describe('写真と動画', () => {
+  const photo = (n: number) => ({ kind: 'photo' as const, url: `https://img.example/${n}.jpg`, name: `IMG_${n}.jpg` })
+
+  it('選んだものを、次の頼みに添える。ファイルの名前は送らない。開き直しても残る', async () => {
+    createChatStore('u1').pick(photo(1))
+    const store = createChatStore('u1')
+    store.pick(photo(2))
+    store.pick({ kind: 'video', url: 'https://video.example/1.mp4', name: 'ライブ.mov' })
+    store.unpick(photo(1).url)
+    const sending = store.send({ type: 'message', text: '' })
+    const files = [{ kind: 'photo', url: photo(2).url }, { kind: 'video', url: 'https://video.example/1.mp4' }]
+    expect(mockSent[0].request).toEqual({ type: 'message', text: '', added: 2 })
+    expect(mockSent[0].files).toEqual(files)
+    expect(store.snapshot().chat).toMatchObject({ tray: [], items: [{ kind: 'user', files: '写真1枚・動画1本' }] })
+    mockSent[0].emit(userTurn('<files>'))
+    mockSent[0].finish()
+    await sending
+
+    // 次の頼みでも、前に渡したものを同じ順で送る
+    store.pick(photo(3))
+    void store.send({ type: 'message', text: 'これも' })
+    expect(mockSent[1].files).toEqual([...files, { kind: 'photo', url: photo(3).url }])
+    expect(mockSent[1].request).toMatchObject({ added: 1 })
+  })
+
+  it('受け付けられる前に失敗したら、選んだものも戻す', async () => {
+    const store = createChatStore('u1')
+    store.pick(photo(1))
+    const sending = store.send({ type: 'message', text: '報告を書いて' })
+    store.pick(photo(2))
+    mockSent[0].fail()
+    await sending
+    expect(store.snapshot().chat).toMatchObject({ files: [], tray: [photo(1), photo(2)] })
+  })
+
+  it('「新しい会話」で、送ったものの一覧を返す。答えている途中なら、使われるかもしれないので返さない', async () => {
+    const store = createChatStore('u1')
+    store.pick(photo(1))
+    const sending = store.send({ type: 'message', text: '報告を書いて' })
+    mockSent[0].emit(userTurn('報告を書いて'))
+    mockSent[0].finish()
+    await sending
+    store.pick(photo(2))
+    expect(store.reset()).toEqual([photo(1).url, photo(2).url])
+    expect(store.snapshot().chat).toMatchObject({ files: [], tray: [] })
+
+    store.pick(photo(3))
+    void store.send({ type: 'message', text: '報告を書いて' })
+    expect(store.reset()).toEqual([])
+  })
+
+  it('通信が切れたり中止したりした会話のものは、サーバーが使うかもしれないので、片付けに回さない', async () => {
+    for (const cut of ['fail', 'stop'] as const) {
+      mockSent.length = 0
+      const store = createChatStore('u1')
+      store.pick(photo(1))
+      const sending = store.send({ type: 'message', text: '下書きにして' })
+      mockSent[0].emit(userTurn('下書きにして'))
+      if (cut === 'fail') mockSent[0].fail()
+      else store.stop()
+      await sending
+      // そのあとの頼みが最後まで終わっても、前の分がどうなったかは分からないまま
+      const next = store.send({ type: 'message', text: 'どうなった？' })
+      mockSent[1].emit(userTurn('どうなった？'))
+      mockSent[1].finish()
+      await next
+      store.pick(photo(2))
+      expect(store.unpick(photo(2).url)).toEqual([])
+      expect(store.reset()).toEqual([])
+      // 新しい会話では、また片付けられる
+      store.pick(photo(3))
+      expect(store.unpick(photo(3).url)).toEqual([photo(3).url])
+    }
+  })
+
+  it('受け付けられる前に読み込み直しても、文章と選んだものは残る', async () => {
+    const store = createChatStore('u1')
+    store.pick(photo(1))
+    void store.send({ type: 'message', text: '報告を書いて' })
+    const reopened = createChatStore('u1')
+    expect(reopened.snapshot().chat).toMatchObject({ files: [], tray: [photo(1)], items: [{ kind: 'error' }] })
+    expect(reopened.takeUnsent()).toBe('報告を書いて')
+    expect(reopened.takeUnsent()).toBeNull()
+
+    // 受け付けられたあとなら、頼んだものとして残す
+    void reopened.send({ type: 'message', text: '報告を書いて' })
+    mockSent[1].emit(userTurn('報告を書いて'))
+    const again = createChatStore('u1')
+    expect(again.snapshot().chat).toMatchObject({ files: [{ kind: 'photo', url: photo(1).url }], tray: [] })
+    expect(again.takeUnsent()).toBeNull()
+  })
 })
 
 describe('ホームからの受け渡し', () => {

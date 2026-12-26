@@ -4,6 +4,7 @@ import { ValidationError } from '@/lib/errors'
 import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
 import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, parseHistory, parseRequest, pendingToolUses, toHistoryContent } from './assistant.logic'
+import { buildFilesNote, parseFiles } from './assistant.files'
 import { askModel } from './assistant.model'
 import { runTools } from './assistant.steps'
 import type { AssistantEvent, HistoryMessage } from './assistant.types'
@@ -49,15 +50,16 @@ function keptContent(content: Parameters<typeof toHistoryContent>[0], usesTools:
  * 頼みごとを1回ぶん進める。途中のようすと結果は io.emit で1つずつ知らせる。
  * 会話はサーバーに残さない。画面が預かって、次に頼むときに送り返す。
  */
-export async function runAssistant(actor: Actor, raw: { history: unknown; request: unknown }, now: Date, io: AssistantIo): Promise<void> {
+export async function runAssistant(actor: Actor, raw: { history: unknown; request: unknown; files?: unknown }, now: Date, io: AssistantIo): Promise<void> {
   const request = parseRequest(raw.request)
+  const files = parseFiles(raw.files)
   // 確認の返事と続きは、始めた頼みごとを終わらせるためのもの。会話が長くなっていても受け付ける
   const history = [...parseHistory(raw.history, request.type === 'message' ? MAX_HISTORY_CHARS : MAX_SEND_CHARS)]
   const pending = pendingToolUses(history)
   if (request.type !== 'message' && pending.length === 0 && history.at(-1)?.role !== 'user') throw new ValidationError('続きがありません。新しく入力してください。')
   await assertWithinLimit(actor, now)
 
-  const ctx: ToolContext = { actor, now, defer: io.defer }
+  const ctx: ToolContext = { actor, now, files, defer: io.defer }
   const ask = io.ask ?? askModel
   const tools = toolDefinitions(actor.role)
   const startedAt = Date.now()
@@ -73,7 +75,9 @@ export async function runAssistant(actor: Actor, raw: { history: unknown; reques
       tool_use_id: use.id,
       content: '利用者が確認の枠に答えずに、次のことを頼んだ。この操作は行っていないはずだが、必要なら調べて確かめること',
     }))
-    add({ role: 'user', content: [...skipped, { type: 'text', text: buildContext(actor, now) }, { type: 'text', text: request.text }] })
+    const added = Math.min(request.added ?? 0, files.length)
+    const said = [buildContext(actor, now), ...(added > 0 ? [buildFilesNote(files, added)] : []), ...(request.text ? [request.text] : [])]
+    add({ role: 'user', content: [...skipped, ...said.map((text) => ({ type: 'text' as const, text }))] })
   } else if (pending.length > 0) {
     const results = await runTools(ctx, pending, request, io)
     if (!results) return

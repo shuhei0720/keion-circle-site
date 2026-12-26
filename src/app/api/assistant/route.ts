@@ -22,7 +22,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   // 別のサイトに置かれたフォームからは、この形式では送れない（ログイン中の人の権限で、勝手に頼まれるのを防ぐ）
   if (!request.headers.get('content-type')?.startsWith('application/json')) return NextResponse.json({ error: '送り方が正しくありません' }, { status: 415 })
   const body: unknown = await request.json().catch(() => null)
-  const { history, request: ask } = (typeof body === 'object' && body !== null ? body : {}) as { history?: unknown; request?: unknown }
+  const { history, request: ask, files } = (typeof body === 'object' && body !== null ? body : {}) as { history?: unknown; request?: unknown; files?: unknown }
 
   const deferred: Promise<void>[] = []
   let finish = () => {}
@@ -47,7 +47,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         }
       }
       try {
-        await runAssistant(user, { history, request: ask }, new Date(), {
+        await runAssistant(user, { history, request: ask, files }, new Date(), {
           emit,
           // すぐに始める（会話が終わるのを待つと、その間に止まったときにメールが届かない）。失敗しても、行った操作は成功のままにする
           defer: (name, task) => deferred.push(task().catch((err) => log.error(name, err, { userId: user.id }))),

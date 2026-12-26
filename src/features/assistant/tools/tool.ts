@@ -1,7 +1,7 @@
 // 道具（AI が使える操作）の形と、書くときの小さな補助。
 import { ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
-import type { Confirmation } from '../assistant.types'
+import type { ChatFile, Confirmation } from '../assistant.types'
 
 export type ToolInput = Record<string, unknown>
 
@@ -9,6 +9,8 @@ export type ToolContext = {
   /** 頼んだ人。どの操作も、この人の権限で行う */
   actor: Actor
   now: Date
+  /** 会話の中で選ばれた写真と動画 */
+  files: ChatFile[]
   /** 待たずに進めてよい処理（お知らせメールなど）を預ける */
   defer: (name: string, task: () => Promise<void>) => void
 }
@@ -36,6 +38,8 @@ export type AssistantTool = {
   required?: string[]
   /** 管理者だけに渡す道具。渡さないだけでは守りにならないので、service でも必ず確かめる */
   adminOnly?: boolean
+  /** サイト管理者だけに渡す道具 */
+  siteAdminOnly?: boolean
   /** 画面に出す「いましていること」 */
   status: string
   /** データを書き換えるか（二重に実行しないように守る） */
@@ -89,7 +93,6 @@ export function commentText(input: ToolInput): string {
 }
 
 export const MAIL_WARNING = 'メンバー全員にお知らせメールが届きます'
-export const UNDO_WARNING = '元に戻せません'
 
 // ---------- 入力の形でよく使うもの ----------
 export const KIND_SCHEMA = { type: 'string', enum: ['activity', 'event'], description: 'activity = 活動（練習など）、event = イベント（ライブ・合宿など）' }

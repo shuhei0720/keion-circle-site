@@ -83,6 +83,28 @@ export const SCENES = {
       await wait(1500)
     },
   },
+  'assistant-report': {
+    as: ADMIN,
+    from: () => '/assistant',
+    play: async ({ page, type, tap, show, wait }, { files, past }) => {
+      const text = page.getByLabel('頼みたいこと')
+      const ask = page.getByRole('button', { name: '頼む', exact: true })
+      await type(text, `「${past.title}」の報告を書いて`)
+      await tap(ask, { after: 300 })
+      await page.getByText('当日の様子と、写真・動画をください。').waitFor()
+      await wait(900)
+      const input = page.locator('input[type="file"]')
+      await show(input)
+      await input.setInputFiles(files.slice(0, 2))
+      await wait(1500)
+      await type(text, 'これで公開して')
+      await tap(ask, { after: 300 })
+      await page.getByRole('region', { name: '実行する前の確認' }).waitFor()
+      await wait(1200)
+      await tap(page.getByRole('button', { name: '実行する' }), { after: 1800 })
+      await wait(600)
+    },
+  },
   'poll-decide': {
     as: ADMIN,
     from: ({ poll }) => `/polls/${poll.id}`,

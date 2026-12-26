@@ -6,7 +6,7 @@ import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN } from './users'
 
 export type TempUser = { email: string; name: string }
 
-async function createTempUser(options: { registered: boolean; link?: { kind: 'verify' | 'reset'; token: string } }): Promise<TempUser> {
+async function createTempUser(options: { registered: boolean; role?: 'member' | 'admin'; link?: { kind: 'verify' | 'reset'; token: string } }): Promise<TempUser> {
   const tag = randomBytes(5).toString('hex')
   const email = `e2e-temp-${tag}${E2E_SIGNUP_DOMAIN}`
   const name = `使い捨て${tag}`
@@ -15,7 +15,7 @@ async function createTempUser(options: { registered: boolean; link?: { kind: 've
       data: {
         email,
         name,
-        role: 'member',
+        role: options.role ?? 'member',
         password: options.registered ? await bcrypt.hash(E2E_PASSWORD, 10) : null,
         emailVerified: options.registered ? new Date() : null,
         emailNotifications: false,
@@ -40,8 +40,8 @@ async function createTempUser(options: { registered: boolean; link?: { kind: 've
  * 1人あたりの回数に上限のある操作（日程調整の作成は1日5件まで）を試すときに使う。
  * 固定の利用者で試すと、ブラウザの種類ぶんの実行とやり直しで、上限に当たって落ちる。
  */
-export function createTempMember(): Promise<TempUser> {
-  return createTempUser({ registered: true })
+export function createTempMember(role: 'member' | 'admin' = 'member'): Promise<TempUser> {
+  return createTempUser({ registered: true, role })
 }
 
 /**

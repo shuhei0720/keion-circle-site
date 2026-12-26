@@ -5,7 +5,6 @@ import { KIND_LABEL, instrumentLabel, parseScheduleInput, schedulePath } from '@
 import {
   addScheduleComment,
   createScheduleAsAdmin,
-  deleteScheduleAsAdmin,
   getSchedule,
   notifyScheduleCreated,
   updateScheduleAsAdmin,
@@ -17,7 +16,6 @@ import {
   ID_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
-  UNDO_WARNING,
   assertDateTimes,
   changedRows,
   commentText,
@@ -164,34 +162,6 @@ export const scheduleWriteTools: AssistantTool[] = [
           await updateScheduleAsAdmin(ctx.actor, current.id, raw)
           const path = schedulePath(current.kind, current.id)
           return { result: { ok: true, path }, done: { label: `予定「${next.title}」を変更しました`, href: path } }
-        },
-      }
-    },
-  },
-  {
-    name: 'delete_schedule',
-    description: '予定を削除する（出欠とコメントも消える）。実行の前に、画面で利用者の確認が入る。',
-    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA },
-    required: ['kind', 'id'],
-    adminOnly: true,
-    status: '予定の削除を準備中',
-    writes: true,
-    prepare: async ({ actor }, input) => {
-      const kind = requiredKind(input)
-      const schedule = await getSchedule(actor, kind, requiredText(input, 'id'))
-      return {
-        confirm: {
-          title: '予定を削除する',
-          rows: [
-            { label: '題名', value: schedule.title },
-            { label: '日時', value: dateLabel(schedule.date) },
-            { label: '出欠', value: `${schedule.attendees.length}名が回答` },
-          ],
-          warnings: ['出欠とコメントも消えます', UNDO_WARNING],
-        },
-        run: async () => {
-          await deleteScheduleAsAdmin(actor, kind, schedule.id)
-          return { result: { ok: true }, done: { label: `予定「${schedule.title}」を削除しました`, href: null } }
         },
       }
     },
