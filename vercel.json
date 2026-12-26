@@ -1,7 +1,10 @@
 {
   "buildCommand": "prisma generate && next build",
   "regions": ["hnd1"],
-  "crons": [{ "path": "/api/cron/backup", "schedule": "0 19 * * *" }],
+  "crons": [
+    { "path": "/api/cron/backup", "schedule": "0 19 * * *" },
+    { "path": "/api/cron/reminders", "schedule": "0 9 * * *" }
+  ],
   "functions": {
     "src/app/api/assistant/route.ts": { "supportsCancellation": true }
   }

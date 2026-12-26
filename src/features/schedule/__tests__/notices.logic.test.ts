@@ -1,5 +1,15 @@
 import { parseWallClock } from '@/lib/wallclock'
-import { announcedCancellation, announcedChange, buildAttendanceReminderText, buildScheduleLineText, changeText, headlineText, type ScheduleHeadline } from '../notices.logic'
+import {
+  announcedCancellation,
+  announcedChange,
+  buildAttendanceReminderText,
+  buildScheduleLineText,
+  changeText,
+  headlineText,
+  isReminderHour,
+  needsReminder,
+  type ScheduleHeadline,
+} from '../notices.logic'
 
 // 日本時刻 2027-01-10 12:00
 const NOW = new Date('2027-01-10T03:00:00.000Z')
@@ -75,5 +85,42 @@ describe('文面', () => {
     expect(text).toContain('さくらさん、けんたさん')
     expect(text).toContain('日時: 2027年1月16日(土) 13:00')
     expect(text).toContain('https://example.com/activity-schedules/s1?openExternalBrowser=1')
+  })
+})
+
+describe('自動の催促', () => {
+  // 日本時刻 2027-01-10 18:30
+  const EVENING = new Date('2027-01-10T09:30:00.000Z')
+  const LAST_WEEK = new Date('2027-01-03T03:00:00.000Z')
+  const at = (date: string | null, createdAt = LAST_WEEK) => ({ date: date ? parseWallClock(date) : null, createdAt })
+
+  it.each([
+    ['3日前', '2027-01-13T00:00', false],
+    ['2日前（その日の終わり）', '2027-01-12T23:59', true],
+    ['2日前（その日の始まり）', '2027-01-12T00:00', true],
+    ['前日', '2027-01-11T00:00', true],
+    ['当日のこれから', '2027-01-10T20:00', false],
+    ['過ぎた', '2027-01-09T19:00', false],
+    ['日時が未定', null, false],
+  ])('%s の予定: %s → %s', (_, date, expected) => {
+    expect(needsReminder(at(date), EVENING)).toBe(expected)
+  })
+
+  it('登録した日には送らない。2日前に登録した予定は、次の日に送る。日付は日本時間で数える', () => {
+    expect(needsReminder(at('2027-01-11T19:00', new Date('2027-01-09T03:00:00.000Z')), EVENING)).toBe(true)
+    expect(needsReminder(at('2027-01-11T19:00', new Date('2027-01-10T03:00:00.000Z')), EVENING)).toBe(false)
+    // 日本時刻 1月10日 0:00 と、その1ミリ秒前
+    expect(needsReminder(at('2027-01-12T19:00', new Date('2027-01-09T15:00:00.000Z')), EVENING)).toBe(false)
+    expect(needsReminder(at('2027-01-12T19:00', new Date('2027-01-09T14:59:59.999Z')), EVENING)).toBe(true)
+  })
+
+  it.each([
+    ['17:59', '2027-01-10T08:59:59.999Z', false],
+    ['18:00', '2027-01-10T09:00:00.000Z', true],
+    ['20:59', '2027-01-10T11:59:59.999Z', true],
+    ['21:00', '2027-01-10T12:00:00.000Z', false],
+    ['次の日の3時', '2027-01-10T18:00:00.000Z', false],
+  ])('日本時間の %s に送ってよいか', (_, now, expected) => {
+    expect(isReminderHour(new Date(now))).toBe(expected)
   })
 })

@@ -126,12 +126,12 @@ export async function updateAvatarUrl(id: string, avatarUrl: string | null): Pro
 }
 
 /** お知らせメールの宛先（通知が ON で、メール確認済みの人） */
-export async function findNotificationRecipients(excludeUserId?: string): Promise<{ email: string; name: string | null }[]> {
+export async function findNotificationRecipients(excludeUserId?: string): Promise<{ id: string; email: string; name: string | null }[]> {
   const rows = await prisma.user.findMany({
     where: { emailNotifications: true, emailVerified: { not: null }, email: { not: null }, ...(excludeUserId ? { id: { not: excludeUserId } } : {}) },
-    select: { email: true, name: true },
+    select: { id: true, email: true, name: true },
   })
-  return rows.filter((row): row is { email: string; name: string | null } => row.email !== null)
+  return rows.filter((row): row is { id: string; email: string; name: string | null } => row.email !== null)
 }
 
 /** サイトの運用に関わる知らせ（バックアップの失敗など）の宛先。お知らせメールを止めている人には送らない */

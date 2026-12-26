@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
-import { formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
+import { daysUntil, formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
@@ -11,7 +11,7 @@ import { ShareButtons } from '@/components/ShareButtons'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
-import { buildAttendanceReminderText, buildScheduleLineText } from '../notices.logic'
+import { buildAttendanceReminderText, buildScheduleLineText, REMIND_DAYS_BEFORE } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
 import { AttendanceButtons } from './AttendanceButtons'
@@ -161,6 +161,9 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
               copyLabel="催促の文面をコピー"
             />
           </div>
+        )}
+        {unanswered.length > 0 && schedule.date && daysUntil(schedule.date, now) > REMIND_DAYS_BEFORE && (
+          <p className="meta">未回答の人には、{REMIND_DAYS_BEFORE}日前の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>
         )}
       </section>
 

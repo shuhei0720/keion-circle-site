@@ -191,6 +191,20 @@ export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promi
   return { ...rest, location: locationName }
 }
 
+export type ScheduleAnswers = { kind: ScheduleKind; id: string; title: string; date: Date | null; location: string | null; createdAt: Date; answeredUserIds: string[] }
+
+/** 期間内の予定と、出欠を答えた人（未定・不参加も含む）の ID。日付の近い順 */
+export async function findScheduleAnswers(range: Required<DateRange>): Promise<ScheduleAnswers[]> {
+  const where = { date: { gte: range.from, lt: range.before } }
+  const select = { id: true, title: true, date: true, createdAt: true, participants: { select: { userId: true } } }
+  const activities = await prisma.activitySchedule.findMany({ where, select: { ...select, location: true } })
+  const events = await prisma.event.findMany({ where, select: { ...select, locationName: true } })
+  return [
+    ...activities.map(({ participants, ...row }) => ({ ...row, kind: 'activity' as const, answeredUserIds: participants.map((p) => p.userId) })),
+    ...events.map(({ participants, locationName, ...row }) => ({ ...row, kind: 'event' as const, location: locationName, answeredUserIds: participants.map((p) => p.userId) })),
+  ].sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0))
+}
+
 /** 予定の日時だけを取り出す。予定が無ければ null */
 export async function findScheduleDate(kind: ScheduleKind, id: string): Promise<{ date: Date | null } | null> {
   return kind === 'activity'
