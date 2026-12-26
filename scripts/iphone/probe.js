@@ -30,6 +30,7 @@ for (const [index, options] of CASES.entries()) {
   try {
     await phone.web()
     await phone.go(`http://localhost:3999/${index}`)
+    await phone.until(`location.pathname === "/${index}" && document.readyState === "complete"`, 120_000)
     await pickFromLibrary(phone, '#pick', options)
     const got = await phone.until('window.got.length > 0 && window.got', 60_000)
     console.log(name, JSON.stringify(got))

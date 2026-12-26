@@ -103,14 +103,17 @@ export async function openSafari(udid, out) {
     label: (id) => get(`/element/${id}/attribute/label`),
     rect: (id) => get(`/element/${id}/rect`),
     tap: (id) => post(`/element/${id}/click`),
+    /** 画面の中の部品。出てくるまで待つ */
+    async element(css) {
+      await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
+      return (await post('/element', { using: 'css selector', value: css }))[ELEMENT]
+    },
     /** 画面の中の部品を、指で押す */
     async tapWeb(css) {
-      const element = await post('/element', { using: 'css selector', value: css })
-      await post(`/element/${element[ELEMENT]}/click`)
+      await post(`/element/${await phone.element(css)}/click`)
     },
     async typeWeb(css, text) {
-      const element = await post('/element', { using: 'css selector', value: css })
-      await post(`/element/${element[ELEMENT]}/value`, { text })
+      await post(`/element/${await phone.element(css)}/value`, { text })
     },
     /** 画面の写真を残す。source を付けると、部品の一覧も残す */
     async shot(name, { source = false } = {}) {

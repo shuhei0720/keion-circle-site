@@ -28,8 +28,11 @@ async function check(name, run) {
 async function open(path) {
   await phone.web()
   await phone.go(SITE + path)
-  await phone.until('document.readyState === "complete"')
-  // 画面の部品が動きだすのを待つ
+  // 遅い Mac では、前の画面のまま次へ進んでしまうことがある。移ったことと、画面の部品が動きだしたこと（React の印が付く）を待つ
+  await phone.until(
+    `location.pathname === ${JSON.stringify(path)} && document.readyState === "complete" && [...document.querySelectorAll("main *")].some((node) => Object.keys(node).some((key) => key.startsWith("__reactProps")))`,
+    120_000
+  )
   await wait(2000)
 }
 
