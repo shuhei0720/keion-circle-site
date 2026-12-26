@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { VideoUploadProgress } from '../upload/video-upload'
 import { useStayAwake } from './useStayAwake'
 import { VideoProgress } from './VideoProgress'
@@ -44,14 +44,6 @@ type Props = {
   onDiscard?: (url: string) => void
 }
 
-/** iPhone・iPad か。サーバーでは分からないので、画面が動きはじめてから決まる */
-const useAppleMobile = () =>
-  useSyncExternalStore(
-    () => () => undefined,
-    () => /iPhone|iPad/.test(navigator.userAgent),
-    () => false
-  )
-
 /** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
 export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
@@ -61,7 +53,6 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
   const running = useRef(false)
   const controllers = useRef(new Map<number, AbortController>())
   const nextId = useRef(1)
-  const appleMobile = useAppleMobile()
 
   const busy = items.some((item) => item.state === 'waiting' || item.state === 'working')
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
@@ -176,14 +167,6 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
               addFiles(files, destination)
             }}
           />
-          {/* 「写真」から選んだ動画は、サイトに渡す前に iPhone が変換する。サイトからは止められない */}
-          {appleMobile && (
-            <p className="meta">
-              「写真」から選ぶと、送る前に iPhone が動画を変換します。長い動画は時間がかかります。
-              <br />
-              先に「ファイル」に保存して、そこから選ぶと待ち時間を減らせます。
-            </p>
-          )}
         </>
       )}
       {busy && (
