@@ -160,10 +160,11 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   await member.goto(page.url())
   const like = member.getByRole('button', { name: /いいね/ })
   await expect(like).toHaveAttribute('aria-pressed', 'false')
+  // 次は、保存が終わってから（印は、返事を待たずに変わる）
+  const saved = member.waitForResponse((response) => response.request().method() === 'POST')
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'true')
-  // 保存が終わってから読み込み直す
-  await member.waitForLoadState('networkidle')
+  expect(await (await saved).finished()).toBeNull()
 
   // 圏外で押したら、元に戻して知らせる。エラー画面に変わらず、書きかけのコメントも残る
   await member.getByLabel('コメント', { exact: false }).first().fill('書きかけの文章')

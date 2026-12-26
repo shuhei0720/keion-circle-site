@@ -173,16 +173,44 @@ await check('アイコンの写真を変える', async () => {
   await phone.shot('avatar')
 })
 
+await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {
+  await open('/polls/new')
+  await phone.typeWeb('#poll-title', 'iPhone の試し')
+  await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
+  const count = () => phone.run('return document.querySelectorAll(".candidates-list li").length')
+  const saturdays = await count()
+  for (let i = 0; i < 3; i++) await phone.tapWeb('.day-picker .day:not(:disabled)[aria-pressed="false"]')
+  await phone.shot('poll-new')
+  const { total, scale, wrapped } = await phone.run(`
+    const rows = [...document.querySelectorAll('.candidates-list li')]
+    // 時刻の欄とボタンが、1行に収まっているか
+    const wrapped = rows.filter((row) => row.lastElementChild.getBoundingClientRect().top > row.firstElementChild.getBoundingClientRect().bottom).length
+    return { total: rows.length, scale: visualViewport.scale, wrapped }`)
+  const place = `土曜 ${saturdays}件、合わせて ${total}件、拡大 ${scale}倍、折り返した行 ${wrapped}`
+  if (saturdays < 1 || total !== saturdays + 3 || scale !== 1) throw new Error(place)
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('/^\\/polls\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(2000)
+  await phone.shot('poll')
+  await phone.tapWeb('.choose-all button')
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('document.querySelector("main [role=status]")?.innerText.includes("保存しました")', 60_000)
+  await phone.tapWeb('.tally-day')
+  await wait(1000)
+  await phone.shot('poll-answered')
+  return place
+})
+
 await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
   await open('/activity-schedules/new')
   await phone.typeWeb('#schedule-title', 'iPhone の試し\n')
   await wait(3000)
   if ((await phone.run('return location.pathname')) !== '/activity-schedules/new') throw new Error('キーボードの改行で、フォームが送られた')
-  // 日時の欄は、開いて「✓」で閉じるだけで今の時刻が入る（閉じるボタンの名前は、キーボードと同じ）
+  // 日時の欄は、開いて閉じるだけで今の時刻が入る
   await phone.tapWeb('#schedule-date')
   await wait(2000)
   await phone.shot('schedule-date', { source: true })
-  await phone.closeKeyboard()
+  await phone.tapWeb('#schedule-title')
   const date = await phone.until('document.querySelector("#schedule-date").value')
   // 始まった予定には、カレンダーのリンクが出ない。1年先にする
   await phone.run(`

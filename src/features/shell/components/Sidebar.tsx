@@ -42,13 +42,13 @@ export async function Sidebar({ user }: { user: Actor | null }) {
           <h2>管理メニュー</h2>
           <ul className="side-links">
             <li>
-              <Link href="/posts/new">活動報告を書く</Link>
-            </li>
-            <li>
               <Link href="/activity-schedules/new">活動の予定を登録する</Link>
             </li>
             <li>
               <Link href="/events/new">イベントを登録する</Link>
+            </li>
+            <li>
+              <Link href="/posts/new">活動報告を書く</Link>
             </li>
             <li>
               <Link href="/posts/drafts">下書きの一覧</Link>

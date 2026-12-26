@@ -1,0 +1,231 @@
+/* 日程調整 */
+
+@layer components {
+  /* ---------- 候補の日時を選ぶ ---------- */
+  /* 続けて押したときに、画面が拡大されないようにする */
+  .candidates button {
+    touch-action: manipulation;
+  }
+
+  .candidates-time {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 10px;
+  }
+
+  .candidates input[type="time"] {
+    width: auto;
+    min-width: 88px;
+  }
+
+  .day-picker {
+    max-width: 420px;
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    padding: 8px;
+  }
+
+  .day-picker-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .day-picker-head .btn {
+    min-width: 44px;
+    min-height: 40px;
+    font-size: 18px;
+  }
+
+  .day-picker-week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 3px;
+    margin-top: 3px;
+  }
+
+  .day-picker-month {
+    margin: 10px 0 0;
+    text-align: center;
+    font-size: 13px;
+    font-weight: bold;
+  }
+
+  .day-picker-week button {
+    position: relative;
+    min-height: 44px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  /* 曜日も押せることが分かるように、ボタンの形にする */
+  .day-picker-week button:not(.day) {
+    min-height: 34px;
+    border-color: var(--rule-soft);
+    background: var(--shade);
+    font-size: 13px;
+  }
+
+  .day-picker-week .sun {
+    color: var(--sun);
+  }
+
+  .day-picker-week .sat {
+    color: var(--sat);
+  }
+
+  .day-picker-week .today {
+    background: var(--today-bg);
+  }
+
+  .day-picker-week button:hover:not(:disabled) {
+    border-color: var(--btn-rule);
+  }
+
+  .day-picker-week button:disabled {
+    color: var(--disabled-ink);
+    cursor: default;
+  }
+
+  .day-picker-week button[aria-pressed="true"] {
+    border-color: var(--primary-rule);
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  /* 予定のある日の印 */
+  .day-mark {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin-left: -3px;
+    border-radius: 50%;
+    background: currentcolor;
+  }
+
+  .day-mark-sample {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin: 0 2px 2px 0;
+    border-radius: 50%;
+    background: currentcolor;
+  }
+
+  .candidates-count {
+    margin: 14px 0 4px;
+  }
+
+  .candidates-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    border-top: 1px solid var(--rule-soft);
+    padding: 6px 0;
+  }
+
+  .candidates-list .btn {
+    min-height: 38px;
+    padding: 3px 9px;
+  }
+
+  .candidates-list .meta {
+    flex-basis: 100%;
+  }
+
+  .candidates-day {
+    min-width: 90px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .candidates-lost {
+    margin: 10px 0 0;
+  }
+
+  .candidates-lost .linklike {
+    padding: 6px 4px;
+  }
+  /* ---------- 回答と集計 ---------- */
+  .choose-all {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .choose-all .btn {
+    min-width: 72px;
+    min-height: 38px;
+  }
+
+  /* 日付を押すと、だれがどう答えたかを出す */
+  .tally-day {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: bold;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .tally-day::before {
+    content: "";
+    border: 5px solid transparent;
+    border-left-color: var(--accent);
+    margin-right: -4px;
+  }
+
+  .tally-day[aria-expanded="true"]::before {
+    border-left-color: transparent;
+    border-top-color: var(--accent);
+    margin: 5px 0 0;
+  }
+
+  .tally-names p + p {
+    margin-top: 2px;
+  }
+
+  /* 横に送っても、だれの回答かが分かるように、名前の列を残す */
+  .keep-name {
+    overflow: clip;
+  }
+
+  .keep-name th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--nav-bg);
+  }
+
+  /* 作った直後に、メンバーへ知らせる欄 */
+  .share-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  /* パソコン版の LINE では「送る相手を選ぶ」画面が開かないので、指で触る端末にだけ出す */
+  @media (hover: hover) and (pointer: fine) {
+    .send-line {
+      display: none;
+    }
+  }
+}
