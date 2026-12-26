@@ -103,6 +103,25 @@ export async function openSafari(udid, out) {
     label: (id) => get(`/element/${id}/attribute/label`),
     rect: (id) => get(`/element/${id}/rect`),
     tap: (id) => post(`/element/${id}/click`),
+    /** native の画面の座標に、指を置いて離す */
+    press: (x, y, duration) =>
+      post('/actions', {
+        actions: [
+          {
+            type: 'pointer',
+            id: 'finger',
+            parameters: { pointerType: 'touch' },
+            actions: [
+              { type: 'pointerMove', duration: 0, x, y },
+              { type: 'pointerDown', button: 0 },
+              { type: 'pause', duration },
+              { type: 'pointerUp', button: 0 },
+            ],
+          },
+        ],
+      }),
+    /** native の画面の座標を、軽く押す */
+    tapAt: (x, y) => post('/execute/sync', { script: 'mobile: tap', args: [{ x, y }] }),
     /** 画面の中の部品。出てくるまで待つ */
     async element(css) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)

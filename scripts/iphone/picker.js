@@ -23,6 +23,17 @@ async function untilGone(phone, predicate, seconds) {
   return false
 }
 
+/**
+ * 写真のマスの押し方。マスは「見えない部品」として登録されていて、部品を押す頼み（click）はほとんど効かないので、座標で押す。
+ * 効いたものを、次から先に使う
+ */
+const TOUCHES = [
+  { name: '指を0.1秒置く', run: (phone, x, y) => phone.press(x, y, 100) },
+  { name: '座標を軽く押す', run: (phone, x, y) => phone.tapAt(x, y) },
+  { name: '指を0.05秒置く', run: (phone, x, y) => phone.press(x, y, 50) },
+  { name: '部品を押す', run: (phone, _x, _y, id) => phone.tap(id) },
+]
+
 /** いま選んでいる数 */
 async function pickedCount(phone) {
   const [label] = await phone.find(COUNT, { timeout: 0 })
@@ -60,16 +71,23 @@ async function openPicker(phone, css) {
 export async function pickFromLibrary(phone, css, { name, kinds = ['Photo'], count = 1, single = false }) {
   await openPicker(phone, css)
   for (let i = 0; i < count; i++) {
+    // 1枚の欄では、選んだとたんに閉じる
+    const isPicked = async () => (await pickedCount(phone)) === i + 1 || (single && !(await isShown(phone, CLOSE)))
     let done = false
-    for (let retry = 0; retry < 3 && !done; retry++) {
+    for (const touch of [...TOUCHES]) {
       const list = await phone.find(items(kinds), { timeout: 30_000 })
       if (list.length <= i) throw new Error(`選べるものが ${list.length} 個しか無い`)
-      await phone.tap(list[i])
-      // もう一度押すと外れるので、数が増えるのをよく待つ。1枚の欄では、選んだとたんに閉じる
-      for (let second = 0; second < 15 && !done; second++) {
-        done = (await pickedCount(phone)) === i + 1 || (single && !(await isShown(phone, CLOSE)))
+      const { x, y, width, height } = await phone.rect(list[i])
+      await touch.run(phone, Math.round(x + width / 2), Math.round(y + height / 2), list[i]).catch((error) => console.log(`  ${touch.name}: ${error.message}`))
+      // もう一度押すと外れるので、数が増えるのをよく待つ
+      for (let retry = 0; retry < 8 && !done; retry++) {
+        done = await isPicked()
         if (!done) await wait(1000)
       }
+      console.log(`  ${i + 1}個目 ${touch.name}: ${done ? '選べた' : '効かない'}`)
+      if (!done) continue
+      TOUCHES.sort((a, b) => Number(b === touch) - Number(a === touch))
+      break
     }
     if (!done) throw new Error(`${i + 1}個目を選べない`)
   }
