@@ -1,15 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { decidePollAction } from '../polls.actions'
 
 type Props = {
+  action: FormAction
   pollId: string
   /** この画面を開いたときの版 */
   version: string
@@ -21,8 +21,8 @@ type Props = {
 }
 
 /** 日程を確定するフォーム。日時を選び、題名と場所を確かめてから作る */
-export function DecideForm({ pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
-  const [state, form] = useFormAction(decidePollAction.bind(null, pollId), EMPTY_FORM_STATE)
+export function DecideForm({ action, pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
+  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />

@@ -31,6 +31,19 @@ const eslintConfig = defineConfig([
       quotes: ["error", "single", { avoidEscape: true }],
     },
   },
+  // 描くたびに .bind() し直した Server Action を渡すと、画面の準備の前に押されたときに、サーバーでの描画が終わらなくなる（src/lib/form-state.ts の FormAction）
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.name=/^use(FormAction|ActionState)$/] > CallExpression[callee.property.name='bind']",
+          message: "Server Action への .bind() は、フォームの部品に渡す側（サーバー側の部品）で行ってください",
+        },
+      ],
+    },
+  },
   // Allow 'any' type in test files
   {
     files: ["**/__tests__/**", "**/*.test.*", "**/*.spec.*"],

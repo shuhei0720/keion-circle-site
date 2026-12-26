@@ -1,12 +1,12 @@
 'use client'
 
-import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { FormError } from './FormError'
 import { SubmitButton } from './SubmitButton'
 import { useFormAction } from './useFormAction'
 
 /** コメントの入力欄（活動報告・予定で共通） */
-export function CommentForm({ action }: { action: (prev: FormState, formData: FormData) => Promise<FormState> }) {
+export function CommentForm({ action }: { action: FormAction }) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
     <form {...form} style={{ marginTop: 10 }}>

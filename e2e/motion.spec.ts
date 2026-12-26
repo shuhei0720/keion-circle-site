@@ -222,3 +222,32 @@ test('画面の準備が終わる前に押した「いいね」と出欠も、�
   await like.click()
   await expect(like).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
 })
+
+test('画面の準備が終わる前に「削除」を押しても、確認なしでは消えない', async ({ page }) => {
+  await loginAsAdminRole(page)
+  await page.goto('/activity-schedules/new')
+  await page.getByLabel('題名').fill(uniqueTitle('準備の前に消す'))
+  await page.getByLabel('日時').fill('2031-06-14T19:00')
+  await page.getByRole('button', { name: '登録する' }).click()
+  await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
+
+  await page.route('**/_next/static/chunks/**/*.js', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  const asked: string[] = []
+  page.on('dialog', (dialog) => {
+    asked.push(dialog.message())
+    void dialog.accept()
+  })
+  await page.goto(page.url(), { waitUntil: 'commit' })
+  const remove = page.getByRole('button', { name: 'この予定を削除' })
+  await remove.click()
+  // 押した分がためてあれば、準備ができたときに送られる。操作は押した順に送られるので、あとから押した出欠が済むまで待って確かめる
+  await page.getByRole('main').getByRole('button', { name: '○ 参加' }).first().click()
+  await expect(page.locator('table').filter({ hasText: '未回答' })).toContainText('○ 参加（1）', { timeout: 15_000 })
+  expect(asked).toEqual([])
+  await remove.click()
+  await page.waitForURL(/\/schedule$/)
+  expect(asked).toHaveLength(1)
+})

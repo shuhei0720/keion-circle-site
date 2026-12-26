@@ -9,6 +9,7 @@ import { VideoMover } from '@/features/posts/components/VideoMover'
 import { YouTubeVideoList } from '@/features/posts/components/YouTubeVideoList'
 import { listMovableVideos } from '@/features/posts/post-video-move.service'
 import { listPostVideosToLighten, listYouTubeVideos } from '@/features/posts/post-videos.service'
+import { deleteMovedOriginalsAction } from '@/features/posts/posts.actions'
 import { YouTubeConnection } from '@/features/youtube/components/YouTubeConnection'
 import { connectMessage, isTrouble } from '@/features/youtube/youtube.logic'
 import { youtubeRedirectUri } from '@/features/youtube/youtube-connection.service'
@@ -60,7 +61,7 @@ export default async function PostVideosPage({ searchParams }: Props) {
           {kept > 0 && <p className="note-error">移しても使えなかった動画が{kept}本あります。報告は元の動画のままです。理由は下の一覧に出ています。</p>}
           {/* 最後の1本を移して一覧が空になっても、結果を見せ続けるため、いつも同じ場所に置く */}
           <VideoMover videos={movable.map(({ postDate, ...video }) => ({ ...video, dateText: formatInstant(postDate, 'date') }))} waiting={waiting} recheck={broken > 0} />
-          {switched.length > 0 && <DeleteOriginals ids={switched} />}
+          {switched.length > 0 && <DeleteOriginals action={deleteMovedOriginalsAction.bind(null, switched)} count={switched.length} />}
           <h2 className="section-title">YouTube の動画（{videos.length}本）</h2>
         </>
       )}

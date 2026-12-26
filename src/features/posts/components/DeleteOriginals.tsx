@@ -3,13 +3,11 @@
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { EMPTY_FORM_STATE } from '@/lib/form-state'
-import { deleteMovedOriginalsAction } from '../posts.actions'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 
 /** YouTube へ移したあとに残っている元の動画を、サイトの保存先から消すボタン */
-export function DeleteOriginals({ ids }: { ids: string[] }) {
-  const count = ids.length
-  const [state, form] = useFormAction(deleteMovedOriginalsAction.bind(null, ids), EMPTY_FORM_STATE)
+export function DeleteOriginals({ action, count }: { action: FormAction; count: number }) {
+  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
     <form {...form}>
       <p>

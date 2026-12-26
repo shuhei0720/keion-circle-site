@@ -4,6 +4,9 @@ import { requireUser } from '@/lib/session'
 import { AvatarPicker } from '@/features/members/components/AvatarPicker'
 import { ProfileForm } from '@/features/members/components/ProfileForm'
 import { getOwnProfile } from '@/features/members/members.service'
+import { getCalendarUrl } from '@/features/schedule/calendar.service'
+import { CalendarSubscribe } from '@/features/schedule/components/CalendarSubscribe'
+import { renewCalendarUrlAction } from '@/features/schedule/schedule.actions'
 import { SignOutButton } from '@/features/shell/components/SignOutButton'
 
 export const metadata: Metadata = { title: 'マイページ' }
@@ -11,6 +14,7 @@ export const metadata: Metadata = { title: 'マイページ' }
 export default async function ProfilePage() {
   const user = await requireUser('/profile')
   const profile = await getOwnProfile(user)
+  const calendarUrl = await getCalendarUrl(user)
   return (
     <>
       <h1 className="page-title">マイページ</h1>
@@ -23,6 +27,8 @@ export default async function ProfilePage() {
 
       <h2 className="section-title">プロフィール</h2>
       <ProfileForm profile={profile} />
+
+      <CalendarSubscribe url={calendarUrl} renewAction={renewCalendarUrlAction} />
 
       <SignOutButton />
     </>

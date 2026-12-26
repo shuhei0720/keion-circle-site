@@ -72,6 +72,16 @@ test.describe('日程調整', () => {
     await page.getByRole('link', { name: `${dayLabel(17)} 19:00 に決める` }).click()
     await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
     await expect(page.getByLabel('題名')).toHaveValue(title)
+    // 画面を動かすプログラムが届く前に押しても、返事が来る（開いたあとに更新されたので、断られる）
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
+    const early = await slow.newPage()
+    await early.goto(page.url())
+    await withDatabase((prisma) => prisma.poll.update({ where: { id: pollUrl.split('/').at(-1) }, data: { updatedAt: new Date() } }))
+    await early.getByRole('button', { name: 'この日程に決める' }).click()
+    await expect(early.getByRole('alert').filter({ hasText: '更新されました' })).toBeVisible()
+    await slow.close()
+
+    await page.reload()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
 
     // 予定ができ、回答が出欠として入っている

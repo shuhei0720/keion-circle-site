@@ -65,6 +65,7 @@ model User {
   updatedAt            DateTime              @updatedAt
   Poll                 Poll[]
   PollResponse         PollResponse[]
+  calendarFeed         CalendarFeed?
 }
 
 // identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
@@ -327,4 +328,12 @@ model YouTubeVideo {
   sourceUrl   String?  @unique // サイトの保存先から移した動画の、元の URL。元の動画を消したら null
   createdById String?
   createdAt   DateTime @default(now())
+}
+
+// カレンダーアプリに登録する、1人ずつの URL。token を知っている人は、ログインなしで予定の題名・日時・場所を読める
+model CalendarFeed {
+  userId    String   @id
+  token     String   @unique
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

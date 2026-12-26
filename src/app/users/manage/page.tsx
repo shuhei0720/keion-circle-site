@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { isSiteAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { UserManageRow } from '@/features/members/components/UserManageRow'
+import { changeNotificationsAction, changeRoleAction, removeUserAction } from '@/features/members/members.actions'
 import { listUsersForAdmin } from '@/features/members/members.service'
 
 export const metadata: Metadata = { title: 'メンバーの管理' }
@@ -28,7 +29,16 @@ export default async function UserManagePage() {
       </p>
       <ul className="line-list">
         {users.map((row) => (
-          <UserManageRow key={row.id} user={row} isSelf={row.id === user.id} />
+          <UserManageRow
+            key={row.id}
+            user={row}
+            isSelf={row.id === user.id}
+            actions={{
+              changeRole: changeRoleAction.bind(null, row.id),
+              changeNotifications: changeNotificationsAction.bind(null, row.id, !row.emailNotifications),
+              remove: removeUserAction.bind(null, row.id),
+            }}
+          />
         ))}
       </ul>
       <p style={{ marginTop: 20 }}>

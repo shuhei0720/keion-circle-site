@@ -1,5 +1,6 @@
 // iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
+import net from 'node:net'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -171,6 +172,67 @@ await check('アイコンの写真を変える', async () => {
   await pickFromLibrary(phone, { text: '写真を選ぶ' }, { name: 'avatar', single: true })
   await phone.until('document.querySelector("img.avatar[width=\\"72\\"]")', 60_000)
   await phone.shot('avatar')
+})
+
+/** 押したリンクから、カレンダーの登録の確認が出るまで進める。出ている文字を返す */
+async function openSubscribe(css, name) {
+  await phone.tapWeb(css)
+  // Safari の「開きますか」のあとに、カレンダーの登録の確認が出る
+  await pressIfShown(['Open', 'Allow', '開く', '許可'], 5000)
+  await wait(3000)
+  await phone.shot(name, { source: true })
+  await phone.native()
+  const found = await phone.find("label CONTAINS[c] 'subscri' OR label CONTAINS '照会'", { timeout: 15_000 })
+  return [...new Set(await Promise.all(found.slice(0, 8).map(phone.label)))].join(' / ')
+}
+
+await check('マイページから、予定をカレンダーに登録する確認が出る', async () => {
+  await open('/profile')
+  try {
+    const labels = await openSubscribe('a[href^="webcal:"]', 'calendar')
+    if (!labels) throw new Error('登録の確認が出ない')
+    return labels.slice(0, 200)
+  } finally {
+    await pressIfShown(['Cancel', 'キャンセル'], 2000).catch(() => {})
+    await phone.backToSafari()
+  }
+})
+
+// URL を知っている人は予定を読めるので、iPhone がはじめの通信から暗号化するかを確かめる（通信の1バイト目が 0x16 なら暗号化）
+await check('カレンダーの登録は、暗号化した通信から始まる', async () => {
+  const seen = []
+  // webcal の通信。平文でやり直していないかも見るため、1回目だけでなく全部を残す
+  const webcal = []
+  let scheme = ''
+  const server = net.createServer((socket) => {
+    socket.on('error', () => {})
+    socket.once('data', (data) => {
+      const encrypted = data[0] === 0x16
+      seen.push(`${scheme} ${encrypted ? '暗号化' : data.toString('latin1').split('\r\n')[0].slice(0, 40)}`)
+      if (scheme === 'webcal') webcal.push(encrypted)
+      socket.destroy()
+    })
+  })
+  // 空いている番号を使う
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, resolve))
+  const { port } = server.address()
+  try {
+    for (scheme of ['webcal', 'webcals']) {
+      await open('/profile')
+      await phone.run(`document.querySelector('main').insertAdjacentHTML('afterbegin', '<a id="try-calendar" href="${scheme}://localhost:${port}/try.ics">試し</a>')`)
+      const labels = await openSubscribe('#try-calendar', scheme).catch((error) => error.message)
+      seen.push(`${scheme} の確認: ${labels.slice(0, 80) || '出ない'}`)
+      await pressIfShown(['Subscribe', '照会'], 3000).catch(() => {})
+      await wait(8000)
+      await phone.shot(`${scheme}-after`, { source: true })
+      await pressIfShown(['Cancel', 'OK', 'キャンセル'], 2000).catch(() => {})
+      await phone.backToSafari()
+    }
+  } finally {
+    server.close()
+  }
+  if (webcal.length === 0 || webcal.includes(false)) throw new Error(seen.join(' / '))
+  return seen.join(' / ')
 })
 
 await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {

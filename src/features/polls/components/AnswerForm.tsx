@@ -1,6 +1,6 @@
 'use client'
 
-import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { formatWallClock } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -10,7 +10,7 @@ import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
 import type { AnswerValue, PollOptionRef } from '../polls.types'
 
 type Props = {
-  action: (prev: FormState, formData: FormData) => Promise<FormState>
+  action: FormAction
   options: PollOptionRef[]
   /** いまの自分の回答。未回答なら空 */
   current: Record<string, AnswerValue>

@@ -83,6 +83,13 @@ export async function openSafari(udid, out) {
     async native() {
       await post('/context', { name: 'NATIVE_APP' })
     },
+    /** 別のアプリ（カレンダーなど）が前に出ていたら、Safari に戻す */
+    async backToSafari() {
+      await phone.native()
+      await post('/execute/sync', { script: 'mobile: activateApp', args: [{ bundleId: 'com.apple.mobilesafari' }] })
+      await wait(2000)
+      await phone.web()
+    },
     async web() {
       for (let i = 0; i < 20; i++) {
         const name = (await get('/contexts')).filter((context) => context.startsWith('WEBVIEW')).at(-1)
@@ -201,6 +208,16 @@ export async function openSafari(udid, out) {
       fs.writeFileSync(`${file}.xml`, await get('/source'))
     },
     close: () => send('DELETE', base),
+  }
+  // 起動した直後は、画面の中への問いかけに答えないことがある。1つめの試しが巻き込まれないように、答えてから渡す
+  for (let i = 0; i < 3; i++) {
+    try {
+      await phone.web()
+      await phone.run('return 1')
+      break
+    } catch (error) {
+      console.log(`Safari の返事を待つ: ${error.message}`)
+    }
   }
   return phone
 }

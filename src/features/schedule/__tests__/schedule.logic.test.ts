@@ -1,6 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import {
+  buildCalendarFeed,
   buildIcs,
   buildScheduleCopyText,
   countAttendance,
@@ -290,3 +291,39 @@ it.each([
   ['2027-01-02T00:00', null],
   ['2026-12-24T23:59', null],
 ])('近い予定の目印: %s', (value, label) => expect(soonLabel(at(value), new Date('2026-12-25T03:00:00Z'))).toBe(label))
+
+describe('カレンダーアプリが読みに来る中身', () => {
+  const item = { id: 'c1', title: '定期練習', date: parseWallClock('2027-01-16T13:00')!, location: null, detailUrl: 'https://example.com/activity-schedules/c1', updatedAt: new Date('2027-01-10T03:00:00.000Z') }
+
+  it('名前と更新の間隔が入り、予定が1件ずつ続く', () => {
+    const lines = buildCalendarFeed([item, { ...item, id: 'c2', title: 'ライブ', location: '梅田, 難波' }]).split('\r\n')
+    expect(lines.slice(0, 9)).toEqual([
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//BOLD Keion//Member Site//JA',
+      'METHOD:PUBLISH',
+      'NAME:BOLD 軽音',
+      'X-WR-CALNAME:BOLD 軽音',
+      'X-WR-TIMEZONE:Asia/Tokyo',
+      'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+      'X-PUBLISHED-TTL:PT1H',
+    ])
+    expect(lines.slice(9, 17)).toEqual([
+      'BEGIN:VEVENT',
+      'UID:c1@bold-keion',
+      'DTSTAMP:20270110T030000Z',
+      'DTSTART:20270116T040000Z',
+      'DTEND:20270116T060000Z',
+      'SUMMARY:定期練習',
+      'URL:https://example.com/activity-schedules/c1',
+      'END:VEVENT',
+    ])
+    expect(lines).toContain('LOCATION:梅田\\, 難波')
+    expect(lines.slice(-2)).toEqual(['END:VCALENDAR', ''])
+  })
+
+  it('予定が無くても、正しい入れ物になる。題名に改行があっても、行は増えない', () => {
+    expect(buildCalendarFeed([])).not.toContain('VEVENT')
+    expect(buildCalendarFeed([{ ...item, title: '練習\r\nATTENDEE:x' }]).split('\r\n')).toHaveLength(buildCalendarFeed([item]).split('\r\n').length)
+  })
+})
