@@ -1,5 +1,5 @@
 /*
- * ログインしていない人のトップの帯。照明の色が違うライブの写真を、斜めに切って並べる。
+ * ログインしていない人のトップの帯。ライブに出た人の写真を、1人1枚ずつ斜めに切って並べる。
  * 濃い紫紺の帯は、どちらの配色でも同じ色なので、文字とボタンも帯の色（--header-*）で決める。
  */
 @layer components {
@@ -19,6 +19,10 @@
     margin-inline: calc(var(--slant) * -1);
   }
 
+  .top-row {
+    display: contents;
+  }
+
   .top-photos span {
     flex: 1 1 0;
     min-width: 0;
@@ -26,7 +30,7 @@
     clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
   }
 
-  .top-photos span:last-child {
+  .top-row:last-child span:last-child {
     margin-right: 0;
   }
 
@@ -35,6 +39,20 @@
     height: 100%;
     object-fit: cover;
     object-position: 50% 30%;
+  }
+
+  /* 両端は画面の外へはみ出す分だけ枠を広くして、顔を内側へ寄せる */
+  .top-row:first-child span:first-child,
+  .top-row:last-child span:last-child {
+    flex-basis: calc(var(--slant) / 2);
+  }
+
+  .top-row:first-child span:first-child img {
+    object-position: calc(50% + var(--slant) / 4) 30%;
+  }
+
+  .top-row:last-child span:last-child img {
+    object-position: calc(50% - var(--slant) / 4) 30%;
   }
 
   .top-body {
@@ -108,6 +126,43 @@
     height: 1px;
   }
 
+  @media (max-width: 1200px) {
+    .top-header {
+      --slant: 36px;
+    }
+  }
+
+  /* 1列では1人ずつが細くなりすぎる幅では、2段に分ける。スマホの横向きのように低い画面は、2段だと顔が切れるので1列のまま */
+  @media (max-width: 1200px) and (min-height: 501px), (max-width: 560px) {
+    .top-photos {
+      flex-direction: column;
+      gap: var(--gap);
+    }
+
+    .top-row {
+      display: flex;
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .top-row span:last-child {
+      margin-right: 0;
+    }
+
+    .top-row span:first-child,
+    .top-row span:last-child {
+      flex-basis: calc(var(--slant) / 2);
+    }
+
+    .top-row span:first-child img {
+      object-position: calc(50% + var(--slant) / 4) 30%;
+    }
+
+    .top-row span:last-child img {
+      object-position: calc(50% - var(--slant) / 4) 30%;
+    }
+  }
+
   @media (max-width: 760px) {
     .top-header {
       --slant: 20px;
@@ -115,16 +170,7 @@
     }
 
     .top-photos {
-      height: clamp(200px, 40svh, 340px);
-    }
-
-    /* 6枚だと1人ずつが細くなりすぎる */
-    .top-photos span:nth-child(5) {
-      margin-right: 0;
-    }
-
-    .top-photos span:last-child {
-      display: none;
+      height: clamp(200px, 44svh, 380px);
     }
 
     .top-body {
