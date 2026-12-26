@@ -1,4 +1,5 @@
 // 予定（活動スケジュールとイベント）の型。2つのテーブルを、画面では1つの「予定」として扱う。
+import type { FormState } from '@/lib/form-state'
 import type { PersonRef } from '@/features/members/members.types'
 
 export type ScheduleKind = 'activity' | 'event'
@@ -33,6 +34,9 @@ export type ScheduleSummary = {
 }
 
 export type Attendee = { user: PersonRef; status: AttendanceStatus }
+
+/** ほかの人の出欠を入れた結果。message は「だれを、どうしたか」 */
+export type ProxyAttendanceState = FormState & { message?: string }
 
 export type ScheduleComment = {
   id: string

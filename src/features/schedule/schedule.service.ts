@@ -1,10 +1,12 @@
 // 予定に関するユースケース（手順と認可）。
 import { UpdatedSinceOpenedError, NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
+import { log } from '@/lib/logging/logger'
 import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
 import { isPastDay } from '@/lib/wallclock'
-import { listNotificationRecipients } from '@/features/members/members.service'
+import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
+import type { PersonRef } from '@/features/members/members.types'
 import { announcedCancellation, announcedChange, changeText, headlineText, type ScheduleChange, type ScheduleHeadline } from './notices.logic'
 import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, schedulePath } from './schedule.logic'
 import {
@@ -135,15 +137,40 @@ export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: str
  * 出欠を答える。status が null なら未回答に戻す。
  * 予定の日のうちは答えられる（遅れて参加する人や、当日の変更のため）。日が変わったら締め切る。
  */
-export async function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown, now: Date): Promise<void> {
+export function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown, now: Date): Promise<void> {
+  return saveAttendance(actor.id, kind, id, status, now)
+}
+
+/**
+ * ほかの人の出欠を、管理者が代わりに入れる（LINE などで返事を聞いたとき）。締め切りと、入れられる値は、本人の回答と同じ
+ * @returns 入れた人と、その人の前の答え
+ */
+export async function answerAttendanceFor(
+  actor: Actor,
+  { kind, id, userId, status }: { kind: unknown; id: string; userId: string; status: unknown },
+  now: Date
+): Promise<{ member: PersonRef; previous: AttendanceStatus | null }> {
+  assertAdmin(actor)
+  if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
+  // 本人の回答と違い、値が抜けていたら断る（ほかの人の答えを、まちがって消さないように）
+  if (status !== 'clear' && !isAttendanceStatus(status)) throw new ValidationError('出欠の値が正しくありません')
+  const member = (await listActiveMembers()).find((candidate) => candidate.id === userId)
+  if (!member) throw new NotFoundError('メンバーが見つかりませんでした')
+  const previous = (await findScheduleDetail(kind, id, member.id))?.myStatus ?? null
+  await saveAttendance(member.id, kind, id, status, now)
+  log.info('schedule.attendance.proxy', { userId: actor.id, memberId: member.id, kind, scheduleId: id, before: previous, after: status })
+  return { member, previous }
+}
+
+async function saveAttendance(userId: string, kind: unknown, id: string, status: unknown, now: Date): Promise<void> {
   const { kind: validKind, date } = await loadSchedule(kind, id)
   if (date && isPastDay(date, now)) throw new ValidationError('終わった予定の出欠は変更できません')
   if (status === null || status === '' || status === 'clear') {
-    await deleteAttendance(validKind, id, actor.id)
+    await deleteAttendance(validKind, id, userId)
     return
   }
   if (!isAttendanceStatus(status)) throw new ValidationError('出欠の値が正しくありません')
-  await upsertAttendance(validKind, id, actor.id, status)
+  await upsertAttendance(validKind, id, userId, status)
 }
 
 export async function addScheduleComment(actor: Actor, kind: unknown, id: string, content: unknown): Promise<void> {

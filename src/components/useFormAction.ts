@@ -49,14 +49,15 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
   }, first)
   const state = current as S
   const ref = useRef<HTMLFormElement>(null)
-  const shown = useRef(state)
+  const untouched = useRef(initial)
 
   useEffect(() => {
-    if (state === shown.current) return
-    // 成功して同じ画面に留まるとき（コメントの投稿、回答の保存など）は、入力欄を最新の値に戻す
-    if (!state.error) ref.current?.reset()
+    if (state === untouched.current) return
+    // 成功して同じ画面に留まるとき（コメントの投稿、回答の保存など）は、入力欄を最新の値に戻す。
+    // 標準の送信で開き直したページ（first）では、欄はもう最新なので、触らない
+    if (!state.error && state !== first) ref.current?.reset()
     ref.current?.querySelector('[role="alert"], [role="status"]')?.scrollIntoView({ block: 'nearest' })
-  }, [state])
+  }, [state, first])
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()

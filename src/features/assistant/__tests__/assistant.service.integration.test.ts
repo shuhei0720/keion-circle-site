@@ -135,6 +135,46 @@ describe('自分の出欠', () => {
   })
 })
 
+describe('ほかの人の出欠', () => {
+  it('管理者が頼むと、確認の枠に「前 → 後」が出て、実行すると入る。未回答に戻すことはできない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createActivity(admin, 'AI代わりの練習')
+    const input = { kind: 'activity', id, member: member.name, status: 'yes' }
+    const chat = openChat(admin)
+    const { confirm } = await chat.say('参加って言ってた', [{ tools: [{ name: 'set_member_attendance', input }] }])
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '予定' }, { label: 'メンバー', value: member.name }, { label: '出欠', value: '未回答 → 参加' }] }] })
+    const answers = () => prisma.activityParticipant.findMany({ where: { activityScheduleId: id }, select: { userId: true, status: true } })
+    expect(await answers()).toEqual([])
+    const { done } = await chat.send({ type: 'decision', approved: true, digest: confirm!.type === 'confirm' ? confirm!.digest : '' }, [{ text: '入れました' }])
+    expect(done).toEqual([`「AI代わりの練習」の ${member.name} さんの出欠を「参加」にしました`])
+    expect(await answers()).toEqual([{ userId: member.id, status: 'yes' }])
+
+    const { seen } = await openChat(admin).say('取り消して', [{ tools: [{ name: 'set_member_attendance', input: { ...input, status: 'clear' } }] }, { text: 'できませんでした' }])
+    expect(lastResults(seen)[0]).toMatchObject({ isError: true })
+    expect(await answers()).toHaveLength(1)
+  })
+
+  it('終わった予定と、もうその答えになっている人は、確認の枠を出さずに断る。メンバーには使えない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const past = await createActivity(admin, 'AI代わりの終わった練習', '2027-03-01T19:00:00Z')
+    const next = await createActivity(admin, 'AI代わりの次の練習')
+    await prisma.activityParticipant.create({ data: { activityScheduleId: next.id, userId: member.id, status: 'yes' } })
+    const ask = async (actor: Actor, id: string) => {
+      const { seen, confirm } = await openChat(actor).say('参加って言ってた', [{ tools: [{ name: 'set_member_attendance', input: { kind: 'activity', id, member: member.name, status: 'yes' } }] }, { text: 'できませんでした' }])
+      expect(confirm).toBeUndefined()
+      return lastResults(seen)
+    }
+    expect(await ask(admin, past.id)).toEqual([{ content: '終わった予定の出欠は変更できません', isError: true }])
+    expect(await ask(admin, next.id)).toEqual([{ content: `${member.name} さんの出欠は、もう「参加」になっています`, isError: true }])
+    expect(await ask(member, next.id)).toEqual([{ content: 'この操作は使えません', isError: true }])
+    // 同じ名前の人が2人いると、どちらか決められない
+    await prisma.user.update({ where: { id: (await createTestUser('member')).id }, data: { name: member.name } })
+    expect(await ask(admin, next.id)).toEqual([{ content: expect.stringContaining('という名前のメンバーが2人いて、見分けられません'), isError: true }])
+  })
+})
+
 const WRITE_TOOLS = [
   'answer_attendance',
   'answer_poll',
@@ -147,6 +187,7 @@ const WRITE_TOOLS = [
   'decide_poll',
   'like_post',
   'send_password_mail',
+  'set_member_attendance',
   'set_my_avatar',
   'take_backup',
   'update_my_profile',
@@ -161,7 +202,7 @@ describe('権限', () => {
     const chat = openChat(member)
     const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
-    for (const name of ['create_schedule', 'update_schedule', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup']) expect(seen[0].tools).not.toContain(name)
+    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)).toEqual([{ content: 'この操作は使えません', isError: true }])
     expect(await prisma.activitySchedule.count({ where: { title: 'AI権限なし' } })).toBe(0)

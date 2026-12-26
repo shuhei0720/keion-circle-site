@@ -6,10 +6,12 @@ import { actionError, formText, refreshSite, runButtonAction } from '@/lib/actio
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
-import { schedulePath } from './schedule.logic'
+import { displayName } from '@/features/members/members.types'
+import { attendanceLabel, isAttendanceStatus, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
+  answerAttendanceFor,
   createScheduleAsAdmin,
   deleteScheduleAsAdmin,
   notifyScheduleCancelled,
@@ -18,7 +20,7 @@ import {
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from './schedule.service'
-import type { ScheduleKind } from './schedule.types'
+import type { ProxyAttendanceState, ScheduleKind } from './schedule.types'
 
 /** 予定の作成・更新（管理者） */
 export async function saveScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -66,6 +68,21 @@ export async function deleteScheduleAction(kind: ScheduleKind, id: string): Prom
 export async function answerAttendanceAction(kind: ScheduleKind, id: string, formData: FormData): Promise<void> {
   const actor = await requireUser(schedulePath(kind, id))
   await runButtonAction('schedule.attendance', () => answerAttendance(actor, kind, id, formText(formData, 'status'), new Date()))
+}
+
+/** ほかの人の出欠を、代わりに入れる（管理者） */
+export async function answerAttendanceForAction(kind: ScheduleKind, id: string, _prev: ProxyAttendanceState, formData: FormData): Promise<ProxyAttendanceState> {
+  const actor = await requireUser(schedulePath(kind, id))
+  const status = formText(formData, 'status')
+  let message: string
+  try {
+    const { member, previous } = await answerAttendanceFor(actor, { kind, id, userId: formText(formData, 'userId'), status }, new Date())
+    message = `${displayName(member)} さんの出欠を「${attendanceLabel(isAttendanceStatus(status) ? status : null)}」にしました（前は「${attendanceLabel(previous)}」）。`
+  } catch (err) {
+    return actionError('schedule.attendance.proxy', err)
+  }
+  refreshSite()
+  return { error: null, message }
 }
 
 export async function addScheduleCommentAction(kind: ScheduleKind, id: string, _prev: FormState, formData: FormData): Promise<FormState> {

@@ -206,6 +206,18 @@
     margin: 14px 0;
   }
 
+  .proxy-attendance {
+    margin-top: 14px;
+  }
+
+  .proxy-attendance summary {
+    cursor: pointer;
+  }
+
+  .proxy-attendance form {
+    margin-top: 10px;
+  }
+
   .att button {
     position: relative;
     min-width: 80px;
