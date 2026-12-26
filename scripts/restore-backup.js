@@ -13,7 +13,7 @@ import fs from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { PrismaClient } from '@prisma/client'
 import dotenv from 'dotenv'
-import { isLocalDatabaseUrl } from './lib/assert-local-database.js'
+import { databaseHostOf, isLocalDatabaseUrl } from './lib/assert-local-database.js'
 import { readBackupDocument, restoreBackup } from './lib/restore-backup.js'
 
 function parseArgs(argv) {
@@ -34,9 +34,9 @@ function parseArgs(argv) {
 
 const args = parseArgs(process.argv.slice(2))
 dotenv.config({ path: args.env, quiet: true })
-const target = URL.canParse(process.env.DATABASE_URL ?? '') ? new URL(process.env.DATABASE_URL) : null
-const host = target?.hostname ?? ''
+const host = databaseHostOf(process.env.DATABASE_URL)
 if (!host) throw new Error(`${args.env} に DATABASE_URL が必要です`)
+const target = new URL(process.env.DATABASE_URL)
 if (!isLocalDatabaseUrl(process.env.DATABASE_URL) && args.confirmHost !== host) {
   throw new Error(`データベース（${host}）はローカルではありません。実行するには --confirm-host=${host} を付けてください`)
 }

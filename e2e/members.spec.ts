@@ -27,23 +27,25 @@ test.describe('マイページ', () => {
   })
 
   test('アイコンの写真を変えて、消せる', async ({ page }) => {
-    await loginAs(page, 'profile')
+    // やり直しのときも写真の無い状態から始められるように、このテスト専用の利用者を作る
+    await loginAsNewMember(page)
     await page.goto('/profile')
+    const remove = page.getByRole('button', { name: '写真を削除' })
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
-    await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible({ timeout: 30_000 })
+    await expect(remove).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()
     // 通信が切れても、エラー画面に変わらず、書きかけの自己紹介も残る
     await page.getByLabel('自己紹介').fill('書きかけ')
     await cutActions(page, '**/profile')
-    const [notice] = await Promise.all([page.waitForEvent('dialog'), page.getByRole('button', { name: '写真を削除' }).click({ noWaitAfter: true })])
+    const [notice] = await Promise.all([page.waitForEvent('dialog'), remove.click({ noWaitAfter: true })])
     expect(notice.message()).toContain('写真を削除できませんでした')
     await notice.accept()
     await expect(page.getByLabel('自己紹介')).toHaveValue('書きかけ')
     await page.unroute('**/profile')
     // 最後に消して、元の状態に戻す
-    await page.getByRole('button', { name: '写真を削除' }).click()
+    await remove.click()
     await expect(page.getByText('写真を選ぶ')).toBeVisible()
-    await expect(page.getByRole('button', { name: '写真を削除' })).toHaveCount(0)
+    await expect(remove).toHaveCount(0)
   })
 
   test('名前を空にすると保存できない', async ({ page }) => {

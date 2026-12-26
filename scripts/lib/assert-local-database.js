@@ -3,20 +3,28 @@
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]'])
 
+const parseUrl = (databaseUrl) => (databaseUrl && URL.canParse(databaseUrl) ? new URL(databaseUrl) : null)
+
 /**
- * 接続文字列のホストがローカルかどうかを返す。
+ * 実際につながるホスト名を返す。読み取れなければ空。
+ * `?host=` を付けると、Prisma は URL のホストではなく、そちらへつなぐ。
+ * @param {string | undefined} databaseUrl
+ * @returns {string}
+ */
+export function databaseHostOf(databaseUrl) {
+  const url = parseUrl(databaseUrl)
+  if (!url) return ''
+  return url.searchParams.has('host') ? url.searchParams.getAll('host').join(',') : url.hostname
+}
+
+/**
+ * 接続先がローカルかどうかを返す。`?host=` が付いていたら、行き先に関わらずローカルと見なさない。
  * @param {string | undefined} databaseUrl
  * @returns {boolean}
  */
 export function isLocalDatabaseUrl(databaseUrl) {
-  if (!databaseUrl) return false
-  let host
-  try {
-    host = new URL(databaseUrl).hostname
-  } catch {
-    return false
-  }
-  return LOCAL_HOSTS.has(host)
+  const url = parseUrl(databaseUrl)
+  return url !== null && LOCAL_HOSTS.has(url.hostname) && !url.searchParams.has('host')
 }
 
 /**

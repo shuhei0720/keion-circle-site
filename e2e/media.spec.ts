@@ -93,6 +93,9 @@ test.describe('写真と動画', () => {
 
     // 編集画面で、登録済みの写真を外しただけでは（保存するまでは）消えない
     await page.goto(`${postUrl}/edit`)
+    // 編集画面にも、元の大きさのままではなく、枠に合わせて小さくした写真を出す（何十枚もあると、スマホで出てこない）
+    const thumbnail = page.getByRole('img', { name: '写真 1' })
+    await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.currentSrc.includes('/_next/image'))).toBe(true)
     await page.getByRole('button', { name: '写真 1 を外す' }).click()
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toHaveCount(0)
     await page.waitForTimeout(1500)

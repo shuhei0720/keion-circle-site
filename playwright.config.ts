@@ -41,11 +41,27 @@ export default defineConfig({
         use: { ...devices['Pixel 5'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
       },
     ] : []),
-    // YouTube とつなぐと、動画の送り先がサイト全体で変わる。ほかのテストとぶつからないように、全部終わってから流す
+    // iPhone の Safari と同じ仕組みのブラウザ（WebKit）。部員の多くが使う。CI では別のジョブで流す
+    ...(process.env.E2E_IPHONE ? [
+      {
+        name: 'iPhone',
+        testIgnore: YOUTUBE_SPEC,
+        use: { ...devices['iPhone 14'] },
+      },
+    ] : []),
+    // YouTube とつなぐと、動画の送り先がサイト全体で変わる。ほかのテストとぶつからないように、全部終わってから1つずつ流す
+    ...(process.env.E2E_IPHONE ? [
+      {
+        name: 'iPhone youtube',
+        testMatch: YOUTUBE_SPEC,
+        dependencies: ['iPhone'],
+        use: { ...devices['iPhone 14'] },
+      },
+    ] : []),
     {
       name: 'youtube',
       testMatch: YOUTUBE_SPEC,
-      dependencies: ['chromium', ...(!process.env.CI || process.env.CI_EXTENDED_BROWSERS ? ['firefox', 'Mobile Chrome'] : [])],
+      dependencies: ['chromium', ...(!process.env.CI || process.env.CI_EXTENDED_BROWSERS ? ['firefox', 'Mobile Chrome'] : []), ...(process.env.E2E_IPHONE ? ['iPhone youtube'] : [])],
       use: { ...devices['Desktop Chrome'], ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}) },
     },
   ],

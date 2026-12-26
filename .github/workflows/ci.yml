@@ -127,7 +127,19 @@ jobs:
         run: npm run test:integration
 
   e2e-tests:
-    name: E2E Tests
+    name: ${{ matrix.name }}
+    strategy:
+      # 片方が落ちても、もう片方の結果も見る
+      fail-fast: false
+      matrix:
+        include:
+          - name: E2E Tests
+            browsers: chromium firefox
+            args: ''
+          # iPhone の Safari と同じ仕組みのブラウザ
+          - name: E2E Tests (iPhone)
+            browsers: webkit
+            args: --project="iPhone youtube"
     # ubuntu-latest が新しい版に上がると、いまの Playwright がブラウザを入れられない。版を決めておく
     # （上げるときは、Playwright が対応している Ubuntu の版を先に確かめる）
     runs-on: ubuntu-24.04
@@ -183,7 +195,7 @@ jobs:
         run: npm ci
       
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps ${{ matrix.browsers }}
       
       - name: Generate Prisma Client
         run: npx prisma generate
@@ -201,17 +213,18 @@ jobs:
         run: node scripts/dev-ai.js > dev-ai.log 2>&1 &
       
       # テスト用の利用者は e2e/global-setup.ts が作る。アプリは Playwright が npm run start で起動する
-      - name: Run E2E tests (Chromium, Firefox, Mobile Chrome)
-        run: npm run test:e2e
+      - name: Run E2E tests
+        run: npm run test:e2e -- ${{ matrix.args }}
         env:
           CI: true
           CI_EXTENDED_BROWSERS: true # Chromium + Firefox + Mobile Chrome
+          E2E_IPHONE: ${{ matrix.browsers == 'webkit' && '1' || '' }}
       
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browsers == 'webkit' && 'iphone' || 'desktop' }}
           path: playwright-report/
           retention-days: 30
 

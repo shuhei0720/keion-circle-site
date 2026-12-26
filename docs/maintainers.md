@@ -18,7 +18,7 @@
 | Restrict deletions | チェックする |
 | Block force pushes | チェックする |
 | Require a pull request before merging | チェックする。承認の数は0のまま（自分の PR は自分で承認できないため） |
-| Require status checks to pass | チェックし、`Lint`・`Type Check`・`Unit Tests`・`Integration Tests`・`E2E Tests`・`Build` を足す |
+| Require status checks to pass | チェックし、`Lint`・`Type Check`・`Unit Tests`・`Integration Tests`・`E2E Tests`・`E2E Tests (iPhone)`・`Build` を足す |
 
 ### 1.2 安全の問題を、非公開で受け取れるようにする
 
