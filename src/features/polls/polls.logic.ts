@@ -1,5 +1,6 @@
 // 日程調整の純粋関数（入力の検証・集計・文面づくり）。
 import { ValidationError } from '@/lib/errors'
+import { shareUrl } from '@/lib/in-app-browser'
 import { isAdminRole } from '@/lib/roles'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { isAttendanceStatus, isScheduleKind, mapSearchUrl } from '@/features/schedule/schedule.logic'
@@ -7,6 +8,7 @@ import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import type { AnswerValue, OptionTally, PollDetail, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
 
 export const MAX_OPTIONS = 30
+export const OPTIONS_CHANGED = '候補の日時が変更されました。ページを読み込み直して回答してください。'
 export const POLL_STATUS_LABEL: Record<PollStatus, string> = { open: '回答受付中', decided: '決定', canceled: '中止' }
 
 export function toPollStatus(value: string | null | undefined): PollStatus {
@@ -56,13 +58,14 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
   return { title, description: description || null, kind: raw.kind, location, locationUrl, deadline, options }
 }
 
-/** 回答フォームの値を検証する。候補にない ID や、知らない値は捨てる */
+/** 回答フォームの値を検証する。知らない値は捨てる。古い画面から、無くなった候補に答えていたら断る（黙って捨てると、代わりの候補に気づかない） */
 export function parseAnswers(raw: Record<string, unknown>, optionIds: string[], comment: unknown): { answers: Record<string, AnswerValue>; comment: string | null } {
   const answers: Record<string, AnswerValue> = {}
   for (const id of optionIds) {
     const value = raw[id]
     if (isAttendanceStatus(value)) answers[id] = value
   }
+  if (Object.keys(raw).some((id) => !optionIds.includes(id) && isAttendanceStatus(raw[id]))) throw new ValidationError(OPTIONS_CHANGED)
   if (Object.keys(answers).length === 0) throw new ValidationError('1つ以上の候補に回答してください')
   const text = typeof comment === 'string' ? comment.trim() : ''
   if (text.length > 300) throw new ValidationError('コメントは300文字以内で入力してください')
@@ -131,7 +134,7 @@ export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description'
   lines.push('■ 候補')
   for (const option of poll.options) lines.push(`・${formatWallClock(option.startsAt, 'short')}`)
   if (poll.deadline) lines.push('', `■ 締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
-  lines.push('', '回答はこちらから', url)
+  lines.push('', '回答はこちらから', shareUrl(url))
   return lines.join('\n')
 }
 
@@ -140,6 +143,6 @@ export function buildReminderText(poll: Pick<PollDetail, 'title' | 'deadline'>, 
   const lines = [`【日程調整】${poll.title}`, '', '未回答の方は回答をお願いします。']
   if (names.length > 0) lines.push(names.map((name) => `${name}さん`).join('、'))
   if (poll.deadline) lines.push('', `締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
-  lines.push('', url)
+  lines.push('', shareUrl(url))
   return lines.join('\n')
 }

@@ -41,6 +41,8 @@ export type ScheduleComment = {
 
 /** 個別ページに出す内容 */
 export type ScheduleDetail = ScheduleSummary & {
+  /** 最後に保存された時点を表す値。編集中にほかの人が更新したことに気づくために使う */
+  version: string
   content: string | null
   songs: Song[]
   attendees: Attendee[]

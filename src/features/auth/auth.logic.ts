@@ -11,6 +11,16 @@ export const VERIFY_TOKEN_MS = 24 * 60 * 60 * 1000
 export const RESET_TOKEN_MS = 60 * 60 * 1000
 /** 同じ宛先へメールを送り直せるまでの間隔 */
 export const RESEND_INTERVAL_MS = 2 * 60 * 1000
+/**
+ * 同じ接続元から、登録・再設定のメールを頼める1日の回数。1か所からサイト全体の分を使い切れないように、その半分以下にする
+ * （どちらも最初の1回から24時間で数え直すので、サイト全体の24時間のうちに、接続元の回数が一度戻ることがある）
+ */
+export const MAIL_REQUESTS_PER_ADDRESS = 15
+/**
+ * サイト全体で1日に送る、登録・再設定のメールの数。だれでも押せる画面なので、宛先を変えて押しつづけられると、
+ * 送信サービスの1日の枠（無料では100通）を使い切り、お知らせも届かなくなる。片方を使い切られても、もう片方は送れるように分ける
+ */
+export const MAILS_PER_DAY: Record<LinkKind, number> = { verify: 40, reset: 30 }
 
 export function parseEmail(raw: unknown): string {
   const email = typeof raw === 'string' ? raw.trim() : ''

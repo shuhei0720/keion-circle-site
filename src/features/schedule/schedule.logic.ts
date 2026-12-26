@@ -1,6 +1,7 @@
 // 予定の判定・集計・変換（純粋関数）。
 import { daysUntil, formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
+import { shareUrl } from '@/lib/in-app-browser'
 import {
   ATTENDANCE_STATUSES,
   type AttendanceCounts,
@@ -229,6 +230,6 @@ export function buildScheduleCopyText(
     if (song.sheetUrl) lines.push(`  楽譜: ${song.sheetUrl}`)
     if (song.youtubeUrl) lines.push(`  動画: ${song.youtubeUrl}`)
   })
-  lines.push('', '出欠はこちらから', detailUrl)
+  lines.push('', '出欠はこちらから', shareUrl(detailUrl))
   return lines.join('\n')
 }

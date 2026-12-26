@@ -39,9 +39,10 @@ export async function runButtonAction(name: string, run: () => Promise<unknown>)
   refreshSite()
 }
 
+/** 入力欄の値。送る途中で改行が2文字（CRLF）になるので、入力したときと同じ1文字に戻す（文字数の上限を、画面と同じに数えるため） */
 export function formText(formData: FormData, name: string): string {
   const value = formData.get(name)
-  return typeof value === 'string' ? value : ''
+  return typeof value === 'string' ? value.replace(/\r\n/g, '\n') : ''
 }
 
 export function formTexts(formData: FormData, name: string): string[] {

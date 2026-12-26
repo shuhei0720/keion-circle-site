@@ -1,6 +1,6 @@
 // メンバーへのお知らせメール。文面は素朴なテキスト中心にする。
-import { Resend } from 'resend'
 import { log } from '@/lib/logging/logger'
+import { mailSender } from '@/lib/mail'
 
 type Notice = {
   /** 件名 */
@@ -48,21 +48,16 @@ const BATCH_SIZE = 100
  */
 export async function sendNotice(recipients: Recipient[], notice: Notice): Promise<{ sent: number; failed: number }> {
   if (recipients.length === 0) return { sent: 0, failed: 0 }
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey || apiKey.startsWith('re_dev_') || apiKey.startsWith('re_test_')) {
-    // 送信用の鍵が無い環境（ローカル開発・CI）では送らない
-    return { sent: 0, failed: 0 }
-  }
-  const resend = new Resend(apiKey)
-  const from = process.env.RESEND_FROM_EMAIL || 'noreply@bold-osaka-keion.fyi'
+  const sender = mailSender()
+  if (!sender) return { sent: 0, failed: 0 }
   const baseUrl = siteBaseUrl()
   let sent = 0
   let failed = 0
   for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
     const batch = recipients.slice(i, i + BATCH_SIZE)
     try {
-      const { error } = await resend.batch.send(
-        batch.map((recipient) => ({ from, to: recipient.email, ...buildNoticeEmail(notice, recipient.name, baseUrl) }))
+      const { error } = await sender.resend.batch.send(
+        batch.map((recipient) => ({ from: sender.from, to: recipient.email, ...buildNoticeEmail(notice, recipient.name, baseUrl) }))
       )
       if (error) throw new Error(error.message)
       sent += batch.length

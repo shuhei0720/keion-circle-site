@@ -34,6 +34,7 @@ const poll = (over: Partial<PollSummary> = {}): PollSummary => ({
   createdAt: at('2027-01-01T00:00'),
   createdBy: null,
   optionCount: 3,
+  lastOptionAt: at('2027-02-20T19:00'),
   responseCount: 0,
   answeredByViewer: false,
   decidedAt: null,
@@ -61,6 +62,11 @@ describe('buildHomeView', () => {
   it('まだ答えていない、受付中の日程調整だけを出す', () => {
     const view = buildHomeView([], [poll({ id: 'todo' }), poll({ id: 'answered', answeredByViewer: true }), poll({ id: 'decided', status: 'decided' }), poll({ id: 'canceled', status: 'canceled' })], member, now)
     expect(view.todo.pollsToAnswer.map((p) => p.id)).toEqual(['todo'])
+  })
+
+  it('候補の日がすべて過ぎた日程調整は、回答の催促に出さない（最後の候補の当日までは出す）', () => {
+    const polls = [poll({ id: 'over', lastOptionAt: at('2027-01-09T19:00') }), poll({ id: 'today', lastOptionAt: at('2027-01-10T10:00') })]
+    expect(buildHomeView([], polls, member, now).todo.pollsToAnswer.map((p) => p.id)).toEqual(['today'])
   })
 
   it('管理者には、活動報告がまだの終わった予定を出す（新しい順）', () => {

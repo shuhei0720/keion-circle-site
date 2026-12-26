@@ -106,6 +106,11 @@ export function isPastDay(date: Date, now: Date): boolean {
   return dayKey(date) < dayKey(instantToWallClock(now))
 }
 
+/** 予定の年が、今年より前か */
+export function isPastYear(date: Date, now: Date): boolean {
+  return date.getUTCFullYear() < instantToWallClock(now).getUTCFullYear()
+}
+
 /** 今日から数えて何日後の予定か（日付単位。当日は 0、過ぎていれば負の数） */
 export function daysUntil(date: Date, now: Date): number {
   return Math.round((startOfDay(date).getTime() - startOfDay(instantToWallClock(now)).getTime()) / DAY_MS)

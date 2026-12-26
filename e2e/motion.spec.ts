@@ -107,7 +107,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await expect
         .poll(async () => {
           const [mark, target] = await Promise.all([member.locator('.nav-mark').boundingBox(), link.boundingBox()])
-          return Math.round(Math.abs(mark!.x - target!.x))
+          return Math.round(Math.abs(mark!.x + mark!.width / 2 - (target!.x + target!.width / 2)))
         })
         .toBeLessThanOrEqual(1)
       expect(new URL(member.url()).pathname).toBe('/')
@@ -117,7 +117,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       await expect
         .poll(async () => {
           const [mark, target] = await Promise.all([member.locator('.nav-mark').boundingBox(), home.boundingBox()])
-          return Math.round(Math.abs(mark!.x - target!.x))
+          return Math.round(Math.abs(mark!.x + mark!.width / 2 - (target!.x + target!.width / 2)))
         })
         .toBeLessThanOrEqual(1)
       await link.click()

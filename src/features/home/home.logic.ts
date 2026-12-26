@@ -1,14 +1,14 @@
 // ホームの「やること」を組み立てる純粋関数。
 import { isPastDeadline } from '@/features/polls/polls.logic'
 import type { PollSummary } from '@/features/polls/polls.types'
-import { happenedWithinDays, hasPassed } from '@/lib/wallclock'
+import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 
 type HomeTodo = {
   /** 出欠をまだ答えていない、これからの予定（近い順） */
   schedulesToAnswer: ScheduleSummary[]
-  /** まだ答えていない、受付中の日程調整 */
+  /** まだ答えていない、受付中の日程調整（候補の日がすべて過ぎたものは除く） */
   pollsToAnswer: PollSummary[]
   /** 締切を過ぎたのに、まだ決めていない日程調整（決められる人＝作成者と管理者だけ） */
   pollsToDecide: PollSummary[]
@@ -42,7 +42,7 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
   return {
     todo: {
       schedulesToAnswer,
-      pollsToAnswer: polls.filter((poll) => poll.status === 'open' && !poll.answeredByViewer),
+      pollsToAnswer: polls.filter((poll) => poll.status === 'open' && !poll.answeredByViewer && !(poll.lastOptionAt && isPastDay(poll.lastOptionAt, now))),
       pollsToDecide: polls.filter((poll) => poll.status === 'open' && (isAdmin || poll.createdBy?.id === viewer.id) && isPastDeadline(poll.deadline, now)),
       reportsToWrite: isAdmin ? finished : [],
     },

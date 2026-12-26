@@ -8,6 +8,7 @@ import {
   hasPassed,
   instantToWallClock,
   isPastDay,
+  isPastYear,
   monthKey,
   parseWallClock,
   startOfDay,
@@ -123,6 +124,15 @@ describe('今日・過去の判定（日本時刻の日付で切り替わる）'
     expect(happenedWithinDays(schedule, now, 60)).toBe(true)
     expect(happenedWithinDays(schedule, new Date(now.getTime() + 1000), 60)).toBe(false)
     expect(happenedWithinDays(schedule, now, 59)).toBe(false)
+  })
+})
+
+describe('isPastYear', () => {
+  it('日本時刻で年が変わるまでは、今年の予定として扱う', () => {
+    const date = parseWallClock('2026-12-31T23:00')!
+    expect(isPastYear(date, new Date('2026-12-31T14:59:00Z'))).toBe(false)
+    expect(isPastYear(date, new Date('2026-12-31T15:00:00Z'))).toBe(true)
+    expect(isPastYear(parseWallClock('2028-01-01T10:00')!, new Date('2026-12-31T15:00:00Z'))).toBe(false)
   })
 })
 

@@ -30,6 +30,8 @@ export type PollSummary = {
   createdAt: Date
   createdBy: PersonRef | null
   optionCount: number
+  /** いちばん遅い候補の日時 */
+  lastOptionAt: Date | null
   responseCount: number
   /** 見ている人が回答済みか */
   answeredByViewer: boolean
@@ -44,6 +46,8 @@ export type PollSummary = {
 /** 個別ページに出す内容 */
 export type PollDetail = {
   id: string
+  /** 最後に保存された時点を表す値。編集中にほかの人が更新したことに気づくために使う */
+  version: string
   title: string
   description: string | null
   kind: ScheduleKind

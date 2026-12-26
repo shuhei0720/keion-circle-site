@@ -23,7 +23,7 @@ export default async function DraftsPage() {
             <li key={post.id}>
               <Link href={`/posts/${post.id}/edit`}>{post.title}</Link>
               <div className="meta">
-                {formatInstant(post.createdAt, 'short')} に保存
+                {formatInstant(post.savedAt, 'short')} に保存
                 <span className="sep">|</span>
                 <Link href={`/posts/${post.id}`}>表示</Link>
               </div>

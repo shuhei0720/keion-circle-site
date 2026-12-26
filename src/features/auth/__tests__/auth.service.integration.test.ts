@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { ValidationError } from '@/lib/errors'
+import { rateLimitKey } from '@/lib/rate-limit'
 import { cleanUpTestData, createTestUser, prisma, trackUser } from '@/test-support/integration'
-import { RESEND_INTERVAL_MS } from '../auth.logic'
-import { isLinkUsable, isPendingSignUp, requestPasswordReset, resendVerification, setPasswordWithLink, signUp } from '../auth.service'
+import { MAILS_PER_DAY, MAIL_REQUESTS_PER_ADDRESS, RESEND_INTERVAL_MS } from '../auth.logic'
+import { isLinkUsable, isPendingSignUp, requestPasswordReset, requestPasswordResetFromForm, resendVerification, setPasswordWithLink, signUp } from '../auth.service'
 
 // メールの送信（外部サービス）だけを代役にする。送られた文面からリンクを取り出して、利用者と同じ道筋をたどる
 const send = jest.fn()
@@ -15,6 +16,11 @@ const now = new Date('2027-01-10T03:00:00Z')
 const later = (ms: number) => new Date(now.getTime() + ms)
 const HOUR = 60 * 60 * 1000
 const MINUTE = 60 * 1000
+const ADDRESS = '192.0.2.1'
+const OTHER_ADDRESS = '192.0.2.2'
+const MAIL_KEYS = ['mail-site:verify', 'mail-site:reset', rateLimitKey('mail-from', ADDRESS), rateLimitKey('mail-from', OTHER_ADDRESS)]
+
+const clearMailCounts = () => prisma.rateLimit.deleteMany({ where: { key: { in: MAIL_KEYS } } })
 
 let serial = 0
 const newEmail = () => `it-signup-${Date.now()}-${serial++}@integration.test`
@@ -35,7 +41,7 @@ function lastToken(page: 'verify-email' | 'reset-password'): string {
 
 async function register(name = '登録する人') {
   const email = newEmail()
-  await signUp({ name, email }, now)
+  await signUp({ name, email }, ADDRESS, now)
   const user = await prisma.user.findUniqueOrThrow({ where: { email } })
   trackUser(user.id)
   return { email, user, token: lastToken('verify-email') }
@@ -50,13 +56,16 @@ beforeAll(() => {
   process.env.RESEND_API_KEY = 're_integration_mocked'
 })
 
-beforeEach(() => {
+beforeEach(async () => {
   send.mockReset()
   send.mockResolvedValue({ error: null })
+  // 1日の回数は、テストごとに0から数える
+  await clearMailCounts()
 })
 
 afterAll(async () => {
   process.env.RESEND_API_KEY = savedKey
+  await clearMailCounts()
   await cleanUpTestData()
   await prisma.$disconnect()
 })
@@ -112,15 +121,15 @@ describe('新規登録', () => {
 
   it('登録の済んだメールアドレスでは、もう一度登録できない（大文字・小文字が違っても同じ人）', async () => {
     const existing = await createTestUser('member')
-    await expect(signUp({ name: '別人', email: existing.email }, now)).rejects.toThrow('登録済みです')
-    await expect(signUp({ name: '別人', email: existing.email.toUpperCase() }, now)).rejects.toThrow('登録済みです')
+    await expect(signUp({ name: '別人', email: existing.email }, ADDRESS, now)).rejects.toThrow('登録済みです')
+    await expect(signUp({ name: '別人', email: existing.email.toUpperCase() }, ADDRESS, now)).rejects.toThrow('登録済みです')
     expect(await prisma.user.count({ where: { email: { equals: existing.email, mode: 'insensitive' } } })).toBe(1)
     expect(send).not.toHaveBeenCalled()
   })
 
   it('リンクを開かないまま登録し直すと、名前が入れ替わり、新しいリンクが届く（利用者は増えない）', async () => {
     const { email, user, token: first } = await register()
-    await signUp({ name: '打ち直した名前', email }, later(HOUR))
+    await signUp({ name: '打ち直した名前', email }, ADDRESS, later(HOUR))
     const users = await prisma.user.findMany({ where: { email } })
     expect(users).toHaveLength(1)
     expect(users[0]).toMatchObject({ id: user.id, name: '打ち直した名前' })
@@ -135,7 +144,7 @@ describe('新規登録', () => {
     await prisma.user.update({ where: { id: user.id }, data: { password: await bcrypt.hash('attacker-pass', 4) } })
 
     // 本人が登録すると、先に入っていたパスワードは捨てられる
-    await signUp({ name: '本人', email }, later(HOUR))
+    await signUp({ name: '本人', email }, ADDRESS, later(HOUR))
     expect((await prisma.user.findUniqueOrThrow({ where: { email } })).password).toBeNull()
 
     // 本人が、届いたリンクから決めたパスワードだけが使える
@@ -148,18 +157,18 @@ describe('新規登録', () => {
   it('続けて登録を押しても、確認メールは続けては送らない。2分たてば送る', async () => {
     const { email, token: first } = await register()
     expect(send).toHaveBeenCalledTimes(1)
-    await signUp({ name: '登録する人', email }, later(RESEND_INTERVAL_MS - 1000))
+    await signUp({ name: '登録する人', email }, ADDRESS, later(RESEND_INTERVAL_MS - 1000))
     expect(send).toHaveBeenCalledTimes(1)
     expect(await isLinkUsable('verify', first, later(RESEND_INTERVAL_MS - 1000))).toBe(true)
-    await signUp({ name: '登録する人', email }, later(RESEND_INTERVAL_MS + 1000))
+    await signUp({ name: '登録する人', email }, ADDRESS, later(RESEND_INTERVAL_MS + 1000))
     expect(send).toHaveBeenCalledTimes(2)
   })
 
   it('確認メールの送り直しも、続けては行わない', async () => {
     const { email, token: first } = await register()
-    await resendVerification(email, later(RESEND_INTERVAL_MS - 1000))
+    await resendVerification(email, ADDRESS, later(RESEND_INTERVAL_MS - 1000))
     expect(send).toHaveBeenCalledTimes(1)
-    await resendVerification(email, later(RESEND_INTERVAL_MS + 1000))
+    await resendVerification(email, ADDRESS, later(RESEND_INTERVAL_MS + 1000))
     expect(send).toHaveBeenCalledTimes(2)
     expect(lastToken('verify-email')).not.toBe(first)
   })
@@ -168,20 +177,20 @@ describe('新規登録', () => {
     const email = newEmail()
     send.mockResolvedValueOnce({ error: { message: 'rate limited' } })
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(signUp({ name: '登録する人', email }, now)).rejects.toThrow('メールを送れませんでした')
+    await expect(signUp({ name: '登録する人', email }, ADDRESS, now)).rejects.toThrow('メールを送れませんでした')
     errors.mockRestore()
     const user = await prisma.user.findUniqueOrThrow({ where: { email } })
     trackUser(user.id)
     expect(await prisma.verificationToken.count({ where: { identifier: `verify:${user.id}` } })).toBe(0)
 
     // 直後のやり直しで、メールが送られる
-    await signUp({ name: '登録する人', email }, later(1000))
+    await signUp({ name: '登録する人', email }, ADDRESS, later(1000))
     expect(send).toHaveBeenCalledTimes(2)
     expect(await isLinkUsable('verify', lastToken('verify-email'), later(1000))).toBe(true)
   })
 
   it('登録のないメールアドレスへの送り直しは、何もせず成功を返す（登録の有無を答えない）', async () => {
-    await expect(resendVerification(newEmail(), now)).resolves.toBeUndefined()
+    await expect(resendVerification(newEmail(), ADDRESS, now)).resolves.toBeUndefined()
     expect(send).not.toHaveBeenCalled()
   })
 })
@@ -258,7 +267,7 @@ describe('パスワードの再設定', () => {
     const token = lastToken('reset-password')
 
     const tricky = `reset:${victim.email}`
-    await signUp({ name: '細工する人', email: tricky }, later(MINUTE))
+    await signUp({ name: '細工する人', email: tricky }, ADDRESS, later(MINUTE))
     trackUser((await prisma.user.findUniqueOrThrow({ where: { email: tricky } })).id)
 
     expect(await isLinkUsable('reset', token, later(2 * MINUTE))).toBe(true)
@@ -287,5 +296,52 @@ describe('パスワードの再設定', () => {
     await requestPasswordReset(google.email, now)
     await setPasswordWithLink('reset', { token: lastToken('reset-password'), ...password('brandnew123') }, later(1000))
     expect(await bcrypt.compare('brandnew123', (await prisma.user.findUniqueOrThrow({ where: { id: google.id } })).password!)).toBe(true)
+  })
+})
+
+describe('メールを頼める回数', () => {
+  it('1つの接続元からは、途中で回数が戻っても、サイト全体の分を使い切れない', () => {
+    expect(2 * MAIL_REQUESTS_PER_ADDRESS - 1).toBeLessThan(Math.min(...Object.values(MAILS_PER_DAY)))
+  })
+
+  const useUp = (key: string, count: number) => prisma.rateLimit.create({ data: { key, count, resetAt: later(24 * HOUR) } })
+
+  it('同じ接続元からは、上限までは送り、超えると断る（登録も、利用者の作成もしない）。ほかの接続元からは登録できる', async () => {
+    await useUp(rateLimitKey('mail-from', ADDRESS), MAIL_REQUESTS_PER_ADDRESS - 1)
+    await register()
+    expect(send).toHaveBeenCalledTimes(1)
+
+    const email = newEmail()
+    await expect(signUp({ name: '押しつづける人', email }, ADDRESS, now)).rejects.toThrow('上限に達しました')
+    expect(await prisma.user.count({ where: { email } })).toBe(0)
+    expect(send).toHaveBeenCalledTimes(1)
+
+    const other = newEmail()
+    await signUp({ name: 'ほかの人', email: other }, OTHER_ADDRESS, now)
+    trackUser((await prisma.user.findUniqueOrThrow({ where: { email: other } })).id)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  it('サイト全体の上限までは送り、超えると断る。次の日にはまた送れる', async () => {
+    const [first, second] = [await createTestUser('member'), await createTestUser('member')]
+    await useUp('mail-site:reset', MAILS_PER_DAY.reset - 1)
+    await requestPasswordResetFromForm(first.email, ADDRESS, now)
+    expect(send).toHaveBeenCalledTimes(1)
+    await expect(requestPasswordResetFromForm(second.email, ADDRESS, now)).rejects.toThrow('上限に達しました')
+    expect(send).toHaveBeenCalledTimes(1)
+    // 再設定を使い切られても、登録はできる
+    await register()
+    expect(send).toHaveBeenCalledTimes(2)
+    await requestPasswordResetFromForm(second.email, ADDRESS, later(24 * HOUR))
+    expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it('登録のないメールアドレスは、接続元の回数だけに数える（いたずらで、サイト全体の分を使い切らせない）', async () => {
+    const count = async (key: string) => (await prisma.rateLimit.findUnique({ where: { key } }))?.count ?? 0
+    await requestPasswordResetFromForm(newEmail(), ADDRESS, now)
+    await resendVerification(newEmail(), ADDRESS, now)
+    expect(await count(rateLimitKey('mail-from', ADDRESS))).toBe(2)
+    expect(await count('mail-site:reset')).toBe(0)
+    expect(await count('mail-site:verify')).toBe(0)
   })
 })

@@ -30,7 +30,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
       activityScheduleId: true,
       eventId: true,
       user: { select: PERSON_SELECT },
-      options: { select: { id: true, startsAt: true } },
+      options: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } },
       _count: { select: { responses: true } },
       responses: { where: { userId: viewerId }, select: { id: true } },
     },
@@ -43,6 +43,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
     createdAt: row.createdAt,
     createdBy: row.user,
     optionCount: row.options.length,
+    lastOptionAt: row.options.at(-1)?.startsAt ?? null,
     responseCount: row._count.responses,
     answeredByViewer: row.responses.length > 0,
     decidedAt: row.options.find((o) => o.id === row.decidedOptionId)?.startsAt ?? null,
@@ -67,6 +68,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       activityScheduleId: true,
       eventId: true,
       createdAt: true,
+      updatedAt: true,
       user: { select: PERSON_SELECT },
       options: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } },
       responses: {
@@ -78,6 +80,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
   if (!row) return null
   return {
     id: row.id,
+    version: row.updatedAt.toISOString(),
     title: row.title,
     description: row.description,
     kind: isScheduleKind(row.kind) ? row.kind : 'activity',
@@ -118,10 +121,6 @@ export async function createPoll(input: PollInput, userId: string): Promise<stri
 }
 
 /**
- * 日程調整を更新する。候補は入力の一覧に合わせる
- * （残った候補への回答はそのまま、外した候補への回答は消える）。
- */
-/**
  * 日程調整の行を、この取引が終わるまで押さえる。
  * 確定と、回答・編集が同時に来たときに、1つずつ順番に処理させるため
  * （押さえないと、確定の直前に入った回答が、予定の出欠に取り込まれないことがある）。
@@ -131,14 +130,15 @@ export async function lockPoll(tx: PollTx, id: string): Promise<void> {
 }
 
 /**
- * 受付中の日程調整を編集する。受付中でなくなっていたら、何も変えずに false を返す。
+ * 受付中の日程調整を編集する。候補は入力の一覧に合わせる（残った候補への回答はそのまま、外した候補への回答は消える）。
+ * 受付中でなくなっていたり、expectedUpdatedAt のあとに更新されていたりしたら、何も変えずに false を返す。
  * 候補を外した結果、答えが1つも残らなくなった回答は消す（「回答済み」のまま残って、未回答の人に見えなくなるため）。
  */
-export async function updatePoll(id: string, input: PollInput): Promise<boolean> {
+export async function updatePoll(id: string, input: PollInput, expectedUpdatedAt: Date): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
     await lockPoll(tx, id)
     const { count } = await tx.poll.updateMany({
-      where: { id, status: 'open' },
+      where: { id, status: 'open', updatedAt: expectedUpdatedAt },
       data: { title: input.title, description: input.description, kind: input.kind, location: input.location, locationUrl: input.locationUrl, deadline: input.deadline },
     })
     if (count === 0) return false
@@ -156,7 +156,7 @@ export async function deletePoll(id: string): Promise<void> {
 /**
  * 回答を保存する。すでに答えていれば置き換える（1人1件は UNIQUE 制約で守られている）。
  * 保存の直前に、受付中であることと、候補がいまもあることを確かめる。
- * @returns saved: 保存した / closed: 受付が終わっていた / changed: 答えた候補がすべて無くなっていた
+ * @returns saved: 保存した / closed: 受付が終わっていた / changed: 答えた候補が無くなっていた
  */
 export async function saveResponse(pollId: string, userId: string, answers: Record<string, AnswerValue>, comment: string | null): Promise<'saved' | 'closed' | 'changed'> {
   return prisma.$transaction(async (tx) => {
@@ -164,8 +164,8 @@ export async function saveResponse(pollId: string, userId: string, answers: Reco
     const poll = await tx.poll.findUnique({ where: { id: pollId }, select: { status: true, options: { select: { id: true } } } })
     if (!poll || poll.status !== 'open') return 'closed'
     const current = new Set(poll.options.map((option) => option.id))
-    const rows = Object.entries(answers).filter(([optionId]) => current.has(optionId))
-    if (rows.length === 0) return 'changed'
+    const rows = Object.entries(answers)
+    if (rows.some(([optionId]) => !current.has(optionId))) return 'changed'
     const response = await tx.pollResponse.upsert({
       where: { pollId_userId: { pollId, userId } },
       update: { comment },

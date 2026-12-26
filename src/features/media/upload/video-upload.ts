@@ -193,6 +193,8 @@ async function convertAndSend(from: File | string, options: Options): Promise<Vi
         forceTranscode: plan.reencode,
         ...(plan.frameRate ? { frameRate: plan.frameRate } : {}),
       },
+      // 元の付帯情報は写さない（撮影した場所が入っていることがある。保存先の動画は、URL を知っていればだれでも開ける）
+      tags: {},
       // 音声は指定しない（＝元の音をそのまま使う）。作り直しを指定すると、対応していない端末で音が消える
       showWarnings: false,
     })

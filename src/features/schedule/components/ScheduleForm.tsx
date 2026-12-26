@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
+import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { saveScheduleAction } from '../schedule.actions'
@@ -13,6 +14,8 @@ import { SongsEditor } from './SongsEditor'
 type ScheduleFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
+  /** 編集のときだけ入る。画面を開いた時点の版（ほかの人の更新に気づくため） */
+  version: string | null
   kind: ScheduleKind
   title: string
   /** `2027-01-11T19:00` 形式。未入力なら空文字 */
@@ -28,10 +31,11 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
   const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
   return (
-    <form {...form}>
+    <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
+      {defaults.version && <input type="hidden" name="baseVersion" value={defaults.version} />}
       <input type="hidden" name="kind" value={defaults.kind} />
       <table className="form-table">
         <tbody>
@@ -54,7 +58,8 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
               <span className="required">必須</span>
             </th>
             <td>
-              <input id="schedule-date" name="date" type="datetime-local" required defaultValue={defaults.date} step={300} style={{ width: 'auto' }} />
+              {/* 5分刻み（step）にしない。iPhone の選ぶ画面は刻みを無視するので、21:03 などを選ぶと、理由の分からないまま登録できなくなる */}
+              <input id="schedule-date" name="date" type="datetime-local" required defaultValue={defaults.date} style={{ width: 'auto' }} />
             </td>
           </tr>
           <tr>

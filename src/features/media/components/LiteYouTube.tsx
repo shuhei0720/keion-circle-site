@@ -13,6 +13,8 @@ export function LiteYouTube({ videoId, label }: { videoId: string; label: string
           title={label}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowFullScreen
+          // YouTube は、どのサイトから開いたかが分からないと再生を断る
+          referrerPolicy="strict-origin-when-cross-origin"
         />
       </div>
     )

@@ -5,11 +5,11 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { googleSignInAction, resendVerificationAction, signInAction, type SignInState } from '../auth.actions'
+import { resendVerificationAction, signInAction, type SignInState } from '../auth.actions'
 
 const INITIAL: SignInState = { error: null }
 
-/** ログインのフォーム（メールアドレスとパスワード、または Google） */
+/** ログインのフォーム（メールアドレスとパスワード） */
 export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
   const [state, form] = useFormAction(signInAction, INITIAL)
   const [resend, resendForm] = useFormAction(resendVerificationAction, EMPTY_FORM_STATE)
@@ -62,12 +62,6 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
         </form>
       )}
 
-      <h2 className="section-title">Google アカウントでログイン</h2>
-      <form action={googleSignInAction}>
-        <input type="hidden" name="callbackUrl" value={callbackUrl} />
-        <SubmitButton pendingLabel="Google へ移動中…">Google でログイン</SubmitButton>
-        <p className="meta">初回は自動で登録されます。</p>
-      </form>
     </>
   )
 }

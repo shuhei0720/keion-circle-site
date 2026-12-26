@@ -1,0 +1,49 @@
+import { useEffect, useRef } from 'react'
+import type { ChatItem, PendingConfirm } from '../assistant.client'
+
+/** これくらいのずれなら、見えている扱いにする（位置は 1px より細かい値になる） */
+const SLACK_PX = 4
+
+type Shown = { items: ChatItem[]; confirm: PendingConfirm | null; streaming: string; busy: boolean }
+
+/**
+ * 答えや確認の枠を、見える所まで動かす。どれも入力欄より上に増えるので、そのままでは画面の外に出ることがある。
+ * 返事が書かれている途中は、続きを追っている人の画面だけを動かす（上を読み返している人と、次の頼みを書いている人は、引き戻さない）。
+ * @returns log はやり取り、box は確認の枠、tail はその下の「中止」「再試行」に付ける
+ */
+export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
+  const log = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLElement>(null)
+  const tail = useRef<HTMLDivElement>(null)
+  const last = useRef<Shown & { end: number }>({ items: [], confirm: null, streaming: '', busy: false, end: 0 })
+
+  useEffect(() => {
+    const before = last.current
+    const bottom = tail.current?.getBoundingClientRect().bottom ?? 0
+    // ページの先頭から測った、やり取りの終わりの位置
+    const end = bottom + window.scrollY
+    last.current = { items, confirm, streaming, busy, end }
+    if (items.length === 0) return
+
+    const newest = items.at(-1)
+    // 書き終わった返事は、書きかけから発言に変わるだけなので、新しいものとは数えない
+    const added = newest !== before.items.at(-1) && !(newest?.kind === 'reply' && before.streaming)
+    const started = Boolean(streaming && !before.streaming)
+    const asked = busy && !before.busy
+    // 動く前に「中止」の行があった位置。画面の下に外れていたら、上を読み返している（開いた直後は、まだ何も読んでいない）
+    const position = before.end - window.scrollY
+    const readingBack = before.items.length > 0 && position > window.innerHeight + SLACK_PX
+
+    if (confirm && confirm !== before.confirm && newest?.kind !== 'error') {
+      box.current?.scrollIntoView({ block: 'start' })
+    } else if (asked || (added && newest?.kind === 'error') || ((added || started) && !readingBack)) {
+      log.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+      // 確認の枠があるときは、枠より上に出たエラーのほうを見せる
+      if (!confirm) tail.current?.scrollIntoView({ block: 'nearest' })
+    } else if (bottom > window.innerHeight && !readingBack && position > 0) {
+      tail.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [items, confirm, streaming, busy])
+
+  return { log, box, tail }
+}

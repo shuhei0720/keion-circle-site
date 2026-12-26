@@ -10,6 +10,7 @@
 //   アイコンにして                  → set_my_avatar（一緒に選んだ写真）
 //   やることある？                  → get_overview
 //   ゆっくり話して                  → 少しずつ長く返事をする（「止める」を試す）
+//   長く話して                      → スマホの画面に収まらない長さの返事を、少しずつする
 //   壊れて                          → エラーを返す
 //   それ以外                        → あいさつを返す
 //
@@ -104,6 +105,7 @@ function decide(messages) {
     const { attendance_to_answer: items = [] } = JSON.parse(last.content)
     return { text: [`まだ答えていない出欠が${items.length}件あります。`, ...items.map((s) => `・[${s.title}](${s.path})`)].join('\n') }
   }
+  if (ask.includes('長く話して')) return { text: '長く話します。'.repeat(400), delayMs: 100 }
   if (ask.includes('ゆっくり')) return { text: 'ゆっくり話します。'.repeat(80), delayMs: 100 }
   return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[予定](/schedule) から見ることもできます。' }
 }

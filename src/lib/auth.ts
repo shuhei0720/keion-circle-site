@@ -90,6 +90,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   pages: {
     signIn: '/auth/signin',
     signOut: '/',
+    // Google から戻れなかったとき（途中で別のタブからやり直したなど）は、英語のエラー画面ではなくログイン画面で知らせる
+    error: '/auth/signin',
   },
   callbacks: {
     async redirect({ url, baseUrl }) {

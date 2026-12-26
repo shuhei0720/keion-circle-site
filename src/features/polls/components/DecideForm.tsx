@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
+import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
@@ -10,6 +11,8 @@ import { decidePollAction } from '../polls.actions'
 
 type Props = {
   pollId: string
+  /** この画面を開いたときの版 */
+  version: string
   options: { id: string; label: string }[]
   defaultOptionId: string
   defaultKind: ScheduleKind
@@ -18,11 +21,12 @@ type Props = {
 }
 
 /** 日程を確定するフォーム。日時を選び、題名と場所を確かめてから作る */
-export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
+export function DecideForm({ pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
   const [state, form] = useFormAction(decidePollAction.bind(null, pollId), EMPTY_FORM_STATE)
   return (
-    <form {...form}>
+    <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
+      <input type="hidden" name="baseVersion" value={version} />
       <table className="form-table">
         <tbody>
           <tr>

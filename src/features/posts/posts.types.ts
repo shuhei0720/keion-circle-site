@@ -20,6 +20,9 @@ export type PostSummary = {
   commentCount: number
 }
 
+/** 下書きの一覧に出す1件と、最後に保存した時刻 */
+export type DraftSummary = PostSummary & { savedAt: Date }
+
 /** 一覧に出す1件と、動画の静止画（写真が無い報告だけ。写真があれば写真を見せる） */
 export type PostListItem = PostSummary & { posterUrls: string[] }
 

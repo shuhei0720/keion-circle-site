@@ -5,10 +5,13 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { googleSignInAction, signUpAction } from '../auth.actions'
+import { signUpAction } from '../auth.actions'
 
-/** 新規登録のフォーム */
-export function SignUpForm() {
+/**
+ * 新規登録のフォーム
+ * @param children フォームの下に出すもの（Google での登録）。メールを送ったあとは出さない
+ */
+export function SignUpForm({ children }: { children: React.ReactNode }) {
   const [state, form] = useFormAction(signUpAction, EMPTY_FORM_STATE)
   if (state.saved) {
     return (
@@ -59,13 +62,7 @@ export function SignUpForm() {
           </SubmitButton>
         </div>
       </form>
-
-      <h2 className="section-title">Google アカウントで登録</h2>
-      <form action={googleSignInAction}>
-        <input type="hidden" name="callbackUrl" value="/" />
-        <SubmitButton pendingLabel="Google へ移動中…">Google で登録</SubmitButton>
-        <p className="meta">パスワードは不要です。</p>
-      </form>
+      {children}
     </>
   )
 }

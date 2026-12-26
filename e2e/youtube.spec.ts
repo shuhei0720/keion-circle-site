@@ -151,6 +151,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByText('YouTube とつなぎました')).toBeVisible()
     await page.getByRole('button', { name: '接続を切る' }).click()
     await expect(page.getByRole('button', { name: 'YouTube とつなぐ' })).toBeVisible()
+    await expect(page.getByText('YouTube とつなぎました')).toHaveCount(0)
     await page.goto('/posts/new')
     await expect(page.getByLabel('動画を選ぶ（長い動画も可）')).toBeVisible()
   })

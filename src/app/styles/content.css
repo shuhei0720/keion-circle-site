@@ -12,6 +12,15 @@
     text-wrap: pretty;
   }
 
+  /* URL のような切れ目の無い文字でも、画面からはみ出さないように折り返す */
+  .page-title,
+  .entry-title,
+  .side-box,
+  .line-list,
+  .grid-table td {
+    overflow-wrap: anywhere;
+  }
+
   .page-title {
     font-size: 28px;
     line-height: 1.3;

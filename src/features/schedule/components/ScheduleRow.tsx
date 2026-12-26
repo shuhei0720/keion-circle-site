@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatWallClock, isPastYear, monthKey } from '@/lib/wallclock'
 import { DateTile } from '@/components/DateTile'
 import { answerAttendanceAction } from '../schedule.actions'
 import { KIND_LABEL, STATUS_MARK, schedulePath, soonLabel } from '../schedule.logic'
@@ -25,6 +25,8 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false }: P
       <DateTile date={item.date} />
       <div className="schedule-info">
         <p className="meta">
+          {/* 去年までの予定は、今年の予定と見分けられるように、年も出す */}
+          {item.date && isPastYear(item.date, now) && <strong> {monthKey(item.date).slice(0, 4)}年</strong>}
           {item.date && <strong> {formatWallClock(item.date, 'time')}</strong>} <span className="tag">{KIND_LABEL[item.kind]}</span>
           {soon && <span className="tag soon">{soon}</span>}
         </p>

@@ -1,4 +1,4 @@
-import { linkLabel, parseRichText, stripTags } from '@/lib/rich-text'
+import { linkLabel, parseRichText } from '@/lib/rich-text'
 
 describe('parseRichText', () => {
   it('行ごとに分け、空行も残す', () => {
@@ -44,17 +44,10 @@ describe('parseRichText', () => {
     expect(parseRichText('#タグのような行')[0].kind).toBe('text')
   })
 
-  it('HTML タグは取り除き、中の文字だけ残す', () => {
-    const lines = parseRichText('<script>alert(1)</script><b>太字</b>1行目<br>2行目<img src=x onerror=alert(1)>')
-    expect(lines.map((l) => l.segments.map((s) => (s.type === 'text' ? s.value : s.href)).join(''))).toEqual(['alert(1)太字1行目', '2行目'])
-  })
-
-  it('取り除いたあとにつながって現れるタグも、残さない', () => {
-    expect(stripTags('<<b>script>alert(1)<<b>/script>')).toBe('alert(1)')
-  })
-
-  it('不等号を使った普通の文は消さない', () => {
-    expect(stripTags('テンポ 120 < 140 > 100 です')).toBe('テンポ 120 < 140 > 100 です')
+  it('< > で囲んだ文字も、書いたとおりに出す（<Aメロ> や <A> を消さない）', () => {
+    for (const text of ['<Aメロ>が最高', '<A> から <B> へ', 'テンポ 120 < 140 > 100 です', '<b>太字</b>']) {
+      expect(parseRichText(text)).toEqual([{ kind: 'text', segments: [{ type: 'text', value: text }] }])
+    }
   })
 
   it('空・null は空の配列', () => {

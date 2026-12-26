@@ -7,17 +7,6 @@ type RichLine = { kind: 'text' | 'heading'; segments: RichSegment[] }
 const URL_PATTERN = /https?:\/\/[^\s<>"'`「」『』（）()、。，．【】]+/g
 const TRAILING = /[.,!?:;]+$/
 
-/** HTML タグを取り除く。<br> は改行にする */
-export function stripTags(text: string): string {
-  let rest = text.replace(/<br\s*\/?>/gi, '\n')
-  // 取り除いた前後がつながって、また新しいタグの形になることがあるので、変わらなくなるまで繰り返す
-  for (;;) {
-    const next = rest.replace(/<\/?[a-zA-Z][^>]*>/g, '')
-    if (next === rest) return rest
-    rest = next
-  }
-}
-
 function splitLinks(line: string): RichSegment[] {
   const segments: RichSegment[] = []
   let last = 0
@@ -51,7 +40,8 @@ export function linkLabel(href: string): string {
 /** 文章を行ごとの部品にする。`# ` で始まる行は見出し */
 export function parseRichText(text: string | null | undefined): RichLine[] {
   if (!text) return []
-  return stripTags(text.replace(/\r\n/g, '\n'))
+  return text
+    .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => {
       const heading = /^#{1,3}\s+(.*)$/.exec(line)

@@ -26,10 +26,12 @@ export function clientAddress(headers: Headers): string {
   return headers.get('x-forwarded-for')?.split(',')[0]?.trim() || headers.get('x-real-ip')?.trim() || UNKNOWN
 }
 
+/** 接続元が分かっているか。分からない環境では全員が同じ接続元に見えるので、接続元ごとの制限は掛けない */
+export const isKnownAddress = (address: string) => address !== UNKNOWN
+
 function limits(email: string, address: string): { key: string; limit: number }[] {
   const perAccount = { key: rateLimitKey('login', email.trim().toLowerCase(), address), limit: LOGIN_FAILURES_PER_ACCOUNT }
-  // 接続元が分からない環境では、全員が同じ接続元に見えるので、接続元だけの制限は掛けない
-  if (address === UNKNOWN) return [perAccount]
+  if (!isKnownAddress(address)) return [perAccount]
   return [perAccount, { key: rateLimitKey('login-from', address), limit: LOGIN_FAILURES_PER_ADDRESS }]
 }
 

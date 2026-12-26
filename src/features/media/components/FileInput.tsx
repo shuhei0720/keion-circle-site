@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { clearPicking, markPicking } from './picking-mark'
 import { useIsIPhone } from './useIsIPhone'
+import { prepareStayAwake } from './useStayAwake'
 
 type Props = {
   id: string
@@ -81,6 +82,7 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
         disabled={disabled}
         onClick={() => {
           markPicking(noun)
+          if (noun === '動画') prepareStayAwake()
           setStage('picking')
         }}
         onChange={(event) => {

@@ -182,6 +182,6 @@ docs/                     要件定義・開発ルール・本番適用の手順
 次のものは対象外です。使うときは、部の了承が要ります。
 
 - 人や部の活動が写っている写真（`src/features/shell/images/`、`public/hero-bg.jpg` と、これから足すもの）
-- 部の名前とアイコン（`public/icon.svg`、`public/apple-touch-icon.svg`、`src/app/favicon.ico`）
+- 部の名前とアイコン（`public/icon*.png`、`public/icon.svg`、`public/apple-touch-icon.png`、`src/app/favicon.ico`）
 
 題名の文字（`src/app/fonts/`）は Dela Gothic One で、[SIL Open Font License](src/app/fonts/OFL.txt) です。

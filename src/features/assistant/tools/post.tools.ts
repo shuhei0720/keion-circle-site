@@ -40,7 +40,7 @@ export const postTools: AssistantTool[] = [
     properties: {},
     adminOnly: true,
     status: '下書きを確認中',
-    read: async ({ actor }) => ({ drafts: (await listDrafts(actor)).map((post) => ({ ...describePost(post), edit_path: editPath(post.id) })) }),
+    read: async ({ actor }) => ({ drafts: (await listDrafts(actor)).map((post) => ({ ...describePost(post), saved_at: formatInstant(post.savedAt, 'short'), edit_path: editPath(post.id) })) }),
   }),
   readTool({
     name: 'get_post',

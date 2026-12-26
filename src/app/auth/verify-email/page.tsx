@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { SetPasswordForm } from '@/features/auth/components/PasswordForms'
 import { isLinkUsable } from '@/features/auth/auth.service'
 
-// リンクの値を、ほかのサイトへ送らない
-export const metadata: Metadata = { title: '登録の完了', referrer: 'no-referrer' }
+// リンクの値を、ほかのサイトへ送らない（送るのはサイトの住所だけ）。no-referrer にすると、画面の準備が終わる前の送信を Next.js が断り、
+// このあと開いた YouTube も再生できなくなる
+export const metadata: Metadata = { title: '登録の完了', referrer: 'strict-origin' }
 
 type Props = { searchParams: Promise<{ token?: string }> }
 

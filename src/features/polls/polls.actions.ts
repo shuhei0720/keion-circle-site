@@ -36,7 +36,7 @@ export async function savePollAction(_prev: FormState, formData: FormData): Prom
   let pollId = id
   try {
     if (id) {
-      await updatePollAsManager(actor, id, raw)
+      await updatePollAsManager(actor, id, raw, formText(formData, 'baseVersion'))
     } else {
       pollId = await createPollAsMember(actor, raw, new Date())
       const created = pollId
@@ -76,12 +76,17 @@ export async function decidePollAction(pollId: string, _prev: FormState, formDat
   const actor = await requireUser(`/polls/${pollId}`)
   let schedule: Awaited<ReturnType<typeof decidePoll>>
   try {
-    schedule = await decidePoll(actor, pollId, {
-      optionId: formText(formData, 'optionId'),
-      kind: formText(formData, 'kind'),
-      title: formText(formData, 'title'),
-      location: formText(formData, 'location'),
-    })
+    schedule = await decidePoll(
+      actor,
+      pollId,
+      {
+        optionId: formText(formData, 'optionId'),
+        kind: formText(formData, 'kind'),
+        title: formText(formData, 'title'),
+        location: formText(formData, 'location'),
+      },
+      formText(formData, 'baseVersion')
+    )
   } catch (err) {
     return actionError('poll.decide', err)
   }

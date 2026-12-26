@@ -48,6 +48,19 @@ test.describe('マイページ', () => {
     await expect(remove).toHaveCount(0)
   })
 
+  test('名前が絵文字で始まっていても、アイコンの文字が壊れず、画面のエラーも出ない', async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const user = await loginAsNewMember(page)
+    await page.goto('/profile')
+    await page.getByLabel('名前').fill(`🎸${user.name}`)
+    await page.getByRole('button', { name: '保存する' }).click()
+    await expect(page.getByText('保存しました')).toBeVisible()
+    await page.goto('/users')
+    await expect(page.getByRole('row').filter({ hasText: user.name }).locator('.avatar')).toHaveText('🎸')
+    expect(errors).toEqual([])
+  })
+
   test('名前を空にすると保存できない', async ({ page }) => {
     await loginAsMember(page)
     await page.goto('/profile')

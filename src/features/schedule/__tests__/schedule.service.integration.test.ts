@@ -1,4 +1,5 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
+import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import {
   addScheduleComment,
@@ -11,6 +12,7 @@ import {
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from '../schedule.service'
+import type { ScheduleKind } from '../schedule.types'
 
 // 予定（6月5日 19:00）より前の時刻。現在時刻は「本来の時刻」で渡す
 const BEFORE = new Date('2027-06-01T03:00:00Z')
@@ -24,6 +26,9 @@ const input = (over: Record<string, unknown> = {}) => ({
   content: '',
   ...over,
 })
+
+/** 編集画面を開いたときの版 */
+const versionOf = async (viewer: Actor, id: string, kind: ScheduleKind = 'activity') => (await getSchedule(viewer, kind, id)).version
 
 afterAll(async () => {
   await cleanUpTestData()
@@ -88,7 +93,7 @@ describe('予定の管理', () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
     const { id } = await createScheduleAsAdmin(admin, input())
-    await expect(updateScheduleAsAdmin(member, id, input({ title: '書き換え' }))).rejects.toThrow(ForbiddenError)
+    await expect(updateScheduleAsAdmin(member, id, input({ title: '書き換え' }), await versionOf(member, id))).rejects.toThrow(ForbiddenError)
     await expect(deleteScheduleAsAdmin(member, 'activity', id)).rejects.toThrow(ForbiddenError)
     expect((await getSchedule(member, 'activity', id)).title).toBe('結合テストの予定')
   })
@@ -98,11 +103,24 @@ describe('予定の管理', () => {
     const member = await createTestUser('member')
     const { id } = await createScheduleAsAdmin(admin, input())
     await answerAttendance(member, 'activity', id, 'yes', BEFORE)
-    await updateScheduleAsAdmin(admin, id, input({ title: '時間が変わりました', date: '2027-06-05T20:00' }))
+    await updateScheduleAsAdmin(admin, id, input({ title: '時間が変わりました', date: '2027-06-05T20:00' }), await versionOf(admin, id))
     const schedule = await getSchedule(member, 'activity', id)
     expect(schedule.title).toBe('時間が変わりました')
     expect(schedule.date?.toISOString()).toBe('2027-06-05T20:00:00.000Z')
     expect(schedule.myStatus).toBe('yes')
+  })
+
+  it.each(['activity', 'event'] as const)('編集画面を開いたあとに、ほかの人が直していたら、保存しない（%s）', async (kind) => {
+    const first = await createTestUser('admin')
+    const second = await createTestUser('admin')
+    const { id } = await createScheduleAsAdmin(first, input({ kind }))
+    const opened = await versionOf(second, id, kind)
+    await updateScheduleAsAdmin(first, id, input({ kind, date: '2027-06-19T20:00' }), await versionOf(first, id, kind))
+    await expect(updateScheduleAsAdmin(second, id, input({ kind, location: '場所だけ直す' }), opened)).rejects.toThrow('この予定が更新されました')
+    expect((await getSchedule(first, kind, id)).date?.toISOString()).toBe('2027-06-19T20:00:00.000Z')
+    // 読み込み直せば保存できる
+    await updateScheduleAsAdmin(second, id, input({ kind, date: '2027-06-19T20:00', location: '場所だけ直す' }), await versionOf(second, id, kind))
+    expect((await getSchedule(first, kind, id)).location).toBe('場所だけ直す')
   })
 
   it('削除すると、出欠とコメントも一緒に消える', async () => {
