@@ -44,7 +44,7 @@ async function pickedCount(phone) {
 }
 
 /** 欄を押して、写真を選ぶ画面を開く。遅れて出たメニューや画面も見落とさないように、毎回いまの様子から始める */
-async function openPicker(phone, css) {
+async function openPicker(phone, target) {
   for (let i = 0; i < 8; i++) {
     await phone.native()
     if (await isShown(phone, CLOSE)) {
@@ -61,7 +61,7 @@ async function openPicker(phone, css) {
       continue
     }
     await phone.web()
-    await phone.tapWeb(css)
+    await (typeof target === 'string' ? phone.tapWeb(target) : phone.tapText(target.text))
     await phone.native()
     await isShown(phone, `${LIBRARY} OR ${CLOSE}`, 30_000)
   }
@@ -70,11 +70,11 @@ async function openPicker(phone, css) {
 
 /**
  * ファイルを選ぶ欄を押し、写真アプリから選んで、サイトの画面へ戻る。
- * @param {string} css 欄（または、そのラベル）
+ * @param {string | { text: string }} target 欄。欄が隠してあるときは、見えているボタンの文字
  * @param {{ name: string, kinds?: string[], count?: number, single?: boolean }} options kinds: 選ぶもの（Photo / Video）。並んでいる順に count 個選ぶ
  */
-export async function pickFromLibrary(phone, css, { name, kinds = ['Photo'], count = 1, single = false }) {
-  await openPicker(phone, css)
+export async function pickFromLibrary(phone, target, { name, kinds = ['Photo'], count = 1, single = false }) {
+  await openPicker(phone, target)
   for (let i = 0; i < count; i++) {
     const isPicked = async () => (single ? await isShown(phone, REVIEW) : (await pickedCount(phone)) === i + 1)
     let done = false

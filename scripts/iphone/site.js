@@ -97,7 +97,7 @@ await check('活動報告: 動画を1回押して再生', async () => {
 
 await check('アイコンの写真を変える', async () => {
   await open('/profile')
-  await pickFromLibrary(phone, 'label.btn', { name: 'avatar', single: true })
+  await pickFromLibrary(phone, { text: '写真を選ぶ' }, { name: 'avatar', single: true })
   await phone.until('document.querySelector("img.avatar[width=\\"72\\"]")', 60_000)
   await phone.shot('avatar')
 })

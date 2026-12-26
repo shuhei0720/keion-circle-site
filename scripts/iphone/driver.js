@@ -127,9 +127,19 @@ export async function openSafari(udid, out) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
       return (await post('/element', { using: 'css selector', value: css }))[ELEMENT]
     },
-    /** 画面の中の部品を、指で押す */
+    /** 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる */
     async tapWeb(css) {
+      const typing = await phone.run('const typing = document.activeElement?.matches("input, textarea"); if (typing) document.activeElement.blur(); return Boolean(typing)')
+      if (typing) await wait(1500)
       await post(`/element/${await phone.element(css)}/click`)
+    },
+    /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */
+    async tapText(text) {
+      await phone.native()
+      const [id] = await phone.find(`type == 'XCUIElementTypeStaticText' AND label == '${text}'`)
+      if (!id) throw new Error(`「${text}」が見えない`)
+      const { x, y, width, height } = await phone.rect(id)
+      await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), 100)
     },
     async typeWeb(css, text) {
       await post(`/element/${await phone.element(css)}/value`, { text })
