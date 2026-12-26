@@ -11,6 +11,7 @@ import { MAX_UPLOAD_PARTS } from '../media.logic'
 import { PartUploader, TOO_LARGE } from './part-uploader'
 import { UploadError, abortUpload, completeUpload, createUpload, type UploadTarget } from './upload-api'
 import { losesAudio, overallRatio, planVideo, type VideoPlan } from './video-plan'
+import { POSTER_WIDTH, canvasToPoster, probeWithVideoElement } from './video-poster'
 
 export type VideoUploadProgress = {
   /** いま何をしているか */
@@ -46,64 +47,8 @@ function withElapsed({ signal, onProgress }: UploadOptions): Options {
   return { signal, onProgress: (progress) => onProgress?.({ ...progress, elapsed: (Date.now() - startedAt) / 1000 }) }
 }
 
-type Meta = { width: number | null; height: number | null; duration: number | null; poster: string | null }
-
-const POSTER_WIDTH = 640
-
 /** 変換をあきらめて、元の動画をそのまま送るべき状況 */
 class ConversionUnavailable extends Error {}
-
-async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer())
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(binary)
-}
-
-async function canvasToPoster(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<string | null> {
-  const blob =
-    'convertToBlob' in canvas
-      ? await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 })
-      : await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
-  return blob ? blobToBase64(blob) : null
-}
-
-/**
- * 変換できないときの保険として、ブラウザの再生機能で動画の大きさ・長さ・静止画を取り出す。
- * 取り出せなければ、分かった分だけを返す。
- */
-async function probeWithVideoElement(file: File): Promise<Meta> {
-  const empty: Meta = { width: null, height: null, duration: null, poster: null }
-  const url = URL.createObjectURL(file)
-  const video = document.createElement('video')
-  video.muted = true
-  video.playsInline = true
-  video.preload = 'auto'
-  const once = (event: string, ms: number) =>
-    new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), ms)
-      video.addEventListener(event, () => (clearTimeout(timer), resolve(true)), { once: true })
-      video.addEventListener('error', () => (clearTimeout(timer), resolve(false)), { once: true })
-    })
-  try {
-    video.src = url
-    if (!(await once('loadedmetadata', 8000))) return empty
-    const meta: Meta = { width: video.videoWidth || null, height: video.videoHeight || null, duration: Number.isFinite(video.duration) ? video.duration : null, poster: null }
-    video.currentTime = Math.min(1, (meta.duration ?? 0) / 2)
-    if (!(await once('seeked', 8000)) || !meta.width || !meta.height) return meta
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.min(POSTER_WIDTH, meta.width)
-    canvas.height = Math.round((canvas.width * meta.height) / meta.width)
-    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height)
-    return { ...meta, poster: await canvasToPoster(canvas).catch(() => null) }
-  } catch {
-    return empty
-  } finally {
-    video.removeAttribute('src')
-    video.load()
-    URL.revokeObjectURL(url)
-  }
-}
 
 /** 元の動画を、そのまま小分けで送る */
 async function sendOriginal(file: File, options: Options): Promise<VideoUploadResult> {

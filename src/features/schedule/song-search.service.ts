@@ -3,13 +3,13 @@ import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import type { Actor } from '@/lib/session'
 
-type YouTubeSearchResult = {
+type SongVideo = {
   url: string
   /** 動画そのものではなく、検索結果のページの URL のとき true（API キーが無い環境） */
   isSearchUrl: boolean
 }
 
-export async function searchYouTube(actor: Actor, query: unknown): Promise<YouTubeSearchResult | null> {
+export async function searchSongVideo(actor: Actor, query: unknown): Promise<SongVideo | null> {
   assertAdmin(actor)
   const q = typeof query === 'string' ? query.trim().slice(0, 100) : ''
   if (!q) throw new ValidationError('曲名を入力してください')

@@ -12,7 +12,7 @@ import { buildPostCopyText } from '@/features/posts/posts.logic'
 import { getPost, listDrafts } from '@/features/posts/posts.service'
 import { buildScheduleCopyText, schedulePath } from '@/features/schedule/schedule.logic'
 import { getSchedule, listSchedules } from '@/features/schedule/schedule.service'
-import { searchYouTube } from '@/features/schedule/youtube.service'
+import { searchSongVideo } from '@/features/schedule/song-search.service'
 import { describePoll } from './poll.tools'
 import { describeSchedule, requiredKind } from './schedule.tools'
 import { ID_SCHEMA, KIND_SCHEMA, changedRows, optionalText, readTool, requiredText, textList, type AssistantTool } from './tool'
@@ -84,7 +84,7 @@ export const generalTools: AssistantTool[] = [
     adminOnly: true,
     status: 'YouTube で動画を検索中',
     read: async ({ actor }, input) => {
-      const found = await searchYouTube(actor, input.query)
+      const found = await searchSongVideo(actor, input.query)
       if (!found) return { found: false }
       return found.isSearchUrl ? { found: false, note: '動画を1つに決められない。search_url は検索結果のページなので、課題曲の動画としては使わない', search_url: found.url } : { found: true, url: found.url }
     },
