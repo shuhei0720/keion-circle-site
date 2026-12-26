@@ -241,6 +241,15 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await expect(input).toHaveAttribute('accept', 'image/*')
       await expect(video).toHaveCount(role === 'admin' ? 1 : 0)
       if (role === 'admin') await expect(video).toHaveAttribute('accept', /^video\//)
+      // 写真の欄に来た種類の分からないものは、動画として送らない。メンバーは、動画も断られる
+      await input.setInputFiles({ name: '楽譜.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') })
+      await expect(page.getByRole('main').getByRole('alert')).toContainText('この写真は読み込めませんでした')
+      await page.getByRole('button', { name: '外す', exact: true }).click()
+      if (role === 'member') {
+        await input.setInputFiles(fixture('clip.mp4'))
+        await expect(page.getByRole('main').getByRole('alert')).toContainText('ここで選べるのは写真だけです')
+        await page.getByRole('button', { name: '外す', exact: true }).click()
+      }
       await input.setInputFiles(fixture('photo.jpg'))
       await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
       await ask(page, 'アイコンにして')

@@ -9,10 +9,12 @@ const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+const CONNECT_TIMEOUT = 20 * 60_000
+
 /** fetch は5分で待つのをやめる。初めてつなぐときは、iPhone に入れる部品を作るのに5分より長くかかることがある */
-function send(method, url, body) {
+function send(method, url, body, timeout = 120_000) {
   return new Promise((resolve, reject) => {
-    const request = http.request(`${APPIUM}${url}`, { method, headers: { 'content-type': 'application/json' } }, async (response) => {
+    const request = http.request(`${APPIUM}${url}`, { method, timeout, headers: { 'content-type': 'application/json' } }, async (response) => {
       try {
         const chunks = []
         for await (const chunk of response) chunks.push(chunk)
@@ -24,6 +26,7 @@ function send(method, url, body) {
       }
     })
     request.on('error', reject)
+    request.on('timeout', () => request.destroy(new Error(`${method} ${url}: 応答が無い`)))
     request.end(body && JSON.stringify(body))
   })
 }
@@ -31,10 +34,10 @@ function send(method, url, body) {
 /** Safari につなぐ。GitHub の Mac は遅いときがあり、1度目に間に合わないことがあるので、もう1度だけ試す */
 async function connect(options) {
   try {
-    return await send('POST', '/session', options)
+    return await send('POST', '/session', options, CONNECT_TIMEOUT)
   } catch (error) {
     console.log(`つなぎ直す: ${error.message}`)
-    return send('POST', '/session', options)
+    return send('POST', '/session', options, CONNECT_TIMEOUT)
   }
 }
 

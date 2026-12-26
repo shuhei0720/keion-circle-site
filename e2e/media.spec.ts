@@ -247,6 +247,17 @@ test.describe('iPhone で写真を選ぶ', () => {
       await expect(missing).toBeHidden()
     }
 
+    // 写真が届く前に、動画の欄も押した。iPhone は写真の結果だけを返すので、動画の「待っています」を残さない
+    await page.goto('/assistant')
+    await expect(page.getByText('選んだあとの待ち時間は')).toBeVisible()
+    const [photos] = await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('写真', { exact: true }).click()])
+    await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('動画', { exact: true }).click()])
+    await expect(page.getByText('動画が届くのを待っています')).toBeVisible()
+    await photos.setFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真 2 を外す' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('が届くのを待っています')).toHaveCount(0)
+    await page.getByRole('button', { name: '写真 2 を外す' }).click()
+
     // 届いたもの（はじめに AI の画面で選んだ1枚）があるときに開いて閉じても、届いた分は残る。知らせは、送ったら片付く
     await page.goto('/assistant')
     const input = page.getByLabel('写真', { exact: true })

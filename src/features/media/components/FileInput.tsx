@@ -32,6 +32,14 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     clearPicking(noun)
     setStage('nothing')
   })
+  // iPhone は、前の結果を返すまで次の選ぶ画面を開かない。待っている間に押された欄には、何も知らせない。
+  // ほかの欄に結果が返ったら、この欄は待っていないことにする
+  const onOtherResult = useEffectEvent((event: Event) => {
+    const other = event.target
+    if (stage !== 'picking' || other === input.current || !(other instanceof HTMLInputElement) || other.type !== 'file') return
+    clearPicking(noun)
+    setStage('idle')
+  })
   useEffect(() => {
     const element = input.current
     const form = element?.form
@@ -40,9 +48,13 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     // React の onCancel は <dialog> 用で、この欄の知らせを受け取れない
     element?.addEventListener('cancel', onCancel)
     form?.addEventListener('submit', tidy)
+    document.addEventListener('change', onOtherResult, true)
+    document.addEventListener('cancel', onOtherResult, true)
     return () => {
       element?.removeEventListener('cancel', onCancel)
       form?.removeEventListener('submit', tidy)
+      document.removeEventListener('change', onOtherResult, true)
+      document.removeEventListener('cancel', onOtherResult, true)
     }
   }, [])
 

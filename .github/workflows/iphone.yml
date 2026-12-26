@@ -8,6 +8,8 @@ on:
       - '.github/workflows/iphone.yml'
       - 'scripts/iphone/**'
       - 'src/features/media/**'
+      - 'src/features/assistant/components/FilePicker.tsx'
+      - 'src/features/members/components/AvatarPicker.tsx'
 
 permissions:
   contents: read
@@ -52,6 +54,8 @@ jobs:
       DEV_AI_PORT: 3902
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:

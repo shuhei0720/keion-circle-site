@@ -31,18 +31,23 @@ export async function pickFromLibrary(phone, css, { name, kinds = ['Photo'], cou
       const list = await phone.find(items(kinds), { timeout: 30_000 })
       if (list.length <= i) {
         // 1枚の欄では、選んだとたんに閉じる
-        if (single && i === 0 && retry > 0) break
+        if (single && retry > 0) {
+          done = true
+          break
+        }
         throw new Error(`選べるものが ${list.length} 個しか無い`)
       }
       await phone.tap(list[i])
       done = (await phone.find(single ? ADD : picked(i + 1), { timeout: 3000 })).length > 0
       if (single && !done) done = (await phone.find(CLOSE, { timeout: 0 })).length === 0
     }
+    if (!done) throw new Error(`${i + 1}個目を選べない`)
   }
   await phone.shot(`${name}-picked`, { source: true })
   const [add] = await phone.find(ADD, { timeout: 2000 })
   if (add) await phone.tap(add)
   for (let i = 0; i < 60 && (await phone.find(CLOSE, { timeout: 0 })).length > 0; i++) await wait(1000)
+  if ((await phone.find(CLOSE, { timeout: 0 })).length > 0) throw new Error('選ぶ画面が閉じない')
   await phone.web()
 }
 

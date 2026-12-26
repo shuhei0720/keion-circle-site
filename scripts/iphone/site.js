@@ -1,10 +1,13 @@
 // iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
+import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
 
 const SITE = 'http://localhost:3000'
 const [udid, out] = process.argv.slice(2)
+// 報告を公開し、アイコンを変えるので、手元の DB につないだサイトだけで動かす
+assertLocalDatabase(process.env.DATABASE_URL)
 const phone = await openSafari(udid, out)
 const results = []
 
