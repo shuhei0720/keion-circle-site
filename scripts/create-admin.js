@@ -7,7 +7,7 @@
 //   node scripts/create-admin.js <メールアドレス> <パスワード> [名前] --confirm-host=<DATABASE_URL のホスト名>
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import { isLocalDatabaseUrl } from './lib/assert-local-database.js'
+import { databaseHostOf, isLocalDatabaseUrl } from './lib/assert-local-database.js'
 
 const confirmArg = process.argv.slice(2).find((arg) => arg.startsWith('--confirm-host='))
 const [email, password, nameArg] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
@@ -18,13 +18,7 @@ if (!email || !password) {
   process.exit(1)
 }
 
-const databaseHost = (() => {
-  try {
-    return new URL(process.env.DATABASE_URL ?? '').hostname
-  } catch {
-    return ''
-  }
-})()
+const databaseHost = databaseHostOf(process.env.DATABASE_URL)
 if (!databaseHost) {
   console.error('DATABASE_URL が設定されていません')
   process.exit(1)

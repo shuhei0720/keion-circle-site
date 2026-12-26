@@ -71,7 +71,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
 - はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
-  `E2E_IPHONE=1 npm run test:e2e -- --project=iPhone`
+  `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube の代役）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）

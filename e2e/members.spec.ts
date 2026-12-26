@@ -27,11 +27,10 @@ test.describe('マイページ', () => {
   })
 
   test('アイコンの写真を変えて、消せる', async ({ page }) => {
-    await loginAs(page, 'profile')
+    // やり直しのときも写真の無い状態から始められるように、このテスト専用の利用者を作る
+    await loginAsNewMember(page)
     await page.goto('/profile')
     const remove = page.getByRole('button', { name: '写真を削除' })
-    // 前の回が途中で落ちて写真が残っていても、写真の無い状態から始める
-    if ((await remove.count()) > 0) await remove.click()
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
     await expect(remove).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()
