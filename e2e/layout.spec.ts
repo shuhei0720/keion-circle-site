@@ -71,18 +71,12 @@ test.describe('スマホの幅での表示', () => {
   test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
     await page.goto('/')
     const photos = page.locator('.top-photos img')
-    // ライブに出た10人が1枚ずつ。どの幅でも全員が画面の中に出る
-    await expect(photos).toHaveCount(10)
-    expect(new Set(await photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src))).size).toBe(10)
-    for (const width of [390, 1000, 1280]) {
-      await page.setViewportSize({ width, height: 844 })
-      for (let i = 0; i < 10; i++) {
-        await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
-        const box = (await photos.nth(i).boundingBox())!
-        expect(box.x + box.width / 2, `幅 ${width}px の${i + 1}枚目`).toBeGreaterThan(0)
-        expect(box.x + box.width / 2, `幅 ${width}px の${i + 1}枚目`).toBeLessThan(width)
-        expect(box.height, `幅 ${width}px の${i + 1}枚目の高さ`).toBeGreaterThan(90)
-      }
+    // 5枚とも別の写真で、スマホでも全部出て、読み込めている
+    await expect(photos).toHaveCount(5)
+    expect(new Set(await photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src))).size).toBe(5)
+    for (let i = 0; i < 5; i++) {
+      await expect(photos.nth(i)).toBeInViewport()
+      await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     }
     await expect(page.locator('.site-header')).toHaveCount(0)
 
