@@ -36,7 +36,7 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
               <td>
                 <input id="signin-password" name="password" type="password" required autoComplete="current-password" />
                 <span className="hint">
-                  <Link href="/auth/forgot-password">パスワードを忘れたとき</Link>
+                  <Link href="/auth/forgot-password">パスワードを忘れた場合</Link>
                 </span>
               </td>
             </tr>
@@ -53,10 +53,10 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
         <form action={resendAction} className="note" style={{ marginTop: 12 }}>
           <input type="hidden" name="email" value={state.pendingEmail} />
           {resend.saved ? (
-            <span role="status">確認メールを送りました。届いたメールのリンクを開いて、パスワードを決めてください。</span>
+            <span role="status">確認メールを送りました。メールのリンクからパスワードを決めてください。</span>
           ) : (
             <>
-              メールが見つからないときは、送り直せます。 <SubmitButton className="btn btn-small" pendingLabel="送信中…">確認メールを送り直す</SubmitButton>
+              メールが見つからない場合 <SubmitButton className="btn btn-small" pendingLabel="送信中…">確認メールを送り直す</SubmitButton>
             </>
           )}
           <FormError message={resend.error} />
@@ -67,7 +67,7 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
       <form action={googleSignInAction}>
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
         <SubmitButton pendingLabel="Google へ移動中…">Google でログイン</SubmitButton>
-        <p className="meta">はじめての方も、Google アカウントでそのまま登録できます。</p>
+        <p className="meta">初回は自動で登録されます。</p>
       </form>
     </>
   )

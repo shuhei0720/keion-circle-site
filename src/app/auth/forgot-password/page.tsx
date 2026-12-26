@@ -7,7 +7,7 @@ export default function ForgotPasswordPage() {
   return (
     <>
       <h1 className="page-title">パスワードの再設定</h1>
-      <p style={{ marginBottom: 12 }}>登録したメールアドレスを入力してください。新しいパスワードを設定するためのメールを送ります。</p>
+      <p style={{ marginBottom: 12 }}>登録したメールアドレスに再設定用のメールを送ります。</p>
       <ForgotPasswordForm />
     </>
   )

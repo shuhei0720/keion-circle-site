@@ -67,14 +67,14 @@ export async function Sidebar({ user }: { user: Actor | null }) {
             )}
             {isSiteAdminRole(user.role) && !isAiConfigured() && (
               <li>
-                <Link href="/assistant">AIに頼む機能を使えるようにする</Link>
+                <Link href="/assistant">AIの設定</Link>
               </li>
             )}
           </ul>
         </section>
       )}
 
-      {user ? (
+      {user && (
         <>
           <section className="side-box">
             <h2>カレンダー</h2>
@@ -84,7 +84,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
           <section className="side-box pc-only">
             <h2>これからの予定</h2>
             {upcoming.length === 0 ? (
-              <p className="small">予定はまだありません。</p>
+              <p className="small">なし</p>
             ) : (
               <ul>
                 {upcoming.map((s) => (
@@ -103,24 +103,12 @@ export async function Sidebar({ user }: { user: Actor | null }) {
             </p>
           </section>
         </>
-      ) : (
-        <section className="side-box">
-          <h2>メンバーの方へ</h2>
-          <p className="small" style={{ lineHeight: 1.7 }}>
-            予定の確認や出欠の回答は、ログインしてからご利用ください。
-          </p>
-          <p style={{ marginTop: 6 }}>
-            <Link href="/auth/signin">ログイン</Link>
-            <span className="sep">|</span>
-            <Link href="/auth/signup">新規登録</Link>
-          </p>
-        </section>
       )}
 
       <section className="side-box pc-only">
         <h2>最近の活動報告</h2>
         {recent.items.length === 0 ? (
-          <p className="small">まだありません。</p>
+          <p className="small">なし</p>
         ) : (
           <ul>
             {recent.items.map((post) => (

@@ -105,7 +105,7 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
   const input = parsePostInput(raw, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
   if (input.source) {
     const schedule = await getSchedule(actor, input.source.kind, input.source.id)
-    if (schedule.reportPostId || schedule.draftPostId) throw new ValidationError('この予定の活動報告は、すでに作られています。そちらを編集してください。')
+    if (schedule.reportPostId || schedule.draftPostId) throw new ValidationError('この予定の活動報告はすでにあります。そちらを編集してください。')
   }
   // 画面を開いたあとで退会した人が混ざっていても、保存は止めない（その人だけ外す）
   const id = await createPost({ ...input, participantIds: await keepExistingUserIds(input.participantIds) }, actor.id)
@@ -113,7 +113,7 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
 }
 
 const EDITED_BY_OTHERS =
-  'この報告は、あなたが編集を始めたあとで、ほかの人が更新しました。このまま保存するとその人の変更（追加した写真など）が消えてしまうため、保存を止めました。入力した内容を控えてから、ページを読み込み直して、もう一度直してください。'
+  '編集中にほかの人がこの報告を更新したため、保存していません。入力した内容を控えてから、ページを読み込み直して編集し直してください。'
 
 /**
  * 活動報告を更新する。
@@ -214,7 +214,7 @@ export async function notifyPostPublished(actorId: string, postId: string): Prom
   const summary = excerpt(post.content, 150)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】活動報告「${post.title}」`,
-    lines: ['新しい活動報告が公開されました。', ...(summary ? [summary] : [])],
+    lines: ['活動報告を公開しました。', ...(summary ? [summary] : [])],
     linkLabel: '活動報告を読む',
     path: `/posts/${post.id}`,
   })

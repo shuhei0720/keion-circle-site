@@ -18,7 +18,7 @@ type Props = {
 
 /** コメントの一覧（活動報告・予定で共通） */
 export function CommentList({ comments, viewer, deleteAction }: Props) {
-  if (comments.length === 0) return <p className="meta">まだコメントはありません。</p>
+  if (comments.length === 0) return <p className="meta">コメントはありません。</p>
   return (
     <ul className="line-list">
       {comments.map((comment) => (

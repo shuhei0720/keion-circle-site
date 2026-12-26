@@ -15,9 +15,9 @@ export const BACKUP_BUCKET = 'keion-backup'
 export const isBackupPlace = (): boolean => !process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production'
 
 function bucket(): string {
-  if (!isBackupPlace()) throw new ValidationError('バックアップは、本番のサイトでだけ使えます')
+  if (!isBackupPlace()) throw new ValidationError('バックアップは本番のサイトでだけ使えます')
   // 動画のバケットは、だれでも読める。メンバーの情報を置いてはいけない
-  if (BACKUP_BUCKET === R2_BUCKET_NAME) throw new ValidationError(`動画のバケットが「${BACKUP_BUCKET}」になっています。動画のバケットは公開なので、バックアップを保存できません`)
+  if (BACKUP_BUCKET === R2_BUCKET_NAME) throw new ValidationError(`動画のバケットが「${BACKUP_BUCKET}」になっています。公開のバケットにはバックアップを保存できません`)
   return BACKUP_BUCKET
 }
 
@@ -29,8 +29,8 @@ async function send<T>(run: () => Promise<T>): Promise<T> {
     return await run()
   } catch (err) {
     const name = errorName(err)
-    if (name === 'AccessDenied') throw new ValidationError(`Cloudflare R2 の API トークンに、バケット「${BACKUP_BUCKET}」を作る、または使う許可がありません`)
-    if (name === 'AbortError' || name === 'TimeoutError') throw new ValidationError('Cloudflare R2 から返事がありませんでした。時間をおいて、もう一度試してください')
+    if (name === 'AccessDenied') throw new ValidationError(`Cloudflare R2 の API トークンに、バケット「${BACKUP_BUCKET}」を使う権限がありません`)
+    if (name === 'AbortError' || name === 'TimeoutError') throw new ValidationError('Cloudflare R2 に接続できませんでした。時間をおいてやり直してください')
     throw err
   }
 }

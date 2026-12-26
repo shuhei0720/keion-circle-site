@@ -41,7 +41,7 @@ export async function getSchedule(viewer: Actor, kind: ScheduleKind, id: string)
 export async function getScheduleIcs(viewer: Actor, kind: unknown, id: string): Promise<string> {
   if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
   const schedule = await getSchedule(viewer, kind, id)
-  if (!schedule.date) throw new ValidationError('日時が決まっていない予定は、カレンダーに入れられません')
+  if (!schedule.date) throw new ValidationError('日時が未定の予定はカレンダーに追加できません')
   return buildIcs({ id: schedule.id, title: schedule.title, date: schedule.date, location: schedule.location }, `${siteBaseUrl()}${schedulePath(kind, id)}`, new Date())
 }
 
@@ -120,7 +120,7 @@ export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: str
  */
 export async function answerAttendance(actor: Actor, kind: unknown, id: string, status: unknown, now: Date): Promise<void> {
   const { kind: validKind, date } = await loadSchedule(kind, id)
-  if (date && isPastDay(date, now)) throw new ValidationError('終わった予定の出欠は変えられません')
+  if (date && isPastDay(date, now)) throw new ValidationError('終わった予定の出欠は変更できません')
   if (status === null || status === '' || status === 'clear') {
     await deleteAttendance(validKind, id, actor.id)
     return
@@ -150,11 +150,11 @@ export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind,
   await sendNotice(recipients, {
     subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,
     lines: [
-      `新しい${kind === 'event' ? 'イベント' : '活動の予定'}が登録されました。`,
+      `${kind === 'event' ? 'イベント' : '活動の予定'}を登録しました。`,
       [`${input.title}`, `日時: ${formatWallClock(input.date, 'full')}`, ...(input.location ? [`場所: ${input.location}`] : [])].join('\n'),
-      '参加・未定・不参加を、サイトから答えてください。',
+      '出欠の回答をお願いします。',
     ],
-    linkLabel: '予定を見て出欠を答える',
+    linkLabel: '出欠を回答する',
     path: schedulePath(kind, id),
   })
 }

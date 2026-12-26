@@ -4,10 +4,10 @@ import { formatBytes, formatRemaining } from '../media.logic'
 import type { VideoUploadProgress } from '../upload/video-upload'
 
 const PHASE_LABEL: Record<VideoUploadProgress['phase'], string> = {
-  checking: '動画を調べています',
-  converting: '再生しやすい形に変換しながら送信しています',
-  sending: '送信しています',
-  finishing: '仕上げています',
+  checking: '確認中',
+  converting: '変換・送信中',
+  sending: '送信中',
+  finishing: '仕上げ中',
 }
 
 /** 動画の変換・送信の進み具合（棒・割合・残り時間の目安） */

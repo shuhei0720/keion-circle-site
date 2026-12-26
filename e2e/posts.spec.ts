@@ -77,7 +77,7 @@ test.describe('活動報告', () => {
     await page.getByLabel('本文').fill('長い本文を書いたあとで、\nURL を1つ間違えました。')
     await page.getByLabel('YouTube').fill('https://example.com/not-youtube')
     await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
-    await page.getByRole('button', { name: '下書きとして保存' }).click()
+    await page.getByRole('button', { name: '下書き保存' }).click()
     await expect(page.getByRole('alert').filter({ hasText: 'YouTube の URL として読めません' })).toBeVisible()
     await expect(page).toHaveURL('/posts/new')
 
@@ -89,7 +89,7 @@ test.describe('活動報告', () => {
 
     // 間違えたところだけ直せば、押したボタンのとおり（下書き）に保存される
     await page.getByLabel('YouTube').fill('')
-    await page.getByRole('button', { name: '下書きとして保存' }).click()
+    await page.getByRole('button', { name: '下書き保存' }).click()
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
     await expect(page.getByText('下書き').first()).toBeVisible()
@@ -120,7 +120,7 @@ test.describe('活動報告', () => {
     // あとから保存しようとすると止められる。書いた内容は残っているので、控えられる
     await page.getByLabel('本文').fill('あとから保存しようとした本文')
     await page.getByRole('button', { name: '更新する' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'ほかの人が更新しました' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'ほかの人がこの報告を更新したため' })).toBeVisible()
     await expect(page.getByLabel('本文')).toHaveValue('あとから保存しようとした本文')
 
     // 先の人の変更は消えていない

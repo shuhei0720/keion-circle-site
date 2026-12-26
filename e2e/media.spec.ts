@@ -21,7 +21,7 @@ test.describe('写真と動画', () => {
 
     // 動画: 送信が終わるまで、保存のボタンは押せない
     await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
-    await expect(page.getByText(/送信が終わりました/)).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText(/送信済み（/)).toBeVisible({ timeout: 90_000 })
     await expect(page.getByRole('button', { name: '公開する' })).toBeEnabled()
     await page.getByRole('button', { name: '公開する' }).click()
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
@@ -78,7 +78,7 @@ test.describe('写真と動画', () => {
 
     // 動画も、送り終えてから外すと消える
     await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
-    await expect(page.getByText(/送信が終わりました/)).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText(/送信済み（/)).toBeVisible({ timeout: 90_000 })
     const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
     expect((await page.request.get(videoUrl)).status()).toBe(200)
     await page.getByRole('button', { name: '外す', exact: true }).click()
@@ -114,7 +114,7 @@ test.describe('写真と動画', () => {
     const completed = page.waitForRequest((request) => request.url().endsWith('/api/media/uploads') && request.postDataJSON()?.action === 'complete')
     await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
     const body = (await completed).postDataJSON() as Record<string, unknown>
-    await expect(page.getByText(/送信が終わりました/)).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText(/送信済み（/)).toBeVisible({ timeout: 90_000 })
     const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
 
     // 通信が切れて応答を受け取れなかったブラウザが、同じ依頼をやり直した場合
@@ -172,7 +172,7 @@ test.describe('写真と動画', () => {
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
     await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('iphone-spatial.mov'))
-    await expect(page.getByText(/送信が終わりました.*再生しやすい形に変換済み/)).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText(/送信済み.*変換済み/)).toBeVisible({ timeout: 90_000 })
     const videoUrl = await page.locator('input[type="hidden"][name="videoUrls"]').inputValue()
     // 標準の音声は残り、読めない音声だけが外れている
     const stored = (await (await page.request.get(videoUrl)).body()).toString('latin1')

@@ -18,7 +18,7 @@ const ABORT_AFTER_MS = 110_000
 export async function POST(request: NextRequest): Promise<Response> {
   const { user, response } = await apiUser()
   if (!user) return response
-  if (!isAiConfigured()) return NextResponse.json({ error: 'AI の機能は、まだ使えるようになっていません' }, { status: 503 })
+  if (!isAiConfigured()) return NextResponse.json({ error: 'AI の機能は使えません' }, { status: 503 })
   // 別のサイトに置かれたフォームからは、この形式では送れない（ログイン中の人の権限で、勝手に頼まれるのを防ぐ）
   if (!request.headers.get('content-type')?.startsWith('application/json')) return NextResponse.json({ error: '送り方が正しくありません' }, { status: 415 })
   const body: unknown = await request.json().catch(() => null)
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         emit({ type: 'end' })
       } catch (err) {
         if (!(err instanceof AppError) && !request.signal.aborted && !stopped.signal.aborted) log.error('api.assistant', err, { userId: user.id })
-        emit({ type: 'error', message: err instanceof AppError ? err.message : 'うまく処理できませんでした。時間をおいて、もう一度お試しください。' })
+        emit({ type: 'error', message: err instanceof AppError ? err.message : 'エラーが起きました。時間をおいてやり直してください。' })
       } finally {
         finish()
         try {
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         }
       }
     },
-    /** 画面で「止める」が押されたか、画面が閉じられた */
+    /** 画面で「中止」が押されたか、画面が閉じられた */
     cancel() {
       stopped.abort()
     },

@@ -53,7 +53,7 @@ export function ProfileForm({ profile }: Props) {
             </th>
             <td>
               <textarea id="profile-bio" name="bio" rows={5} maxLength={BIO_MAX} defaultValue={profile.bio ?? ''} />
-              <span className="hint">好きなバンド、やってみたい曲など。{BIO_MAX}文字まで。</span>
+              <span className="hint">好きなバンド、やりたい曲など（{BIO_MAX}文字まで）</span>
             </td>
           </tr>
           <tr>

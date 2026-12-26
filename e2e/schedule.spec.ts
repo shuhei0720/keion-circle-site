@@ -122,10 +122,10 @@ test.describe('開催後の活動報告', () => {
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })).not.toBeChecked()
 
-    // まず下書きとして保存 → 予定の側は「下書きを仕上げる」になる
-    await page.getByRole('button', { name: '下書きとして保存' }).click()
+    // まず下書き保存 → 予定の側は「下書きを編集」になる
+    await page.getByRole('button', { name: '下書き保存' }).click()
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
-    await expect(page.getByText('この活動報告は下書きです')).toBeVisible()
+    await expect(page.getByText('管理者にだけ表示')).toBeVisible()
     const postUrl = page.url()
 
     // 下書きは、未ログインの人には見えない
@@ -141,7 +141,7 @@ test.describe('開催後の活動報告', () => {
     await page.getByRole('link', { name: '編集して公開する' }).click()
     await page.getByRole('button', { name: '公開する' }).click()
     await page.waitForURL(postUrl)
-    await expect(page.getByText('この活動報告は下書きです')).toHaveCount(0)
+    await expect(page.getByText('管理者にだけ表示')).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: `11月7日 ${title} 活動報告` })).toBeVisible()
 
     // 公開したあとに「報告を書く」の画面を開くと、公開した報告へ送る

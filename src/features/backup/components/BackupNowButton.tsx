@@ -17,8 +17,8 @@ export function BackupNowButton() {
           保存しました。
         </p>
       )}
-      <SubmitButton className="btn btn-primary" pendingLabel="保存しています…">
-        いますぐ保存
+      <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+        今すぐ保存
       </SubmitButton>
     </form>
   )

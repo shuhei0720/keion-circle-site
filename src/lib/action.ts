@@ -14,7 +14,7 @@ export function actionError(name: string, err: unknown): FormState {
   unstable_rethrow(err)
   if (err instanceof AppError) return { error: err.message }
   log.error(name, err)
-  return { error: 'うまく処理できませんでした。時間をおいて、もう一度お試しください。' }
+  return { error: 'エラーが起きました。時間をおいてやり直してください。' }
 }
 
 /** 更新のあと、どの画面にも新しい内容が出るようにする（サイドバーにも一覧が出ているため全体を対象にする） */

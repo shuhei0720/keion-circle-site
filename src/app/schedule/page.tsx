@@ -58,7 +58,7 @@ export default async function SchedulePage({ searchParams }: Props) {
           <Link href={`/schedule?month=${shiftMonth(month, 1)}`}>次の月 »</Link>
         </p>
         {items.length === 0 ? (
-          <p>この月の予定はありません。</p>
+          <p>なし</p>
         ) : (
           <ul className="line-list">
             {items.map((item) => (
@@ -85,11 +85,11 @@ export default async function SchedulePage({ searchParams }: Props) {
       <h2 className="section-title">これからの予定</h2>
       {unanswered > 0 && (
         <p className="note">
-          出欠をまだ答えていない予定が <strong>{unanswered}件</strong> あります。下のボタンを押すと、すぐに回答できます。
+          出欠が未回答の予定が <strong>{unanswered}件</strong> あります。
         </p>
       )}
       {upcoming.length === 0 ? (
-        <p>これからの予定は、まだ登録されていません。</p>
+        <p>なし</p>
       ) : (
         <ul className="line-list">
           {upcoming.map((item) => (
@@ -101,7 +101,7 @@ export default async function SchedulePage({ searchParams }: Props) {
       {awaiting.length > 0 && (
         <>
           <h2 className="section-title">活動報告がまだの予定</h2>
-          <p className="meta">終わった予定の活動報告です。出欠と内容から下書きを用意してあるので、写真を足して公開するだけです。</p>
+          <p className="meta">出欠と内容は入力済みです。写真を足して公開してください。</p>
           <ul className="line-list">
             {awaiting.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />
@@ -112,7 +112,7 @@ export default async function SchedulePage({ searchParams }: Props) {
 
       <h2 className="section-title">終わった予定</h2>
       {past.length === 0 ? (
-        <p>まだありません。</p>
+        <p>なし</p>
       ) : (
         <>
           <ul className="line-list">

@@ -2,13 +2,13 @@ import { expect, test } from '@playwright/test'
 import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
 
 test.describe('バックアップ', () => {
-  test('サイト管理者は、いますぐ保存して一覧で確かめられる', async ({ page }) => {
+  test('サイト管理者は、今すぐ保存して一覧で確かめられる', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await page.getByRole('link', { name: 'バックアップ' }).click()
     await expect(page.getByRole('heading', { name: 'バックアップ', level: 1 })).toBeVisible()
-    await page.getByRole('button', { name: 'いますぐ保存' }).click()
+    await page.getByRole('button', { name: '今すぐ保存' }).click()
     await expect(page.getByRole('status').filter({ hasText: '保存しました。' })).toBeVisible()
-    await expect(page.getByText('最後に保存したのは')).toBeVisible()
+    await expect(page.getByText('最終保存')).toBeVisible()
     await expect(page.getByRole('row').filter({ hasText: '手動' }).first()).toBeVisible()
   })
 

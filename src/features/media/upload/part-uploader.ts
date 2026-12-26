@@ -3,7 +3,7 @@ import { MAX_UPLOAD_PARTS } from '../media.logic'
 import type { AssembledPart } from './part-assembler'
 import { UploadError, signParts, type UploadTarget } from './upload-api'
 
-export const TOO_LARGE = '動画が大きすぎます（変換後で 8GB まで）。短く分けてからお試しください。'
+export const TOO_LARGE = '動画が大きすぎます（変換後で 8GB まで）。短く分けてください。'
 
 const CONCURRENCY = 3
 const MAX_ATTEMPTS = 6
@@ -94,7 +94,7 @@ export class PartUploader {
         // 「動画が大きすぎる」「権限がない」など、やり直しても変わらないものはそのまま伝える。
         // 送信用 URL を取る通信が切れただけ（retryable）なら、パートの送信と同じようにやり直す
         if (err instanceof UploadError && !err.retryable) throw err
-        if (attempt >= MAX_ATTEMPTS) throw new UploadError('通信が不安定なため、送信できませんでした。電波のよい場所でもう一度お試しください。')
+        if (attempt >= MAX_ATTEMPTS) throw new UploadError('通信が不安定で送信できませんでした。電波のよい場所でやり直してください。')
         // 送信用 URL の期限切れに備えて取り直す
         this.urls.delete(part.partNumber)
         await this.wait(Math.min(30_000, 1000 * 2 ** (attempt - 1)))

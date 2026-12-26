@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 type PostRef = { id: string; title: string; createdAt: Date }
 
 function PostList({ posts, total }: { posts: PostRef[]; total: number }) {
-  if (total === 0) return <p className="meta">まだありません。</p>
+  if (total === 0) return <p className="meta">なし</p>
   return (
     <>
       <ul className="line-list">
@@ -92,7 +92,7 @@ export default async function MemberPage({ params }: Props) {
         </div>
       ) : (
         <p className="meta" style={{ marginTop: 12 }}>
-          自己紹介はまだありません。
+          自己紹介は未記入です。
         </p>
       )}
 

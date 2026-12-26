@@ -83,7 +83,7 @@ describe('parseAnswers', () => {
   })
 
   it('1つも選んでいなければエラー', () => {
-    expect(() => parseAnswers({}, ['a'], '')).toThrow('1つ以上の候補で選んでください')
+    expect(() => parseAnswers({}, ['a'], '')).toThrow('1つ以上の候補に回答してください')
   })
 
   it('コメントが長すぎればエラー', () => {

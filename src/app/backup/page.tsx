@@ -39,27 +39,27 @@ export default async function BackupPage() {
     <>
       <h1 className="page-title">バックアップ</h1>
       {entries.length === 0 ? (
-        <p className="note">まだ1つも保存していません。「いますぐ保存」を押して、保存できるか確かめてください。</p>
+        <p className="note">バックアップがまだありません。「今すぐ保存」で保存できるか確認してください。</p>
       ) : auto === 'stopped' ? (
         <p className="note-error">
-          自動バックアップが止まっています。{latestAuto ? `最後に自動で保存したのは ${formatInstant(latestAuto.takenAt)} です。` : 'まだ1回も自動で保存できていません。'}
-          「いますぐ保存」を押すと、理由が分かることがあります。保存できるのに自動だけが動かないときは、Vercel の Cron Jobs の画面で、止まっていないか確かめてください。
+          自動バックアップが止まっています（{latestAuto ? `最後の自動保存: ${formatInstant(latestAuto.takenAt)}` : '自動保存の記録なし'}）。
+          「今すぐ保存」でエラーが出る場合は、その内容を直してください。出ない場合は Vercel の Cron Jobs を確認してください。
         </p>
       ) : (
         <p>
-          最後に保存したのは <strong>{formatInstant(entries[0].takenAt)}</strong> です。
-          {auto === 'waiting' && '自動の保存は、次の朝4時台から始まります。'}
+          最終保存: <strong>{formatInstant(entries[0].takenAt)}</strong>
+          {auto === 'waiting' && '（自動保存は次の朝4時台から）'}
         </p>
       )}
       <p className="meta" style={{ margin: '8px 0 16px' }}>
-        毎日 朝4時台に、メンバー・予定・出欠・日程調整・活動報告の文章などを、外から見えない場所へ保存します。30日分と、それより前は月ごとに1つを12か月残します。
-        写真と動画のファイルは入りません。
+        毎日 朝4時台に自動で保存します。残るのは直近30日分と、それより前は月に1つ（12か月分）です。
+        写真と動画のファイルは含みません。
       </p>
       <BackupNowButton />
 
       {entries.length > 0 && (
         <>
-          <h2 className="section-title">保存した分（{entries.length}件）</h2>
+          <h2 className="section-title">保存したもの（{entries.length}件）</h2>
           <table className="grid-table">
             <thead>
               <tr>
@@ -78,11 +78,11 @@ export default async function BackupPage() {
               ))}
             </tbody>
           </table>
-          {entries.length > SHOWN && <p className="meta">新しいものから {SHOWN}件を出しています。</p>}
+          {entries.length > SHOWN && <p className="meta">新しい順に {SHOWN}件まで表示</p>}
         </>
       )}
       <p className="meta" style={{ marginTop: 12 }}>
-        中身にはメールアドレスなどが入るため、この画面からは取り出せません。消えたデータを戻したいときの手順は、リポジトリの docs/dbrestore にあります。
+        メールアドレスなどを含むため、ここからはダウンロードできません。復元の手順はリポジトリの docs/dbrestore にあります。
       </p>
     </>
   )

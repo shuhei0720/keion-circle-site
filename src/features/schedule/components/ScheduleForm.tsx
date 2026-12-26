@@ -64,7 +64,7 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
             <td>
               <input id="schedule-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店" />
               <label htmlFor="schedule-location-url" className="hint" style={{ marginTop: 6 }}>
-                地図の URL（空のままなら、場所の名前から Google マップへのリンクを自動で付けます）
+                地図の URL（空欄なら場所の名前で Google マップにリンクします）
               </label>
               <input id="schedule-location-url" name="locationUrl" type="url" defaultValue={defaults.locationUrl} />
             </td>
@@ -75,7 +75,7 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
             </th>
             <td>
               <textarea id="schedule-content" name="content" rows={8} maxLength={10000} defaultValue={defaults.content} />
-              <span className="hint">持ち物や集合時間など。改行はそのまま表示され、URL は自動でリンクになります。</span>
+              <span className="hint">持ち物、集合時間など</span>
             </td>
           </tr>
           {defaults.kind === 'event' && (
@@ -92,9 +92,9 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           {editing ? '更新する' : '登録する'}
         </SubmitButton>
-        <Link href={cancelHref}>やめる</Link>
+        <Link href={cancelHref}>キャンセル</Link>
       </div>
-      {!editing && <p className="meta">登録すると、メール通知を受け取る設定のメンバーにお知らせが届きます。</p>}
+      {!editing && <p className="meta">登録するとメンバーにお知らせメールが届きます。</p>}
     </form>
   )
 }

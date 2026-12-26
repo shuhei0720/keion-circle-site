@@ -57,7 +57,7 @@ export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {
 /** 編集・確定・中止の対象を取り出す。作った本人か管理者でなければ断る */
 async function getManagedPoll(actor: Actor, id: string): Promise<PollDetail> {
   const poll = await getPoll(actor, id)
-  if (!canManagePoll(actor, poll)) throw new ForbiddenError('この日程調整を変更できるのは、作った人と管理者だけです')
+  if (!canManagePoll(actor, poll)) throw new ForbiddenError('この日程調整を変更できるのは作った人と管理者だけです')
   return poll
 }
 
@@ -70,7 +70,7 @@ export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: D
   if (!isAdminRole(actor.role)) {
     // 残っている件数ではなく、作った回数を数える（作って消すのを繰り返しても、メールは飛んでいるため）
     const allowed = await takeQuota([{ key: rateLimitKey('poll-create', actor.id), limit: MAX_POLLS_PER_DAY }], 24 * 60 * 60 * 1000, now)
-    if (!allowed) throw new ValidationError(`日程調整を続けて作れるのは、1日に${MAX_POLLS_PER_DAY}件までです。時間をおいて、もう一度お試しください。`)
+    if (!allowed) throw new ValidationError(`日程調整を作れるのは1日${MAX_POLLS_PER_DAY}件までです。時間をおいてやり直してください。`)
   }
   return createPoll(input, actor.id)
 }
@@ -93,17 +93,17 @@ export async function deletePollAsManager(actor: Actor, id: string): Promise<voi
 /** 回答する（何度でも答え直せる） */
 export async function answerPoll(actor: Actor, id: string, rawAnswers: Record<string, unknown>, comment: unknown): Promise<void> {
   const poll = await getPoll(actor, id)
-  if (poll.status !== 'open') throw new ValidationError('この日程調整は、回答の受付を終了しています')
+  if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
   const parsed = parseAnswers(rawAnswers, poll.options.map((o) => o.id), comment)
   // 画面を開いてから答えるまでの間に、確定・中止・候補の入れ替えがあった場合は、保存しない
   const result = await saveResponse(id, actor.id, parsed.answers, parsed.comment)
-  if (result === 'closed') throw new ValidationError('この日程調整は、回答の受付を終了しています')
-  if (result === 'changed') throw new ValidationError('候補の日時が変更されました。ページを読み込み直して、もう一度答えてください。')
+  if (result === 'closed') throw new ValidationError('この日程調整は受付を終了しています')
+  if (result === 'changed') throw new ValidationError('候補の日時が変更されました。ページを読み込み直して回答してください。')
 }
 
 export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
   const poll = await getPoll(actor, id)
-  if (poll.status !== 'open') throw new ValidationError('この日程調整は、回答の受付を終了しています')
+  if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
   await deleteResponse(id, actor.id)
 }
 
@@ -117,7 +117,7 @@ export async function decidePoll(
   raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown }
 ): Promise<{ kind: ScheduleKind; id: string }> {
   const poll = await getManagedPoll(actor, id)
-  if (poll.status !== 'open') throw new ValidationError('この日程調整は、すでに受付を終了しています')
+  if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
   const option = poll.options.find((o) => o.id === raw.optionId)
   if (!option) throw new ValidationError('決める日時を選んでください')
   const kind = isScheduleKind(raw.kind) ? raw.kind : poll.kind
@@ -131,8 +131,8 @@ export async function decidePoll(
     await lockPoll(tx, id)
     // 回答は、確定の直前のものを使う（確認画面を開いている間に答えた人も取り込む）
     const latest = await findPollDetail(id, tx)
-    if (!latest || latest.status !== 'open') throw new ValidationError('この日程調整は、すでに受付を終了しています')
-    if (!latest.options.some((o) => o.id === option.id)) throw new ValidationError('候補の日時が変更されました。ページを読み込み直して、もう一度選んでください。')
+    if (!latest || latest.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
+    if (!latest.options.some((o) => o.id === option.id)) throw new ValidationError('候補の日時が変更されました。ページを読み込み直して選んでください。')
     const scheduleId = await createScheduleFromPoll(
       actor,
       { kind, title, date: option.startsAt, location, locationUrl, content: poll.description, songs: [] },
@@ -141,7 +141,7 @@ export async function decidePoll(
     )
     const schedule = { kind, id: scheduleId }
     // 同時に確定が押された場合、あとから来たほうはここで弾かれ、作りかけた予定ごと取り消される
-    if (!(await markDecided(tx, id, option.id, schedule))) throw new ValidationError('この日程調整は、すでに受付を終了しています')
+    if (!(await markDecided(tx, id, option.id, schedule))) throw new ValidationError('この日程調整は受付を終了しています')
     return schedule
   })
 }
@@ -153,7 +153,7 @@ export async function cancelPoll(actor: Actor, id: string): Promise<void> {
 
 export async function reopenPoll(actor: Actor, id: string): Promise<void> {
   await getManagedPoll(actor, id)
-  if (!(await markReopened(id))) throw new ValidationError('中止した日程調整だけ、受付を再開できます')
+  if (!(await markReopened(id))) throw new ValidationError('中止した日程調整だけ受付を再開できます')
 }
 
 /** 新しい日程調整のお知らせメールを送る。作った本人には送らない */
@@ -162,12 +162,12 @@ export async function notifyPollCreated(actorId: string, pollId: string): Promis
   if (!poll || poll.status !== 'open') return
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
-    subject: `【BOLD軽音】日程調整「${poll.title}」に回答してください`,
+    subject: `【BOLD軽音】日程調整「${poll.title}」の回答のお願い`,
     lines: [
-      '新しい日程調整が始まりました。都合を ○ △ × で答えてください。',
+      '日程調整の回答をお願いします。',
       [`${poll.title}`, ...poll.options.map((o) => `・${formatWallClock(o.startsAt, 'short')}`), ...(poll.deadline ? [`締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : [])].join('\n'),
     ],
-    linkLabel: '日程調整に回答する',
+    linkLabel: '回答する',
     path: `/polls/${poll.id}`,
   })
 }
@@ -184,9 +184,9 @@ export async function notifyPollDecided(actorId: string, pollId: string): Promis
   await sendNotice(recipients, {
     subject: `【BOLD軽音】「${poll.title}」の日程が決まりました`,
     lines: [
-      `日程調整の結果、${KIND_LABEL[poll.schedule.kind]}の予定が決まりました。`,
+      `${KIND_LABEL[poll.schedule.kind]}の日程が決まりました。`,
       [`${schedule.title}`, `日時: ${formatWallClock(schedule.date ?? option.startsAt, 'full')}`, ...(schedule.location ? [`場所: ${schedule.location}`] : [])].join('\n'),
-      '日程調整での回答は、そのまま出欠として登録してあります。変更があるときは、サイトから直してください。',
+      '日程調整の回答を出欠に登録しました。変更はサイトからお願いします。',
     ],
     linkLabel: '予定を見る',
     path: schedulePath(poll.schedule.kind, poll.schedule.id),

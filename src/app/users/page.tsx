@@ -35,7 +35,7 @@ export default async function MembersPage() {
                     <Avatar url={member.avatarUrl} name={member.name} size={32} />
                     <span>
                       <Link href={`/users/${member.id}`}>{displayName(member)}</Link>
-                      {member.id === user.id && <span className="meta nowrap">（あなた）</span>}
+                      {member.id === user.id && <span className="meta nowrap">（自分）</span>}
                       {isAdminRole(member.role) && <span className="meta nowrap"> ［{roleLabel(member.role)}］</span>}
                     </span>
                   </span>
@@ -47,7 +47,7 @@ export default async function MembersPage() {
         </table>
       </div>
       <p className="meta" style={{ marginTop: 8 }}>
-        自分の名前・楽器・アイコンは <Link href="/profile">マイページ</Link> で変えられます。
+        自分の名前・楽器・アイコンの変更は <Link href="/profile">マイページ</Link>
       </p>
     </>
   )

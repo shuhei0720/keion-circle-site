@@ -10,7 +10,7 @@ export function apiError(name: string, err: unknown): NextResponse {
   if (err instanceof NotFoundError) return NextResponse.json({ error: err.message }, { status: 404 })
   if (err instanceof AppError) return NextResponse.json({ error: err.message }, { status: 400 })
   log.error(name, err)
-  return NextResponse.json({ error: 'うまく処理できませんでした。時間をおいて、もう一度お試しください。' }, { status: 500 })
+  return NextResponse.json({ error: 'エラーが起きました。時間をおいてやり直してください。' }, { status: 500 })
 }
 
 /** ログイン中の利用者を返す。未ログインなら 401 の応答を返す */

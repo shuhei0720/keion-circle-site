@@ -15,10 +15,10 @@ export function ForgotPasswordForm() {
     return (
       <div className="note" role="status">
         <p>
-          <strong>登録されているメールアドレスであれば、再設定のメールを送りました。</strong>
+          <strong>登録済みのメールアドレスであれば、再設定のメールが届きます。</strong>
         </p>
-        <p>届いたメールのリンクを開いて、新しいパスワードを設定してください（リンクは1時間有効です）。</p>
-        <p className="meta">数分待っても届かないときは、迷惑メールのフォルダと、メールアドレスの打ち間違いを確認してください。</p>
+        <p>メールのリンクから新しいパスワードを設定してください。リンクの期限は1時間です。</p>
+        <p className="meta">届かない場合は、迷惑メールとアドレスの間違いを確認してください。</p>
         <p>
           <Link href="/auth/signin">ログイン画面へ</Link>
         </p>

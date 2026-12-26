@@ -4,6 +4,7 @@ import './globals.css'
 import './assistant.css'
 import './photos.css'
 import './schedule.css'
+import './top.css'
 import './motion.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
 import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
@@ -14,7 +15,7 @@ const display = localFont({ src: './fonts/dela-gothic-one-subset.woff2', variabl
 
 export const metadata: Metadata = {
   title: { default: 'BOLD 軽音 メンバーサイト', template: '%s - BOLD 軽音' },
-  description: 'BOLD 大阪軽音部のメンバーサイト。練習やライブの記録と、これからの予定。',
+  description: 'BOLD 大阪軽音部のメンバーサイト。練習とライブの活動報告。',
   manifest: '/manifest.json',
   icons: {
     icon: [{ url: '/icon.svg', type: 'image/svg+xml' }],

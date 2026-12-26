@@ -54,13 +54,13 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false }: P
           {item.commentCount > 0 && <Link href={`${href}#comments`}>コメント ({item.commentCount})</Link>}
           {item.reportPostId && <Link href={`/posts/${item.reportPostId}`}>活動報告を読む</Link>}
           {showReportLink && !item.reportPostId && (
-            <Link href={item.draftPostId ? `/posts/${item.draftPostId}/edit` : `${href}/report`}>{item.draftPostId ? '報告の下書きを仕上げる' : '報告を書く'}</Link>
+            <Link href={item.draftPostId ? `/posts/${item.draftPostId}/edit` : `${href}/report`}>{item.draftPostId ? '下書きを編集' : '報告を書く'}</Link>
           )}
         </div>
         {answerable && (
           <div style={{ marginTop: 10 }}>
             <AttendanceButtons action={answerAttendanceAction.bind(null, item.kind, item.id)} current={item.myStatus} label={item.title} />
-            {item.myStatus === null && <span className="meta">　← まだ答えていません</span>}
+            {item.myStatus === null && <span className="meta">　未回答</span>}
           </div>
         )}
       </div>

@@ -33,7 +33,7 @@ async function assertWithinLimit(actor: Actor, now: Date): Promise<void> {
     { key: rateLimitKey('assistant', actor.id), limit: MAX_REQUESTS_PER_USER },
     { key: rateLimitKey('assistant-site'), limit: MAX_REQUESTS_PER_SITE },
   ]
-  if (!(await takeQuota(limits, DAY_MS, now))) throw new ValidationError('AI に頼める1日の回数の上限に達しました。時間をおいて、もう一度お試しください。')
+  if (!(await takeQuota(limits, DAY_MS, now))) throw new ValidationError('AI に頼める1日の回数の上限に達しました。時間をおいてやり直してください。')
 }
 
 /**
@@ -54,7 +54,7 @@ export async function runAssistant(actor: Actor, raw: { history: unknown; reques
   // 確認の返事と続きは、始めた頼みごとを終わらせるためのもの。会話が長くなっていても受け付ける
   const history = [...parseHistory(raw.history, request.type === 'message' ? MAX_HISTORY_CHARS : MAX_SEND_CHARS)]
   const pending = pendingToolUses(history)
-  if (request.type !== 'message' && pending.length === 0 && history.at(-1)?.role !== 'user') throw new ValidationError('続きがありません。新しく頼みごとを入力してください。')
+  if (request.type !== 'message' && pending.length === 0 && history.at(-1)?.role !== 'user') throw new ValidationError('続きがありません。新しく入力してください。')
   await assertWithinLimit(actor, now)
 
   const ctx: ToolContext = { actor, now, defer: io.defer }
@@ -83,17 +83,17 @@ export async function runAssistant(actor: Actor, raw: { history: unknown; reques
   for (let step = 0; step < MAX_STEPS; step++) {
     if (step > 0 && Date.now() - startedAt > SOFT_LIMIT_MS) break
     // 1回の要求の中で調べた結果が積み重なって、費用がふくらむのを止める
-    if (JSON.stringify(history).length > MAX_SEND_CHARS) throw new ValidationError('調べる量が多すぎて、続けられませんでした。「新しい会話」から、範囲をしぼって頼んでください。')
-    io.emit({ type: 'status', text: '考えています' })
+    if (JSON.stringify(history).length > MAX_SEND_CHARS) throw new ValidationError('調べる量が多すぎます。「新しい会話」から範囲をしぼって頼んでください。')
+    io.emit({ type: 'status', text: '考え中' })
     const message = await ask({ messages: history, tools, signal: io.signal, onText: (text) => io.emit({ type: 'text', text }) })
-    if (message.stop_reason === 'refusal') throw new ValidationError('この頼みには、お答えできませんでした。言い方を変えるか、「新しい会話」から始め直してください。')
+    if (message.stop_reason === 'refusal') throw new ValidationError('この内容には答えられません。言い方を変えるか、「新しい会話」からやり直してください。')
 
     const usesTools = message.stop_reason === 'tool_use'
     const content = keptContent(message.content, usesTools)
     if (content.length > 0) add({ role: 'assistant', content })
     if (!usesTools) {
-      if (message.stop_reason === 'max_tokens') throw new ValidationError('返事が長くなりすぎたので、途中で止めました。頼みごとを分けて、もう一度お試しください。')
-      if (content.length === 0) throw new ValidationError('AI の返事が空でした。もう一度お試しください。')
+      if (message.stop_reason === 'max_tokens') throw new ValidationError('返事が長すぎるため中止しました。分けて頼んでください。')
+      if (content.length === 0) throw new ValidationError('AI の返事が空でした。やり直してください。')
       return
     }
 

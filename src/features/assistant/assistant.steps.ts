@@ -15,7 +15,7 @@ const MAX_TOOLS_AT_ONCE = 20
 
 const FAILED = '途中で失敗した。行われたかどうか分からないので、もう一度行う前に、いまの状態を調べて確かめること'
 const STARTED = 'この操作は、前に実行を始めた記録があるので、もう一度は行わなかった。うまくいったかどうかは分からないので、いまの状態を調べて確かめること'
-const DECLINED = '利用者が「やめる」を選んだので、行っていない'
+const DECLINED = '利用者が「キャンセル」を選んだので、行っていない'
 const OUTDATED = '先に行った操作で内容が変わったので、行わなかった。いまの状態を調べて、必要ならもう一度行うこと'
 
 type Step = { use: BetaToolUseBlockParam; tool?: AssistantTool; prepared: Prepared | null; error: string }
@@ -63,7 +63,7 @@ async function runStep(ctx: ToolContext, { use, tool, prepared, error }: Step, d
   if (!tool || !prepared) return toolResult(use, error, true)
   const key = runKey(ctx, use)
   try {
-    // 通信が途切れて同じ要求が2回届いても、書き換えは1回だけにする（「やめる」にも印を付けて、あとから実行されないようにする）
+    // 通信が途切れて同じ要求が2回届いても、書き換えは1回だけにする（「キャンセル」にも印を付けて、あとから実行されないようにする）
     if (tool.writes && !(await claimOnce(key, ctx.now))) return toolResult(use, STARTED, true)
     if (tool.writes && declined) return toolResult(use, DECLINED)
     const { result, done } = await prepared.run()
@@ -102,7 +102,7 @@ export async function runTools(ctx: ToolContext, uses: BetaToolUseBlockParam[], 
   }
 
   const items = steps.flatMap((step) => (step.prepared?.confirm ? [step.prepared.confirm] : []))
-  // 確認の要らない書き込みも一緒に選ばれていたら、枠に並べて見せる（「やめる」なら、書き込みはすべてやめる）
+  // 確認の要らない書き込みも一緒に選ばれていたら、枠に並べて見せる（「キャンセル」なら、書き込みはすべてやめる）
   const also = steps.flatMap(({ tool, prepared }) => (tool?.writes && prepared && !prepared.confirm ? [prepared.also ?? tool.status] : []))
   const decision = request?.type === 'decision' ? request : null
   const declined = decision?.approved === false

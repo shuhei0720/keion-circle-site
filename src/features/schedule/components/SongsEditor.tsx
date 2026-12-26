@@ -37,7 +37,7 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
       else if (data.isSearchUrl) window.open(data.url, '_blank', 'noopener')
       else change(song.key, { youtubeUrl: data.url })
     } catch {
-      setMessage('検索できませんでした。通信の状態を確認してください。')
+      setMessage('検索できませんでした。通信状態を確認してください。')
     } finally {
       setSearching(null)
     }

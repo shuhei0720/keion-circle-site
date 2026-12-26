@@ -17,7 +17,7 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
         <SetPasswordForm token={token} purpose="reset" />
       ) : (
         <p className="note-error" role="alert">
-          このリンクは無効か、期限が切れています。 <Link href="/auth/forgot-password">もう一度、再設定のメールを送る</Link>
+          リンクが無効か期限切れです。 <Link href="/auth/forgot-password">再設定のメールを送り直す</Link>
         </p>
       )}
     </>

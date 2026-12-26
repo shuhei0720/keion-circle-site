@@ -1,4 +1,4 @@
-/** auto は定時実行、manual は「いますぐ保存」 */
+/** auto は定時実行、manual は「今すぐ保存」 */
 export type BackupKind = 'auto' | 'manual'
 
 /** 保存済みのバックアップ1つ */

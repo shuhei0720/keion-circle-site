@@ -22,10 +22,10 @@ export async function signInAction(_prev: SignInState, formData: FormData): Prom
   } catch (err) {
     if (err instanceof AuthError) {
       if (await isLoginBlocked(email, clientAddress(await headers()), new Date())) {
-        return { error: 'ログインに続けて失敗したため、しばらくログインできません。15分ほど待ってから、もう一度お試しください。パスワードを忘れたときは、下のリンクから決め直せます。' }
+        return { error: 'ログインに何度も失敗したため、一時的に止めています。15分ほど待ってからやり直してください。パスワードを忘れた場合は下のリンクから再設定してください。' }
       }
       if (await isPendingSignUp(email)) {
-        return { error: 'このメールアドレスは、登録がまだ終わっていません。登録のときに届いたメールのリンクを開いて、パスワードを決めてください。', pendingEmail: email }
+        return { error: '登録が終わっていません。確認メールのリンクを開いてパスワードを決めてください。', pendingEmail: email }
       }
       return { error: 'メールアドレスかパスワードが正しくありません。' }
     }

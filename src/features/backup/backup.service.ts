@@ -1,4 +1,4 @@
-// 自動バックアップの手順。定時実行と、サイト管理者の「いますぐ保存」の両方から使う。
+// 自動バックアップの手順。定時実行と、サイト管理者の「今すぐ保存」の両方から使う。
 import { randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
@@ -74,7 +74,7 @@ export async function runScheduledBackup(now: Date): Promise<BackupEntry | null>
     throw err
   }
   // 上限を超えた回は、メールを出さない（失敗した回が自分で知らせている）。「保存済み」と取り違えないように、失敗として終える
-  throw new ValidationError('自動バックアップを試す回数の上限に達しました。時間をおいて、もう一度試します')
+  throw new ValidationError('自動バックアップの回数の上限に達しました。時間をおいてやり直します')
 }
 
 /** 失敗をサイト管理者に知らせる（1日1通まで）。知らせられなくても（データベースごと止まっているなど）、元の失敗を隠さない */
@@ -83,7 +83,7 @@ async function notifyFailure(today: string, now: Date): Promise<void> {
     if (!(await claimOnce(`backup-notice:${today}`, now))) return
     await sendNotice(await listSiteAdminRecipients(), {
       subject: '【BOLD 軽音】自動バックアップに失敗しました',
-      lines: ['今日の自動バックアップを保存できませんでした。サイトはそのまま使えます。', 'バックアップの画面で「いますぐ保存」を押すと、もう一度試せます。うまくいかないときは、画面に理由が出ます。'],
+      lines: ['今日の自動バックアップに失敗しました。サイトは使えます。', 'バックアップの画面の「今すぐ保存」でやり直せます。失敗した場合は画面に理由が出ます。'],
       linkLabel: 'バックアップの画面を開く',
       path: '/backup',
     })
@@ -92,7 +92,7 @@ async function notifyFailure(today: string, now: Date): Promise<void> {
   }
 }
 
-/** サイト管理者の「いますぐ保存」 */
+/** サイト管理者の「今すぐ保存」 */
 export async function takeBackupNow(actor: Actor, now: Date): Promise<BackupEntry> {
   assertSiteAdmin(actor)
   const entry = await takeBackup('manual', now, actor.id)

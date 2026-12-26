@@ -86,9 +86,9 @@ export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput 
     return base !== '' && url.startsWith(prefix) ? url.slice(prefix.length) : null
   }
   const images = unique(strings(raw.images))
-  if (images.some((url) => !existing.has(url) && !isPostImagePath(pathUnder(url, rules.imageBase)))) throw new ValidationError('写真の URL が正しくありません。もう一度アップロードしてください')
+  if (images.some((url) => !existing.has(url) && !isPostImagePath(pathUnder(url, rules.imageBase)))) throw new ValidationError('写真の URL が正しくありません。アップロードし直してください')
   const videoUrls = unique(strings(raw.videoUrls))
-  if (videoUrls.some((url) => !existing.has(url) && !isVideoKey(pathUnder(url, rules.videoBase)))) throw new ValidationError('動画の URL が正しくありません。もう一度アップロードしてください')
+  if (videoUrls.some((url) => !existing.has(url) && !isVideoKey(pathUnder(url, rules.videoBase)))) throw new ValidationError('動画の URL が正しくありません。アップロードし直してください')
   if (images.length > 60) throw new ValidationError('写真は60枚までです')
   if (videoUrls.length > 20) throw new ValidationError('動画は20本までです')
 

@@ -20,29 +20,22 @@ export default async function HomePage() {
   const recentPosts = (
     <>
       <h2 className="section-title">新しい活動報告</h2>
-      {posts.length === 0 ? <p>活動報告はまだありません。</p> : posts.map((post, index) => <PostEntry key={post.id} post={post} eager={!user && index === 0} />)}
+      {posts.length === 0 ? <p>活動報告はありません。</p> : posts.map((post) => <PostEntry key={post.id} post={post} />)}
       <p style={{ textAlign: 'right' }}>
-        <Link href="/posts">活動報告をもっと見る »</Link>
+        <Link href="/posts">活動報告の一覧 »</Link>
       </p>
     </>
   )
 
-  if (!user) {
+  // 題名（h1）とログインの入り口は、帯（TopHeader）にある
+  if (!user)
     return (
       <>
-        <h1 className="page-title">ようこそ</h1>
-        <p>BOLD 大阪軽音部のメンバーサイトです。練習やライブの活動報告を載せています。</p>
-        <p className="note-plain" style={{ marginTop: 12 }}>
-          メンバーの方は、ログインすると予定の確認・出欠の回答・日程調整ができます。
-          <br />
-          <Link href="/auth/signin">ログイン</Link>
-          <span className="sep">|</span>
-          <Link href="/auth/signup">新規登録</Link>
-        </p>
+        {/* リンクでトップに来たとき、本文ではなく帯の上端まで戻す（Next は本文の上端の位置だけを見て、戻すかどうかを決める） */}
+        <span className="page-top" aria-hidden="true" />
         {recentPosts}
       </>
     )
-  }
 
   const [schedules, polls] = await Promise.all([listSchedules(user), listPolls(user)])
   const admin = isAdminRole(user.role)
@@ -55,12 +48,12 @@ export default async function HomePage() {
       {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
 
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>
-      {todoCount(todo) === 0 && <p>いま、やることはありません。</p>}
+      {todoCount(todo) === 0 && <p>特になし</p>}
 
       {todo.schedulesToAnswer.length > 0 && (
         <>
           <p className="note">
-            <strong>出欠を答えてください。</strong>ボタンを押すと、すぐに回答できます。
+            <strong>出欠を回答してください</strong>
           </p>
           <ul className="line-list">
             {todo.schedulesToAnswer.map((item) => (
@@ -73,7 +66,7 @@ export default async function HomePage() {
       {todo.pollsToAnswer.length > 0 && (
         <>
           <p className="note">
-            <strong>日程調整に答えてください。</strong>
+            <strong>日程調整に回答してください</strong>
           </p>
           <ul className="line-list">
             {todo.pollsToAnswer.map((poll) => (
@@ -91,7 +84,7 @@ export default async function HomePage() {
       {todo.pollsToDecide.length > 0 && (
         <>
           <p className="note">
-            <strong>日程を決めてください。</strong>回答の締切を過ぎた日程調整があります。
+            <strong>日程を決めてください</strong>（回答の締切を過ぎています）
           </p>
           <ul className="line-list">
             {todo.pollsToDecide.map((poll) => (
@@ -107,7 +100,7 @@ export default async function HomePage() {
       {todo.reportsToWrite.length > 0 && (
         <>
           <p className="note">
-            <strong>活動報告を書いてください。</strong>下書きは用意してあります。写真を足して公開するだけです。
+            <strong>活動報告を書いてください</strong>（出欠と内容は入力済み）
           </p>
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (

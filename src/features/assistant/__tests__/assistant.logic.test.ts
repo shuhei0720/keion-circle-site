@@ -34,7 +34,7 @@ describe('parseHistory', () => {
   it('会話の長さは上限ちょうどまで。1文字でも超えたら、始め直しを案内する', () => {
     const empty = JSON.stringify([user('')]).length
     expect(parseHistory([user('あ'.repeat(MAX_HISTORY_CHARS - empty))])).toHaveLength(1)
-    expect(() => parseHistory([user('あ'.repeat(MAX_HISTORY_CHARS - empty + 1))])).toThrow('「新しい会話」から始め直してください')
+    expect(() => parseHistory([user('あ'.repeat(MAX_HISTORY_CHARS - empty + 1))])).toThrow('「新しい会話」からやり直してください')
   })
 
   it('始めた頼みごとを終わらせるとき（確認の返事・続き）は、もっと長くても受け付ける', () => {

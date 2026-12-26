@@ -6,7 +6,7 @@ import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 test.describe('未ログインの閲覧', () => {
   test('ホームと活動報告は、ログインしなくても見られる', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'ようこそ' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'BOLD 軽音' })).toBeVisible()
     await expect(page.getByRole('heading', { name: '新しい活動報告' })).toBeVisible()
 
     await page.goto('/posts')
@@ -47,7 +47,7 @@ test.describe('ログイン', () => {
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.unverified.email)
     await page.getByLabel('パスワード').fill(E2E_PASSWORD)
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
-    await expect(page.getByRole('alert').filter({ hasText: '登録がまだ終わっていません' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: '登録が終わっていません' })).toBeVisible()
     await page.getByRole('button', { name: '確認メールを送り直す' }).click()
     await expect(page.getByRole('status').filter({ hasText: '確認メールを送りました' })).toBeVisible()
   })
@@ -97,7 +97,7 @@ test.describe('新規登録', () => {
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
     await page.getByLabel('パスワード').fill('password123')
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
-    await expect(page.getByRole('alert').filter({ hasText: '登録がまだ終わっていません' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: '登録が終わっていません' })).toBeVisible()
   })
 
   test('メールのリンクを開いてパスワードを決めると、登録が終わってログインした状態になる', async ({ page }) => {
@@ -124,7 +124,7 @@ test.describe('新規登録', () => {
     await page.getByRole('button', { name: 'ログアウト' }).click()
     await expect(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' })).toBeVisible()
     await page.goto(`/auth/verify-email?token=${user.token}`)
-    await expect(page.getByRole('alert').filter({ hasText: 'このリンクは無効か、期限が切れています' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'リンクが無効か期限切れです' })).toBeVisible()
 
     // 決めたパスワードでログインできる
     await page.goto('/auth/signin')
@@ -136,14 +136,14 @@ test.describe('新規登録', () => {
 
   test('でたらめなリンクでは、パスワードを決める欄が出ない', async ({ page }) => {
     await page.goto(`/auth/verify-email?token=${'a'.repeat(64)}`)
-    await expect(page.getByRole('alert').filter({ hasText: 'このリンクは無効か、期限が切れています' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'リンクが無効か期限切れです' })).toBeVisible()
     await expect(page.getByLabel('パスワード', { exact: true })).toHaveCount(0)
   })
 
   test('以前の確認メールのリンクを開いても、行き止まりにならない', async ({ page }) => {
     await page.goto(`/api/auth/verify-email?token=${'b'.repeat(64)}`)
     await expect(page).toHaveURL(/\/auth\/verify-email\?token=b{64}$/)
-    await expect(page.getByRole('link', { name: 'もう一度、新規登録から' })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: '新規登録' })).toBeVisible()
   })
 
   test('すでに登録されているメールアドレスでは、登録できない', async ({ page }) => {
@@ -151,7 +151,7 @@ test.describe('新規登録', () => {
     await page.getByLabel('名前').fill('E2E 登録テスト')
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.member.email)
     await page.getByRole('button', { name: '確認メールを送る' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'すでに登録されています' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: '登録済みです' })).toBeVisible()
   })
 })
 
@@ -161,13 +161,13 @@ test.describe('パスワードの再設定', () => {
       await page.goto('/auth/forgot-password')
       await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
       await page.getByRole('button', { name: '再設定のメールを送る' }).click()
-      await expect(page.getByRole('status').filter({ hasText: '登録されているメールアドレスであれば、再設定のメールを送りました' })).toBeVisible()
+      await expect(page.getByRole('status').filter({ hasText: '登録済みのメールアドレスであれば、再設定のメールが届きます' })).toBeVisible()
     }
   })
 
   test('でたらめなリンクでは、パスワードを設定する欄が出ない', async ({ page }) => {
     await page.goto(`/auth/reset-password?token=${'a'.repeat(64)}`)
-    await expect(page.getByRole('alert').filter({ hasText: 'このリンクは無効か、期限が切れています' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'リンクが無効か期限切れです' })).toBeVisible()
     await expect(page.getByLabel('新しいパスワード', { exact: true })).toHaveCount(0)
   })
 

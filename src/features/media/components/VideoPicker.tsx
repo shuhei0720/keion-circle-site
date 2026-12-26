@@ -68,7 +68,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
           patch(id, { state: 'done', url: result.url, converted: result.converted, bytes: result.bytes })
         } catch (err) {
           if (controller.signal.aborted) continue
-          patch(id, { state: 'failed', error: err instanceof Error && err.name === 'UploadError' ? err.message : '送信できませんでした。もう一度お試しください。' })
+          patch(id, { state: 'failed', error: err instanceof Error && err.name === 'UploadError' ? err.message : '送信できませんでした。やり直してください。' })
         } finally {
           controllers.current.delete(id)
         }
@@ -123,14 +123,14 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
               <strong>{item.name}</strong>
               <span className="sep">|</span>
               <button type="button" className="linklike danger" onClick={() => remove(item.id)}>
-                {item.state === 'done' || item.state === 'failed' ? '外す' : 'やめる'}
+                {item.state === 'done' || item.state === 'failed' ? '外す' : '中止'}
               </button>
-              {item.state === 'waiting' && <div className="meta">順番を待っています</div>}
+              {item.state === 'waiting' && <div className="meta">順番待ち</div>}
               {item.state === 'working' && <VideoProgress name={item.name} progress={item.progress} />}
               {item.state === 'done' && (
                 <div className="meta">
-                  送信が終わりました（{formatBytes(item.bytes ?? 0)}
-                  {item.converted ? '・再生しやすい形に変換済み' : '・元の動画のまま'}）
+                  送信済み（{formatBytes(item.bytes ?? 0)}
+                  {item.converted ? '・変換済み' : '・元の動画のまま'}）
                 </div>
               )}
               {item.state === 'failed' && (
@@ -144,7 +144,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
       )}
 
       <label htmlFor={inputId} className="hint">
-        動画を選ぶ（1時間ほどの長い動画も送れます。自動で再生しやすい大きさに変換します）
+        動画を選ぶ（長い動画も可）
       </label>
       <input
         id={inputId}
@@ -159,9 +159,9 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
       />
       {busy && (
         <p className="note" role="status">
-          動画を送信しています。<strong>終わるまで、この画面を開いたままにしてください。</strong>
+          動画を送信中です。<strong>終わるまでこの画面を閉じないでください。</strong>
           <br />
-          長い動画は時間がかかります（1時間の動画で、端末により10〜30分ほど）。Wi-Fi でのご利用をおすすめします。
+          1時間の動画で10〜30分ほどかかります。Wi-Fi 推奨。
         </p>
       )}
     </div>

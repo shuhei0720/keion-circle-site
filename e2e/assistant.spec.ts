@@ -29,7 +29,7 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
 })
 
-test('作る前に内容を見せる。「やめる」なら作らず、「実行する」なら作る', async ({ page }) => {
+test('作る前に内容を見せる。「キャンセル」なら作らず、「実行する」なら作る', async ({ page }) => {
   await loginAsNewMember(page)
   await open(page)
   const title = uniqueTitle('AI の日程調整')
@@ -37,7 +37,7 @@ test('作る前に内容を見せる。「やめる」なら作らず、「実�
   await ask(page, `日程調整を作って「${title}」`)
   await expect(confirmBox(page)).toContainText(title)
   await expect(confirmBox(page)).toContainText('お知らせメールが届きます')
-  await confirmBox(page).getByRole('button', { name: 'やめる' }).click()
+  await confirmBox(page).getByRole('button', { name: 'キャンセル' }).click()
   await expect(log(page)).toContainText('行っていません')
   await expect(confirmBox(page)).toBeHidden()
 
@@ -69,20 +69,20 @@ test('返事の途中で止められる。エラーのあとも、新しい会�
   await open(page)
   await ask(page, 'ゆっくり話して')
   await expect(page.getByText('ゆっくり話します。').first()).toBeVisible()
-  await page.getByRole('button', { name: '止める' }).click()
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('止めました')
+  await page.getByRole('button', { name: '中止' }).click()
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('中止しました')
 
   await page.getByRole('button', { name: '新しい会話' }).click()
   await expect(log(page)).toBeEmpty()
   // 最初の頼みから断られるのは、会話ではなく設定の問題。始め直しても直らないので、管理者に伝えてもらう
   await ask(page, '壊れて')
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('サイト管理者に伝えてください')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('サイト管理者に連絡してください')
 
   await page.getByRole('button', { name: '新しい会話' }).click()
   await ask(page, 'こんにちは')
   await expect(log(page)).toContainText('お手伝いします')
   await ask(page, '壊れて')
-  await expect(page.getByRole('main').getByRole('alert')).toContainText('「新しい会話」から始め直してください')
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('「新しい会話」からやり直してください')
   await page.getByRole('button', { name: '新しい会話' }).click()
   await ask(page, 'こんにちは')
   await expect(log(page)).toContainText('お手伝いします')
@@ -119,7 +119,7 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く', as
   await menu.getByRole('link', { name: '予定' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '予定' })).toBeVisible()
   await menu.getByRole('link', { name: 'AIに頼む' }).click()
-  await expect(page.getByRole('button', { name: '止める' })).toBeHidden({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '中止' })).toBeHidden({ timeout: 30_000 })
   await expect(log(page).getByText('ゆっくり話します。')).toHaveCount(1)
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
 })

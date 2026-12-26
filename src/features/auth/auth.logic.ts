@@ -15,7 +15,7 @@ export const RESEND_INTERVAL_MS = 2 * 60 * 1000
 export function parseEmail(raw: unknown): string {
   const email = typeof raw === 'string' ? raw.trim() : ''
   if (!email) throw new ValidationError('メールアドレスを入力してください')
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('メールアドレスの形が正しくありません')
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('メールアドレスが正しくありません')
   return email
 }
 

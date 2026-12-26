@@ -8,15 +8,15 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
     <>
       <h1 className="page-title">表示できませんでした</h1>
       <p className="note-error" role="alert">
-        ページの表示中にエラーが起きました。時間をおいて、もう一度お試しください。
+        エラーが起きました。時間をおいて読み込み直してください。
       </p>
       <div className="button-row">
         <button type="button" className="btn" onClick={reset}>
-          もう一度読み込む
+          読み込み直す
         </button>
         <Link href="/">ホームへ</Link>
       </div>
-      {error.digest && <p className="meta">管理者への連絡用の番号: {error.digest}</p>}
+      {error.digest && <p className="meta">エラー番号: {error.digest}</p>}
     </>
   )
 }

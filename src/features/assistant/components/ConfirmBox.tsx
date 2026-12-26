@@ -7,7 +7,7 @@ export function ConfirmBox({ confirm, busy, onDecide }: Props) {
   return (
     <section className="note confirm-box" aria-label="実行する前の確認">
       <p>
-        <strong>{confirm.changed ? '内容が変わったので、もう一度確かめてください。' : 'この内容で実行します。よろしいですか？'}</strong>
+        <strong>{confirm.changed ? '内容が変わりました。もう一度確認してください。' : 'この内容で実行しますか？'}</strong>
       </p>
       {confirm.items.map((item, index) => (
         <div key={index} className="confirm-item">
@@ -29,7 +29,7 @@ export function ConfirmBox({ confirm, busy, onDecide }: Props) {
       ))}
       {confirm.also.length > 0 && (
         <div className="confirm-item">
-          <h3>あわせて行うこと</h3>
+          <h3>一緒に実行する操作</h3>
           <ul className="dot-list">
             {confirm.also.map((text) => (
               <li key={text}>{text}</li>
@@ -42,7 +42,7 @@ export function ConfirmBox({ confirm, busy, onDecide }: Props) {
           実行する
         </button>
         <button type="button" className="btn" disabled={busy} onClick={() => onDecide(false)}>
-          やめる
+          キャンセル
         </button>
       </div>
     </section>

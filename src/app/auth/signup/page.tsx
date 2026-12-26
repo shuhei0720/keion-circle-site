@@ -13,7 +13,7 @@ export default async function SignUpPage() {
       <h1 className="page-title">新規登録</h1>
       <SignUpForm />
       <p style={{ marginTop: 20 }}>
-        登録済みの方は <Link href="/auth/signin">ログイン</Link> へ。
+        登録済みの場合は <Link href="/auth/signin">ログイン</Link>
       </p>
     </>
   )

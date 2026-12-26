@@ -31,7 +31,7 @@ export type PostFormDefaults = {
 type Props = {
   defaults: PostFormDefaults
   members: PersonRef[]
-  /** 「やめる」を押したときの戻り先 */
+  /** 「キャンセル」を押したときの戻り先 */
   cancelHref: string
 }
 
@@ -86,7 +86,7 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
             </th>
             <td>
               <textarea id="post-content" name="content" rows={12} maxLength={20000} defaultValue={defaults.content} />
-              <span className="hint">改行はそのまま表示されます。URL は自動でリンクになります。</span>
+              <span className="hint">URL はリンクになります。</span>
             </td>
           </tr>
           <tr>
@@ -107,7 +107,7 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
             </th>
             <td>
               <textarea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
-              <span className="hint">YouTube の URL を、1行に1つずつ書きます。</span>
+              <span className="hint">YouTube の URL（1行に1つ）</span>
             </td>
           </tr>
           <tr>
@@ -139,7 +139,7 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
 
       {busy && (
         <p className="note" role="status">
-          写真・動画の送信が終わると、保存できるようになります。
+          写真・動画の送信が終わるまで保存できません。
         </p>
       )}
       <div className="button-row">
@@ -148,12 +148,12 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
         </SubmitButton>
         {!published && (
           <SubmitButton name="intent" value="draft" pendingLabel="保存中…" disabled={busy}>
-            下書きとして保存
+            下書き保存
           </SubmitButton>
         )}
-        <Link href={cancelHref}>やめる</Link>
+        <Link href={cancelHref}>キャンセル</Link>
       </div>
-      {!published && <p className="meta">公開すると、メール通知を受け取る設定のメンバーにお知らせが届きます。下書きは管理者にしか見えません。</p>}
+      {!published && <p className="meta">公開するとメンバーにお知らせメールが届きます。下書きは管理者にだけ見えます。</p>}
     </form>
   )
 }

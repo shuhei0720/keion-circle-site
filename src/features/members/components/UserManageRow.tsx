@@ -16,14 +16,14 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
   const [removal, removeAction] = useActionState(removeUserAction.bind(null, user.id), EMPTY_FORM_STATE)
   const name = displayName(user)
   const error = role.error ?? mail.error ?? removal.error
-  const keepNote = user.postCount > 0 ? `\n\nこの人が書いた活動報告 ${user.postCount}件は消さずに、あなたの投稿として残します。` : ''
+  const keepNote = user.postCount > 0 ? `\n\n活動報告 ${user.postCount}件は消えません。投稿者は自分に変わります。` : ''
   return (
     <li>
       <div>
         <strong>
           <Link href={`/users/${user.id}`}>{name}</Link>
         </strong>
-        {isSelf && <span className="meta">（あなた）</span>}
+        {isSelf && <span className="meta">（自分）</span>}
         {!user.emailVerified && <span className="tag" style={{ marginLeft: 8 }}>メール未確認</span>}
       </div>
       <div className="meta" style={{ wordBreak: 'break-all' }}>
@@ -55,9 +55,9 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
           </form>
         )}
         <form action={mailAction} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-          <span>お知らせメール: {user.emailNotifications ? '送る' : '送らない'}</span>
+          <span>お知らせメール: {user.emailNotifications ? 'オン' : 'オフ'}</span>
           <SubmitButton className="btn btn-small" pendingLabel="…">
-            {user.emailNotifications ? '止める' : '送るようにする'}
+            {user.emailNotifications ? 'オフにする' : 'オンにする'}
           </SubmitButton>
         </form>
         {!isSelf && (
@@ -65,7 +65,7 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
             <SubmitButton
               className="linklike danger"
               pendingLabel="削除中…"
-              confirm={`${name} さんを削除します。出欠の回答・コメント・いいねも消えます。元に戻せません。${keepNote}\n\n削除してよろしいですか？`}
+              confirm={`${name} さんを削除しますか？\n出欠の回答・コメント・いいねも消えます。元に戻せません。${keepNote}`}
             >
               このユーザーを削除
             </SubmitButton>
