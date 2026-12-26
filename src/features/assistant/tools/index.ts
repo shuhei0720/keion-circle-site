@@ -3,11 +3,13 @@ import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/message
 import { isAdminRole } from '@/lib/roles'
 import { generalTools } from './general.tools'
 import { pollTools } from './poll.tools'
+import { pollWriteTools } from './poll-write.tools'
 import { postTools } from './post.tools'
 import { scheduleTools } from './schedule.tools'
+import { scheduleWriteTools } from './schedule-write.tools'
 import type { AssistantTool } from './tool'
 
-const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...pollTools, ...postTools]
+const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...scheduleWriteTools, ...pollTools, ...pollWriteTools, ...postTools]
 
 /** この人が使える道具。できない操作を AI に持ちかけさせないため、管理者用の道具はメンバーに渡さない */
 export function toolsFor(role: string): AssistantTool[] {

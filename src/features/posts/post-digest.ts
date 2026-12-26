@@ -4,7 +4,7 @@
 // 先頭から切り取ると、題名・日時・地図の URL だけで終わってしまうので、開催日と場所を分け、活動の内容だけを抜粋にする。
 import { stripTags } from '@/lib/rich-text'
 
-export type PostDigest = {
+type PostDigest = {
   /** 開催した日時と場所（本文に書かれている場合だけ） */
   facts: string[]
   /** 何をしたか（1行にまとめたもの） */
@@ -93,9 +93,9 @@ export function excerpt(content: string | null | undefined, max = 110): string {
 }
 
 /** 一覧に並べる写真・動画の数。これより多い分は、最後の1枚に「+N」と重ねる */
-export const ALBUM_TILES = 5
+const ALBUM_TILES = 5
 
-export type AlbumTile = { kind: 'photo' | 'video'; url: string }
+type AlbumTile = { kind: 'photo' | 'video'; url: string }
 
 /** 一覧に出す写真と動画を選ぶ（写真が先、動画の静止画が後） */
 export function albumTiles(images: string[], posterUrls: string[]): { tiles: AlbumTile[]; rest: number } {

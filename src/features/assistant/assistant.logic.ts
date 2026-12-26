@@ -95,7 +95,7 @@ export function exampleRequests(isAdmin: boolean): string[] {
 
 // ---------- 返事の文章 ----------
 
-export type ReplySegment = { type: 'text'; value: string } | { type: 'link'; label: string; href: string }
+type ReplySegment = { type: 'text'; value: string } | { type: 'link'; label: string; href: string }
 
 /** リンクしてよい、サイトの中の画面 */
 const INTERNAL_PATH = /^\/(?:$|(?:posts|schedule|polls|users|profile|events|activity-schedules|assistant)(?:[/?][\w\-./?=&]*)?$|auth\/forgot-password$)/

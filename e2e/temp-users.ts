@@ -1,23 +1,16 @@
 // テストの中で作る、使い捨ての利用者。後始末は e2e/global-teardown.ts（メールアドレスの末尾で見分ける）。
 import { createHash, randomBytes } from 'node:crypto'
-import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import dotenv from 'dotenv'
-import path from 'node:path'
-import { assertLocalDatabase } from '../scripts/lib/assert-local-database.js'
+import { withDatabase } from './database'
 import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN } from './users'
-
-dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), quiet: true })
 
 export type TempUser = { email: string; name: string }
 
 async function createTempUser(options: { registered: boolean; link?: { kind: 'verify' | 'reset'; token: string } }): Promise<TempUser> {
-  assertLocalDatabase(process.env.DATABASE_URL)
   const tag = randomBytes(5).toString('hex')
   const email = `e2e-temp-${tag}${E2E_SIGNUP_DOMAIN}`
   const name = `使い捨て${tag}`
-  const prisma = new PrismaClient()
-  try {
+  await withDatabase(async (prisma) => {
     const user = await prisma.user.create({
       data: {
         email,
@@ -38,9 +31,7 @@ async function createTempUser(options: { registered: boolean; link?: { kind: 've
         },
       })
     }
-  } finally {
-    await prisma.$disconnect()
-  }
+  })
   return { email, name }
 }
 

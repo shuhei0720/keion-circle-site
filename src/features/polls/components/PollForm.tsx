@@ -10,7 +10,7 @@ import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { savePollAction } from '../polls.actions'
 import { MAX_OPTIONS } from '../polls.logic'
 
-export type PollFormDefaults = {
+type PollFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
   title: string

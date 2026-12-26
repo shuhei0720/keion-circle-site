@@ -1,7 +1,7 @@
 // 利用者が入力した文章を、安全に表示できる部品の列に分解する（HTML として解釈しない）。
 
-export type RichSegment = { type: 'text'; value: string } | { type: 'link'; href: string }
-export type RichLine = { kind: 'text' | 'heading'; segments: RichSegment[] }
+type RichSegment = { type: 'text'; value: string } | { type: 'link'; href: string }
+type RichLine = { kind: 'text' | 'heading'; segments: RichSegment[] }
 
 // URL の終わりとみなす文字（空白、かっこ、日本語の句読点など）
 const URL_PATTERN = /https?:\/\/[^\s<>"'`「」『』（）()、。，．【】]+/g

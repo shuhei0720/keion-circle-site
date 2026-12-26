@@ -10,7 +10,7 @@ import { KIND_LABEL } from '../schedule.logic'
 import type { ScheduleKind, Song } from '../schedule.types'
 import { SongsEditor } from './SongsEditor'
 
-export type ScheduleFormDefaults = {
+type ScheduleFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
   kind: ScheduleKind

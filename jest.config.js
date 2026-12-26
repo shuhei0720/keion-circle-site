@@ -1,11 +1,10 @@
-import nextJest from 'next/jest.js';
+import nextJest from 'next/jest.js'
 
 const createJestConfig = nextJest({
-  // next.config.jsとテスト環境用の.envファイルが配置されたディレクトリをセット
   dir: './',
-});
+})
 
-// Jestのカスタム設定
+// 単体テスト（データベースを使わない）。実行: npm run test:unit
 const customJestConfig = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
   testEnvironment: 'jest-environment-jsdom',
@@ -48,6 +47,6 @@ const customJestConfig = {
       statements: 80,
     },
   },
-};
+}
 
-export default createJestConfig(customJestConfig);
+export default createJestConfig(customJestConfig)

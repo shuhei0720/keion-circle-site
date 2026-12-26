@@ -17,7 +17,7 @@ import { videoPublicBase } from '@/lib/storage-urls'
 /** 署名付き URL の有効時間（秒）。回線が遅くても1パートを送り終えられる長さにする */
 const SIGNED_URL_SECONDS = 60 * 60
 
-export type StoredPart = { partNumber: number; etag: string; size: number }
+type StoredPart = { partNumber: number; etag: string; size: number }
 
 /** 保存キーから公開 URL を作る */
 export function videoUrlOf(key: string): string {

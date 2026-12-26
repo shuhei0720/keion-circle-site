@@ -55,7 +55,6 @@ const MAX_SIGN_BATCH = 16
 
 /** 写真の置き場所（用途ごとのフォルダ） */
 const IMAGE_FOLDERS = { post: 'event-reports', avatar: 'avatars' } as const
-export type ImagePurpose = keyof typeof IMAGE_FOLDERS
 
 /** 動画の URL の並びを、表示用の情報の並びにする（順番は保つ） */
 export async function listVideoInfos(urls: string[]): Promise<VideoInfo[]> {

@@ -10,7 +10,7 @@ const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 /** メールの文面を組み立てる（純粋関数） */
-export function buildAuthMail(kind: 'verify' | 'reset', token: string, baseUrl: string): AuthMail {
+function buildAuthMail(kind: 'verify' | 'reset', token: string, baseUrl: string): AuthMail {
   if (kind === 'verify') {
     return {
       subject: '【BOLD軽音】登録の確認',

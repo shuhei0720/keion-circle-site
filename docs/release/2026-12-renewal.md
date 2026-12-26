@@ -217,27 +217,10 @@ Supabase は、データベースのテーブルを「公開 API」としても�
 
 YouTube とつないだあとは、軽くする代わりに YouTube へ移す（`docs/release/2026-12-youtube.md` の6章）。以下は、つないでいないときの方法。
 
-**いちばん簡単な方法**: 管理者でログインし、管理メニューの「動画の管理」を開いて、1本だけ「軽くする」を押す。
+管理者でログインし、管理メニューの「動画の管理」を開いて、1本だけ「軽くする」を押す。
 報告の画面で再生を確かめてから、「残りを軽くする」を押す。パソコンの Chrome を Wi-Fi につないで使う。
 
-**パソコンから一括で行う方法**（ブラウザでうまくいかない動画があるとき）: 次のスクリプトを使う。
-
-必要なもの: Node.js、`ffmpeg`、`ffprobe`、本番の接続情報を書いた環境変数ファイル（`DATABASE_URL`・`R2_*`・`NEXT_PUBLIC_R2_PUBLIC_URL`）。
-名前は `.env.production-tools` のように、Next.js が自動で読まないものにする（`.env.production.local` だと、手元で動かしたサイトが本番につながる）。
-このファイルは作業が終わったら消す（本番の接続情報を手元に置いたままにしない）。
-
-```bash
-# 1. まず一覧を見る（何も変更しない）
-node scripts/optimize-videos.js --env .env.production-tools
-
-# 2. 1本だけ試す。--confirm-host には、1 の出力に出た「データベース:」のホスト名を書く
-node scripts/optimize-videos.js --env .env.production-tools --apply --limit 1 --confirm-host=<ホスト名>
-
-# 3. サイトでその動画を再生して確かめてから、残りを実行する
-node scripts/optimize-videos.js --env .env.production-tools --apply --confirm-host=<ホスト名>
-```
-
-- 途中で止めても、もう一度実行すれば続きから進む（変換済みはスキップする）
+- 途中で止めても、終わった分は残る。もう一度押せば続きから進む
 - 元に戻すには、`UPDATE "VideoAsset" SET "playUrl" = NULL, "bytes" = NULL, "duration" = NULL WHERE url = '<元の動画の URL>';`
   （元の動画がそのまま再生され、「動画の管理」の一覧にも、もう一度出る）
 - 手元で測った例: 1080p・17Mbps の 40秒の動画が 83MB → 12.6MB

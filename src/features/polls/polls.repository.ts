@@ -8,7 +8,7 @@ import { toPollStatus } from './polls.logic'
 import type { AnswerValue, PollDetail, PollInput, PollSummary } from './polls.types'
 
 /** トランザクションの中でも外でも使えるようにする */
-export type PollTx = Prisma.TransactionClient
+type PollTx = Prisma.TransactionClient
 
 function scheduleRef(row: { activityScheduleId: string | null; eventId: string | null }): { kind: ScheduleKind; id: string } | null {
   if (row.activityScheduleId) return { kind: 'activity', id: row.activityScheduleId }
@@ -214,9 +214,4 @@ export async function markReopened(id: string): Promise<boolean> {
 
 export function runInTransaction<T>(fn: (tx: PollTx) => Promise<T>): Promise<T> {
   return prisma.$transaction(fn)
-}
-
-/** 回答を待っている日程調整のうち、見ている人がまだ答えていないものの件数 */
-export async function countUnansweredPolls(userId: string): Promise<number> {
-  return prisma.poll.count({ where: { status: 'open', responses: { none: { userId } } } })
 }

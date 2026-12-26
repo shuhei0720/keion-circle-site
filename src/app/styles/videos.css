@@ -1,0 +1,79 @@
+/* 動画の進み具合と、「動画の管理」の画面 */
+
+@layer components {
+  .progress {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 14px;
+    margin: 6px 0;
+    border: 1px solid var(--field-rule);
+    border-radius: 7px;
+    background: var(--field);
+    overflow: hidden;
+  }
+
+  .progress::-webkit-progress-bar {
+    background: var(--field);
+  }
+
+  .progress::-webkit-progress-value {
+    background: var(--mark);
+  }
+
+  .progress::-moz-progress-bar {
+    background: var(--mark);
+  }
+
+  .connection {
+    margin-bottom: 20px;
+  }
+
+  .video-list > li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .video-list img {
+    flex: none;
+    width: 128px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    background: var(--shade);
+  }
+
+  .video-list > li > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .video-trouble {
+    border-left: 4px solid var(--error-rule);
+    padding-left: 8px;
+  }
+
+  .setup-steps {
+    margin: 8px 0 12px;
+  }
+
+  .setup-steps ol {
+    list-style: decimal;
+    margin: 8px 0 0 1.6em;
+    display: grid;
+    gap: 6px;
+  }
+
+  .setup-steps code {
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+
+  @media (max-width: 480px) {
+    .video-list img {
+      width: 96px;
+    }
+  }
+}

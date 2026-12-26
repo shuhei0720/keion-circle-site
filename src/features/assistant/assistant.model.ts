@@ -16,7 +16,7 @@ function aiClient(): Anthropic {
   return client
 }
 
-export type ModelRequest = {
+type ModelRequest = {
   messages: BetaMessageParam[]
   tools: BetaTool[]
   signal: AbortSignal

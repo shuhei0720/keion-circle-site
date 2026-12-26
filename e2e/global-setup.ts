@@ -1,20 +1,11 @@
-import { PrismaClient } from '@prisma/client'
+import type { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import dotenv from 'dotenv'
-import path from 'path'
-import { assertLocalDatabase } from '../scripts/lib/assert-local-database.js'
+import { deleteByTitle, withDatabase } from './database'
 import { E2E_PASSWORD, E2E_PREFIX, E2E_USERS } from './users'
 
-dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), quiet: true })
-
-/**
- * E2E テストの準備。固定パスワードのユーザーを作るため、接続先がローカルでなければ止める。
- */
+/** E2E テストの準備。固定パスワードの利用者と、見本のデータを作る */
 async function globalSetup() {
-  assertLocalDatabase(process.env.DATABASE_URL)
-
-  const prisma = new PrismaClient()
-  try {
+  await withDatabase(async (prisma) => {
     const password = await bcrypt.hash(E2E_PASSWORD, 10)
     for (const user of Object.values(E2E_USERS)) {
       const data = {
@@ -32,9 +23,7 @@ async function globalSetup() {
     }
 
     await createSamples(prisma)
-  } finally {
-    await prisma.$disconnect()
-  }
+  })
 }
 
 /**
@@ -48,11 +37,7 @@ async function createSamples(prisma: PrismaClient): Promise<void> {
   // 自動バックアップは1日1回なので、同じ日に繰り返しテストしても、また動くようにする
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'backup-' } } })
 
-  const title = { startsWith: `${E2E_PREFIX}見本` }
-  await prisma.poll.deleteMany({ where: { title } })
-  await prisma.post.deleteMany({ where: { title } })
-  await prisma.activitySchedule.deleteMany({ where: { title } })
-  await prisma.event.deleteMany({ where: { title } })
+  await deleteByTitle(prisma, { startsWith: `${E2E_PREFIX}見本` })
 
   const admin = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
   // 日時は「日本時刻の数字を UTC として保存」する決まり（src/lib/wallclock.ts）。日付だけ先へ送るので、時刻の数字はそのまま使える

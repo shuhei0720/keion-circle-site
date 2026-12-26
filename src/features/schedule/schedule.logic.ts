@@ -23,7 +23,7 @@ export function soonLabel(date: Date, now: Date): string | null {
 }
 
 /** 課題曲のパートに使う楽器（保存する値と表示名） */
-export const INSTRUMENTS: Record<string, string> = {
+const INSTRUMENTS: Record<string, string> = {
   vocal: 'ボーカル',
   electric_guitar: 'エレキギター',
   acoustic_guitar: 'アコースティックギター',

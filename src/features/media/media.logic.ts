@@ -42,8 +42,8 @@ const VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{8,16}\.(mp4|mov|m4v|webm)$/
 /** 保存先にある動画の名前の形。以前のサイトが付けた名前（乱数が短い・拡張子が大文字のことがある）も含む */
 const STORED_VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{1,16}\.(mp4|mov|m4v|webm)$/i
 
-export const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm'] as const
-export type VideoExtension = (typeof VIDEO_EXTENSIONS)[number]
+const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm'] as const
+type VideoExtension = (typeof VIDEO_EXTENSIONS)[number]
 
 const VIDEO_CONTENT_TYPES: Record<VideoExtension, string> = {
   mp4: 'video/mp4',

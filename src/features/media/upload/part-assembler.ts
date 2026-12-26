@@ -8,7 +8,7 @@
 export const PART_SIZE = 8 * 1024 * 1024
 
 /** 最後まで手元に置く先頭パートの数（32MiB ぶん。数時間の動画の目次が収まる） */
-export const HELD_PARTS = 4
+const HELD_PARTS = 4
 
 export type AssembledPart = {
   /** 1 から始まるパート番号 */
