@@ -2,7 +2,7 @@
 // 遅い Mac では、押してから画面が変わるまでに何秒もかかる。いまの画面と選んだ数を読んでから、次の操作をする。
 import { wait } from './driver.js'
 
-const button = (condition) => `type == 'XCUIElementTypeButton' AND ${condition}`
+const button = (condition) => `(type == 'XCUIElementTypeButton' AND ${condition})`
 const LIBRARY = button("label IN {'Photo Library', '写真ライブラリ'}")
 // 1枚だけ選ぶ欄では、押した写真が大きく出て、その画面の「✓」で決まる（ReviewScreen）
 const REVIEW = button("name ENDSWITH 'ReviewScreenDone'")
@@ -43,24 +43,27 @@ async function pickedCount(phone) {
   return label ? parseInt(await phone.label(label).catch(() => '0'), 10) : 0
 }
 
-/** 欄を押して、写真を選ぶ画面を開く */
+/** 欄を押して、写真を選ぶ画面を開く。遅れて出たメニューや画面も見落とさないように、毎回いまの様子から始める */
 async function openPicker(phone, css) {
-  for (let i = 0; i < 5; i++) {
-    await phone.web()
-    await phone.tapWeb(css)
+  for (let i = 0; i < 8; i++) {
     await phone.native()
-    if (!(await isShown(phone, LIBRARY, 10_000))) continue
-    // メニューが開き切る前に押すと、何も起きない
-    for (let retry = 0; retry < 3; retry++) {
+    if (await isShown(phone, CLOSE)) {
+      await wait(2000)
+      if (await isShown(phone, COLLECTIONS)) await phone.tap((await phone.find(ALL_PHOTOS))[0])
+      return
+    }
+    if (await isShown(phone, LIBRARY)) {
+      // メニューが開き切る前に押すと、何も起きない
       await wait(2000)
       const [library] = await phone.find(LIBRARY, { timeout: 0 })
       if (library) await phone.tap(library)
-      if (await isShown(phone, CLOSE, 20_000)) {
-        await wait(2000)
-        if (await isShown(phone, COLLECTIONS)) await phone.tap((await phone.find(ALL_PHOTOS))[0])
-        return
-      }
+      await isShown(phone, CLOSE, 20_000)
+      continue
     }
+    await phone.web()
+    await phone.tapWeb(css)
+    await phone.native()
+    await isShown(phone, `${LIBRARY} OR ${CLOSE}`, 30_000)
   }
   throw new Error('写真を選ぶ画面が開かない')
 }
