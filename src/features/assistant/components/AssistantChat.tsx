@@ -8,6 +8,7 @@ import { MAX_TEXT } from '../assistant.logic'
 import { INITIAL_SNAPSHOT, getChatStore } from '../assistant.store'
 import type { AssistantRequest } from '../assistant.types'
 import { ConfirmBox } from './ConfirmBox'
+import { SoundBars } from '@/components/SoundBars'
 import { Reply } from './Reply'
 
 type Props = { userId: string; examples: string[] }
@@ -138,7 +139,7 @@ export function AssistantChat({ userId, examples }: Props) {
       <div role="status" className="chat-status">
         {busy && (
           <>
-            {status}…{' '}
+            <SoundBars /> {status}…{' '}
             <button type="button" className="linklike" onClick={() => getChatStore(userId).stop()}>
               止める
             </button>

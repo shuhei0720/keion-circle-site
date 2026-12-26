@@ -2,9 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearChats } from '@/features/assistant/assistant.store'
+import { currentWaiting, noWaiting, subscribeWaiting } from '../navigation.client'
 import { isCurrentSection } from '../shell.logic'
 import { signOutAction } from '../shell.actions'
+import { Strings } from './Strings'
 
 type Props = {
   userName: string | null
@@ -30,25 +33,53 @@ const GUEST_ITEMS = [
   { href: '/auth/signup', label: '新規登録' },
 ]
 
-/** 題名の下に並ぶメニュー。いまいる場所は太字にする */
+type Mark = { x: number; y: number; width: number }
+
+const ONE_STRING = [2]
+
+/** 題名の下に並ぶメニュー。いまいる場所には印を付ける。印は、押した項目へすべって移る */
 export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
   const pathname = usePathname()
   const items = loggedIn ? (aiEnabled ? [...MEMBER_ITEMS, AI_ITEM] : MEMBER_ITEMS) : GUEST_ITEMS
+  const waiting = useSyncExternalStore(subscribeWaiting, currentWaiting, noWaiting)
+  // 移動の途中は、行き先の項目に印を付ける（着くのを待たずに、押せたことが分かる）
+  const target = waiting ? waiting.href.split('?')[0] : pathname
+  const marked = items.find((item) => isCurrentSection(target, item.href))?.href
+
+  const nav = useRef<HTMLElement>(null)
+  const [mark, setMark] = useState<Mark | null>(null)
+  useLayoutEffect(() => {
+    const element = nav.current
+    if (!element) return
+    const measure = () => {
+      const link = element.querySelector<HTMLElement>('[data-marked]')
+      setMark(link && { x: link.offsetLeft, y: link.offsetTop + link.offsetHeight, width: link.offsetWidth })
+    }
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(element)
+    return () => resize.disconnect()
+  }, [marked, items.length])
+
   return (
-    <nav className="site-nav" aria-label="メニュー">
-      {items.map((item) => (
-        <Link key={item.href} href={item.href} aria-current={isCurrentSection(pathname, item.href) ? 'page' : undefined}>
-          {item.label}
-        </Link>
-      ))}
-      {loggedIn && (
-        <form action={signOutAction} onSubmit={clearChats} className="who">
-          <span className="pc-only">{userName ?? '名前未設定'} さん ｜ </span>
-          <button type="submit" className="linklike">
-            ログアウト
-          </button>
-        </form>
-      )}
-    </nav>
+    <>
+      <nav ref={nav} className="site-nav" aria-label="メニュー" data-ready={mark ? '' : undefined}>
+        {items.map((item) => (
+          <Link key={item.href} href={item.href} aria-current={isCurrentSection(pathname, item.href) ? 'page' : undefined} data-marked={item.href === marked ? '' : undefined}>
+            {item.label}
+          </Link>
+        ))}
+        {mark && <span className="nav-mark" aria-hidden="true" style={{ transform: `translate(${mark.x}px, ${mark.y}px)`, width: mark.width }} />}
+        {loggedIn && (
+          <form action={signOutAction} onSubmit={clearChats} className="who">
+            <span className="pc-only who-name">{userName ?? '名前未設定'} さん</span>
+            <button type="submit" className="linklike">
+              ログアウト
+            </button>
+          </form>
+        )}
+      </nav>
+      <Strings className="nav-string" gauges={ONE_STRING} height={24} amount={8} />
+    </>
   )
 }

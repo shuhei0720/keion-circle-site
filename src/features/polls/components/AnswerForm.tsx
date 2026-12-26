@@ -45,14 +45,16 @@ export function AnswerForm({ action, options, current, currentComment, answered 
                   {label}
                 </th>
                 <td>
-                  <span className="choice" role="radiogroup" aria-label={`${label} の都合`}>
+                  <span className="choice slide" role="radiogroup" aria-label={`${label} の都合`}>
                     {ATTENDANCE_STATUSES.map((value) => {
                       const id = `answer-${option.id}-${value}`
                       return (
                         <span key={value} className="opt">
                           <input type="radio" id={id} name={`answer:${option.id}`} value={value} defaultChecked={current[option.id] === value} />
                           <label htmlFor={id} className={value} title={STATUS_LABEL[value]}>
-                            <span aria-hidden="true">{STATUS_MARK[value]}</span>
+                            <span className="mark" aria-hidden="true">
+                              {STATUS_MARK[value]}
+                            </span>
                             <span className="sr-only">{STATUS_LABEL[value]}</span>
                           </label>
                         </span>

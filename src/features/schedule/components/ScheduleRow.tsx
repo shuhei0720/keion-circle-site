@@ -1,12 +1,15 @@
 import Link from 'next/link'
 import { formatWallClock } from '@/lib/wallclock'
+import { DateTile } from '@/components/DateTile'
 import { answerAttendanceAction } from '../schedule.actions'
-import { KIND_LABEL, STATUS_MARK, schedulePath } from '../schedule.logic'
-import type { ScheduleSummary } from '../schedule.types'
+import { KIND_LABEL, STATUS_MARK, schedulePath, soonLabel } from '../schedule.logic'
+import { ATTENDANCE_STATUSES, type ScheduleSummary } from '../schedule.types'
 import { AttendanceButtons } from './AttendanceButtons'
 
 type Props = {
   item: ScheduleSummary
+  /** 現在の本来の時刻 */
+  now: Date
   /** 出欠の回答ボタンを出すか（終わった予定では出さない） */
   answerable: boolean
   /** 管理者向けの「報告を書く」を出すか */
@@ -14,46 +17,53 @@ type Props = {
 }
 
 /** 予定の一覧の1件 */
-export function ScheduleRow({ item, answerable, showReportLink = false }: Props) {
+export function ScheduleRow({ item, now, answerable, showReportLink = false }: Props) {
   const href = schedulePath(item.kind, item.id)
+  const soon = item.date && soonLabel(item.date, now)
   return (
-    <li>
-      <div>
-        <strong>{item.date ? formatWallClock(item.date, 'short') : '日時未定'}</strong> <span className="tag">{KIND_LABEL[item.kind]}</span> <Link href={href}>{item.title}</Link>
-      </div>
-      <div className="meta">
-        {item.location && (
-          <>
-            場所: {item.locationUrl ? <a href={item.locationUrl} target="_blank" rel="noopener noreferrer">{item.location}</a> : item.location}
-            <span className="sep">|</span>
-          </>
-        )}
-        {STATUS_MARK.yes} {item.counts.yes}　{STATUS_MARK.maybe} {item.counts.maybe}　{STATUS_MARK.no} {item.counts.no}
-        {item.commentCount > 0 && (
-          <>
-            <span className="sep">|</span>
-            <Link href={`${href}#comments`}>コメント ({item.commentCount})</Link>
-          </>
-        )}
-        {item.reportPostId && (
-          <>
-            <span className="sep">|</span>
-            <Link href={`/posts/${item.reportPostId}`}>活動報告を読む</Link>
-          </>
-        )}
-        {showReportLink && !item.reportPostId && (
-          <>
-            <span className="sep">|</span>
+    <li className="schedule-row">
+      <DateTile date={item.date} />
+      <div className="schedule-info">
+        <p className="meta">
+          {item.date && <strong> {formatWallClock(item.date, 'time')}</strong>} <span className="tag">{KIND_LABEL[item.kind]}</span>
+          {soon && <span className="tag soon">{soon}</span>}
+        </p>
+        <p className="row-title">
+          <Link href={href}>{item.title}</Link>
+        </p>
+        <div className="meta facts">
+          {item.location && (
+            <span>
+              場所:{' '}
+              {item.locationUrl ? (
+                <a href={item.locationUrl} target="_blank" rel="noopener noreferrer">
+                  {item.location}
+                </a>
+              ) : (
+                item.location
+              )}
+            </span>
+          )}
+          <span className="nowrap">
+            {ATTENDANCE_STATUSES.map((status) => (
+              <span key={status} className={item.counts[status] > 0 ? `count ${status}` : 'count'}>
+                {STATUS_MARK[status]} {item.counts[status]}
+              </span>
+            ))}
+          </span>
+          {item.commentCount > 0 && <Link href={`${href}#comments`}>コメント ({item.commentCount})</Link>}
+          {item.reportPostId && <Link href={`/posts/${item.reportPostId}`}>活動報告を読む</Link>}
+          {showReportLink && !item.reportPostId && (
             <Link href={item.draftPostId ? `/posts/${item.draftPostId}/edit` : `${href}/report`}>{item.draftPostId ? '報告の下書きを仕上げる' : '報告を書く'}</Link>
-          </>
+          )}
+        </div>
+        {answerable && (
+          <div style={{ marginTop: 10 }}>
+            <AttendanceButtons action={answerAttendanceAction.bind(null, item.kind, item.id)} current={item.myStatus} label={item.title} />
+            {item.myStatus === null && <span className="meta">　← まだ答えていません</span>}
+          </div>
         )}
       </div>
-      {answerable && (
-        <div style={{ marginTop: 6 }}>
-          <AttendanceButtons action={answerAttendanceAction.bind(null, item.kind, item.id)} current={item.myStatus} label={item.title} />
-          {item.myStatus === null && <span className="meta">　← まだ答えていません</span>}
-        </div>
-      )}
     </li>
   )
 }

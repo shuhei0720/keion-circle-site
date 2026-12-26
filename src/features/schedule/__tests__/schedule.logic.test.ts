@@ -12,6 +12,7 @@ import {
   parseSongs,
   refreshMapUrl,
   schedulePath,
+  soonLabel,
   splitUpcomingPast,
   toAttendanceStatus,
 } from '../schedule.logic'
@@ -257,3 +258,11 @@ describe('buildScheduleCopyText', () => {
     expect(text).not.toContain('日時')
   })
 })
+
+it.each([
+  ['2026-12-25T09:00', '今日'],
+  ['2026-12-26T00:00', '明日'],
+  ['2027-01-01T23:00', 'あと7日'],
+  ['2027-01-02T00:00', null],
+  ['2026-12-24T23:59', null],
+])('近い予定の目印: %s', (value, label) => expect(soonLabel(at(value), new Date('2026-12-25T03:00:00Z'))).toBe(label))

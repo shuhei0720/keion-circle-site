@@ -20,7 +20,7 @@ export default async function HomePage() {
   const recentPosts = (
     <>
       <h2 className="section-title">新しい活動報告</h2>
-      {posts.length === 0 ? <p>活動報告はまだありません。</p> : posts.map((post) => <PostEntry key={post.id} post={post} />)}
+      {posts.length === 0 ? <p>活動報告はまだありません。</p> : posts.map((post, index) => <PostEntry key={post.id} post={post} eager={!user && index === 0} />)}
       <p style={{ textAlign: 'right' }}>
         <Link href="/posts">活動報告をもっと見る »</Link>
       </p>
@@ -46,7 +46,8 @@ export default async function HomePage() {
 
   const [schedules, polls] = await Promise.all([listSchedules(user), listPolls(user)])
   const admin = isAdminRole(user.role)
-  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, new Date())
+  const now = new Date()
+  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now)
 
   return (
     <>
@@ -63,7 +64,7 @@ export default async function HomePage() {
           </p>
           <ul className="line-list">
             {todo.schedulesToAnswer.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
             ))}
           </ul>
         </>
@@ -110,7 +111,7 @@ export default async function HomePage() {
           </p>
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={false} showReportLink />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />
             ))}
           </ul>
         </>
@@ -121,7 +122,7 @@ export default async function HomePage() {
           <h2 className="section-title">次の予定</h2>
           <ul className="line-list">
             {next.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
             ))}
           </ul>
           <p style={{ textAlign: 'right' }}>

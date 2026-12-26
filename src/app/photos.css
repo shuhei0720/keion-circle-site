@@ -1,0 +1,282 @@
+/* 写真と動画の並べ方、写真の拡大表示 */
+@layer components {
+  /* ---------- 写真・動画 ---------- */
+  .photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 6px;
+    margin: 12px 0;
+  }
+
+  .photo-grid a,
+  .photo-grid .photo {
+    position: relative;
+    display: block;
+    aspect-ratio: 1 / 1;
+    background: var(--shade);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .photo-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .play-mark {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 0 7px;
+    font-size: 12px;
+    line-height: 20px;
+    color: #ffffff;
+    background: rgb(0 0 0 / 70%);
+    border-radius: 6px;
+  }
+
+  .media-box {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    aspect-ratio: 16 / 9;
+    background: #111111;
+    border: 1px solid var(--media-rule);
+    border-radius: 12px;
+    margin: 12px 0;
+    overflow: hidden;
+  }
+
+  .media-box > img,
+  .media-box > video,
+  .media-box > iframe {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border: 0;
+  }
+
+  .media-box > .play {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    color: #ffffff;
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+    font-size: 14px;
+  }
+
+  .media-box > .play .mark {
+    font-size: 15px;
+    font-weight: bold;
+    border-radius: 999px;
+    background: #ffffff;
+    color: #1e1a2e;
+    padding: 9px 22px;
+  }
+
+  /* 活動報告の一覧に出す写真。1枚目を大きく、残りを横に小さく並べる */
+  .album {
+    display: grid;
+    gap: 4px;
+    margin: 12px 0;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 16 / 10;
+  }
+
+  .album[data-count="2"] {
+    aspect-ratio: 2 / 1;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .album[data-count="3"] {
+    aspect-ratio: 3 / 2;
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .album[data-count="4"] {
+    aspect-ratio: 4 / 3;
+    grid-template-columns: 3fr 1fr;
+    grid-template-rows: repeat(3, 1fr);
+  }
+
+  .album[data-count="5"] {
+    aspect-ratio: 2 / 1;
+    grid-template-columns: 2fr 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+
+  .album[data-count="3"] > :first-child,
+  .album[data-count="5"] > :first-child {
+    grid-row: span 2;
+  }
+
+  .album[data-count="4"] > :first-child {
+    grid-row: span 3;
+  }
+
+  .album > a {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--shade);
+  }
+
+  .album img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .album-rest {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(20 12 50 / 60%);
+    color: #ffffff;
+    font-family: var(--font-display), sans-serif;
+    font-size: 26px;
+  }
+
+  /* ---------- 拡大表示 ---------- */
+  .viewer {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #0d0a18;
+    color: #ffffff;
+    overflow: hidden;
+  }
+
+  .viewer-track {
+    display: flex;
+    height: 100%;
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .viewer-track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .viewer-page {
+    flex: 0 0 100%;
+    display: grid;
+    place-items: center;
+    scroll-snap-align: center;
+    scroll-snap-stop: always;
+  }
+
+  .viewer-photo {
+    position: relative;
+    width: 100%;
+    height: calc(100% - 116px);
+    max-width: 1400px;
+    background: center / contain no-repeat;
+  }
+
+  .viewer-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .viewer-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 56px;
+    padding: 0 8px 0 18px;
+  }
+
+  .viewer-bar > span {
+    margin-right: auto;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .viewer-bar a,
+  .viewer-bar button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    background: none;
+    color: #ffffff;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .viewer-bar a:hover,
+  .viewer-bar button:hover {
+    text-decoration: underline;
+  }
+
+  .viewer-prev,
+  .viewer-next {
+    position: absolute;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin-top: -24px;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 14%);
+    color: #ffffff;
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .viewer-prev:hover,
+  .viewer-next:hover {
+    background: rgb(255 255 255 / 26%);
+  }
+
+  .viewer-prev {
+    left: 12px;
+  }
+
+  .viewer-next {
+    right: 12px;
+  }
+
+  .viewer :focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: -4px;
+  }
+
+  /* 指で送れる端末では、矢印のボタンを出さない（写真に重なって邪魔になる） */
+  @media (pointer: coarse) {
+    .viewer-prev,
+    .viewer-next {
+      display: none;
+    }
+  }
+}

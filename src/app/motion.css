@@ -1,0 +1,178 @@
+/*
+ * 動き。操作への返事（押した・移った・変わった）としてだけ使い、眺めているだけのときは動かさない。
+ * 「動きを減らす」設定の人には出さない（JavaScript で動かすものは、それぞれの部品が同じ設定を見ている）。
+ */
+@layer components {
+  /* 処理している間の合図。動きを減らす設定では、止まった棒だけが出る */
+  .sound-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 0.9em;
+    margin-right: 2px;
+  }
+
+  .sound-bars i {
+    width: 3px;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform-origin: bottom;
+    transform: scaleY(0.4);
+  }
+
+  .sound-bars i:nth-child(2) {
+    transform: scaleY(0.9);
+  }
+
+  .sound-bars i:nth-child(3) {
+    transform: scaleY(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-mark {
+    transition:
+      transform 0.42s cubic-bezier(0.3, 1.25, 0.4, 1),
+      width 0.42s cubic-bezier(0.3, 1.25, 0.4, 1);
+  }
+
+  .site-nav a,
+  .btn,
+  .calendar td a {
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      border-color 0.15s,
+      transform 0.15s;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  /* ○△× の下地。はじめて選んだときは、その場でふくらむ */
+  .slide::before {
+    transition:
+      transform 0.34s cubic-bezier(0.3, 1.3, 0.45, 1),
+      background-color 0.2s,
+      box-shadow 0.2s,
+      opacity 0.15s;
+  }
+
+  .slide .on .mark,
+  .slide input:checked + label .mark {
+    animation: pop 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  .like.on .pick {
+    animation: pick 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  .like .pick {
+    transition: fill 0.15s;
+  }
+
+  .sound-bars i {
+    animation: level 0.9s ease-in-out infinite;
+  }
+
+  .sound-bars i:nth-child(2) {
+    animation-delay: -0.55s;
+  }
+
+  .sound-bars i:nth-child(3) {
+    animation-delay: -0.2s;
+  }
+
+  .sound-bars i:nth-child(4) {
+    animation-delay: -0.75s;
+  }
+
+  .chat-log > *,
+  .confirm-box,
+  .note[role="status"],
+  .note-error[role="alert"] {
+    animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+
+  /* 写真と動画。マウスを載せると、少し寄る */
+  .album img,
+  .photo-grid img,
+  .media-box > img {
+    transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .media-box > .play .mark {
+    transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+
+  @media (hover: hover) {
+    .album > a:hover img,
+    .photo-grid a:hover img,
+    .media-box:hover > img {
+      transform: scale(1.04);
+    }
+
+    .media-box:hover > .play .mark {
+      transform: scale(1.06);
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes pop {
+  40% {
+    transform: scale(1.45);
+  }
+}
+
+@keyframes pick {
+  30% {
+    transform: rotate(-22deg) scale(1.35);
+  }
+
+  60% {
+    transform: rotate(12deg) scale(1.1);
+  }
+}
+
+@keyframes level {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* ---------- 画面の切り替え（View Transitions） ---------- */
+
+/* 配色の切り替え: 新しい画面を、押した場所から円形に広げる（円の大きさは ThemeSwitch が動かす） */
+:root[data-transition="theme"]::view-transition-old(root),
+:root[data-transition="theme"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* 写真: 一覧の1枚が、そのまま広がって見えるようにする */
+::view-transition-group(photo) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(photo),
+::view-transition-new(photo) {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  overflow: clip;
+}

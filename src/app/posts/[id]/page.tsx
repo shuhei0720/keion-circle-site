@@ -16,7 +16,8 @@ import { LazyVideo } from '@/features/media/components/LazyVideo'
 import { LiteYouTube } from '@/features/media/components/LiteYouTube'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
 import { listVideoInfos } from '@/features/media/media.service'
-import { addPostCommentAction, deletePostAction, deletePostCommentAction, setLikeAction } from '@/features/posts/posts.actions'
+import { addPostCommentAction, deletePostAction, deletePostCommentAction } from '@/features/posts/posts.actions'
+import { LikeButton } from '@/features/posts/components/LikeButton'
 import { excerpt } from '@/features/posts/post-digest'
 import { buildPostCopyText, extractYouTubeId } from '@/features/posts/posts.logic'
 import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
@@ -116,11 +117,7 @@ export default async function PostPage({ params }: Props) {
       {post.status === 'published' && (
         <div className="button-row" style={{ marginTop: 12 }}>
           {user ? (
-            <form action={setLikeAction.bind(null, post.id, !post.likedByViewer)}>
-              <SubmitButton className={post.likedByViewer ? 'btn btn-on' : 'btn'}>
-                {post.likedByViewer ? 'いいね済み' : 'いいね！'} ({post.likeCount})
-              </SubmitButton>
-            </form>
+            <LikeButton postId={post.id} liked={post.likedByViewer} count={post.likeCount} />
           ) : (
             <span className="meta">いいね ({post.likeCount})</span>
           )}

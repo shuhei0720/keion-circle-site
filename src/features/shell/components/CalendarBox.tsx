@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { WEEKDAYS } from '@/lib/wallclock'
 import { buildCalendarWeeks, shiftMonth } from '../shell.logic'
 
 type Props = {
@@ -9,8 +10,6 @@ type Props = {
   /** 今日（`2027-01-11` 形式） */
   today: string
 }
-
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
 /** サイドバーの月間カレンダー。予定のある日はリンクになる */
 export function CalendarBox({ month, links, today }: Props) {

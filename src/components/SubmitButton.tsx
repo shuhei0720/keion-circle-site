@@ -1,6 +1,7 @@
 'use client'
 
 import { useFormStatus } from 'react-dom'
+import { SoundBars } from './SoundBars'
 
 type Props = {
   children: React.ReactNode
@@ -31,7 +32,13 @@ export function SubmitButton({ children, className = 'btn', pendingLabel, confir
         if (confirm && !window.confirm(confirm)) event.preventDefault()
       }}
     >
-      {pending && pendingLabel ? pendingLabel : children}
+      {pending && pendingLabel ? (
+        <>
+          <SoundBars /> {pendingLabel}
+        </>
+      ) : (
+        children
+      )}
     </button>
   )
 }

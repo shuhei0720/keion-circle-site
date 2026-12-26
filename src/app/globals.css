@@ -4,7 +4,8 @@
  * 見た目の方針: 明るい背景に、元のサイトの紫紺を帯・目印・ボタンとして残す（標準の配色）。
  * 元のサイトに近い「紫の配色」にも切り替えられる（<html data-theme="purple">。切り替えは src/features/shell の ThemeSwitch）。
  * 色はすべて下の変数で決める。部品の側に色を直接書かない（書くと、片方の配色で読めなくなる）。
- * 光る演出・動き・グラデーションの文字・ぼかしは使わない（読みやすさと軽さを優先する）。
+ * 動きは motion.css にまとめる（操作への返事としてだけ使う）。予定の一覧と ○△× は schedule.css、写真は photos.css。
+ * 光る演出・グラデーションの文字・ぼかしは使わない（読みやすさと軽さを優先する）。
  */
 
 /* 標準の配色（明るい背景） */
@@ -21,7 +22,8 @@
   --rule-soft: #e4dff0;
   --shade: #f3f0fa;
   --card: #ffffff;
-  --card-rule: #d3cde3;
+  --card-rule: #e2dcf0;
+  --card-shadow: 0 1px 2px rgb(42 26 94 / 5%), 0 10px 24px -18px rgb(42 26 94 / 35%);
   --field: #ffffff;
   --field-rule: #a9a1c6;
   --link: #3a3fb5;
@@ -32,15 +34,14 @@
   --danger: #b3261e;
   /* 題名の帯とメニュー */
   --header-bg: #2a1a5e;
-  --header-rule: #2a1a5e;
   --header-ink: #ffffff;
   --header-soft: #dcd5f2;
+  --header-string: #a996e8;
   --nav-bg: #ffffff;
-  --nav-rule: #d3cde3;
+  --nav-string: #b7a6e2;
   --nav-ink: #4f4968;
   --nav-ink-hover: #1e1a2e;
   --nav-ink-on: #5b34b3;
-  --side-head-rule: #6d3fc4;
   /* ボタン */
   --btn-bg: #ffffff;
   --btn-rule: #a9a1c6;
@@ -74,6 +75,8 @@
   --sun: #b03030;
   --sat: #2f55a4;
   --today-bg: #fff3b0;
+  --soon-bg: #5b34b3;
+  --soon-ink: #ffffff;
   --media-rule: #2a1a5e;
 }
 
@@ -90,7 +93,8 @@
   --rule-soft: rgba(255, 255, 255, 0.15);
   --shade: rgba(255, 255, 255, 0.08);
   --card: rgba(255, 255, 255, 0.09);
-  --card-rule: rgba(255, 255, 255, 0.18);
+  --card-rule: rgba(255, 255, 255, 0.16);
+  --card-shadow: none;
   --field: rgba(10, 6, 30, 0.55);
   --field-rule: rgba(255, 255, 255, 0.38);
   --link: #a9c8ff;
@@ -100,15 +104,15 @@
   --mark: #c084fc;
   --danger: #ffb0a8;
   --header-bg: rgba(255, 255, 255, 0.05);
-  --header-rule: rgba(255, 255, 255, 0.18);
   --header-ink: #ffffff;
   --header-soft: #d5cfea;
-  --nav-bg: rgba(12, 8, 36, 0.5);
-  --nav-rule: rgba(255, 255, 255, 0.15);
+  --header-string: #b79bff;
+  /* 上に貼り付いたとき、後ろの文字が透けないようにする */
+  --nav-bg: #171038;
+  --nav-string: #8c6fd8;
   --nav-ink: #e6e0fa;
   --nav-ink-hover: #ffffff;
   --nav-ink-on: #ffffff;
-  --side-head-rule: transparent;
   --btn-bg: rgba(255, 255, 255, 0.12);
   --btn-rule: rgba(255, 255, 255, 0.34);
   --btn-ink: #ffffff;
@@ -139,6 +143,8 @@
   --sun: #ffa3a3;
   --sat: #a9c8ff;
   --today-bg: rgba(250, 204, 21, 0.24);
+  --soon-bg: #ffffff;
+  --soon-ink: #24194f;
   --media-rule: rgba(255, 255, 255, 0.28);
 }
 
@@ -155,6 +161,8 @@
     font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, "Yu Gothic", "MS PGothic", sans-serif;
     font-size: 15px;
     line-height: 1.7;
+    /* 帯を画面の幅いっぱいに広げた分（縦のスクロールバーの幅）で、横に動いてしまわないように */
+    overflow-x: clip;
   }
 
   a {
@@ -247,17 +255,28 @@
     flex-direction: column;
   }
 
+  /* 帯とメニューは、画面の幅いっぱいに広げる（中身の位置は本文とそろえる） */
+  .site-header,
+  .site-nav {
+    margin-inline: calc(50% - 50vw);
+    padding-inline: max(16px, calc(50vw - 474px));
+  }
+
   .site-header {
-    border-bottom: 1px solid var(--header-rule);
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 20px;
+    align-items: center;
     background: var(--header-bg);
-    padding: 16px 16px 12px;
+    padding-block: 18px 16px;
   }
 
   .site-title {
-    font-size: 26px;
-    font-weight: bold;
-    line-height: 1.3;
-    letter-spacing: 0.03em;
+    font-family: var(--font-display), "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    font-size: 34px;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
   .site-title a,
@@ -267,27 +286,47 @@
   }
 
   .site-desc {
+    grid-column: 1;
     font-size: 12px;
     color: var(--header-soft);
   }
 
+  /* 題名の右から画面の端まで張った弦 */
+  .header-strings {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: stretch;
+    width: calc(100% + max(16px, 50vw - 474px));
+    fill: none;
+    stroke: var(--header-string);
+    overflow: visible;
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 160px);
+    mask-image: linear-gradient(to right, transparent, #000 160px);
+  }
+
   .site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 48px;
     background: var(--nav-bg);
-    border-bottom: 1px solid var(--nav-rule);
-    padding: 0 6px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    align-items: stretch;
     font-size: 15px;
   }
 
   .site-nav a,
   .site-nav .linklike {
-    display: inline-block;
-    padding: 9px 10px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
     white-space: nowrap;
     color: var(--nav-ink);
     text-decoration: none;
+  }
+
+  .site-nav a:first-child {
+    margin-left: -12px;
   }
 
   .site-nav a:visited {
@@ -297,28 +336,73 @@
   .site-nav a:hover,
   .site-nav .linklike:hover {
     color: var(--nav-ink-hover);
-    text-decoration: underline;
   }
 
   .site-nav a[aria-current="page"] {
     color: var(--nav-ink-on);
     font-weight: bold;
-    text-decoration: none;
+  }
+
+  /* いまいる場所の印。画面の準備ができるまでは、項目の下に線を引いておく */
+  .site-nav:not([data-ready]) a[aria-current="page"] {
     box-shadow: inset 0 -3px 0 var(--mark);
   }
 
+  .nav-mark {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+
+  .nav-mark::before {
+    content: "";
+    position: absolute;
+    inset: -3px 10px auto;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--mark);
+  }
+
+  /* メニューの下の弦。スクロールしても、メニューの下（スマホでは画面の上端）に残る */
+  .nav-string {
+    position: sticky;
+    top: 36px;
+    z-index: 21;
+    width: 100vw;
+    margin: -12px calc(50% - 50vw);
+    flex: none;
+    fill: none;
+    stroke: var(--nav-string);
+    overflow: visible;
+    pointer-events: none;
+  }
+
   .site-nav .who {
+    display: flex;
+    align-items: center;
+    min-width: 0;
     margin-left: auto;
     font-size: 13px;
     color: var(--ink-soft);
-    padding: 4px 10px;
+  }
+
+  .site-nav .who-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .site-nav .who .linklike {
+    margin-right: -12px;
+    align-self: stretch;
   }
 
   .columns {
     display: flex;
     align-items: flex-start;
-    gap: 28px;
-    padding: 20px 16px 40px;
+    gap: 32px;
+    padding: 28px 16px 48px;
     flex: 1;
   }
 
@@ -351,33 +435,60 @@
     }
 
     .site-header {
-      padding: 10px 14px;
+      padding-block: 12px 11px;
     }
 
     .site-title {
-      font-size: 22px;
+      font-size: 27px;
+    }
+
+    .site-desc {
+      grid-column: 1 / -1;
+    }
+
+    .header-strings {
+      grid-row: 1;
+      margin-block: -10px;
+      -webkit-mask-image: linear-gradient(to right, transparent, #000 60px);
+      mask-image: linear-gradient(to right, transparent, #000 60px);
     }
 
     /* メニューは4つずつ、同じ幅で並べる（ログアウトも同じ大きさのマスにする） */
     .site-nav {
+      position: relative;
+      height: auto;
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      padding: 0;
+      padding-inline: 0;
       font-size: 14px;
       text-align: center;
     }
 
     .site-nav a,
     .site-nav .linklike {
-      display: block;
+      justify-content: center;
       width: 100%;
-      padding: 10px 0;
+      min-height: 44px;
+      padding: 0;
       font-size: 14px;
+    }
+
+    .site-nav a:first-child,
+    .site-nav .who .linklike {
+      margin-inline: 0;
     }
 
     .site-nav .who {
       margin: 0;
-      padding: 0;
+    }
+
+    .nav-mark::before {
+      inset-inline: 20px;
+      height: 4px;
+    }
+
+    .nav-string {
+      top: -11px;
     }
 
     /* 管理メニューと月別は、横に並べて短くする */
@@ -390,7 +501,7 @@
     .columns {
       flex-direction: column;
       gap: 32px;
-      padding: 16px 12px 32px;
+      padding: 22px 14px 36px;
     }
 
     .main,
@@ -400,30 +511,38 @@
   }
 
   /* ---------- 見出し ---------- */
-  .page-title {
-    font-size: 22px;
-    font-weight: bold;
-    line-height: 1.4;
+  .page-title,
+  .section-title,
+  .entry-title {
     color: var(--heading);
-    margin-bottom: 16px;
+    font-weight: bold;
+    font-feature-settings: "palt";
+    letter-spacing: 0.03em;
+    text-wrap: pretty;
+  }
+
+  .page-title {
+    font-size: 28px;
+    line-height: 1.3;
+    margin-bottom: 18px;
   }
 
   .section-title {
-    font-size: 17px;
-    font-weight: bold;
-    color: var(--heading);
-    margin: 30px 0 10px;
+    font-size: 20px;
+    line-height: 1.4;
+    margin: 36px 0 12px;
   }
 
-  .section-title::before {
-    content: "";
-    display: inline-block;
-    width: 5px;
-    height: 1em;
-    background: var(--mark);
-    margin-right: 8px;
-    vertical-align: -2px;
-    border-radius: 3px;
+  @media (max-width: 760px) {
+    .page-title {
+      font-size: 25px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 19px;
+      margin-top: 32px;
+    }
   }
 
   /* ---------- サイドバー ---------- */
@@ -432,21 +551,19 @@
     background: var(--card);
     border: 1px solid var(--card-rule);
     border-radius: 14px;
-    padding: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
   }
 
   .side-box > h2 {
     font-size: 15px;
     font-weight: bold;
     color: var(--heading);
-    padding-bottom: 4px;
-    border-bottom: 2px solid var(--side-head-rule);
     margin-bottom: 6px;
   }
 
   .side-box ul > li {
-    border-bottom: 1px dotted var(--rule);
-    padding: 5px 2px;
+    padding: 5px 0;
     line-height: 1.5;
   }
 
@@ -461,7 +578,8 @@
     background: var(--card);
     border: 1px solid var(--card-rule);
     border-radius: 14px;
-    padding: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
   }
 
   .entry-date {
@@ -470,10 +588,14 @@
   }
 
   .entry-title {
-    font-size: 19px;
-    font-weight: bold;
+    font-size: 21px;
     line-height: 1.4;
     margin: 2px 0 10px;
+  }
+
+  h1.entry-title {
+    font-size: 26px;
+    line-height: 1.35;
   }
 
   .entry-title a,
@@ -522,19 +644,20 @@
 
   /* ---------- 一覧 ---------- */
   .line-list > li {
-    border-bottom: 1px dotted var(--rule);
-    padding: 9px 2px;
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 10px 0;
   }
 
-  .line-list > li:first-child {
-    border-top: 1px dotted var(--rule);
+  .line-list > li:last-child {
+    border-bottom: 0;
   }
 
-  .main .line-list > li {
+  .main > .line-list > li {
     background: var(--card);
     border: 1px solid var(--card-rule);
     border-radius: 14px;
-    padding: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
     margin-bottom: 10px;
   }
 
@@ -559,13 +682,41 @@
   }
 
   .tag {
-    font-size: 13px;
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--shade);
+    color: var(--ink-soft);
+    font-size: 12px;
+    line-height: 1.75;
     white-space: nowrap;
   }
 
-  .sep {
-    color: var(--rule);
-    margin: 0 6px;
+  .tag.soon {
+    margin-left: 6px;
+    background: var(--soon-bg);
+    color: var(--soon-ink);
+    font-weight: bold;
+  }
+
+  /* 一覧の題名と、右の欄の並び。リンクしか無い場所なので、下線はマウスを載せたときだけ引く */
+  .row-title a,
+  .row-title a:visited {
+    color: var(--heading);
+    text-decoration: none;
+  }
+
+  .side-box li a {
+    text-decoration: none;
+  }
+
+  .row-title a:hover {
+    color: var(--link-hover);
+  }
+
+  .row-title a:hover,
+  .side-box li a:hover {
+    text-decoration: underline;
   }
 
   /* ---------- 表 ---------- */
@@ -796,6 +947,28 @@
     color: var(--btn-on-ink);
   }
 
+  /* いいね（ピックの形の印が付く） */
+  .like {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .like .pick {
+    fill: transparent;
+    stroke: var(--accent);
+    stroke-width: 1.8;
+  }
+
+  .like.on {
+    border-color: var(--accent);
+    font-weight: bold;
+  }
+
+  .like.on .pick {
+    fill: var(--accent);
+  }
+
   /* 写真の上に重ねるボタン（どちらの配色でも、写真に埋もれない濃い下地にする） */
   .btn-over-photo,
   .btn-over-photo:hover {
@@ -836,130 +1009,20 @@
     margin-top: 8px;
   }
 
-  /* ○△× の選択（ラジオボタンを大きなマス目として見せる） */
-  .choice {
-    display: inline-flex;
+  /* ページの題名の下に置く、そのページで始められること */
+  .page-actions {
+    margin: 0 0 20px;
   }
 
-  /* 選択肢1つ分。ラジオボタンは透明にして、マス目の全面に重ねる（押す場所とキーボード操作の対象を一致させる） */
-  .choice .opt {
-    position: relative;
-    display: inline-flex;
-    margin-left: -1px;
+  p + .page-actions {
+    margin-top: 12px;
   }
 
-  .choice .opt:first-child {
-    margin-left: 0;
-  }
-
-  .choice label {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 46px;
-    min-height: 42px;
-    border: 1px solid var(--field-rule);
-    background: var(--choice-bg);
-    color: var(--btn-ink);
-    font-size: 18px;
-  }
-
-  .choice .opt:first-child label {
-    border-radius: 10px 0 0 10px;
-  }
-
-  .choice .opt:last-child label {
-    border-radius: 0 10px 10px 0;
-  }
-
-  .choice input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-  }
-
-  .choice input:focus-visible + label {
-    outline: 2px solid var(--link);
-    outline-offset: 1px;
-  }
-
-  .choice input:checked + label.yes {
-    background: var(--ok-on);
-    font-weight: bold;
-    box-shadow: inset 0 0 0 2px var(--ok-ring);
-  }
-
-  .choice input:checked + label.maybe {
-    background: var(--maybe-on);
-    font-weight: bold;
-    box-shadow: inset 0 0 0 2px var(--maybe-ring);
-  }
-
-  .choice input:checked + label.no {
-    background: var(--no-on);
-    font-weight: bold;
-    box-shadow: inset 0 0 0 2px var(--no-ring);
-  }
-
-  /* 出欠の回答ボタン（押すとすぐ送信される。いまの回答は色つきで示す） */
-  .att {
-    display: inline-flex;
-    vertical-align: middle;
-  }
-
-  .att button {
-    min-width: 76px;
-    min-height: 42px;
-    border: 1px solid var(--field-rule);
-    margin-left: -1px;
-    padding: 4px 10px;
-    background: var(--choice-bg);
-    color: var(--btn-ink);
-    font: inherit;
-    font-size: 15px;
-    cursor: pointer;
-  }
-
-  .att button:first-child {
-    margin-left: 0;
-    border-radius: 10px 0 0 10px;
-  }
-
-  .att button:last-child {
-    border-radius: 0 10px 10px 0;
-  }
-
-  .att button:hover {
-    background: var(--choice-hover);
-  }
-
-  .att button:disabled {
-    color: var(--disabled-ink);
-    cursor: default;
-  }
-
-  .att button.on {
-    font-weight: bold;
-    position: relative;
-  }
-
-  .att button.on.yes {
-    background: var(--ok-on);
-    box-shadow: inset 0 0 0 2px var(--ok-ring);
-  }
-
-  .att button.on.maybe {
-    background: var(--maybe-on);
-    box-shadow: inset 0 0 0 2px var(--maybe-ring);
-  }
-
-  .att button.on.no {
-    background: var(--no-on);
-    box-shadow: inset 0 0 0 2px var(--no-ring);
+  @media (max-width: 760px) {
+    .page-actions .btn {
+      padding-inline: 11px;
+      font-size: 14px;
+    }
   }
 
   /* ---------- お知らせ枠 ---------- */
@@ -1002,13 +1065,11 @@
 
   .calendar th,
   .calendar td {
-    border: 1px solid var(--rule-soft);
     padding: 2px 0;
     width: 14.28%;
   }
 
   .calendar th {
-    background: var(--shade);
     font-weight: normal;
     color: var(--ink-soft);
   }
@@ -1023,98 +1084,25 @@
 
   .calendar .today {
     background: var(--today-bg);
+    border-radius: 8px;
     font-weight: bold;
   }
 
+  /* 予定のある日 */
   .calendar td a {
     display: block;
-    font-weight: bold;
-  }
-
-  /* ---------- 写真・動画 ---------- */
-  .photo-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-    gap: 4px;
-    margin: 12px 0;
-  }
-
-  .photo-grid a,
-  .photo-grid .photo {
-    position: relative;
-    display: block;
-    aspect-ratio: 1 / 1;
-    background: var(--shade);
-    border: 1px solid var(--card-rule);
+    width: 28px;
+    margin: 0 auto;
     border-radius: 8px;
-    overflow: hidden;
-  }
-
-  .photo-grid img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .photo-grid .play-mark {
-    position: absolute;
-    right: 6px;
-    bottom: 6px;
-    padding: 0 7px;
-    font-size: 12px;
-    line-height: 20px;
+    background: var(--primary);
     color: #ffffff;
-    background: rgb(0 0 0 / 70%);
-    border-radius: 6px;
-  }
-
-  .media-box {
-    position: relative;
-    width: 100%;
-    max-width: 640px;
-    aspect-ratio: 16 / 9;
-    background: #111111;
-    border: 1px solid var(--media-rule);
-    border-radius: 12px;
-    margin: 12px 0;
-    overflow: hidden;
-  }
-
-  .media-box > img,
-  .media-box > video,
-  .media-box > iframe {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    border: 0;
-  }
-
-  .media-box > .play {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    background: rgba(0, 0, 0, 0.25);
-    color: #ffffff;
-    border: 0;
-    cursor: pointer;
-    font: inherit;
-    font-size: 14px;
-  }
-
-  .media-box > .play .mark {
-    font-size: 15px;
     font-weight: bold;
-    border: 2px solid #ffffff;
-    background: rgba(0, 0, 0, 0.6);
-    padding: 8px 18px;
+    line-height: 26px;
+    text-decoration: none;
+  }
+
+  .calendar td a:hover {
+    background: var(--primary-hover);
   }
 
   .avatar {

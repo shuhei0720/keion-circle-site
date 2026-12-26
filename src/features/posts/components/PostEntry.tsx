@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { formatInstant } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
-import { PhotoGrid } from '@/features/media/components/PhotoGrid'
 import { digestPost, excerpt } from '../post-digest'
 import type { PostListItem } from '../posts.types'
+import { PostAlbum } from './PostAlbum'
 
-/** 一覧に出す活動報告1件（日付・題名・本文の冒頭・写真か動画の小さな一覧） */
-export function PostEntry({ post }: { post: PostListItem }) {
+/** 一覧に出す活動報告1件（日付・題名・写真と動画・本文の冒頭） */
+export function PostEntry({ post, eager = false }: { post: PostListItem; eager?: boolean }) {
   const href = `/posts/${post.id}`
   const { facts, text } = digestPost(post.content)
   const media = [
@@ -22,22 +22,9 @@ export function PostEntry({ post }: { post: PostListItem }) {
       </h2>
       <div className="entry-body">
         {facts.length > 0 && <p className="meta">開催: {facts.join(' ・ ')}</p>}
+        <PostAlbum title={post.title} href={href} images={post.images} posterUrls={post.posterUrls} eager={eager} />
         {text && <p>{excerpt(post.content, 140)}</p>}
-        <PhotoGrid urls={post.images} limit={4} moreHref={href} />
-        {post.posterUrls.length > 0 && (
-          <div className="photo-grid">
-            {post.posterUrls.slice(0, 4).map((url, index) => (
-              <Link key={url} href={href} aria-label={`${post.title}の動画 ${index + 1} を見る`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={url} alt="" loading="lazy" decoding="async" />
-                <span className="play-mark" aria-hidden="true">
-                  ▶
-                </span>
-              </Link>
-            ))}
-          </div>
-        )}
-        {media.length > 0 && <p className="meta">［{media.join(' ・ ')}］</p>}
+        {media.length > 0 && <p className="meta">{media.join(' ・ ')}</p>}
         <p>
           <Link href={href}>続きを読む »</Link>
         </p>

@@ -99,10 +99,15 @@ src/
 - 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
   もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
   （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
-- 光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
+- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
+- 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
+  - CSS の動きは `src/app/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く
+  - JavaScript で動かすものは `motionAllowed()`（`src/features/shell/navigation.client.ts`）か `transitionView()`（`src/lib/view-transition.ts`）を通す
+  - 押した結果は、保存を待たずに `useOptimistic` で先に見せる（出欠・いいね）。失敗したら自動で元に戻る。
+    `<form action>` で送ること（`onClick` だけだと、画面の準備が終わる前に押した分が消える）
 - 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
   （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
-- スタイルは `src/app/globals.css`（「AIに頼む」の画面だけは `src/app/assistant.css`）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+- スタイルは `src/app/globals.css`（場面ごとに `schedule.css`・`photos.css`・`motion.css`・`assistant.css` に分けてある）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
 ## 副作用の分離（Functional Core / Imperative Shell）

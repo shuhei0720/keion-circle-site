@@ -1,4 +1,4 @@
-import { digestPost, excerpt } from '../post-digest'
+import { albumTiles, digestPost, excerpt } from '../post-digest'
 
 // これまでの活動報告と同じ書き方の本文
 const OLD_STYLE = `9月練習 - 活動報告
@@ -75,5 +75,21 @@ describe('excerpt', () => {
     expect(excerpt('📅 日時\n  2026年9月14日(月)\n\n📍 場所\n  スタジオ')).toBe('2026年9月14日(月) ・ スタジオ')
     expect(excerpt(null)).toBe('')
     expect(excerpt('')).toBe('')
+  })
+})
+
+describe('albumTiles', () => {
+  const urls = (name: string, count: number) => Array.from({ length: count }, (_, i) => `${name}${i + 1}`)
+
+  it('写真を先に、動画を後に並べる', () => {
+    expect(albumTiles(['a'], ['v'])).toEqual({ tiles: [{ kind: 'photo', url: 'a' }, { kind: 'video', url: 'v' }], rest: 0 })
+    expect(albumTiles([], [])).toEqual({ tiles: [], rest: 0 })
+  })
+
+  it('5つまで並べ、残りは数だけを返す', () => {
+    expect(albumTiles(urls('p', 5), []).rest).toBe(0)
+    const { tiles, rest } = albumTiles(urls('p', 4), urls('v', 4))
+    expect(tiles.map((tile) => tile.url)).toEqual(['p1', 'p2', 'p3', 'p4', 'v1'])
+    expect(rest).toBe(3)
   })
 })

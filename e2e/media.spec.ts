@@ -27,7 +27,7 @@ test.describe('写真と動画', () => {
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 
-    // 写真は表示され、押すと元の写真が開く
+    // 写真は表示され、リンク先は元の写真（押したときの拡大表示は motion.spec.ts）
     const photoLink = page.getByRole('link', { name: '写真 1 を開く' })
     await expect(photoLink.getByRole('img', { name: '写真 1' })).toBeVisible()
     const photoUrl = await photoLink.getAttribute('href')
