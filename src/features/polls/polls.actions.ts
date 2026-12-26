@@ -24,6 +24,8 @@ import {
 export async function savePollAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser('/polls')
   const id = formText(formData, 'targetId')
+  // 候補は、日付と時刻の欄が同じ順に並んで届く
+  const times = formTexts(formData, 'optionTimes')
   const raw = {
     title: formText(formData, 'title'),
     description: formText(formData, 'description'),
@@ -31,7 +33,7 @@ export async function savePollAction(_prev: FormState, formData: FormData): Prom
     location: formText(formData, 'location'),
     locationUrl: formText(formData, 'locationUrl'),
     deadline: formText(formData, 'deadline'),
-    options: formTexts(formData, 'options'),
+    options: formTexts(formData, 'optionDays').map((day, i) => `${day}T${times[i] ?? ''}`),
   }
   let pollId = id
   try {

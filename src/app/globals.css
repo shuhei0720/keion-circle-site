@@ -26,6 +26,7 @@
 @import "./styles/photo-viewer.css";
 @import "./styles/videos.css";
 @import "./styles/schedule.css"; /* 予定の一覧と ○△× */
+@import "./styles/polls.css";
 @import "./styles/top.css"; /* ログイン前のトップの帯 */
 @import "./styles/guide.css"; /* 使い方 */
 

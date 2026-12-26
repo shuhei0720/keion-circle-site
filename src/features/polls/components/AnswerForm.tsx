@@ -21,6 +21,12 @@ type Props = {
 /** 候補ごとに ○ △ × を選んで回答するフォーム */
 export function AnswerForm({ action, options, current, currentComment, answered }: Props) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+
+  /** 全部の候補を同じ答えにする。このあと、違う日だけを直せる */
+  function chooseAll(value: AnswerValue) {
+    form.ref.current?.querySelectorAll<HTMLInputElement>(`input[type="radio"][value="${value}"]`).forEach((radio) => (radio.checked = true))
+  }
+
   return (
     <form {...form}>
       <FormError message={state.error} />
@@ -28,6 +34,15 @@ export function AnswerForm({ action, options, current, currentComment, answered 
       {state.saved && answered && (
         <p className="note" role="status">
           回答を保存しました。
+        </p>
+      )}
+      {options.length > 1 && (
+        <p className="choose-all" role="group" aria-label="まとめて選ぶ">
+          {ATTENDANCE_STATUSES.map((value) => (
+            <button key={value} type="button" className="btn btn-small" onClick={() => chooseAll(value)} aria-label={`全部 ${STATUS_MARK[value]}（${STATUS_LABEL[value]}）`}>
+              全部 {STATUS_MARK[value]}
+            </button>
+          ))}
         </p>
       )}
       <table className="grid-table">

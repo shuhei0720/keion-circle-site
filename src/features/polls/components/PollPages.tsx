@@ -3,9 +3,10 @@ import { cache } from 'react'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
+import { lineShareUrl } from '@/lib/in-app-browser'
 import { siteBaseUrl } from '@/lib/notifications'
-import { requireUser } from '@/lib/session'
-import { dayKey, formatInstant, formatWallClock, toWallClockInput } from '@/lib/wallclock'
+import { requireUser, type Actor } from '@/lib/session'
+import { dayKey, formatInstant, formatWallClock, instantToWallClock, startOfDay, toWallClockInput } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
@@ -13,8 +14,21 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { KIND_LABEL, STATUS_MARK, schedulePath } from '@/features/schedule/schedule.logic'
+import { listSchedules } from '@/features/schedule/schedule.service'
+import { busyDays } from '../candidates.logic'
 import { answerPollAction, cancelPollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
-import { POLL_STATUS_LABEL, buildPollCopyText, buildReminderText, canManagePoll, isPastDeadline, tallyPoll, unansweredMembers } from '../polls.logic'
+import {
+  POLL_STATUS_LABEL,
+  blankOptions,
+  buildPollCopyText,
+  buildPollLineText,
+  buildReminderText,
+  canManagePoll,
+  isPastDeadline,
+  partlyAnswered,
+  tallyPoll,
+  unansweredMembers,
+} from '../polls.logic'
 import { getPoll } from '../polls.service'
 import { AnswerForm } from './AnswerForm'
 import { DecideForm } from './DecideForm'
@@ -45,9 +59,23 @@ export async function PollDetailPage({ id }: { id: string }) {
   const manage = canManagePoll(user, poll)
   const tallies = tallyPoll(poll.options, poll.responses)
   const mine = poll.responses.find((r) => r.user.id === user.id)
-  const waiting = unansweredMembers(members, poll.responses)
+  const waiting = unansweredMembers(members, poll.responses).map((m) => displayName(m))
+  const partly = partlyAnswered(poll.options, poll.responses, now).map((response) => displayName(response.user))
+  const blanks = mine ? blankOptions(poll.options, mine.answers, now).length : 0
   const url = `${siteBaseUrl()}/polls/${poll.id}`
   const decided = poll.options.find((o) => o.id === poll.decidedOptionId)
+  const invite = poll.status === 'open' && (
+    <div className="share-row">
+      <a href={lineShareUrl(buildPollLineText(poll, url))} className="btn send-line">
+        LINE で送る
+      </a>
+      <CopyButton text={buildPollCopyText(poll, url)} className="btn">
+        案内文をコピー
+      </CopyButton>
+    </div>
+  )
+  // 作った直後は、まずメンバーに知らせる。だれかが答えたら、集計の下へ移す
+  const fresh = manage && poll.responses.length === 0
 
   return (
     <article className="entry">
@@ -94,9 +122,12 @@ export async function PollDetailPage({ id }: { id: string }) {
         </p>
       </div>
 
+      {fresh && invite}
+
       {poll.status === 'open' && (
         <section>
           <h2 className="section-title">{mine ? '自分の回答' : '回答する'}</h2>
+          {blanks > 0 && <p className="note">未回答の候補が{blanks}件あります。</p>}
           <AnswerForm action={answerPollAction.bind(null, poll.id)} options={poll.options} current={mine?.answers ?? {}} currentComment={mine?.comment ?? ''} answered={Boolean(mine)} />
           {mine && (
             <ActionForm action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
@@ -113,22 +144,32 @@ export async function PollDetailPage({ id }: { id: string }) {
         <PollResults poll={poll} tallies={tallies} canDecide={manage && poll.status === 'open'} />
         {poll.status === 'open' && (
           <p style={{ marginTop: 12 }}>
-            <strong>未回答（{waiting.length}名）</strong>: {waiting.length === 0 ? 'なし' : waiting.map((m) => displayName(m)).join('、')}
+            <strong>未回答（{waiting.length}名）</strong>: {waiting.join('、') || 'なし'}
+            {partly.length > 0 && (
+              <>
+                <br />
+                <strong>一部未回答（{partly.length}名）</strong>: {partly.join('、')}
+              </>
+            )}
           </p>
+        )}
+        {poll.status === 'open' && waiting.length + partly.length > 0 && (
+          <div className="share-row">
+            <a href={lineShareUrl(buildReminderText(poll, [...waiting, ...partly], url))} className="btn send-line">
+              LINE で催促する
+            </a>
+            <CopyButton text={buildReminderText(poll, [...waiting, ...partly], url)} className="btn">
+              催促の文面をコピー
+            </CopyButton>
+          </div>
         )}
       </section>
 
-      {poll.status === 'open' && (
-        <div className="button-row" style={{ marginTop: 14 }}>
-          <CopyButton text={buildPollCopyText(poll, url)} className="btn">
-            LINE 用の案内文をコピー
-          </CopyButton>
-          {waiting.length > 0 && (
-            <CopyButton text={buildReminderText(poll, waiting.map((m) => displayName(m)), url)} className="btn">
-              催促の文面をコピー
-            </CopyButton>
-          )}
-        </div>
+      {!fresh && invite && (
+        <section>
+          <h2 className="section-title">メンバーに知らせる</h2>
+          {invite}
+        </section>
       )}
 
       {manage && (
@@ -168,6 +209,27 @@ export async function PollDetailPage({ id }: { id: string }) {
   )
 }
 
+/** 候補を選ぶカレンダーに出す、今日の日付と予定のある日 */
+async function pickerDays(user: Actor) {
+  const today = startOfDay(instantToWallClock(new Date()))
+  return { today: dayKey(today), busy: busyDays(await listSchedules(user, { from: today })) }
+}
+
+/** 作成ページ */
+export async function PollNewPage() {
+  const user = await requireUser('/polls/new')
+  return (
+    <>
+      <h1 className="page-title">日程調整を作る</h1>
+      <PollForm
+        cancelHref="/polls"
+        picker={{ ...(await pickerDays(user)), answered: [] }}
+        defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', deadline: '', options: [] }}
+      />
+    </>
+  )
+}
+
 /** 編集ページ */
 export async function PollEditPage({ id }: { id: string }) {
   const user = await requireUser(`/polls/${id}/edit`)
@@ -178,6 +240,10 @@ export async function PollEditPage({ id }: { id: string }) {
       <h1 className="page-title">日程調整を編集する</h1>
       <PollForm
         cancelHref={`/polls/${id}`}
+        picker={{
+          ...(await pickerDays(user)),
+          answered: poll.options.map((o) => ({ value: toWallClockInput(o.startsAt), count: poll.responses.filter((r) => r.answers[o.id]).length })),
+        }}
         defaults={{
           id: poll.id,
           version: poll.version,

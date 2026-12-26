@@ -61,9 +61,8 @@ export async function takeQuota(limits: { key: string; limit: number }[], window
   for (const { key, limit } of limits) {
     const restarted = await prisma.rateLimit.updateMany({ where: { key, resetAt: { lte: now } }, data: { count: 1, resetAt } })
     if (restarted.count > 0) continue
-    const created = await prisma.rateLimit.createMany({ data: [{ key, count: 1, resetAt }], skipDuplicates: true })
-    if (created.count > 0) continue
-    const { count } = await prisma.rateLimit.update({ where: { key }, data: { count: { increment: 1 } }, select: { count: true } })
+    // 1つの命令で「無ければ作り、あれば足す」（分けると、その間に行が片付けられたときに落ちる）
+    const { count } = await prisma.rateLimit.upsert({ where: { key }, create: { key, count: 1, resetAt }, update: { count: { increment: 1 } }, select: { count: true } })
     if (count > limit) return false
   }
   return true

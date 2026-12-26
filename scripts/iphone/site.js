@@ -173,6 +173,37 @@ await check('アイコンの写真を変える', async () => {
   await phone.shot('avatar')
 })
 
+await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {
+  await open('/polls/new')
+  await phone.typeWeb('#poll-title', 'iPhone の試し')
+  await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
+  const count = () => phone.run('return document.querySelectorAll(".candidates-list li").length')
+  const saturdays = await count()
+  for (let i = 0; i < 3; i++) await phone.tapWeb('.day-picker .day:not(:disabled)[aria-pressed="false"]')
+  await phone.shot('poll-new')
+  // 操作の道具が、返した値の一部（拡大率）を落とすことがあるので、1つの文字にして受け取る
+  const measured = await phone.run(`
+    const rows = [...document.querySelectorAll('.candidates-list li')]
+    // 日付とボタンが、1行に収まっているか
+    const box = (row, css) => row.querySelector(css).getBoundingClientRect()
+    const wrapped = rows.filter((row) => box(row, '.btn:last-of-type').top > box(row, '.candidates-day').bottom).length
+    return [rows.length, visualViewport.scale, wrapped].join()`)
+  const [total, scale, wrapped] = measured.split(',').map(Number)
+  const place = `土曜 ${saturdays}件、合わせて ${total}件、拡大 ${scale}倍、折り返した行 ${wrapped}`
+  if (saturdays < 1 || total !== saturdays + 3 || scale !== 1) throw new Error(place)
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('/^\\/polls\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(2000)
+  await phone.shot('poll')
+  await phone.tapWeb('.choose-all button')
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('document.querySelector("main [role=status]")?.innerText.includes("保存しました")', 60_000)
+  await phone.tapWeb('.tally-day')
+  await wait(1000)
+  await phone.shot('poll-answered')
+  return place
+})
+
 await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
   await open('/activity-schedules/new')
   await phone.typeWeb('#schedule-title', 'iPhone の試し\n')

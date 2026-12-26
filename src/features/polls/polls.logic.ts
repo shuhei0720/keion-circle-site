@@ -47,6 +47,7 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
   const rawOptions = (Array.isArray(raw.options) ? raw.options : []).map(text).filter(Boolean)
   const byTime = new Map<number, Date>()
   for (const value of rawOptions) {
+    if (/^\d{4}-\d{2}-\d{2}(?!T\d{2}:\d{2})/.test(value)) throw new ValidationError('候補の開始時刻を入力してください')
     const date = parseWallClock(value)
     if (!date) throw new ValidationError(`候補の日時が正しくありません: ${value.slice(0, 30)}`)
     byTime.set(date.getTime(), date)
@@ -102,6 +103,16 @@ export function unansweredMembers<T extends { id: string }>(members: T[], respon
   return members.filter((member) => !answered.has(member.id))
 }
 
+/** まだ答えていない候補。過ぎた日の候補は、空いていても数えない */
+export function blankOptions(options: PollOptionRef[], answers: PollResponseRow['answers'], now: Date): PollOptionRef[] {
+  return options.filter((option) => !answers[option.id] && !isPastDay(option.startsAt, now))
+}
+
+/** 答えたが、まだ答えていない候補が残っている人（あとから候補が足されたときなど） */
+export function partlyAnswered<T extends Pick<PollResponseRow, 'answers'>>(options: PollOptionRef[], responses: T[], now: Date): T[] {
+  return responses.filter((response) => blankOptions(options, response.answers, now).length > 0)
+}
+
 /** 編集・確定・中止ができるのは、作った本人と管理者 */
 export function canManagePoll(actor: { id: string; role: string }, poll: { createdBy: { id: string } | null }): boolean {
   return isAdminRole(actor.role) || (poll.createdBy !== null && poll.createdBy.id === actor.id)
@@ -124,6 +135,16 @@ export const MAX_POLLS_PER_DAY = 5
  */
 export function isPastDeadline(deadline: Date | null, now: Date): boolean {
   return deadline !== null && isPastDay(deadline, now)
+}
+
+const LINE_DESCRIPTION_MAX = 200
+
+/** 「LINE で送る」に入れる文面。長い説明は途中までにする（URL に入れて渡すので、長いと開けないことがある） */
+export function buildPollLineText(poll: Parameters<typeof buildPollCopyText>[0], url: string): string {
+  // 絵文字の途中で切らないように、1文字ずつに分けてから数える
+  const letters = [...(poll.description ?? '')]
+  const short = letters.length > LINE_DESCRIPTION_MAX ? `${letters.slice(0, LINE_DESCRIPTION_MAX).join('')}…` : poll.description
+  return buildPollCopyText({ ...poll, description: short }, url)
 }
 
 /** LINE などに貼る、回答のお願いの文面 */

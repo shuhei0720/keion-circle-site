@@ -2,8 +2,8 @@ import Link from 'next/link'
 import { formatWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { STATUS_LABEL, STATUS_MARK } from '@/features/schedule/schedule.logic'
-import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
 import type { OptionTally, PollDetail } from '../polls.types'
+import { PollTally, type TallyRow } from './PollTally'
 
 type Props = {
   poll: PollDetail
@@ -14,53 +14,17 @@ type Props = {
 
 /** 候補ごとの集計と、だれがどう答えたかの表 */
 export function PollResults({ poll, tallies, canDecide }: Props) {
+  const rows = tallies.map(({ option, best }): TallyRow => {
+    const names: TallyRow['names'] = { yes: [], maybe: [], no: [] }
+    for (const { user, answers } of poll.responses) {
+      const value = answers[option.id]
+      if (value) names[value].push(displayName(user))
+    }
+    return { optionId: option.id, label: formatWallClock(option.startsAt, 'short'), names, best: best && poll.status === 'open', decided: poll.decidedOptionId === option.id }
+  })
   return (
     <>
-      <div className="table-scroll">
-        <table className="grid-table">
-          <thead>
-            <tr>
-              <th scope="col">候補</th>
-              {ATTENDANCE_STATUSES.map((value) => (
-                <th key={value} scope="col" title={STATUS_LABEL[value]}>
-                  {STATUS_MARK[value]}
-                </th>
-              ))}
-              {canDecide && <th scope="col">確定</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {tallies.map(({ option, counts, best }) => {
-              const decided = poll.decidedOptionId === option.id
-              return (
-                <tr key={option.id} className={decided || (best && poll.status === 'open') ? 'cell-best' : undefined}>
-                  <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
-                    {formatWallClock(option.startsAt, 'short')}
-                    {decided && <div>↑ 決定</div>}
-                    {!decided && best && poll.status === 'open' && (
-                      <div className="meta" style={{ fontWeight: 'normal' }}>
-                        ↑ 最多
-                      </div>
-                    )}
-                  </th>
-                  {ATTENDANCE_STATUSES.map((value) => (
-                    <td key={value} style={{ textAlign: 'center' }}>
-                      {counts[value]}
-                    </td>
-                  ))}
-                  {canDecide && (
-                    <td style={{ textAlign: 'center' }}>
-                      <Link href={`/polls/${poll.id}/decide?option=${option.id}`} aria-label={`${formatWallClock(option.startsAt, 'short')} に決める`} style={{ whiteSpace: 'nowrap' }}>
-                        決める
-                      </Link>
-                    </td>
-                  )}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <PollTally pollId={poll.id} rows={rows} canDecide={canDecide} />
 
       {poll.responses.length > 0 && (
         <>
@@ -68,7 +32,7 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
             個別の回答（{poll.responses.length}名）
           </h3>
           <div className="table-scroll">
-            <table className="grid-table">
+            <table className="grid-table keep-name">
               <thead>
                 <tr>
                   <th scope="col">名前</th>

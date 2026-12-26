@@ -16,11 +16,12 @@ type Props = {
   aiEnabled: boolean
 }
 
+/** 使う順に並べる: 日程を決める → 予定に出欠を付ける → 終わったら報告を読む */
 const MEMBER_ITEMS = [
   { href: '/', label: 'ホーム' },
-  { href: '/posts', label: '活動報告' },
-  { href: '/schedule', label: '予定' },
   { href: '/polls', label: '日程調整' },
+  { href: '/schedule', label: '予定' },
+  { href: '/posts', label: '活動報告' },
   { href: '/users', label: 'メンバー' },
   { href: '/profile', label: 'マイページ' },
 ]
