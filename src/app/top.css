@@ -37,6 +37,20 @@
     object-position: 50% 30%;
   }
 
+  /* 両端は画面の外へはみ出す分だけ枠を広くして、顔を内側へ寄せる */
+  .top-photos span:first-child,
+  .top-photos span:last-child {
+    flex-basis: calc(var(--slant) / 2);
+  }
+
+  .top-photos span:first-child img {
+    object-position: calc(50% + var(--slant) / 4) 30%;
+  }
+
+  .top-photos span:last-child img {
+    object-position: calc(50% - var(--slant) / 4) 30%;
+  }
+
   .top-body {
     position: relative;
     display: grid;
@@ -116,15 +130,6 @@
 
     .top-photos {
       height: clamp(200px, 40svh, 340px);
-    }
-
-    /* 6枚だと1人ずつが細くなりすぎる */
-    .top-photos span:nth-child(5) {
-      margin-right: 0;
-    }
-
-    .top-photos span:last-child {
-      display: none;
     }
 
     .top-body {

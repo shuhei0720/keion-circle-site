@@ -71,10 +71,11 @@ test.describe('スマホの幅での表示', () => {
   test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
     await page.goto('/')
     const photos = page.locator('.top-photos img')
-    await expect(photos).toHaveCount(6)
-    // スマホでは5枚。どれも読み込めている
-    await expect(photos.nth(5)).toBeHidden()
+    // 5枚とも別の写真で、スマホでも全部出て、読み込めている
+    await expect(photos).toHaveCount(5)
+    expect(new Set(await photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src))).size).toBe(5)
     for (let i = 0; i < 5; i++) {
+      await expect(photos.nth(i)).toBeInViewport()
       await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
     }
     await expect(page.locator('.site-header')).toHaveCount(0)
@@ -95,7 +96,7 @@ test.describe('スマホの幅での表示', () => {
     await expect(top).toHaveCount(0)
   })
 
-  test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まる', async ({ page }) => {
+  test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まり、写真が5枚とも同じ幅で見える', async ({ page }) => {
     for (const [width, height] of [[320, 568], [390, 844], [667, 375], [760, 1000], [761, 1000], [1024, 768], [1280, 800], [1920, 1080], [3440, 1440]]) {
       await page.setViewportSize({ width, height })
       await page.goto('/')
@@ -113,6 +114,16 @@ test.describe('スマホの幅での表示', () => {
         expect(bottom, `幅 ${width}px の下`).toBeLessThanOrEqual(height)
         expect(inner, `幅 ${width}px で文字が枠からはみ出す`).toBe(true)
       }
+      // 写真は5枚とも、同じくらいの幅で見える（斜めに切った分は、高さの真ん中で測る）
+      const visible = await page.locator('.top-photos span').evaluateAll((all) =>
+        all.map((element) => {
+          const slant = Number.parseFloat(getComputedStyle(element).getPropertyValue('--slant'))
+          const { left, right } = element.getBoundingClientRect()
+          return Math.min(right - slant / 2, window.innerWidth) - Math.max(left + slant / 2, 0)
+        })
+      )
+      expect(visible, `幅 ${width}px の写真`).toHaveLength(5)
+      expect(Math.min(...visible) / Math.max(...visible), `幅 ${width}px の写真の幅の差`).toBeGreaterThan(0.95)
     }
   })
 

@@ -2,17 +2,17 @@ import Link from 'next/link'
 import { SITE_DESC } from '../shell.logic'
 import blue from '../images/top/blue.webp'
 import green from '../images/top/green.webp'
-import magenta from '../images/top/magenta.webp'
 import orange from '../images/top/orange.webp'
 import red from '../images/top/red.webp'
 import violet from '../images/top/violet.webp'
 
 /**
- * 照明の色がとなり合わないように並べる。最後の1枚は、スマホでは出さない（読み込みもしない）。
+ * ライブで演奏している写真を、照明の色が虹の順（赤・橙・緑・青・紫）になるように並べる。
+ * 同じ人を2回出さない。自撮りや集合写真は使わない。
  * だれでも見られるページなので、公開中の活動報告に載っている写真だけを使う。
- * 差し替えるときは、顔を真ん中に置いて正方形に切り出す（スマホでは、真ん中の3割ほどだけが見える）
+ * 差し替えるときは、顔を横の真ん中・上から4割の高さに置いて、縦長（3:4）に切り出す（スマホでは、真ん中の3割ほどだけが見える）
  */
-const PHOTOS = [red, blue, orange, violet, green, magenta]
+const PHOTOS = [red, orange, green, blue, violet]
 
 /** ログインしていない人のトップの帯。ライブの写真・題名・ログインの入り口 */
 export function TopHeader() {
@@ -29,7 +29,6 @@ export function TopHeader() {
               width={photo.width}
               height={photo.height}
               fetchPriority={index < 3 ? 'high' : undefined}
-              loading={index === PHOTOS.length - 1 ? 'lazy' : undefined}
             />
           </span>
         ))}
