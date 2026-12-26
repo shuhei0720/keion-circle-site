@@ -2,6 +2,7 @@
 import { daysUntil, formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
 import { shareUrl } from '@/lib/in-app-browser'
+import { oneLine } from '@/lib/text'
 import {
   ATTENDANCE_STATUSES,
   type AttendanceCounts,
@@ -110,18 +111,34 @@ export function mapSearchUrl(location: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
 }
 
+type Place = { location: string | null; locationUrl: string | null }
+
+/** 地図の URL が、場所の名前から自動で作ったものか（記号の書き方や前後の空白の違いは、同じとみなす） */
+function hasAutomaticMap({ location, locationUrl }: Place): boolean {
+  const name = location?.trim()
+  return httpUrlOrNull(locationUrl ?? '') === (name ? httpUrlOrNull(mapSearchUrl(name)) : null)
+}
+
+/** 前の予定をもとに登録するときの、地図の URL。自動で作ったものは引き継がない（場所を変えて登録すると、前の場所を指したままになる） */
+export function carriedMapUrl(base: Place): string {
+  return hasAutomaticMap(base) ? '' : (base.locationUrl ?? '')
+}
+
+/** 場所の欄の値を確かめる */
+export function parseLocation(value: unknown): string | null {
+  const location = oneLine(value)
+  if (location.length > 100) throw new ValidationError('場所は100文字以内で入力してください')
+  return location || null
+}
+
 /**
  * 場所を書き換えたとき、地図の URL が前の場所のまま残らないようにする。
  * 前の URL が「場所の名前から自動で作ったもの」で、フォームでも触られていなければ、新しい場所で作り直す。
  * 自分で貼った URL（お店のページなど）は、そのまま残す。
  */
-export function refreshMapUrl(
-  next: { location: string | null; locationUrl: string | null },
-  previous: { location: string | null; locationUrl: string | null }
-): string | null {
+export function refreshMapUrl(next: Place, previous: Place): string | null {
   if (next.location === previous.location || next.locationUrl !== previous.locationUrl) return next.locationUrl
-  const wasAutomatic = previous.locationUrl === (previous.location ? mapSearchUrl(previous.location) : null)
-  if (!wasAutomatic) return next.locationUrl
+  if (!hasAutomaticMap(previous)) return next.locationUrl
   return next.location ? mapSearchUrl(next.location) : null
 }
 
@@ -147,12 +164,12 @@ export function parseScheduleInput(raw: {
 }): ScheduleInput {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   if (!isScheduleKind(raw.kind)) throw new ValidationError('予定の種類が正しくありません')
-  const title = text(raw.title)
+  const title = oneLine(raw.title)
   if (!title) throw new ValidationError('タイトルを入力してください')
   if (title.length > 100) throw new ValidationError('タイトルは100文字以内で入力してください')
   const date = parseWallClock(text(raw.date))
   if (!date) throw new ValidationError('日時を入力してください')
-  const location = text(raw.location) || null
+  const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
   const locationUrl = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
   if (rawUrl && !locationUrl) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')

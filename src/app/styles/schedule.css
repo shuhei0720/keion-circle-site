@@ -193,6 +193,15 @@
     font-weight: bold;
   }
 
+  /* 個別ページの、自分の出欠。メールから開いてすぐ押せるように、内容より上に置く */
+  /* 見出しとボタンは、いつも別の行にする（答えて「（未回答）」が消えたとき、押したボタンの位置が動く） */
+  .own-attendance {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    margin: 14px 0;
+  }
+
   .att button {
     position: relative;
     min-width: 80px;

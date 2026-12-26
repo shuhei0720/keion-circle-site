@@ -1,5 +1,5 @@
 // 予定（活動スケジュール・イベント）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
-import type { Prisma } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
@@ -155,9 +155,17 @@ export async function updateSchedule(id: string, input: ScheduleInput, expectedU
   return count === 1
 }
 
-export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<void> {
-  if (kind === 'activity') await prisma.activitySchedule.delete({ where: { id } })
-  else await prisma.event.delete({ where: { id } })
+/** 予定を消して、消した時点の題名・日時・場所を返す。予定が無ければ null */
+export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<Pick<ScheduleBeforeEdit, 'title' | 'date' | 'location'> | null> {
+  const select = { title: true, date: true }
+  try {
+    if (kind === 'activity') return await prisma.activitySchedule.delete({ where: { id }, select: { ...select, location: true } })
+    const { locationName, ...rest } = await prisma.event.delete({ where: { id }, select: { ...select, locationName: true } })
+    return { ...rest, location: locationName }
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') return null
+    throw err
+  }
 }
 
 /** 渡した ID のうち、いまも存在する予定の ID を返す */
@@ -170,11 +178,16 @@ export async function findExistingScheduleIds(kind: ScheduleKind, ids: string[])
   return rows.map((row) => row.id)
 }
 
-/** 編集の前に確かめるもの（場所は、地図の URL を作り直すかどうかの判断に使う）。予定が無ければ null */
-export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promise<{ location: string | null; locationUrl: string | null; updatedAt: Date } | null> {
-  if (kind === 'activity') return prisma.activitySchedule.findUnique({ where: { id }, select: { location: true, locationUrl: true, updatedAt: true } })
-  const row = await prisma.event.findUnique({ where: { id }, select: { locationName: true, locationUrl: true, updatedAt: true } })
-  return row ? { location: row.locationName, locationUrl: row.locationUrl, updatedAt: row.updatedAt } : null
+type ScheduleBeforeEdit = { title: string; date: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date }
+
+/** 編集・削除の前の内容（地図の URL を作り直すか、メンバーに知らせる変更かの判断に使う）。予定が無ければ null */
+export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promise<ScheduleBeforeEdit | null> {
+  const select = { title: true, date: true, locationUrl: true, updatedAt: true }
+  if (kind === 'activity') return prisma.activitySchedule.findUnique({ where: { id }, select: { ...select, location: true } })
+  const row = await prisma.event.findUnique({ where: { id }, select: { ...select, locationName: true } })
+  if (!row) return null
+  const { locationName, ...rest } = row
+  return { ...rest, location: locationName }
 }
 
 /** 予定の日時だけを取り出す。予定が無ければ null */

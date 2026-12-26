@@ -6,14 +6,16 @@ import { formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
-import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
+import { ShareButtons } from '@/components/ShareButtons'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
-import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, instrumentLabel, schedulePath } from '../schedule.logic'
+import { buildAttendanceReminderText, buildScheduleLineText } from '../notices.logic'
+import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
 import { AttendanceButtons } from './AttendanceButtons'
+import { ScheduleSongs } from './ScheduleSongs'
 
 type Props = {
   schedule: ScheduleDetail
@@ -92,73 +94,39 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         </tbody>
       </table>
 
+      {closed ? (
+        <p className="meta">終了した予定です。</p>
+      ) : (
+        <div className="own-attendance">
+          <strong>自分の出欠{schedule.myStatus === null && '（未回答）'}</strong>
+          <AttendanceButtons action={answerAttendanceAction.bind(null, schedule.kind, schedule.id)} current={schedule.myStatus} label={schedule.title} />
+        </div>
+      )}
+      {(schedule.reportPostId || (admin && started)) && (
+        <div className="button-row">
+          {schedule.reportPostId ? (
+            <Link className="btn" href={`/posts/${schedule.reportPostId}`}>
+              活動報告を読む
+            </Link>
+          ) : (
+            <Link className="btn btn-primary" href={schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : `${path}/report`}>
+              {schedule.draftPostId ? '下書きを編集' : '活動報告を書く'}
+            </Link>
+          )}
+        </div>
+      )}
+
       {schedule.content && (
         <div className="entry-body">
           <RichText text={schedule.content} />
         </div>
       )}
 
-      {schedule.songs.length > 0 && (
-        <section>
-          <h2 className="section-title">課題曲</h2>
-          <div className="table-scroll">
-            <table className="grid-table">
-              <thead>
-                <tr>
-                  <th scope="col">曲名</th>
-                  <th scope="col">担当</th>
-                  <th scope="col">資料</th>
-                </tr>
-              </thead>
-              <tbody>
-                {schedule.songs.map((song, index) => (
-                  <tr key={index}>
-                    <td>{song.title || <span className="meta">（曲名なし）</span>}</td>
-                    <td>
-                      {song.parts.filter((p) => p.player).length === 0 ? (
-                        <span className="meta">未定</span>
-                      ) : (
-                        song.parts
-                          .filter((p) => p.player)
-                          .map((p, i) => (
-                            <div key={i}>
-                              {instrumentLabel(p.instrument)}: {p.player}
-                            </div>
-                          ))
-                      )}
-                    </td>
-                    <td>
-                      {song.sheetUrl && (
-                        <div>
-                          <a href={song.sheetUrl} target="_blank" rel="noopener noreferrer">楽譜</a>
-                        </div>
-                      )}
-                      {song.youtubeUrl && (
-                        <div>
-                          <a href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">YouTube</a>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <ScheduleSongs songs={schedule.songs} />
 
       <section>
-        <h2 className="section-title">出欠</h2>
-        {closed ? (
-          <p className="meta">終了した予定です。</p>
-        ) : (
-          <div>
-            自分の出欠:{' '}
-            <AttendanceButtons action={answerAttendanceAction.bind(null, schedule.kind, schedule.id)} current={schedule.myStatus} label={schedule.title} />
-            {schedule.myStatus === null && <span className="meta">　未回答</span>}
-          </div>
-        )}
-        <table className="grid-table" style={{ marginTop: 10 }}>
+        <h2 className="section-title">メンバーの出欠</h2>
+        <table className="grid-table">
           <tbody>
             {ATTENDANCE_STATUSES.map((status) => {
               const people = schedule.attendees.filter((a) => a.status === status).map((a) => a.user)
@@ -185,23 +153,31 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
             )}
           </tbody>
         </table>
+        {!closed && unanswered.length > 0 && (
+          <div className="button-row">
+            <ShareButtons
+              text={buildAttendanceReminderText(schedule, unanswered.map((member) => displayName(member)), detailUrl)}
+              lineLabel="LINE で催促する"
+              copyLabel="催促の文面をコピー"
+            />
+          </div>
+        )}
       </section>
 
-      <div className="button-row" style={{ marginTop: 14 }}>
-        <CopyButton text={buildScheduleCopyText(schedule, detailUrl)} className="btn">
-          LINE 用の案内文をコピー
-        </CopyButton>
-        {schedule.reportPostId && (
-          <Link className="btn" href={`/posts/${schedule.reportPostId}`}>
-            活動報告を読む
-          </Link>
-        )}
-        {admin && started && !schedule.reportPostId && (
-          <Link className="btn btn-primary" href={schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : `${path}/report`}>
-            {schedule.draftPostId ? '下書きを編集' : '活動報告を書く'}
-          </Link>
-        )}
-      </div>
+      <section id="comments">
+        <h2 className="section-title">コメント ({schedule.comments.length})</h2>
+        <CommentList comments={schedule.comments} viewer={viewer} deleteAction={deleteScheduleCommentAction} />
+        <CommentForm action={addScheduleCommentAction.bind(null, schedule.kind, schedule.id)} />
+      </section>
+
+      {!closed && (
+        <section>
+          <h2 className="section-title">メンバーに知らせる</h2>
+          <div className="button-row">
+            <ShareButtons text={buildScheduleCopyText(schedule, detailUrl)} lineText={buildScheduleLineText(schedule, detailUrl)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
+          </div>
+        </section>
+      )}
 
       {admin && (
         <div className="entry-footer">
@@ -209,19 +185,15 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
           <span className="sep">|</span>
           <Link href={`${path}/edit`}>編集</Link>
           <span className="sep">|</span>
+          <Link href={`${schedulePath(schedule.kind, 'new')}?from=${schedule.id}`}>この予定をもとに登録</Link>
+          <span className="sep">|</span>
           <ActionForm action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={'この予定を削除しますか？\n出欠とコメントも消えます。'}>
+            <SubmitButton className="linklike danger" confirm={`この予定を削除しますか？\n出欠とコメントも消えます。${closed ? '' : '\nメンバーに取り消しのメールが届きます。'}`}>
               この予定を削除
             </SubmitButton>
           </ActionForm>
         </div>
       )}
-
-      <section id="comments">
-        <h2 className="section-title">コメント ({schedule.comments.length})</h2>
-        <CommentList comments={schedule.comments} viewer={viewer} deleteAction={deleteScheduleCommentAction} />
-        <CommentForm action={addScheduleCommentAction.bind(null, schedule.kind, schedule.id)} />
-      </section>
 
       <p style={{ marginTop: 24 }}>
         <Link href="/schedule">« 予定の一覧へ</Link>

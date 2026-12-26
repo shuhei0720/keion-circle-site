@@ -9,7 +9,7 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { getReportDraft } from '@/features/posts/posts.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
-import { KIND_LABEL, schedulePath } from '../schedule.logic'
+import { KIND_LABEL, carriedMapUrl, schedulePath } from '../schedule.logic'
 import { getSchedule } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
 import { ScheduleDetailView } from './ScheduleDetailView'
@@ -40,13 +40,24 @@ export async function scheduleTitle(kind: ScheduleKind, id: string): Promise<str
   return (await orNotFound(loadSchedule(user, kind, id))).title
 }
 
-/** 登録ページ */
-export async function ScheduleNewPage({ kind }: { kind: ScheduleKind }) {
-  await requireAdminUser(`${schedulePath(kind, 'new')}`)
+/**
+ * 登録ページ
+ * @param from もとにする予定の ID。題名・場所・内容・課題曲を引き継ぐ。日時は空のまま（前の日時を入れると、直し忘れたまま全員にメールが届く）
+ */
+export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from?: string | string[] }) {
+  const baseId = typeof from === 'string' && from ? from : null
+  const user = await requireAdminUser(`${schedulePath(kind, 'new')}${baseId ? `?from=${encodeURIComponent(baseId)}` : ''}`)
+  const base = baseId ? await orNotFound(getSchedule(user, kind, baseId)) : null
   return (
     <>
       <h1 className="page-title">{kind === 'event' ? 'イベントを登録する' : '活動の予定を登録する'}</h1>
-      <ScheduleForm cancelHref="/schedule" defaults={{ id: null, version: null, kind, title: '', date: '', location: '', locationUrl: '', content: '', songs: [] }} />
+      {base && <p className="note">「{base.title}」の内容を入力済みです。日時を入れてください。</p>}
+      <ScheduleForm
+        // もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる）
+        key={baseId}
+        cancelHref={base ? schedulePath(kind, base.id) : '/schedule'}
+        defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
+      />
     </>
   )
 }

@@ -1,9 +1,10 @@
 // 日程調整の純粋関数（入力の検証・集計・文面づくり）。
 import { ValidationError } from '@/lib/errors'
-import { shareUrl } from '@/lib/in-app-browser'
+import { clipForLine, shareUrl } from '@/lib/in-app-browser'
 import { isAdminRole } from '@/lib/roles'
+import { oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
-import { isAttendanceStatus, isScheduleKind, mapSearchUrl } from '@/features/schedule/schedule.logic'
+import { isAttendanceStatus, isScheduleKind, mapSearchUrl, parseLocation } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import type { AnswerValue, OptionTally, PollDetail, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
 
@@ -27,14 +28,14 @@ function httpUrlOrNull(value: string): string | null {
 /** 作成・編集フォームの値を検証して、保存する形にする */
 export function parsePollInput(raw: { title: unknown; description: unknown; kind: unknown; location: unknown; locationUrl: unknown; deadline: unknown; options: unknown }): PollInput {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
-  const title = text(raw.title)
+  const title = oneLine(raw.title)
   if (!title) throw new ValidationError('題名を入力してください')
   if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
   const description = text(raw.description)
   if (description.length > 5000) throw new ValidationError('説明が長すぎます（5000文字まで）')
   if (!isScheduleKind(raw.kind)) throw new ValidationError('予定の種類が正しくありません')
 
-  const location = text(raw.location) || null
+  const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
   const locationUrl = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
   if (rawUrl && !locationUrl) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
@@ -137,14 +138,9 @@ export function isPastDeadline(deadline: Date | null, now: Date): boolean {
   return deadline !== null && isPastDay(deadline, now)
 }
 
-const LINE_DESCRIPTION_MAX = 200
-
-/** 「LINE で送る」に入れる文面。長い説明は途中までにする（URL に入れて渡すので、長いと開けないことがある） */
+/** 「LINE で送る」に入れる文面 */
 export function buildPollLineText(poll: Parameters<typeof buildPollCopyText>[0], url: string): string {
-  // 絵文字の途中で切らないように、1文字ずつに分けてから数える
-  const letters = [...(poll.description ?? '')]
-  const short = letters.length > LINE_DESCRIPTION_MAX ? `${letters.slice(0, LINE_DESCRIPTION_MAX).join('')}…` : poll.description
-  return buildPollCopyText({ ...poll, description: short }, url)
+  return buildPollCopyText({ ...poll, description: poll.description && clipForLine(poll.description) }, url)
 }
 
 /** LINE などに貼る、回答のお願いの文面 */

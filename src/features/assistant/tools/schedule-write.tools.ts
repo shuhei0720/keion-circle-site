@@ -1,11 +1,13 @@
 // 予定（活動・イベント）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
 import { ValidationError } from '@/lib/errors'
 import { isPastDay, toWallClockInput } from '@/lib/wallclock'
+import { announcedChange } from '@/features/schedule/notices.logic'
 import { KIND_LABEL, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
 import {
   addScheduleComment,
   createScheduleAsAdmin,
   getSchedule,
+  notifyScheduleChanged,
   notifyScheduleCreated,
   updateScheduleAsAdmin,
 } from '@/features/schedule/schedule.service'
@@ -151,7 +153,7 @@ export const scheduleWriteTools: AssistantTool[] = [
   },
   {
     name: 'update_schedule',
-    description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。お知らせメールは飛ばない。実行の前に、画面で利用者の確認が入る。',
+    description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。これからの予定の日時か場所を変えると、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: { type: 'string' }, songs: SONGS_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,
@@ -160,9 +162,10 @@ export const scheduleWriteTools: AssistantTool[] = [
     prepare: async (ctx, input) => {
       const { current, raw, next, rows } = await updatePlan(ctx, input)
       return {
-        confirm: { title: `予定「${current.title}」を変更する`, rows, warnings: pastWarning(next, ctx.now) },
+        confirm: { title: `予定「${current.title}」を変更する`, rows, warnings: [...pastWarning(next, ctx.now), ...(announcedChange(current, next, ctx.now) ? [MAIL_WARNING] : [])] },
         run: async () => {
-          await updateScheduleAsAdmin(ctx.actor, current.id, raw, current.version)
+          const { change } = await updateScheduleAsAdmin(ctx.actor, current.id, raw, current.version, ctx.now)
+          if (change) ctx.defer('schedule.notify', () => notifyScheduleChanged(ctx.actor.id, current.kind, current.id, change, ctx.now))
           const path = schedulePath(current.kind, current.id)
           return { result: { ok: true, path }, done: { label: `予定「${next.title}」を変更しました`, href: path } }
         },

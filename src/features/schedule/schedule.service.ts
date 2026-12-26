@@ -3,8 +3,9 @@ import { UpdatedSinceOpenedError, NotFoundError, ValidationError } from '@/lib/e
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
 import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
-import { formatWallClock, isPastDay } from '@/lib/wallclock'
+import { isPastDay } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
+import { announcedCancellation, announcedChange, changeText, headlineText, type ScheduleChange, type ScheduleHeadline } from './notices.logic'
 import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, schedulePath } from './schedule.logic'
 import {
   createSchedule,
@@ -77,8 +78,17 @@ export function createScheduleFromPoll(
   return createScheduleWithAttendance(input, actor.id, attendance, tx)
 }
 
-/** @param baseVersion 編集画面を開いたときの version（getSchedule が返す）。その後にほかの人が更新していたら、保存しない */
-export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput, baseVersion: string): Promise<{ kind: ScheduleKind; id: string }> {
+/**
+ * @param baseVersion 編集画面を開いたときの version（getSchedule が返す）。その後にほかの人が更新していたら、保存しない
+ * @returns change は、メンバーに知らせる変更（日時・場所）があったときだけ入る。呼ぶ側が notifyScheduleChanged で送る
+ */
+export async function updateScheduleAsAdmin(
+  actor: Actor,
+  id: string,
+  raw: RawScheduleInput,
+  baseVersion: string,
+  now: Date
+): Promise<{ kind: ScheduleKind; id: string; change: ScheduleChange | null }> {
   assertAdmin(actor)
   const input = parseScheduleInput(raw)
   const previous = await findScheduleForEdit(input.kind, id)
@@ -88,7 +98,7 @@ export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawSc
   const saved = await updateSchedule(id, { ...input, locationUrl: refreshMapUrl(input, previous) }, previous.updatedAt)
   // 確かめてから書き込むまでの間に更新された場合
   if (!saved) throw new UpdatedSinceOpenedError('予定')
-  return { kind: input.kind, id }
+  return { kind: input.kind, id, change: announcedChange(previous, input, now) }
 }
 
 /**
@@ -108,14 +118,17 @@ export async function findExistingSchedules(refs: { kind: ScheduleKind; id: stri
 export const scheduleKey = (ref: { kind: ScheduleKind; id: string }) => `${ref.kind}:${ref.id}`
 
 /** お知らせメールに載せる、予定の題名・日時・場所。予定が無ければ null */
-export async function getScheduleHeadline(kind: ScheduleKind, id: string): Promise<{ title: string; date: Date | null; location: string | null } | null> {
+export async function getScheduleHeadline(kind: ScheduleKind, id: string): Promise<ScheduleHeadline | null> {
   const schedule = await findScheduleDetail(kind, id, null)
   return schedule ? { title: schedule.title, date: schedule.date, location: schedule.location } : null
 }
 
-export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: string): Promise<void> {
+/** @returns メンバーに知らせる取り消しなら、消した予定の題名・日時・場所。終わった予定なら null */
+export async function deleteScheduleAsAdmin(actor: Actor, kind: unknown, id: string, now: Date): Promise<ScheduleHeadline | null> {
   assertAdmin(actor)
-  await deleteSchedule(await assertScheduleExists(kind, id), id)
+  const deleted = isScheduleKind(kind) ? await deleteSchedule(kind, id) : null
+  if (!deleted) throw new NotFoundError('予定が見つかりませんでした')
+  return announcedCancellation(deleted, now)
 }
 
 /**
@@ -148,17 +161,41 @@ export async function removeScheduleComment(actor: Actor, commentId: string): Pr
   await deleteComment(commentId)
 }
 
+const NOTICE_NOUN: Record<ScheduleKind, string> = { activity: '活動の予定', event: 'イベント' }
+
 /** 新しい予定のお知らせメールを送る。作成した本人には送らない */
 export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>): Promise<void> {
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,
     lines: [
-      `${kind === 'event' ? 'イベント' : '活動の予定'}を登録しました。`,
-      [`${input.title}`, `日時: ${formatWallClock(input.date, 'full')}`, ...(input.location ? [`場所: ${input.location}`] : [])].join('\n'),
+      `${NOTICE_NOUN[kind]}を登録しました。`,
+      headlineText(input),
       '出欠の回答をお願いします。',
     ],
     linkLabel: '出欠を回答する',
     path: schedulePath(kind, id),
+  })
+}
+
+/** 日時か場所が変わったことを、メールで知らせる。変えた本人には送らない */
+export async function notifyScheduleChanged(actorId: string, kind: ScheduleKind, id: string, change: ScheduleChange, now: Date): Promise<void> {
+  // 過ぎた日へ直した予定は、もう出欠を変えられない
+  const open = !change.after.date || !isPastDay(change.after.date, now)
+  await sendNotice(await listNotificationRecipients(actorId), {
+    subject: `【BOLD軽音】予定の変更「${change.after.title}」`,
+    lines: [`${NOTICE_NOUN[kind]}が変わりました。`, changeText(change), ...(open ? ['出欠が変わる人は、直してください。'] : [])],
+    linkLabel: '予定を見る',
+    path: schedulePath(kind, id),
+  })
+}
+
+/** 予定が消されたことを、メールで知らせる。消した本人には送らない */
+export async function notifyScheduleCancelled(actorId: string, kind: ScheduleKind, schedule: ScheduleHeadline): Promise<void> {
+  await sendNotice(await listNotificationRecipients(actorId), {
+    subject: `【BOLD軽音】予定の取り消し「${schedule.title}」`,
+    lines: [`${NOTICE_NOUN[kind]}が取り消されました。`, headlineText(schedule)],
+    linkLabel: '予定の一覧を見る',
+    path: '/schedule',
   })
 }
