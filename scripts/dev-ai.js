@@ -69,7 +69,7 @@ function decide(messages) {
   const title = ask.match(/「(.+?)」/)?.[1] ?? ''
   const last = results.at(-1)
   if (last?.is_error) return { text: `できませんでした。${last.content}` }
-  if (last && last.content.includes('やめる')) return { text: 'わかりました。行っていません。' }
+  if (last && last.content.includes('キャンセル')) return { text: '行っていません。' }
 
   const findSchedule = () => {
     const { schedules = [] } = JSON.parse(results[0].content)

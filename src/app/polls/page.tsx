@@ -28,7 +28,7 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
           <>
             <span className="sep">|</span>
             締切 {formatWallClock(poll.deadline, 'shortDate')}
-            {isPastDeadline(poll.deadline, now) && '（期限切れ）'}
+            {isPastDeadline(poll.deadline, now) && '（締切後も回答可）'}
           </>
         )}
         {poll.decidedAt && (

@@ -87,7 +87,7 @@ export async function PollDetailPage({ id }: { id: string }) {
             <>
               <span className="sep">|</span>
               回答の締切: {formatWallClock(poll.deadline, 'shortDate')}
-              {poll.status === 'open' && isPastDeadline(poll.deadline, now) && '（期限切れ）'}
+              {poll.status === 'open' && isPastDeadline(poll.deadline, now) && '（締切後も回答可）'}
             </>
           )}
         </p>
@@ -153,7 +153,7 @@ export async function PollDetailPage({ id }: { id: string }) {
             </>
           )}
           <form action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm="この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。">
+            <SubmitButton className="linklike danger" confirm={'この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。'}>
               この日程調整を削除
             </SubmitButton>
           </form>

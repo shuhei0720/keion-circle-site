@@ -103,7 +103,7 @@ export function AssistantChat({ userId, examples }: Props) {
     <div className="chat">
       {chat.items.length === 0 && (
         <>
-          <p>予定の登録、出欠の回答、日程調整、活動報告の下書きなどができます。</p>
+          <p>予定の登録・出欠の回答・日程調整・活動報告の下書きなどができます。</p>
           <h2 className="section-title">例</h2>
           <ul className="chat-examples">
             {examples.map((example) => (

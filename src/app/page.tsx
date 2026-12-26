@@ -93,7 +93,7 @@ export default async function HomePage() {
       {todo.reportsToWrite.length > 0 && (
         <>
           <p className="note">
-            <strong>活動報告を書いてください</strong>（下書きあり）
+            <strong>活動報告を書いてください</strong>（出欠と内容は入力済み）
           </p>
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (

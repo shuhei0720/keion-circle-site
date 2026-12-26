@@ -29,7 +29,7 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
 })
 
-test('作る前に内容を見せる。「やめる」なら作らず、「実行する」なら作る', async ({ page }) => {
+test('作る前に内容を見せる。「キャンセル」なら作らず、「実行する」なら作る', async ({ page }) => {
   await loginAsNewMember(page)
   await open(page)
   const title = uniqueTitle('AI の日程調整')

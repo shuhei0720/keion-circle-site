@@ -57,7 +57,7 @@ test.describe('日程調整', () => {
     // 作成者が、2つ目の候補で確定する
     await page.getByRole('link', { name: /2月14日.*に決める/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
-    await expect(page.getByLabel('予定の題名')).toHaveValue(title)
+    await expect(page.getByLabel('題名')).toHaveValue(title)
     await page.getByRole('button', { name: 'この日程に決める' }).click()
 
     // 予定ができ、回答が出欠として入っている
@@ -72,7 +72,7 @@ test.describe('日程調整', () => {
 
     // 日程調整は「決定」になり、回答の欄は出ない
     await page.goto(pollUrl)
-    await expect(page.getByText(/2031年2月14日\(金\) 19:00 に決まりました/)).toBeVisible()
+    await expect(page.getByText(/2031年2月14日\(金\) 19:00 に決定/)).toBeVisible()
     await expect(page.getByRole('button', { name: /^(回答する|回答を更新する)$/ })).toHaveCount(0)
     await page.getByRole('link', { name: '予定を見る »' }).click()
     await expect(page).toHaveURL(scheduleUrl)

@@ -298,7 +298,7 @@ describe('実行の結果が画面に届かなかったとき', () => {
     const before = structuredClone(chat.history)
     for (const history of [undefined, before]) {
       const { seen } = await chat.approve(confirm, [{ text: '作れませんでした' }], history ? { history } : {})
-      expect(lastResults(seen)[0]).toMatchObject({ content: expect.stringContaining('1日に5件まで'), isError: true })
+      expect(lastResults(seen)[0]).toMatchObject({ content: expect.stringContaining('1日5件まで'), isError: true })
     }
   })
 

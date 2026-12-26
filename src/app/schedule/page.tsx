@@ -101,7 +101,7 @@ export default async function SchedulePage({ searchParams }: Props) {
       {awaiting.length > 0 && (
         <>
           <h2 className="section-title">活動報告がまだの予定</h2>
-          <p className="meta">出欠と内容を入れた下書きがあります。写真を足して公開してください。</p>
+          <p className="meta">出欠と内容は入力済みです。写真を足して公開してください。</p>
           <ul className="line-list">
             {awaiting.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />

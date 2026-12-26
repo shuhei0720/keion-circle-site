@@ -40,9 +40,9 @@
     }
   }
 
-  /* ログイン前のトップの写真は、開いたときに一度だけ、左から順に上から下りてくる */
+  /* ログイン前のトップの写真は、トップを開いたときに、左から順に上から下りてくる */
   .top-photos span {
-    transition: clip-path 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 60ms);
+    transition: clip-path 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--i) * 40ms);
 
     @starting-style {
       clip-path: polygon(var(--slant) 0, 100% 0, 100% 0, var(--slant) 0);

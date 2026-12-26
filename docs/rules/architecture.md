@@ -108,7 +108,7 @@ src/
     `<form action>` で送ること（`onClick` だけだと、画面の準備が終わる前に押した分が消える）
 - 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
   （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
-- スタイルは `src/app/globals.css`（場面ごとに `schedule.css`・`photos.css`・`motion.css`・`assistant.css` に分けてある）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+- スタイルは `src/app/globals.css`（場面ごとに `schedule.css`・`photos.css`・`top.css`（ログイン前のトップの帯）・`motion.css`・`assistant.css` に分けてある）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
 ## 画面の言葉

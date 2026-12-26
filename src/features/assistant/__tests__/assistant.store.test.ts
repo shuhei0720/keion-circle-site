@@ -69,7 +69,7 @@ it('受け付けられる前に失敗したら、書いた文章を返す', asyn
   const sending = store.send({ type: 'message', text: '大事な頼み' })
   mockSent[0].fail()
   await expect(sending).resolves.toBe('大事な頼み')
-  expect(texts(store)).toEqual(['通信が途中で切れました。もう一度「頼む」を押してください。'])
+  expect(texts(store)).toEqual(['通信が切れました。もう一度「頼む」を押してください。'])
 })
 
 it('確認の返事が届いたか分からないときは、枠を戻して、もう一度押せるようにする', async () => {

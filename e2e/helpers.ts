@@ -42,5 +42,9 @@ export function uniqueTitle(label: string): string {
 
 /** 確認のダイアログ（「削除しますか？」など）で「OK」を押す */
 export function acceptDialogs(page: Page): void {
-  page.on('dialog', (dialog) => void dialog.accept())
+  page.on('dialog', (dialog) => {
+    // 改行の書き方を間違えて、記号のまま出ていないか
+    if (dialog.message().includes('\\n')) throw new Error(`確認の文に改行の記号が出ている: ${dialog.message()}`)
+    void dialog.accept()
+  })
 }

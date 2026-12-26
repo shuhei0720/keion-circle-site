@@ -247,7 +247,7 @@ describe('保存先のバケット', () => {
       throw named('AccessDenied')
     }
     const siteAdmin = await createTestUser('site_admin')
-    await expect(takeBackupNow(siteAdmin, new Date())).rejects.toThrow('バケット「keion-backup」を作る、または使う許可がありません')
+    await expect(takeBackupNow(siteAdmin, new Date())).rejects.toThrow('バケット「keion-backup」を使う権限がありません')
   })
 })
 

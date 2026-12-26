@@ -144,7 +144,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
       )}
 
       <label htmlFor={inputId} className="hint">
-        動画を選ぶ（1時間程度まで）
+        動画を選ぶ（長い動画も可）
       </label>
       <input
         id={inputId}
