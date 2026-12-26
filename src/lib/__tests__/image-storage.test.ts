@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { hasImage } from '../image-storage'
 import { imagePublicBase } from '../storage-urls'
 
@@ -35,5 +36,53 @@ describe('hasImage', () => {
   it('自分の保存先でない URL には、つながない', async () => {
     await expect(hasImage('https://evil.example/1.jpg')).resolves.toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('saveImage', () => {
+  const savedKeys = { service: process.env.SUPABASE_SERVICE_ROLE_KEY, anon: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY }
+  const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  beforeEach(() => logged.mockClear())
+  afterAll(() => {
+    logged.mockRestore()
+    const restore = (name: string, value: string | undefined) => (value === undefined ? delete process.env[name] : (process.env[name] = value))
+    restore('SUPABASE_SERVICE_ROLE_KEY', savedKeys.service)
+    restore('NEXT_PUBLIC_SUPABASE_ANON_KEY', savedKeys.anon)
+  })
+
+  /** 鍵の設定を変えて、1枚保存する（つなぐ部品は1度しか作られないので、毎回読み込み直す） */
+  async function save(service: string, anon: string) {
+    process.env.SUPABASE_SERVICE_ROLE_KEY = service
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = anon
+    jest.resetModules()
+    const storage = await import('../image-storage')
+    return storage.saveImage('avatars/1.jpg', new Uint8Array([1]), 'image/jpeg')
+  }
+  const sentKey = () => new Headers(fetchMock.mock.calls[0][1].headers).get('apikey')
+  const accept = () => fetchMock.mockImplementation(async () => new Response('{"Key":"avatars/1.jpg"}', { status: 200, headers: { 'content-type': 'application/json' } }))
+
+  it('鍵の前後に付いた改行を取る', async () => {
+    accept()
+    await expect(save('\nservice-key \n', 'anon-key')).resolves.toBe('https://images.example/storage/v1/object/public/avatars/avatars/1.jpg')
+    expect(sentKey()).toBe('service-key')
+  })
+
+  it('伏せ字や改行の混ざった鍵は使わず、もう1つの鍵で保存する。記録に鍵の中身を出さない', async () => {
+    for (const broken of ['sb_abcde•••••', 'sb_abcde\nPROD']) {
+      fetchMock.mockReset()
+      accept()
+      await save(broken, 'anon-key')
+      expect(sentKey()).toBe('anon-key')
+    }
+    const lines = logged.mock.calls.join('\n')
+    expect(lines).toContain('SUPABASE_SERVICE_ROLE_KEY')
+    expect(lines).not.toContain('sb_abcde')
+  })
+
+  it('使える鍵が無いとき・保存先に断られたときは、そうと分かる文を返す', async () => {
+    await expect(save('•••', '')).rejects.toThrow('写真の保存先が設定されていません')
+    expect(fetchMock).not.toHaveBeenCalled()
+    fetchMock.mockImplementation(async () => new Response('{"statusCode":"403","error":"Unauthorized","message":"Invalid key"}', { status: 403, headers: { 'content-type': 'application/json' } }))
+    await expect(save('service-key', '')).rejects.toThrow('写真の保存先に断られました（403）')
   })
 })
