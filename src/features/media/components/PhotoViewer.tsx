@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { motionAllowed } from '@/lib/view-transition'
 import { Photo } from './Photo'
 
@@ -57,13 +57,15 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
     }
   }, [])
 
-  // 閉じるのは、履歴が戻ったとき。ボタンや Esc で閉じるときも、足した履歴を戻すことで閉じる
+  const onBack = useEffectEvent(() => onClose(index))
+  // 閉じるのは、履歴が戻ったとき。ボタンや Esc で閉じるときも、足した履歴を戻すことで閉じる。
+  // 開いている間は付け替えない。履歴が戻る瞬間に付け替わると、知らせを受け取れず、閉じられなくなる
   useEffect(() => {
     // ブラウザは popstate のあとで、画面を開く前の位置に戻す。そのあとで閉じないと、見ていた写真の位置に動かせない
-    const onPopState = () => requestAnimationFrame(() => onClose(index))
+    const onPopState = () => requestAnimationFrame(() => onBack())
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [index, onClose])
+  }, [])
 
   function close() {
     // 続けて押したときに、ページまで戻ってしまわないように1回だけにする

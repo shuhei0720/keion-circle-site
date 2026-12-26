@@ -16,6 +16,21 @@ async function publishPost(page: Page, label: string, photos = 0): Promise<void>
   await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
 }
 
+test('写真を送った直後に閉じても、必ず閉じる', async ({ page }) => {
+  // 以前は、履歴が戻る瞬間と重なると25回に1回ほど閉じなかった。1回では見つからないので、続けて試す
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loginAsAdminRole(page)
+  await publishPost(page, '写真をすぐ閉じる', 3)
+  const viewer = page.getByRole('dialog', { name: '写真' })
+  for (let n = 0; n < 40; n++) {
+    await page.getByRole('link', { name: '写真 1 を開く' }).click()
+    await expect(viewer).toBeVisible()
+    for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Escape')
+    await expect(viewer).toHaveCount(0)
+  }
+})
+
 // 「動きを減らす」設定の端末と、画面をなめらかにつなぐ機能の無いブラウザでは、別の道を通る。どちらでも同じように使えること
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test.describe(`動きの設定: ${reducedMotion}`, () => {
