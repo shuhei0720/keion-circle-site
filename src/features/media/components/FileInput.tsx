@@ -13,6 +13,8 @@ type Props = {
   multiple?: boolean
   disabled?: boolean
   className?: string
+  /** まだ作り直されることがある間は false（書きかけを読み終えるまで）。知らせを、消える欄に出さないため */
+  ready?: boolean
   onFiles: (files: File[]) => void
 }
 
@@ -24,7 +26,7 @@ type Stage = 'idle' | 'picking' | 'nothing' | 'reloaded'
  * iPhone は、選んだものを iCloud から取り寄せてからサイトに渡す。その間も、取り寄せに失敗して渡さなかったときも、
  * サイトには何も知らせない。何も起きていないように見えるので、いまの様子とやり直し方を出す。
  */
-export function FileInput({ id, noun, accept, multiple = false, disabled, className, onFiles }: Props) {
+export function FileInput({ id, noun, accept, multiple = false, disabled, className, ready = true, onFiles }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('idle')
   const isIPhone = useIsIPhone()
@@ -60,6 +62,7 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
   }, [])
 
   useEffect(() => {
+    if (!ready) return
     void Promise.resolve(clearPicking(noun)).then((marked) => marked && setStage('reloaded'))
     // 自分でほかのページへ移ったときは、印を残さない。端末に捨てられたときは、この知らせが来ない
     const forget = () => void clearPicking(noun)
@@ -68,7 +71,7 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
       window.removeEventListener('pagehide', forget)
       forget()
     }
-  }, [noun])
+  }, [noun, ready])
 
   return (
     <>

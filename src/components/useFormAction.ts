@@ -12,6 +12,12 @@ type FormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }
 
+/** 保存のあとの `redirect()` は、例外の形で届く。その行き先（ほかの失敗なら null） */
+function redirectPath(err: unknown): string | null {
+  const digest = err instanceof Error && 'digest' in err ? String(err.digest) : ''
+  return digest.startsWith('NEXT_REDIRECT;') ? digest.split(';')[2] : null
+}
+
 /**
  * フォームを Server Action につなぐ。`useActionState` と同じ使い方で、違いは3つ:
  * - 入力エラーで戻ってきたときに、入力した内容を消さない
@@ -22,11 +28,13 @@ type FormProps = {
  * 「題名を入れ忘れた」だけで、書いた本文がすべて消える。そこで送信を自前で行い、
  * 入力欄を戻すのは保存に成功したときだけにする。
  *
+ * @param onRedirect 保存できて、ほかのページへ移るときに呼ばれる。返事を待たずにほかのページへ移っていても呼ばれる
+ *
  * @example
  *   const [state, form] = useFormAction(saveAction, EMPTY_FORM_STATE)
  *   return <form {...form}> ... </form>
  */
-export function useFormAction<S extends FormState>(action: Action<S>, initial: S): [S, FormProps] {
+export function useFormAction<S extends FormState>(action: Action<S>, initial: S, onRedirect?: (path: string) => void): [S, FormProps] {
   // 画面の準備が終わる前に押されたときの分。ブラウザの標準の送信で動き、結果はここに入る
   // 型の都合（Awaited<S>）で initial を言い換えている。S は Promise ではないので、中身は同じ
   const [first, plainAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
@@ -34,6 +42,8 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
     try {
       return await action(prev, data)
     } catch (err) {
+      const path = redirectPath(err)
+      if (path) onRedirect?.(path)
       return { ...prev, saved: false, error: lostResponseMessage(err) }
     }
   }, first)

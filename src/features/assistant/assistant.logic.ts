@@ -2,6 +2,7 @@
 import type { BetaContentBlock, BetaContentBlockParam, BetaToolUseBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { ValidationError } from '@/lib/errors'
 import { roleLabel } from '@/lib/roles'
+import { cutText } from '@/lib/text'
 import { formatInstant } from '@/lib/wallclock'
 import type { AssistantRequest, HistoryMessage } from './assistant.types'
 
@@ -82,7 +83,7 @@ export function toHistoryContent(content: BetaContentBlock[]): BetaContentBlockP
  * 毎回変わるので、AI への指示文（変えないほうが安くて速い）ではなく、頼みごとの側に入れる。
  */
 export function buildContext(actor: { name: string | null; role: string }, now: Date): string {
-  const name = (actor.name ?? '').replace(/[\s<>]+/g, ' ').trim().slice(0, 40) || '名前未設定'
+  const name = cutText((actor.name ?? '').replace(/[\s<>]+/g, ' ').trim(), 40) || '名前未設定'
   return `<context>\n現在の日時: ${formatInstant(now, 'full')}（日本時間）\n頼んでいる人: ${name}\n役割: ${roleLabel(actor.role)}\n</context>`
 }
 

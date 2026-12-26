@@ -463,7 +463,6 @@ describe('日程調整から活動報告まで', () => {
     const { id: postId } = JSON.parse(lastResults(draft.seen)[0].content) as { id: string }
     const saved = await prisma.post.findUniqueOrThrow({ where: { id: postId }, include: { participants: true } })
     expect(saved).toMatchObject({ status: 'draft', activityScheduleId: schedule.id })
-    expect(saved.content).toContain('AI進行のメンバー')
     expect(saved.participants.map((p) => p.userId)).toEqual([member.id])
 
     // 公開は確認が要る

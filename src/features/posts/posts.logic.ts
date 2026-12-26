@@ -1,6 +1,7 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
 import { clipForLine, shareUrl } from '@/lib/in-app-browser'
+import { cutText } from '@/lib/text'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -117,23 +118,22 @@ export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput 
   return { title, content, youtubeUrls, videoUrls, images, participantIds: unique(strings(raw.participantIds)), status, source }
 }
 
-/** 開催した予定から、活動報告の下書きを組み立てる。そのまま公開できる内容にする（書きかけの案内文を入れない） */
+/**
+ * 開催した予定から、活動報告の下書きを組み立てる。そのまま公開できる内容にする。
+ * 参加した人は、本文の下の「参加メンバー」に出るので、本文には書かない。予定の内容（集合時間や持ち物など、開催前の案内）も入れない
+ */
 export function buildReportDraft(schedule: ScheduleDetail): { title: string; content: string; participantIds: string[] } {
   const going = schedule.attendees.filter((a) => a.status === 'yes')
   const lines: string[] = []
   if (schedule.date) lines.push(`日時: ${formatWallClock(schedule.date, 'full')}`)
   if (schedule.location) lines.push(`場所: ${schedule.location}`)
-  if (going.length > 0) {
-    lines.push(`参加: ${going.map((a) => a.user.name?.trim() || '名前未設定').join('、')}（${going.length}名）`)
-  }
   for (const [index, song] of schedule.songs.entries()) {
     const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
     lines.push(`課題曲${index + 1}: ${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`)
   }
-  if (schedule.content) lines.push('', schedule.content)
   const day = schedule.date ? `${formatWallClock(schedule.date, 'shortDate').replace(/\(.\)$/, '')} ` : ''
   return {
-    title: `${day}${schedule.title} 活動報告`.slice(0, 100),
+    title: cutText(`${day}${schedule.title} 活動報告`, 100),
     content: lines.join('\n'),
     participantIds: going.map((a) => a.user.id),
   }

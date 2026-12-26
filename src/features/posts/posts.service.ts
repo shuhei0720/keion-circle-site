@@ -24,6 +24,7 @@ import {
   filterUnusedMedia,
   filterUnusedYouTubeIds,
   findDraftPosts,
+  findLikedPostIds,
   findNeighborPosts,
   findPostComment,
   findPostDetail,
@@ -50,14 +51,18 @@ export async function listPosts(options: { month?: string | null; page?: number;
 }
 
 /** 一覧の画面に出す活動報告。写真の無い報告には、動画の静止画を付ける */
-export async function listPostEntries(options: Parameters<typeof listPosts>[0] = {}): Promise<{ items: PostListItem[]; total: number; page: number; pages: number }> {
+export async function listPostEntries(viewer: Actor | null, options: Parameters<typeof listPosts>[0] = {}): Promise<{ items: PostListItem[]; total: number; page: number; pages: number }> {
   const result = await listPosts(options)
-  const videos = await listVideoInfos(result.items.flatMap((post) => (post.images.length === 0 ? post.videoUrls : [])))
+  const [videos, liked] = await Promise.all([
+    listVideoInfos(result.items.flatMap((post) => (post.images.length === 0 ? post.videoUrls : []))),
+    viewer ? findLikedPostIds(viewer.id, result.items.map((post) => post.id)) : null,
+  ])
   const posters = new Map(videos.map((video) => [video.url, video.posterUrl]))
   return {
     ...result,
     items: result.items.map((post) => ({
       ...post,
+      likedByViewer: liked && liked.has(post.id),
       posterUrls:
         post.images.length > 0
           ? []

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearChats } from '@/features/assistant/assistant.store'
+import { removeUnsavedPosts } from '@/features/posts/unsaved-post'
 import { currentWaiting, noWaiting, subscribeWaiting } from '../navigation.client'
 import { isCurrentSection } from '../shell.logic'
 import { signOutAction } from '../shell.actions'
@@ -37,6 +38,12 @@ const GUEST_ITEMS = [
 type Mark = { x: number; y: number; width: number }
 
 const ONE_STRING = [2]
+
+/** ログアウトするとき、この端末に残した会話と書きかけを消す（同じ端末を使うほかの人に見せない） */
+function clearDevice(): void {
+  clearChats()
+  removeUnsavedPosts()
+}
 
 /** 題名の下に並ぶメニュー。いまいる場所には印を付ける。印は、押した項目へすべって移る */
 export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
@@ -73,7 +80,7 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
         ))}
         {mark && <span className="nav-mark" aria-hidden="true" style={{ transform: `translate(${mark.x}px, ${mark.y}px)`, width: mark.width }} />}
         {loggedIn && (
-          <form action={signOutAction} onSubmit={clearChats} className="who">
+          <form action={signOutAction} onSubmit={clearDevice} className="who">
             <span className="pc-only who-name">{userName ?? '名前未設定'} さん</span>
             <button type="submit" className="linklike">
               ログアウト

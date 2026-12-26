@@ -329,7 +329,7 @@ describe('活動報告に合わせた片付け', () => {
     const admin = await createTestUser('admin')
     const video = newId()
     const { id } = await createPost(admin.id, [watchUrl(video)])
-    const { items } = await listPostEntries()
+    const { items } = await listPostEntries(null)
     expect(items.find((post) => post.id === id)?.posterUrls).toEqual([expect.stringContaining(`/vi/${video}/`)])
   })
 

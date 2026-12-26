@@ -49,6 +49,13 @@ export async function findPublishedPosts(options: { range?: { from: Date; before
   return { items: rows.map(toSummary), total }
 }
 
+/** postIds のうち、この人がいいねした報告 */
+export async function findLikedPostIds(userId: string, postIds: string[]): Promise<Set<string>> {
+  if (postIds.length === 0) return new Set()
+  const rows = await prisma.postLike.findMany({ where: { userId, postId: { in: postIds } }, select: { postId: true } })
+  return new Set(rows.map((row) => row.postId))
+}
+
 /** 公開済みの活動報告のうち、この報告の1つ前（古いほう）と1つ後（新しいほう） */
 export async function findNeighborPosts(post: { id: string; createdAt: Date }): Promise<PostNeighbors> {
   const select = { id: true, title: true } as const

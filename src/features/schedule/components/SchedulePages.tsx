@@ -88,7 +88,7 @@ export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: s
   )
 }
 
-/** 活動報告を書くページ。予定の内容と出欠から、下書きを組み立てて出す */
+/** 活動報告を書くページ。予定の日時・場所と出欠から、下書きを組み立てて出す */
 export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const path = schedulePath(kind, id)
   const user = await requireAdminUser(`${path}/report`)
@@ -99,9 +99,10 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
     <>
       <h1 className="page-title">活動報告を書く</h1>
       <p className="note">
-        予定の内容と出欠を入力済みです。写真や動画、感想を足してください。
+        日時・場所・参加した人は入力済みです。写真や動画、感想を足してください。
       </p>
       <PostForm
+        userId={user.id}
         members={members}
         youtube={youtube}
         cancelHref={path}

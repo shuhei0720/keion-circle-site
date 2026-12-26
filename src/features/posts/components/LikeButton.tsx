@@ -5,9 +5,15 @@ import { useFormStatus } from 'react-dom'
 import { keepPageOnFailure } from '@/components/keepPageOnFailure'
 import { setLikeAction } from '../posts.actions'
 
-type Props = { postId: string; liked: boolean; count: number }
+type Props = {
+  postId: string
+  liked: boolean
+  count: number
+  /** 一覧に置くとき。投稿者やコメントの数と並べる */
+  inList?: boolean
+}
 
-function Button({ liked, count }: Omit<Props, 'postId'>) {
+function Button({ liked, count }: Pick<Props, 'liked' | 'count'>) {
   const { pending } = useFormStatus()
   return (
     <button type="submit" className={liked ? 'btn like on' : 'btn like'} aria-pressed={liked} aria-disabled={pending} onClick={(event) => pending && event.preventDefault()}>
@@ -24,7 +30,7 @@ function Button({ liked, count }: Omit<Props, 'postId'>) {
  * いいね。押した瞬間に変わり、保存に失敗したら元に戻る。
  * フォームの送信にしておくと、画面の準備が終わる前に押した分も、React が覚えておいて送ってくれる（onClick だけだと消える）
  */
-export function LikeButton({ postId, liked, count }: Props) {
+export function LikeButton({ postId, liked, count, inList }: Props) {
   const [shown, setShown] = useOptimistic({ liked, count })
   async function toggle() {
     const next = !shown.liked
@@ -32,7 +38,7 @@ export function LikeButton({ postId, liked, count }: Props) {
     await keepPageOnFailure(() => setLikeAction(postId, next))
   }
   return (
-    <form action={toggle}>
+    <form action={toggle} className={inList ? 'like-in-list' : undefined}>
       <Button {...shown} />
     </form>
   )

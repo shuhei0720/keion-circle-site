@@ -247,7 +247,8 @@ test.describe('開催後の活動報告', () => {
     await page.getByRole('link', { name: /報告を書く/ }).first().click()
     await expect(page).toHaveURL(/\/activity-schedules\/c[a-z0-9]+\/report$/)
     await expect(page.getByLabel('題名')).toHaveValue(`11月7日 ${title} 活動報告`)
-    await expect(page.getByLabel('本文')).toHaveValue(new RegExp(`参加: ${E2E_USERS.member.name}（1名）`))
+    // 参加した人は、本文ではなく「参加メンバー」に入る
+    await expect(page.getByLabel('本文')).not.toHaveValue(new RegExp(E2E_USERS.member.name))
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })).not.toBeChecked()
 

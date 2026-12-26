@@ -3,6 +3,7 @@ import { formatInstant } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { digestPost, excerpt } from '../post-digest'
 import type { PostListItem } from '../posts.types'
+import { LikeButton } from './LikeButton'
 import { PostAlbum } from './PostAlbum'
 
 /** 一覧に出す活動報告1件（日付・題名・写真と動画・本文の冒頭） */
@@ -29,13 +30,19 @@ export function PostEntry({ post, eager = false }: { post: PostListItem; eager?:
           <Link href={href}>続きを読む »</Link>
         </p>
       </div>
-      <p className="entry-footer">
+      <div className="entry-footer">
         投稿者: {displayName(post.author)}
         <span className="sep">|</span>
         <Link href={`${href}#comments`}>コメント ({post.commentCount})</Link>
-        <span className="sep">|</span>
-        いいね ({post.likeCount})
-      </p>
+        {post.likedByViewer === null ? (
+          <>
+            <span className="sep">|</span>
+            いいね ({post.likeCount})
+          </>
+        ) : (
+          <LikeButton postId={post.id} liked={post.likedByViewer} count={post.likeCount} inList />
+        )}
+      </div>
     </article>
   )
 }

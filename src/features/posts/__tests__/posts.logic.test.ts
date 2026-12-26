@@ -145,18 +145,20 @@ describe('buildReportDraft', () => {
   it('参加と答えた人だけを参加者にする（未定・不参加は含めない）', () => {
     const draft = buildReportDraft(schedule)
     expect(draft.participantIds).toEqual(['u1', 'u4'])
-    expect(draft.content).toContain('参加: 佐藤 健、名前未設定（2名）')
-    expect(draft.content).not.toContain('鈴木')
+    expect(buildReportDraft({ ...schedule, attendees: schedule.attendees.filter((attendee) => attendee.status !== 'yes') }).participantIds).toEqual([])
   })
 
   it('書きかけを促す案内文を入れない（そのまま公開できる）', () => {
     expect(buildReportDraft(schedule).content).not.toMatch(/記入してください|ここに/)
   })
 
-  it('誰も参加と答えていなければ参加の行を出さない', () => {
-    const draft = buildReportDraft({ ...schedule, attendees: [] })
-    expect(draft.content).not.toContain('参加:')
-    expect(draft.participantIds).toEqual([])
+  it('参加した人の名前と予定の内容は、本文に入れない（参加メンバーの欄に出る・開催前の案内のため）', () => {
+    expect(buildReportDraft(schedule).content).toBe('日時: 2026年12月23日(水) 19:00\n場所: スタジオ（梅田）')
+  })
+
+  it('題名が長くても、絵文字の途中で切らない', () => {
+    const { title } = buildReportDraft({ ...schedule, date: null, title: `${'あ'.repeat(99)}🎸` })
+    expect(title).toBe('あ'.repeat(99))
   })
 
   it('イベントは課題曲と担当を入れる', () => {

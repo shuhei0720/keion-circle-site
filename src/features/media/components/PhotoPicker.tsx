@@ -10,28 +10,33 @@ type Props = {
   /** フォームの項目名（選んだ写真の URL を、この名前の hidden で送る） */
   name: string
   defaultUrls: string[]
+  /** defaultUrls のうち、まだ保存していない写真（書きかけの続きから始めたとき） */
+  unsavedUrls?: string[]
   /** 送信中かどうかを親に伝える（送信中は保存ボタンを押せなくする） */
-  onBusyChange?: (busy: boolean) => void
+  /** まだ作り直されることがある間は false */
+  ready?: boolean
+  /** 送り終えていない枚数が変わるたびに呼ばれる */
+  onPendingChange?: (count: number) => void
   /** この画面で送った写真を、保存する前に外したときに呼ばれる（保存先から消すため） */
   onDiscard?: (url: string) => void
 }
 
 /** 写真を選んで送る欄。端末の中で小さくしてから送るので、通信量が少なくて済む */
-export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Props) {
+export function PhotoPicker({ name, defaultUrls, unsavedUrls, ready, onPendingChange, onDiscard }: Props) {
   const inputId = useId()
   const [urls, setUrls] = useState(defaultUrls)
   const [pending, setPending] = useState(0)
   const [errors, setErrors] = useState<string[]>([])
   const controller = useRef<AbortController | null>(null)
-  /** この画面で送った写真（はじめから付いていた写真と区別する） */
-  const uploaded = useRef(new Set<string>())
+  /** 送ったが、まだ保存していない写真（はじめから付いていた写真と区別する） */
+  const uploaded = useRef(new Set(unsavedUrls))
 
   function remove(url: string) {
     setUrls((current) => current.filter((u) => u !== url))
     if (uploaded.current.delete(url)) onDiscard?.(url)
   }
 
-  useEffect(() => onBusyChange?.(pending > 0), [pending, onBusyChange])
+  useEffect(() => onPendingChange?.(pending), [pending, onPendingChange])
   useEffect(() => () => controller.current?.abort(), [])
 
   async function addFiles(files: File[]) {
@@ -60,11 +65,12 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
       {urls.map((url) => (
         <input key={url} type="hidden" name={name} value={url} />
       ))}
-      <PickedPhotos urls={urls} onRemove={remove} />
+      <PickedPhotos urls={urls} onRemove={remove} onFirst={(url) => setUrls((current) => [url, ...current.filter((u) => u !== url)])} />
+      {urls.length > 1 && <span className="hint">一覧では、1枚目が大きく出ます。</span>}
       <label htmlFor={inputId} className="hint">
         写真を選ぶ（複数可）
       </label>
-      <FileInput id={inputId} noun="写真" accept="image/*" multiple onFiles={(files) => void addFiles(files)} />
+      <FileInput id={inputId} noun="写真" accept="image/*" multiple ready={ready} onFiles={(files) => void addFiles(files)} />
       {pending > 0 && (
         <p className="note" role="status">
           写真を送信中…（残り {pending} 枚）

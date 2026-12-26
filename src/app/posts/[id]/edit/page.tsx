@@ -37,6 +37,7 @@ export default async function EditPostPage({ params }: Props) {
     <>
       <h1 className="page-title">活動報告を編集する</h1>
       <PostForm
+        userId={user.id}
         members={allMembers}
         youtube={youtube}
         cancelHref={`/posts/${post.id}`}

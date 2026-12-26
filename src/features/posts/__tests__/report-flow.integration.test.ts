@@ -2,6 +2,7 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { answerAttendance, createScheduleAsAdmin, deleteScheduleAsAdmin, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import {
   addPostComment,
@@ -13,6 +14,7 @@ import {
   listDrafts,
   listPosts,
   removePostComment,
+  listPostEntries,
   setLike,
   updatePostAsAdmin,
 } from '../posts.service'
@@ -61,7 +63,6 @@ describe('開催後の報告づくり', () => {
     const draft = await getReportDraft(admin, 'activity', schedule.id)
     expect(draft.title).toBe('3月20日 結合テストの定期練習 活動報告')
     expect(draft.participantIds).toEqual([going.id])
-    expect(draft.content).toContain('参加: 参加した人（1名）')
     expect(draft.content).toContain('場所: スタジオ梅田')
     expect(draft.source).toEqual({ kind: 'activity', id: schedule.id })
     expect(draft.existingPostId).toBeNull()
@@ -261,6 +262,11 @@ describe('いいねとコメント', () => {
     await setLike(member, id, true)
     await setLike(member, id, true)
     expect(await getPost(member, id)).toMatchObject({ likeCount: 1, likedByViewer: true })
+    // 一覧にも、見ている人ごとに出る。ログインしていなければ、押したかどうかは無い
+    const inList = async (viewer: Actor | null) => (await listPostEntries(viewer)).items.find((post) => post.id === id)
+    expect(await inList(member)).toMatchObject({ likeCount: 1, likedByViewer: true })
+    expect(await inList(admin)).toMatchObject({ likeCount: 1, likedByViewer: false })
+    expect(await inList(null)).toMatchObject({ likeCount: 1, likedByViewer: null })
     await setLike(member, id, false)
     expect(await getPost(member, id)).toMatchObject({ likeCount: 0, likedByViewer: false })
   })

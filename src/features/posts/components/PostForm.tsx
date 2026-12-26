@@ -1,19 +1,20 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useState } from 'react'
-import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
-import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
 import { VideoPicker, type ExistingVideo } from '@/features/media/components/VideoPicker'
+import { discardInBatches } from '@/features/media/discard-in-batches'
 import { detachNote } from '@/features/youtube/youtube.logic'
-import { discardUnsavedMediaAction, savePostAction } from '../posts.actions'
+import { discardUnsavedMediaAction } from '../posts.actions'
 import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
+import { isWrittenElsewhere, loadUnsavedPost, type UnsavedPlace, type UnsavedPost } from '../unsaved-post'
+import { useUnsavedPost } from './useUnsavedPost'
 import { VIDEO_DESTINATIONS } from './video-destinations'
 
 type PostFormDefaults = {
@@ -34,6 +35,8 @@ type PostFormDefaults = {
 }
 
 type Props = {
+  userId: string
+  /** 保存されている内容（新しい報告なら空） */
   defaults: PostFormDefaults
   members: PersonRef[]
   /** YouTube との接続。つないでいなければ、動画はサイトの保存先へ送る */
@@ -42,18 +45,65 @@ type Props = {
   cancelHref: string
 }
 
-/** 活動報告の作成・編集フォーム */
-export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
-  const [state, form] = useFormAction(savePostAction, EMPTY_FORM_STATE)
-  const [photoBusy, setPhotoBusy] = useState(false)
-  const [videoBusy, setVideoBusy] = useState(false)
-  const [checked, setChecked] = useState(() => new Set(defaults.participantIds))
-  const onPhotoBusy = useCallback((busy: boolean) => setPhotoBusy(busy), [])
-  const onVideoBusy = useCallback((busy: boolean) => setVideoBusy(busy), [])
-  // 送ったあとで「外す」とした写真・動画は、保存先に残さない
-  const onDiscard = useCallback((url: string) => void discardUnsavedMediaAction([url]), [])
-  const busy = photoBusy || videoBusy
+const urlsOf = (videos: ExistingVideo[]) => videos.map((video) => video.url)
+const notIn = (saved: string[], urls: string[]) => urls.filter((url) => !saved.includes(url))
+
+/** 活動報告の作成・編集フォーム。書きかけが端末に残っていれば、その続きから始める */
+export function PostForm(props: Props) {
+  const { userId, defaults } = props
+  const { id: postId, version, source } = defaults
+  const target = postId ?? (source ? `${source.kind}-${source.id}` : 'new')
+  const place = useMemo(() => ({ userId, target, version }), [userId, target, version])
+  // count は、フォームを作り直すたびに増やす
+  const [start, setStart] = useState<{ count: number; ready: boolean; unsaved: UnsavedPost | null }>({ count: 0, ready: false, unsaved: null })
+  useEffect(() => {
+    // 端末に残したものは、サーバーでは分からない。画面が動きはじめてから読む
+    const timer = setTimeout(() => {
+      const unsaved = loadUnsavedPost(place, Date.now())
+      setStart(({ count }) => ({ count: unsaved ? count + 1 : count, ready: true, unsaved }))
+    })
+    return () => clearTimeout(timer)
+  }, [place])
+
+  return (
+    <PostFields
+      key={start.count}
+      {...props}
+      place={place}
+      ready={start.ready}
+      unsaved={start.unsaved}
+      onStartOver={() => setStart(({ count }) => ({ count: count + 1, ready: true, unsaved: null }))}
+    />
+  )
+}
+
+type FieldsProps = Omit<Props, 'userId'> & {
+  place: UnsavedPlace
+  /** 端末の書きかけを読み終えたか */
+  ready: boolean
+  /** 続きから始めるときの、書きかけの内容 */
+  unsaved: UnsavedPost | null
+  onStartOver: () => void
+}
+
+function PostFields({ defaults: before, place, ready, unsaved, onStartOver, members, youtube, cancelHref }: FieldsProps) {
+  // 選べる人だけにそろえる。選べない人が混ざると、何も変えていなくても書きかけに見える
+  const saved = { ...before, participantIds: before.participantIds.filter((id) => members.some((member) => member.id === id)) }
+  const defaults = unsaved ? { ...saved, ...unsaved } : saved
+  const [photosPending, setPhotosPending] = useState(0)
+  const [videosPending, setVideosPending] = useState(0)
+  const [checked, setChecked] = useState(() => new Set(defaults.participantIds.filter((id) => members.some((member) => member.id === id))))
+  // 送ったのに使わなかった写真・動画を、保存先に残さない。同じ書きかけをほかのタブで開いていれば、そちらで使うので残す
+  const discardMedia = useCallback(
+    async (urls: string[]) => {
+      if (urls.length > 0 && !(await isWrittenElsewhere(place))) discardInBatches(discardUnsavedMediaAction, urls)
+    },
+    [place],
+  )
+  const onDiscard = useCallback((url: string) => void discardMedia([url]), [discardMedia])
+  const busy = photosPending + videosPending > 0
   const published = defaults.status === 'published'
+  const { state, form, written, keep, finish } = useUnsavedPost({ place, ready, saved, resumed: unsaved !== null, sending: photosPending + videosPending })
 
   const toggle = (id: string, on: boolean) =>
     setChecked((current) => {
@@ -63,8 +113,37 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
       return next
     })
 
+  /** 書きかけを、送った写真・動画ごと消す */
+  function discard() {
+    const post = written()
+    finish()
+    if (post) void discardMedia([...notIn(saved.images, post.images), ...notIn(urlsOf(saved.videos), urlsOf(post.videos))])
+  }
+
+  function cancel(event: MouseEvent) {
+    // 新しいタブで開くときは、この画面が残る
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return
+    if (!written()) return keep()
+    if (!window.confirm('書きかけを消して戻りますか？')) return event.preventDefault()
+    discard()
+  }
+
+  function startOver() {
+    if (!window.confirm(saved.id ? '書きかけを消して、保存した内容に戻しますか？' : '書きかけを消しますか？')) return
+    discard()
+    onStartOver()
+  }
+
   return (
     <form {...form} onKeyDown={ignoreEnter}>
+      {unsaved && (
+        <p className="note" role="status">
+          書きかけの続きです。
+          <button type="button" className="linklike" onClick={startOver}>
+            {saved.id ? '保存した内容に戻す' : '最初から書く'}
+          </button>
+        </p>
+      )}
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
@@ -99,7 +178,7 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
           <tr>
             <th scope="row">写真</th>
             <td>
-              <PhotoPicker name="images" defaultUrls={defaults.images} onBusyChange={onPhotoBusy} onDiscard={onDiscard} />
+              <PhotoPicker name="images" defaultUrls={defaults.images} unsavedUrls={notIn(saved.images, defaults.images)} ready={ready} onPendingChange={setPhotosPending} onDiscard={onDiscard} />
             </td>
           </tr>
           <tr>
@@ -108,11 +187,13 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
               <VideoPicker
                 destination={youtube === 'expired' ? null : VIDEO_DESTINATIONS[youtube === 'ready' ? 'youtube' : 'site']}
                 defaultVideos={defaults.videos}
-                onBusyChange={onVideoBusy}
+                unsavedUrls={notIn(urlsOf(saved.videos), urlsOf(defaults.videos))}
+                ready={ready}
+                onPendingChange={setVideosPending}
                 onDiscard={onDiscard}
               />
-              {defaults.videos.length > 0 && (
-                <span className="hint">{detachNote(youtube, defaults.videos.some((video) => extractYouTubeId(video.url) !== null))}</span>
+              {saved.videos.length > 0 && (
+                <span className="hint">{detachNote(youtube, saved.videos.some((video) => extractYouTubeId(video.url) !== null))}</span>
               )}
               {youtube === 'expired' && (
                 <p className="note-error">
@@ -171,7 +252,9 @@ export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
             下書き保存
           </SubmitButton>
         )}
-        <Link href={cancelHref}>キャンセル</Link>
+        <Link href={cancelHref} onClick={cancel}>
+          キャンセル
+        </Link>
       </div>
       {!published && <p className="meta">公開するとメンバーにお知らせメールが届きます。下書きは管理者にだけ見えます。</p>}
     </form>
