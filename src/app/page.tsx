@@ -44,7 +44,10 @@ export default async function HomePage() {
 
   return (
     <>
-      <h1 className="page-title">ホーム</h1>
+      <div className="title-row">
+        <h1 className="page-title">ホーム</h1>
+        <Link href="/guide">使い方 »</Link>
+      </div>
       {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
 
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>

@@ -103,6 +103,7 @@ src/
   （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
 - 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
+  （使い方のページの見本の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる）
   - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く
   - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
   - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう

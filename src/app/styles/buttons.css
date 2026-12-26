@@ -130,6 +130,12 @@
   }
 
   /* ---------- お知らせ枠 ---------- */
+  /* 知らせが見える所まで送ったとき（useFormAction）、上に貼り付いたメニューに隠れないようにする */
+  .note,
+  .note-error {
+    scroll-margin-top: 72px;
+  }
+
   .note {
     border: 1px solid var(--note-rule);
     border-radius: 12px;

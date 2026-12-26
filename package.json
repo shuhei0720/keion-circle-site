@@ -10,6 +10,7 @@
     "dev:storage": "node scripts/dev-storage.js",
     "dev:ai": "node scripts/dev-ai.js",
     "dev:seed": "node scripts/dev-seed.js",
+    "guide:record": "node scripts/record-guide.js",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",

@@ -51,6 +51,8 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
       </div>
       <footer className="site-footer">
         <p>
+          <Link href="/guide">使い方</Link>
+          <span className="sep">|</span>
           <Link href="/terms">利用規約</Link>
           <span className="sep">|</span>
           <Link href="/privacy">プライバシーポリシー</Link>

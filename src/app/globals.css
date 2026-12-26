@@ -27,6 +27,7 @@
 @import "./styles/videos.css";
 @import "./styles/schedule.css"; /* 予定の一覧と ○△× */
 @import "./styles/top.css"; /* ログイン前のトップの帯 */
+@import "./styles/guide.css"; /* 使い方 */
 
 /* 動き（操作への返事としてだけ使う） */
 @import "./styles/motion.css";
