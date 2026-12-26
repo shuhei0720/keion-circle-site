@@ -79,8 +79,13 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 
    このキーはブラウザに渡らない（`NEXT_PUBLIC_` を付けない）。
 
-2. 写真のアップロードとアイコンの変更ができることを確かめてから、Supabase → Storage → `avatars` バケット → Policies で、
-   匿名（anon）による INSERT / UPDATE / DELETE を許可しているポリシーを外す。読み取り（SELECT）の公開はそのままにする
+2. Supabase → Storage → `avatars` バケット → Policies で、匿名（anon）による INSERT / UPDATE / DELETE を許可しているポリシーを外す。
+   読み取り（SELECT）の公開はそのままにする
+3. **すぐに**、写真のアップロードとアイコンの変更ができることを確かめる。できなければ、外したポリシーを戻してから 1 をやり直す
+
+2 の前に写真を上げられても、鍵が正しいとは限らない（鍵が無い・貼り間違えているときは、匿名キーで保存する）。確かめるのは必ず 2 のあと。
+Vercel の Logs に `imageStorage.key` が出ていたら、鍵に余計な文字が混ざっている。貼り直したあと、過去の記録に `invalid header value` が無いかも見る
+（あれば鍵の中身が記録に残っているので、`docs/maintainers.md` の5章のとおりに作り直す）。
 
 順番を逆にすると（1 より先に 2 を行うと）、写真を保存できなくなる。
 
