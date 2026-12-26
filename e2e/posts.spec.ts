@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, cutActions, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 test.describe('活動報告', () => {
@@ -67,6 +67,34 @@ test.describe('活動報告', () => {
     await expect(page).toHaveURL(/\/posts(\?page=\d+)?$/)
     await expect(page.getByRole('heading', { level: 1, name: '活動報告' })).toBeVisible()
     await expect(page.locator('article.entry').first()).toBeVisible()
+  })
+
+  test('通信が切れても、エラー画面に変わらず、書いた内容は消えない。つながれば、そのまま保存・削除できる', async ({ page }) => {
+    await loginAsAdminRole(page)
+    acceptDialogs(page)
+    const title = uniqueTitle('通信が切れる')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('本文').fill('長い本文')
+    await cutActions(page, '**/posts/new')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '通信が切れて' })).toBeVisible()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByLabel('本文')).toHaveValue('長い本文')
+    await page.unroute('**/posts/new')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+
+    // 結果を返さないボタン（削除など）も同じ。書きかけのコメントも残る
+    await page.getByLabel('コメント').fill('書きかけ')
+    await cutActions(page, '**/posts/c*')
+    const notice = page.waitForEvent('dialog', (dialog) => dialog.type() === 'alert')
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    expect((await notice).message()).toContain('通信が切れて')
+    await expect(page.getByLabel('コメント')).toHaveValue('書きかけ')
+    await page.unroute('**/posts/c*')
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await page.waitForURL('/posts')
   })
 
   test('入力に誤りがあっても、書いた内容は消えない。直せばそのまま保存できる', async ({ page }) => {

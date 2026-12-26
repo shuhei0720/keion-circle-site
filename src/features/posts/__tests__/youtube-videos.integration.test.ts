@@ -272,7 +272,8 @@ describe('活動報告に合わせた片付け', () => {
     await createPost(admin.id, [watchUrl(attached)])
     await expect(deleteUnusedYouTubeVideo(admin, attached)).rejects.toThrow(ValidationError)
     await expect(deleteUnusedYouTubeVideo(admin, other)).rejects.toThrow(ValidationError)
-    await expect(deleteUnusedYouTubeVideo(admin, newId())).rejects.toThrow('動画が見つかりませんでした')
+    // もう消えている動画は、消せたのと同じに扱う（返事が届かずに押し直したとき、エラーにしない）
+    await expect(deleteUnusedYouTubeVideo(admin, newId())).resolves.toBeUndefined()
     // 押したときは付いていなくても、YouTube につなぐのを待つ間に報告へ付けられたら消さない
     const late = await recorded()
     jest.mocked(refreshAccessToken).mockImplementationOnce(async () => {

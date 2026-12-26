@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -13,7 +12,7 @@ const INITIAL: SignInState = { error: null }
 /** ログインのフォーム（メールアドレスとパスワード、または Google） */
 export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
   const [state, form] = useFormAction(signInAction, INITIAL)
-  const [resend, resendAction] = useActionState(resendVerificationAction, EMPTY_FORM_STATE)
+  const [resend, resendForm] = useFormAction(resendVerificationAction, EMPTY_FORM_STATE)
   return (
     <>
       <form {...form}>
@@ -50,7 +49,7 @@ export function SignInForm({ callbackUrl }: { callbackUrl: string }) {
       </form>
 
       {state.pendingEmail && (
-        <form action={resendAction} className="note" style={{ marginTop: 12 }}>
+        <form {...resendForm} className="note" style={{ marginTop: 12 }}>
           <input type="hidden" name="email" value={state.pendingEmail} />
           {resend.saved ? (
             <span role="status">確認メールを送りました。メールのリンクからパスワードを決めてください。</span>

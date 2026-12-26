@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, loginAs, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { acceptDialogs, cutActions, loginAs, loginAsMember, loginAsSiteAdmin } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -32,6 +32,14 @@ test.describe('マイページ', () => {
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
     await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()
+    // 通信が切れても、エラー画面に変わらず、書きかけの自己紹介も残る
+    await page.getByLabel('自己紹介').fill('書きかけ')
+    await cutActions(page, '**/profile')
+    const [notice] = await Promise.all([page.waitForEvent('dialog'), page.getByRole('button', { name: '写真を削除' }).click({ noWaitAfter: true })])
+    expect(notice.message()).toContain('写真を削除できませんでした')
+    await notice.accept()
+    await expect(page.getByLabel('自己紹介')).toHaveValue('書きかけ')
+    await page.unroute('**/profile')
     // 最後に消して、元の状態に戻す
     await page.getByRole('button', { name: '写真を削除' }).click()
     await expect(page.getByText('写真を選ぶ')).toBeVisible()
@@ -73,6 +81,12 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     await again.getByLabel('役割:').selectOption('member')
     await Promise.all([saved(), again.getByRole('button', { name: '変更', exact: true }).click()])
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('member')
+
+    // 役割の変更だけ通信が切れる。失敗の文は役割の欄に出て、このあとのお知らせメールの結果とは混ざらない
+    await cutActions(page, '**/users/manage')
+    await again.getByRole('button', { name: '変更', exact: true }).click()
+    await expect(again.locator('form', { has: page.getByLabel('役割:') }).getByRole('alert')).toContainText('通信が切れて')
+    await page.unroute('**/users/manage')
 
     // お知らせメール: オフ → オン → オフ
     await expect(again).toContainText('お知らせメール: オフ')

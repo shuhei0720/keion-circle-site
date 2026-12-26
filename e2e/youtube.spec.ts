@@ -96,7 +96,17 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto('/posts/videos')
     const row = page.getByRole('listitem').filter({ hasText: file })
     await expect(row).toContainText('どの報告にも付いていません')
-    await row.getByRole('button', { name: `${file} を YouTube から消す` }).click()
+    // 消えたのに返事だけが届かなくても、エラー画面に変わらない。もう一度押せば、一覧から消える
+    const remove = row.getByRole('button', { name: `${file} を YouTube から消す` })
+    await page.route('**/posts/videos', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      await route.fetch()
+      await route.abort('connectionreset')
+    })
+    await remove.click()
+    await expect(row.getByRole('alert')).toContainText('通信が切れて')
+    await page.unroute('**/posts/videos')
+    await remove.click()
     await expect(row).toHaveCount(0)
     expect((await remoteVideos(page)).some((video) => video.snippet.title === file)).toBe(false)
 

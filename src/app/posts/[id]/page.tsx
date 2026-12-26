@@ -6,6 +6,7 @@ import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
 import { formatInstant } from '@/lib/wallclock'
+import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
 import { CopyButton } from '@/components/CopyButton'
@@ -109,11 +110,11 @@ export default async function PostPage({ params }: Props) {
             <span className="sep">|</span>
             <Link href={`/posts/${post.id}/edit`}>編集</Link>
             <span className="sep">|</span>
-            <form action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
+            <ActionForm action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
               <SubmitButton className="linklike danger" confirm={`この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。${youtube ? `\n${removalNote(youtube)}。` : ''}`}>
                 この報告を削除
               </SubmitButton>
-            </form>
+            </ActionForm>
           </>
         )}
       </div>

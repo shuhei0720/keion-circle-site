@@ -2,6 +2,7 @@
 
 import { useId, useState, useTransition } from 'react'
 import { Avatar } from '@/components/Avatar'
+import { keepPageOnFailure, lostResponseMessage } from '@/components/keepPageOnFailure'
 import { resizePhoto } from '@/features/media/upload/image-resize'
 import { uploadImageBlob } from '@/features/media/upload/upload-api'
 import { removeAvatarAction, saveAvatarAction } from '../members.actions'
@@ -22,7 +23,9 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
     setError(null)
     try {
       const uploaded = await uploadImageBlob(await resizePhoto(file, AVATAR_MAX_EDGE), 'avatar')
-      const result = await saveAvatarAction(uploaded)
+      const result = await saveAvatarAction(uploaded).catch((err: unknown) => ({
+        error: lostResponseMessage(err, 'アイコンを変更できませんでした。通信状態を確認してやり直してください。'),
+      }))
       if (result.error) setError(result.error)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'アイコンを変更できませんでした')
@@ -54,7 +57,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
           {url && !busy && (
             <>
               {' '}
-              <button type="button" className="linklike" disabled={removing} onClick={() => startRemove(() => removeAvatarAction())}>
+              <button type="button" className="linklike" disabled={removing} onClick={() => startRemove(() => keepPageOnFailure(removeAvatarAction, '写真を削除できませんでした。通信状態を確認してやり直してください。'))}>
                 {removing ? '削除中…' : '写真を削除'}
               </button>
             </>

@@ -3,6 +3,7 @@ import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
+import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
 import { CopyButton } from '@/components/CopyButton'
@@ -208,11 +209,11 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
           <span className="sep">|</span>
           <Link href={`${path}/edit`}>編集</Link>
           <span className="sep">|</span>
-          <form action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
+          <ActionForm action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
             <SubmitButton className="linklike danger" confirm={'この予定を削除しますか？\n出欠とコメントも消えます。'}>
               この予定を削除
             </SubmitButton>
-          </form>
+          </ActionForm>
         </div>
       )}
 

@@ -1,17 +1,17 @@
 'use client'
 
-import { useActionState } from 'react'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { deleteMovedOriginalsAction } from '../posts.actions'
 
 /** YouTube へ移したあとに残っている元の動画を、サイトの保存先から消すボタン */
 export function DeleteOriginals({ ids }: { ids: string[] }) {
   const count = ids.length
-  const [state, action] = useActionState(deleteMovedOriginalsAction.bind(null, ids), EMPTY_FORM_STATE)
+  const [state, form] = useFormAction(deleteMovedOriginalsAction.bind(null, ids), EMPTY_FORM_STATE)
   return (
-    <form action={action}>
+    <form {...form}>
       <p>
         移し終えた{count}本の、元の動画がサイトに残っています。
         <br />

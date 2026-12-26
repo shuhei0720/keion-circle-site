@@ -38,9 +38,9 @@ export async function deleteUnusedYouTubeVideo(actor: Actor, id: string, forgetO
   }
   // YouTube から消したあとに調べると、その間に報告が入れ替わっていたときに、両方とも消してしまう。先に調べておく
   const originals = await filterUnusedMedia((await findMoves()).filter((video) => video.id === id).map((video) => video.sourceUrl))
-  await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
-  // もう YouTube に無い動画なら、元の動画が最後の1つなので残す
-  if (!forgetOnly) await removeVideos(originals)
+  const deleted = await deleteSiteVideo(actor, id, assertUnused, forgetOnly)
+  // もう YouTube に無かった動画（ほかの人が先に一覧から外したときも）なら、元の動画が最後の1つなので残す
+  if (deleted && !forgetOnly) await removeVideos(originals)
 }
 
 /** 軽くしたほうがよい動画の一覧（管理者）。新しい報告の動画から並べる */

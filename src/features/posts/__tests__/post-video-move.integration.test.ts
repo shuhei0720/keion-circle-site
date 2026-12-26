@@ -7,6 +7,7 @@ import { YouTubeApiError, deleteVideo, exchangeCode, getOwnChannel, getUploadSta
 import { CHUNK_BYTES } from '@/features/youtube/youtube-move.service'
 import { finishConnection } from '@/features/youtube/youtube-connection.service'
 import { SITE_TAG, watchUrl } from '@/features/youtube/youtube.logic'
+import { findVideoRecords } from '@/features/youtube/youtube.repository'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { deleteMovedOriginals, listMovableVideos, movePostVideo, switchMovedVideosAsAdmin, switchMovedVideosDaily } from '../post-video-move.service'
 import { deleteUnusedYouTubeVideo, listYouTubeVideos } from '../post-videos.service'
@@ -32,6 +33,12 @@ jest.mock('@/lib/video-storage', () => ({
   findVideoObjectSize: jest.fn(),
   readVideoRange: jest.fn(),
 }))
+
+// 本物の DB を読む。途中にほかの人の操作を挟むときだけ差し替える
+jest.mock('@/features/youtube/youtube.repository', () => {
+  const actual = jest.requireActual('@/features/youtube/youtube.repository')
+  return { ...actual, findVideoRecords: jest.fn(actual.findVideoRecords) }
+})
 
 const CHANNEL = 'UCtest'
 const NOW = new Date('2026-12-26T03:00:00Z')
@@ -423,6 +430,19 @@ describe('元の動画を片付ける', () => {
     const id = await moved(newVideoUrl())
     setRemote({ [id]: null })
     await deleteUnusedYouTubeVideo(admin, id, true)
+    expect(deleteVideoObject).not.toHaveBeenCalled()
+  })
+
+  it('消そうとした瞬間に、ほかの人が一覧から外していたら、元の動画は消さない', async () => {
+    const admin = await connect()
+    const id = await moved(newVideoUrl())
+    const removedFirst = async () => {
+      await prisma.youTubeVideo.delete({ where: { id } })
+      return []
+    }
+    jest.mocked(findVideoRecords).mockImplementationOnce(removedFirst as unknown as typeof findVideoRecords)
+    await deleteUnusedYouTubeVideo(admin, id)
+    expect(deleteVideo).not.toHaveBeenCalled()
     expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 })
