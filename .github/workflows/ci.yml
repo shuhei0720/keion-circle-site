@@ -139,7 +139,7 @@ jobs:
           # iPhone の Safari と同じ仕組みのブラウザ
           - name: E2E Tests (iPhone)
             browsers: webkit
-            args: --project=iPhone -g "アイコンの写真|出欠" --repeat-each=10 --retries=0 --trace on
+            args: --project=iPhone
     # ubuntu-latest が新しい版に上がると、いまの Playwright がブラウザを入れられない。版を決めておく
     # （上げるときは、Playwright が対応している Ubuntu の版を先に確かめる）
     runs-on: ubuntu-24.04
