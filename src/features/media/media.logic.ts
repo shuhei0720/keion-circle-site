@@ -36,6 +36,16 @@ export function formatRemaining(seconds: number): string {
   return minutes === 60 ? `約${hours + 1}時間` : `約${hours}時間${minutes}分`
 }
 
+/**
+ * 選んだものが写真か動画か。端末が種類を付けないこと（HEIC など）があるので、名前の終わりも見る。
+ * @param field 選んだ欄。種類も名前も手がかりにならないときは、欄のとおりに扱う
+ */
+export function fileKind({ name, type }: { name: string; type: string }, field: 'photo' | 'video'): 'photo' | 'video' {
+  if (type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name)) return 'photo'
+  if (type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(name)) return 'video'
+  return field
+}
+
 /** 動画の保存キーの形（サーバーが作ったものだけを受け付ける） */
 const VIDEO_KEY_PATTERN = /^videos\/\d{13}-[a-z0-9]{8,16}\.(mp4|mov|m4v|webm)$/
 

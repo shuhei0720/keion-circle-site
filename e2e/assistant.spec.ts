@@ -237,10 +237,10 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       // メンバーが選べるのは、アイコンにする写真だけ
       const input = page.getByLabel('写真', { exact: true })
       const video = page.getByLabel('動画', { exact: true })
-      // 1つの欄で写真と動画の両方を選べるようにすると、iPhone では何も届かない
+      // 1つの欄で両方は選ばせない（iPhone は、1つでも用意に失敗すると全部を取り消す）
       await expect(input).toHaveAttribute('accept', 'image/*')
       await expect(video).toHaveCount(role === 'admin' ? 1 : 0)
-      if (role === 'admin') await expect(video).not.toHaveAttribute('accept', /image/)
+      if (role === 'admin') await expect(video).toHaveAttribute('accept', /^video\//)
       await input.setInputFiles(fixture('photo.jpg'))
       await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
       await ask(page, 'アイコンにして')

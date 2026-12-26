@@ -1,0 +1,87 @@
+// iPhone シミュレータの Safari を、Appium（http://localhost:4723）を通して動かす。
+// 画面の中（web）と、写真を選ぶ画面のような iPhone 側の画面（native）を行き来する。
+import fs from 'node:fs'
+import path from 'node:path'
+
+const APPIUM = 'http://localhost:4723'
+const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
+
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function send(method, url, body) {
+  const response = await fetch(`${APPIUM}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  const { value } = await response.json()
+  if (!response.ok) throw new Error(`${method} ${url.replace(/[0-9a-f-]{36}/, '…')}: ${value?.message ?? response.status}`)
+  return value
+}
+
+/** @param {string} out 画面の写真と、画面の部品の一覧を置く場所 */
+export async function openSafari(udid, out) {
+  fs.mkdirSync(out, { recursive: true })
+  const { sessionId } = await send('POST', '/session', {
+    capabilities: {
+      alwaysMatch: {
+        platformName: 'iOS',
+        browserName: 'Safari',
+        'appium:automationName': 'XCUITest',
+        'appium:udid': udid,
+        'appium:newCommandTimeout': 600,
+        'appium:wdaLaunchTimeout': 600_000,
+        'appium:wdaConnectionTimeout': 600_000,
+        'appium:webviewConnectTimeout': 60_000,
+        // 画面の中の部品も、指で押したときと同じ押し方をする（そうしないと、ファイルを選ぶ画面が開かない）
+        'appium:nativeWebTap': true,
+      },
+    },
+  })
+  const base = `/session/${sessionId}`
+  const post = (url, body = {}) => send('POST', base + url, body)
+  const get = (url) => send('GET', base + url)
+  let shots = 0
+
+  const phone = {
+    async native() {
+      await post('/context', { name: 'NATIVE_APP' })
+    },
+    async web() {
+      for (let i = 0; i < 20; i++) {
+        const name = (await get('/contexts')).filter((context) => context.startsWith('WEBVIEW')).at(-1)
+        if (name) return post('/context', { name })
+        await wait(1000)
+      }
+      throw new Error('Safari の画面が見つかりません')
+    },
+    go: (url) => post('/url', { url }),
+    run: (script, ...args) => post('/execute/sync', { script, args }),
+    /** native の画面で、条件に合う部品を探す。見つかるまで待つ */
+    async find(predicate, { timeout = 15_000 } = {}) {
+      const until = Date.now() + timeout
+      do {
+        const found = await post('/elements', { using: '-ios predicate string', value: predicate })
+        if (found.length > 0) return found.map((element) => element[ELEMENT])
+        await wait(500)
+      } while (Date.now() < until)
+      return []
+    },
+    label: (id) => get(`/element/${id}/attribute/label`),
+    rect: (id) => get(`/element/${id}/rect`),
+    tap: (id) => post(`/element/${id}/click`),
+    /** 画面の中の部品を、指で押す */
+    async tapWeb(css) {
+      const element = await post('/element', { using: 'css selector', value: css })
+      await post(`/element/${element[ELEMENT]}/click`)
+    },
+    async typeWeb(css, text) {
+      const element = await post('/element', { using: 'css selector', value: css })
+      await post(`/element/${element[ELEMENT]}/value`, { text })
+    },
+    /** 画面の写真を残す。source を付けると、部品の一覧も残す */
+    async shot(name, { source = false } = {}) {
+      const file = path.join(out, `${String(++shots).padStart(2, '0')}-${name}`)
+      fs.writeFileSync(`${file}.png`, Buffer.from(await get('/screenshot'), 'base64'))
+      if (source) fs.writeFileSync(`${file}.xml`, await get('/source'))
+    },
+    close: () => send('DELETE', base),
+  }
+  return phone
+}

@@ -1,0 +1,63 @@
+name: iPhone
+
+# 本物の iPhone と同じ Safari と写真アプリ（シミュレータ）で、写真を選ぶところまで確かめる。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/iphone.yml'
+      - 'scripts/iphone/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Photo picker (iPhone simulator)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Boot simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | grep -E '^--|iPhone'
+          UDID=$(xcrun simctl list devices available -j | node -e "
+            const { devices } = JSON.parse(require('fs').readFileSync(0, 'utf8'))
+            const all = Object.entries(devices).filter(([os]) => os.includes('iOS')).sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true })).flatMap(([os, list]) => list.map((d) => ({ ...d, os })))
+            const phone = all.filter((d) => /^iPhone \d+$/.test(d.name)).at(-1) ?? all.filter((d) => d.name.startsWith('iPhone')).at(-1)
+            console.error(phone.name, phone.os)
+            console.log(phone.udid)")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl addmedia "$UDID" e2e/fixtures/photo.jpg e2e/fixtures/clip.mp4 e2e/fixtures/iphone-spatial.mov
+
+      - name: Install Appium
+        run: |
+          npm install --global appium@4
+          appium driver install xcuitest
+
+      - name: Try the photo picker
+        run: |
+          appium --log appium.log --log-level error:debug &
+          for i in $(seq 1 60); do curl -sf http://localhost:4723/status > /dev/null && break; sleep 1; done
+          node scripts/iphone/probe.js "$UDID" iphone-result
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-result
+          path: |
+            iphone-result/
+            appium.log
+          retention-days: 7

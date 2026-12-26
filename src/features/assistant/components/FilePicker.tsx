@@ -7,6 +7,7 @@ import { IPhoneVideoNote } from '@/features/media/components/IPhoneVideoNote'
 import { PickedPhotos } from '@/features/media/components/PickedPhotos'
 import type { useUploadQueue } from '@/features/media/components/useUploadQueue'
 import { VideoProgress } from '@/features/media/components/VideoProgress'
+import { fileKind } from '@/features/media/media.logic'
 import { resizePhoto } from '@/features/media/upload/image-resize'
 import { UploadError, uploadImageBlob } from '@/features/media/upload/upload-api'
 import { VIDEO_DESTINATIONS } from '@/features/posts/components/video-destinations'
@@ -15,7 +16,6 @@ import type { ChatFile } from '../assistant.types'
 
 /** アイコンは小さく表示するだけなので、長辺 512px まで縮めて送る */
 const AVATAR_MAX_EDGE = 512
-const PHOTO_NAME = /\.(jpe?g|png|webp|gif|heic|heif)$/i
 
 /** この人が会話の中で選べるもの。post は活動報告の写真と動画（管理者）、avatar は自分のアイコンの写真 */
 export type Attachable = { photos: 'post'; videos: 'none' | 'ready' | 'expired' } | { photos: 'avatar' }
@@ -42,11 +42,10 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
   const forPost = attachable.photos === 'post'
   const destination = forPost && attachable.videos !== 'expired' ? VIDEO_DESTINATIONS[attachable.videos === 'ready' ? 'youtube' : 'site'] : null
 
-  function addFiles(files: File[]) {
+  function addFiles(files: File[], field: 'photo' | 'video') {
     uploads.add(
       files.map((file) => {
-        const isPhoto = file.type.startsWith('image/') || PHOTO_NAME.test(file.name)
-        if (isPhoto) {
+        if (fileKind(file, field) === 'photo') {
           return {
             name: file.name,
             run: async ({ signal }) => {
@@ -105,14 +104,14 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
           ))}
         </ul>
       )}
-      {/* 写真と動画を1つの欄にまとめない。iPhone では、選んでもサイトに何も届かなかった（別々の欄なら届く） */}
+      {/* 写真と動画を1つの欄にまとめない。1つでも用意に失敗すると、iPhone は選んだものを全部取り消す。動画の失敗に写真を巻き込ませない */}
       <label htmlFor={photoInputId}>写真</label>
-      <FileInput id={photoInputId} noun="写真" accept="image/*" multiple={forPost} onFiles={addFiles} />
+      <FileInput id={photoInputId} noun="写真" accept="image/*" multiple={forPost} onFiles={(files) => addFiles(files, 'photo')} />
       {!forPost && <p className="meta">アイコンを変えるときに選びます。</p>}
       {destination && (
         <>
           <label htmlFor={videoInputId}>動画</label>
-          <FileInput id={videoInputId} noun="動画" accept={destination.accept} multiple onFiles={addFiles} />
+          <FileInput id={videoInputId} noun="動画" accept={destination.accept} multiple onFiles={(files) => addFiles(files, 'video')} />
           <IPhoneVideoNote />
         </>
       )}
