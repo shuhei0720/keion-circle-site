@@ -7,7 +7,7 @@ import { AppError } from '@/lib/errors'
 import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
-import { registerLightVideo } from './post-videos.service'
+import { deleteUnusedYouTubeVideo, registerLightVideo } from './post-videos.service'
 import {
   addPostComment,
   cleanUpPostMedia,
@@ -17,6 +17,7 @@ import {
   notifyPostPublished,
   removePostComment,
   setLike,
+  syncPostVideoTexts,
   updatePostAsAdmin,
 } from './posts.service'
 
@@ -27,7 +28,8 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   const raw = {
     title: formText(formData, 'title'),
     content: formText(formData, 'content'),
-    youtubeUrls: formText(formData, 'youtubeUrls').split('\n'),
+    // サイトから上げた動画（hidden で1本ずつ）と、手で貼った URL（1行に1つ）が、同じ名前で届く
+    youtubeUrls: formTexts(formData, 'youtubeUrls').flatMap((value) => value.split('\n')),
     videoUrls: formTexts(formData, 'videoUrls'),
     images: formTexts(formData, 'images'),
     participantIds: formTexts(formData, 'participantIds'),
@@ -46,6 +48,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     // 外された写真・動画は、応答を返したあとで保存先から消す
     after(() => cleanUpPostMedia(removed).catch((err) => log.error('post.cleanUpMedia', err, { postId: saved.id })))
   }
+  after(() => syncPostVideoTexts(saved.id).catch((err) => log.error('post.syncVideos', err, { postId: saved.id })))
   if (saved.newlyPublished) {
     // お知らせメールは応答を返したあとに送る。失敗しても報告の保存は成功のままにする
     after(() => notifyPostPublished(actor.id, saved.id).catch((err) => log.error('post.notify', err, { postId: saved.id })))
@@ -79,6 +82,18 @@ export async function registerLightVideoAction(url: string, lightUrl: string): P
     if (err instanceof AppError) return { error: err.message }
     log.error('post.lightVideo', err, { userId: actor.id })
     throw err
+  }
+  refreshSite()
+  return EMPTY_FORM_STATE
+}
+
+/** 「動画の管理」から、どの報告にも付いていない動画を YouTube から消す（管理者）。forgetOnly は、もう YouTube に無い動画を一覧から外すとき */
+export async function deleteYouTubeVideoAction(id: string, forgetOnly: boolean, _prev: FormState, _formData: FormData): Promise<FormState> {
+  const actor = await requireUser('/posts/videos')
+  try {
+    await deleteUnusedYouTubeVideo(actor, id, forgetOnly)
+  } catch (err) {
+    return actionError('post.deleteVideo', err)
   }
   refreshSite()
   return EMPTY_FORM_STATE

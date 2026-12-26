@@ -9,8 +9,10 @@ import { keepExistingUserIds, listNotificationRecipients } from '@/features/memb
 import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
+import { thumbnailUrl } from '@/features/youtube/youtube.logic'
+import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
 import { excerpt } from './post-digest'
-import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore } from './posts.logic'
+import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
 import {
   addLike,
   countPostsByMonth,
@@ -19,6 +21,7 @@ import {
   deletePost,
   deletePostComment,
   filterUnusedMedia,
+  filterUnusedYouTubeIds,
   findDraftPosts,
   findNeighborPosts,
   findPostComment,
@@ -53,7 +56,10 @@ export async function listPostEntries(options: Parameters<typeof listPosts>[0] =
     ...result,
     items: result.items.map((post) => ({
       ...post,
-      posterUrls: post.images.length > 0 ? [] : post.videoUrls.map((url) => posters.get(url)).filter((url): url is string => Boolean(url)),
+      posterUrls:
+        post.images.length > 0
+          ? []
+          : [...youtubeIds(post.youtubeUrls).map(thumbnailUrl), ...post.videoUrls.map((url) => posters.get(url)).filter((url): url is string => Boolean(url))],
     })),
   }
 }
@@ -145,7 +151,9 @@ export async function updatePostAsAdmin(
   const participantIds = await keepExistingUserIds(input.participantIds)
   if (!(await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt))) throw new ValidationError(EDITED_BY_OTHERS)
   const kept = new Set([...input.images, ...input.videoUrls])
-  return { id, newlyPublished, removedMedia: [...current.images, ...current.videoUrls].filter((url) => !kept.has(url)) }
+  const keptIds = new Set(youtubeIds(input.youtubeUrls))
+  const removedYouTube = current.youtubeUrls.filter((url) => youtubeIds([url]).some((videoId) => !keptIds.has(videoId)))
+  return { id, newlyPublished, removedMedia: [...[...current.images, ...current.videoUrls].filter((url) => !kept.has(url)), ...removedYouTube] }
 }
 
 /** @returns removedMedia: 消した報告に付いていた写真・動画の URL（保存先の片付けに使う） */
@@ -154,18 +162,28 @@ export async function deletePostAsAdmin(actor: Actor, id: string): Promise<{ rem
   const current = await findPostForEdit(id)
   if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
   await deletePost(id)
-  return { removedMedia: [...current.images, ...current.videoUrls] }
+  return { removedMedia: [...current.images, ...current.videoUrls, ...current.youtubeUrls] }
 }
 
 /**
- * 報告から外された写真・動画を、保存先から消す。
- * ほかの報告で使われているものと、このサイトの保存先でないもの（外部の URL）には触らない。
+ * 報告から外された写真・動画を、保存先から消す。このサイトから YouTube に上げた動画は、YouTube から消す。
+ * ほかの報告で使われているものと、このサイトから上げていないもの（手で貼った YouTube など）には触らない。
  */
 export async function cleanUpPostMedia(urls: string[]): Promise<void> {
   const unused = await filterUnusedMedia(urls)
   const { images, videos } = splitMediaByStore(unused, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
   await removePostImages(images)
   await removeVideos(videos)
+  await removeSiteVideos(await filterUnusedYouTubeIds(youtubeIds(urls)), async (id) => (await filterUnusedYouTubeIds([id])).length > 0)
+}
+
+/**
+ * サイトから上げた動画の、YouTube 側の題名を、報告の題名に合わせる。
+ * 下書きの間は合わせない（公開中の報告にも付いている動画だと、下書きの題名がだれにでも見えてしまう）
+ */
+export async function syncPostVideoTexts(id: string): Promise<void> {
+  const post = await findPostForEdit(id)
+  if (post?.status === 'published') await syncVideoTexts(youtubeIds(post.youtubeUrls), { title: post.title, path: `/posts/${id}` })
 }
 
 /**

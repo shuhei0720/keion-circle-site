@@ -8,9 +8,11 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
-import { VideoPicker } from '@/features/media/components/VideoPicker'
+import { VideoPicker, type ExistingVideo } from '@/features/media/components/VideoPicker'
 import { discardUnsavedMediaAction, savePostAction } from '../posts.actions'
+import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
+import { VIDEO_DESTINATIONS } from './video-destinations'
 
 export type PostFormDefaults = {
   /** 編集のときだけ入る */
@@ -19,9 +21,10 @@ export type PostFormDefaults = {
   version: string | null
   title: string
   content: string
+  /** 手で貼った YouTube の URL（サイトから上げた動画は videos に入る） */
   youtubeUrls: string[]
   images: string[]
-  videos: { url: string; posterUrl: string | null }[]
+  videos: ExistingVideo[]
   participantIds: string[]
   /** いまの状態。新規作成のときは null */
   status: PostStatus | null
@@ -31,12 +34,14 @@ export type PostFormDefaults = {
 type Props = {
   defaults: PostFormDefaults
   members: PersonRef[]
+  /** YouTube との接続。つないでいなければ、動画はサイトの保存先へ送る */
+  youtube: 'none' | 'ready' | 'expired'
   /** 「キャンセル」を押したときの戻り先 */
   cancelHref: string
 }
 
 /** 活動報告の作成・編集フォーム */
-export function PostForm({ defaults, members, cancelHref }: Props) {
+export function PostForm({ defaults, members, youtube, cancelHref }: Props) {
   const [state, form] = useFormAction(savePostAction, EMPTY_FORM_STATE)
   const [photoBusy, setPhotoBusy] = useState(false)
   const [videoBusy, setVideoBusy] = useState(false)
@@ -47,6 +52,7 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
   const onDiscard = useCallback((url: string) => void discardUnsavedMediaAction([url]), [])
   const busy = photoBusy || videoBusy
   const published = defaults.status === 'published'
+  const staysOnYouTube = youtube !== 'ready' && defaults.videos.some((video) => extractYouTubeId(video.url) !== null)
 
   const toggle = (id: string, on: boolean) =>
     setChecked((current) => {
@@ -98,16 +104,29 @@ export function PostForm({ defaults, members, cancelHref }: Props) {
           <tr>
             <th scope="row">動画</th>
             <td>
-              <VideoPicker name="videoUrls" defaultVideos={defaults.videos} onBusyChange={onVideoBusy} onDiscard={onDiscard} />
+              <VideoPicker
+                destination={youtube === 'expired' ? null : VIDEO_DESTINATIONS[youtube === 'ready' ? 'youtube' : 'site']}
+                defaultVideos={defaults.videos}
+                onBusyChange={onVideoBusy}
+                onDiscard={onDiscard}
+              />
+              {defaults.videos.length > 0 && (
+                <span className="hint">{staysOnYouTube ? '外して保存しても、YouTube の動画は残ります（YouTube とつながっていないため）。' : '外して保存すると、動画も消えます。元に戻せません。'}</span>
+              )}
+              {youtube === 'expired' && (
+                <p className="note-error">
+                  YouTube との接続が切れているため、動画を上げられません。サイト管理者が「<Link href="/posts/videos">動画の管理</Link>」でつなぎ直してください。
+                </p>
+              )}
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="post-youtube">YouTube</label>
+              <label htmlFor="post-youtube">YouTube の URL</label>
             </th>
             <td>
               <textarea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
-              <span className="hint">YouTube の URL（1行に1つ）</span>
+              <span className="hint">すでに YouTube にある動画（1行に1つ）</span>
             </td>
           </tr>
           <tr>

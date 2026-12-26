@@ -1,0 +1,252 @@
+// YouTube Data API と、Google の認証（OAuth）への通信。
+// 動画のデータはここを通らない（ブラウザが、startUpload の返す URL へ直接送る）。
+
+/** 上げる・直す・消す・一覧の全部ができる、いちばん狭い権限 */
+export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl'
+
+const TIMEOUT_MS = 15_000
+
+/** 更新用の鍵が使えなくなった（取り消された・期限が切れた）。つなぎ直しが要る */
+export class YouTubeDisconnectedError extends Error {}
+
+/** YouTube が断った。reason は YouTube の返す理由（quotaExceeded、videoNotFound など） */
+export class YouTubeApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason: string
+  ) {
+    super(`YouTube API ${status} ${reason}`)
+  }
+}
+
+type Endpoints = { consent: string; token: string; revoke: string; api: string; upload: string }
+
+function endpoints(): Endpoints {
+  // 開発・テストの代役（scripts/dev-storage.js）。間違って本番に設定しても、この端末以外は指せない
+  const dev = process.env.YOUTUBE_DEV_ENDPOINT
+  if (dev && ['localhost', '127.0.0.1'].includes(new URL(dev).hostname)) {
+    return { consent: `${dev}/consent`, token: `${dev}/token`, revoke: `${dev}/revoke`, api: `${dev}/v3`, upload: `${dev}/upload/v3/videos` }
+  }
+  return {
+    consent: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    revoke: 'https://oauth2.googleapis.com/revoke',
+    api: 'https://www.googleapis.com/youtube/v3',
+    upload: 'https://www.googleapis.com/upload/youtube/v3/videos',
+  }
+}
+
+/** 動画を受け付ける場所。ブラウザから受け取った送信用 URL が、YouTube のものかを確かめるのに使う */
+export function uploadEndpoints(): string[] {
+  const { upload } = endpoints()
+  // YouTube は、頼んだ先とは別の名前の受け口を返すことがある
+  return upload.includes('www.googleapis.com') ? [upload, 'https://youtube.googleapis.com/upload/youtube/v3/videos'] : [upload]
+}
+
+const clientId = () => process.env.GOOGLE_CLIENT_ID ?? ''
+const clientSecret = () => process.env.GOOGLE_CLIENT_SECRET ?? ''
+
+// ---------- つなぐ ----------
+
+/** 許可を求める Google の画面の URL */
+export function consentUrl(redirectUri: string, state: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId(),
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: YOUTUBE_SCOPE,
+    access_type: 'offline',
+    // 毎回チャンネルを選ばせる。consent を付けないと、2回目から更新用の鍵が返らない
+    prompt: 'consent select_account',
+    state,
+  })
+  return `${endpoints().consent}?${params}`
+}
+
+type TokenResponse = { access_token?: string; refresh_token?: string; scope?: string; error?: string }
+
+async function requestToken(params: Record<string, string>): Promise<TokenResponse> {
+  const response = await fetch(endpoints().token, {
+    method: 'POST',
+    body: new URLSearchParams({ client_id: clientId(), client_secret: clientSecret(), ...params }),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  const data = ((await response.json().catch(() => null)) ?? {}) as TokenResponse
+  if (data.error === 'invalid_grant') throw new YouTubeDisconnectedError('invalid_grant')
+  if (!response.ok) throw new YouTubeApiError(response.status, data.error ?? 'token')
+  return data
+}
+
+/** 許可の画面から戻ってきた合い言葉を、鍵に換える */
+export async function exchangeCode(code: string, redirectUri: string): Promise<{ accessToken: string; refreshToken: string | null; scopes: string[] }> {
+  const data = await requestToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+  return { accessToken: data.access_token ?? '', refreshToken: data.refresh_token ?? null, scopes: (data.scope ?? '').split(' ') }
+}
+
+/** 更新用の鍵から、1時間だけ使える鍵を作る */
+export async function refreshAccessToken(refreshToken: string): Promise<string> {
+  const { access_token: token } = await requestToken({ grant_type: 'refresh_token', refresh_token: refreshToken })
+  if (!token) throw new YouTubeApiError(502, 'token')
+  return token
+}
+
+/** 許可を取り消す（接続を切るとき） */
+export async function revokeToken(token: string): Promise<void> {
+  const response = await fetch(endpoints().revoke, { method: 'POST', body: new URLSearchParams({ token }), signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
+  if (!response.ok) throw new YouTubeApiError(response.status, 'revoke')
+}
+
+// ---------- 動画 ----------
+
+async function call(token: string, url: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<Response> {
+  const response = await fetch(url, {
+    method: init.method ?? 'GET',
+    headers: { Authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { 'Content-Type': 'application/json; charset=UTF-8' }), ...init.headers },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  if (response.ok) return response
+  const data = (await response.json().catch(() => null)) as { error?: { errors?: { reason?: string }[]; status?: string } } | null
+  throw new YouTubeApiError(response.status, data?.error?.errors?.[0]?.reason ?? data?.error?.status ?? 'unknown')
+}
+
+const apiUrl = (path: string, params: Record<string, string>) => `${endpoints().api}/${path}?${new URLSearchParams(params)}`
+
+export type OwnChannel = { id: string; title: string; uploadsPlaylistId: string | null }
+
+/** 鍵の持ち主のチャンネル。チャンネルを作っていなければ null */
+export async function getOwnChannel(token: string): Promise<OwnChannel | null> {
+  const response = await call(token, apiUrl('channels', { part: 'snippet,contentDetails', mine: 'true' }))
+  const data = (await response.json()) as { items?: { id: string; snippet?: { title?: string }; contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }
+  const channel = data.items?.[0]
+  return channel ? { id: channel.id, title: channel.snippet?.title ?? '', uploadsPlaylistId: channel.contentDetails?.relatedPlaylists?.uploads ?? null } : null
+}
+
+/** 動画に付ける情報 */
+export type VideoText = { title: string; description: string; tags: string[] }
+
+/** 音楽 */
+const CATEGORY_ID = '10'
+
+const snippetOf = (text: VideoText) => ({ ...text, categoryId: CATEGORY_ID, defaultLanguage: 'ja' })
+
+/**
+ * 限定公開の動画の受け口を作り、データを送る URL を返す。
+ * @param origin 送るブラウザが開いているサイト。これを伝えておかないと、ブラウザから送れない
+ */
+export async function startUpload(token: string, video: { text: VideoText; size: number; type: string; origin: string }): Promise<string> {
+  const params = new URLSearchParams({ uploadType: 'resumable', part: 'snippet,status', notifySubscribers: 'false' })
+  const response = await call(token, `${endpoints().upload}?${params}`, {
+    method: 'POST',
+    body: {
+      snippet: snippetOf(video.text),
+      // privacyStatus を省くと「公開」になる
+      status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false, embeddable: true },
+    },
+    headers: { Origin: video.origin, 'X-Upload-Content-Length': String(video.size), 'X-Upload-Content-Type': video.type },
+  })
+  const location = response.headers.get('location')
+  if (!location) throw new YouTubeApiError(502, 'noUploadUrl')
+  return location
+}
+
+export type UploadState = { state: 'sending'; next: number } | { state: 'done'; videoId: string } | { state: 'gone' }
+
+/** 送りかけの動画が、どこまで届いているか */
+export async function getUploadState(uploadUrl: string, size: number): Promise<UploadState> {
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Range': `bytes */${size}` },
+    body: '',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  if (response.status === 308) {
+    // Range が無いのは、まだ1バイトも届いていないとき
+    const last = /^bytes=0-(\d+)$/.exec(response.headers.get('range') ?? '')
+    return { state: 'sending', next: last ? Number(last[1]) + 1 : 0 }
+  }
+  if (response.ok) {
+    const { id } = (await response.json()) as { id?: string }
+    if (id) return { state: 'done', videoId: id }
+  }
+  if (response.status === 404 || response.status === 410) return { state: 'gone' }
+  throw new YouTubeApiError(response.status, 'uploadState')
+}
+
+export type RemoteVideo = {
+  id: string
+  channelId: string
+  title: string
+  tags: string[]
+  publishedAt: string | null
+  uploadStatus: string
+  /** 断られた・処理に失敗した理由 */
+  reason: string | null
+  /** ISO 8601 の長さ（PT1H2M3S）。処理が終わるまでは空 */
+  duration: string
+  /** 再生できない国 */
+  blockedIn: string[]
+  /** これ以外の国では再生できない。制限が無ければ null */
+  allowedIn: string[] | null
+}
+
+type VideoResource = {
+  id: string
+  snippet?: { channelId?: string; title?: string; tags?: string[]; publishedAt?: string }
+  status?: { uploadStatus?: string; rejectionReason?: string; failureReason?: string }
+  contentDetails?: { duration?: string; regionRestriction?: { blocked?: string[]; allowed?: string[] } }
+}
+
+/** 動画の情報。YouTube に無いものは、結果に入らない */
+export async function getVideos(token: string, ids: string[]): Promise<RemoteVideo[]> {
+  // 1回に聞けるのは50本まで
+  const groups = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, (i + 1) * 50))
+  const pages = await Promise.all(
+    groups.map(async (group) => {
+      const response = await call(token, apiUrl('videos', { part: 'snippet,status,contentDetails', id: group.join(','), maxResults: '50' }))
+      return ((await response.json()) as { items?: VideoResource[] }).items ?? []
+    })
+  )
+  return pages.flat().map(({ id, snippet, status, contentDetails }) => ({
+    id,
+    channelId: snippet?.channelId ?? '',
+    tags: snippet?.tags ?? [],
+    title: snippet?.title ?? '',
+    publishedAt: snippet?.publishedAt ?? null,
+    uploadStatus: status?.uploadStatus ?? '',
+    reason: status?.rejectionReason ?? status?.failureReason ?? null,
+    duration: contentDetails?.duration ?? '',
+    blockedIn: contentDetails?.regionRestriction?.blocked ?? [],
+    allowedIn: contentDetails?.regionRestriction?.allowed ?? null,
+  }))
+}
+
+/** チャンネルに上げた動画の ID（新しい順に50本） */
+export async function listRecentUploads(token: string, uploadsPlaylistId: string): Promise<string[]> {
+  try {
+    const response = await call(token, apiUrl('playlistItems', { part: 'contentDetails', playlistId: uploadsPlaylistId, maxResults: '50' }))
+    const { items = [] } = (await response.json()) as { items?: { contentDetails?: { videoId?: string } }[] }
+    return items.map((item) => item.contentDetails?.videoId).filter((id): id is string => Boolean(id))
+  } catch (err) {
+    // 1本も上げていないチャンネルには、一覧そのものが無い
+    if (err instanceof YouTubeApiError && err.status === 404) return []
+    throw err
+  }
+}
+
+export async function updateVideoText(token: string, id: string, text: VideoText): Promise<void> {
+  await call(token, apiUrl('videos', { part: 'snippet' }), { method: 'PUT', body: { id, snippet: snippetOf(text) } })
+}
+
+/** 動画を消す。もう無ければ、消えたものとして終える */
+export async function deleteVideo(token: string, id: string): Promise<void> {
+  try {
+    await call(token, apiUrl('videos', { id }), { method: 'DELETE' })
+  } catch (err) {
+    if (!(err instanceof YouTubeApiError && err.status === 404)) throw err
+  }
+}

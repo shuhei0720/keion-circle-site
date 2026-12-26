@@ -24,6 +24,11 @@ export function extractYouTubeId(url: string): string | null {
   return m ? valid(m[1]) : null
 }
 
+/** YouTube の URL の一覧を、動画 ID の一覧にする（重複と、読めないものは除く） */
+export function youtubeIds(urls: string[]): string[] {
+  return [...new Set(urls.map(extractYouTubeId).filter((id): id is string => id !== null))]
+}
+
 /** `2026-12` を、その月の作成日時の範囲（本来の時刻）にする。読めなければ null */
 export function monthRange(month: string | null | undefined): { from: Date; before: Date } | null {
   if (!month || !/^\d{4}-\d{2}$/.test(month)) return null

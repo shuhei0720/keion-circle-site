@@ -6,9 +6,9 @@ import type { TableDump } from './backup.types'
 
 /**
  * 入れないもの。短い間だけ使うもの（ログインの状態、メールのリンクの合い言葉、回数制限）と、
- * いまのサイトが使っていない Google 連携の鍵（Account）、Prisma の管理用。復元しても意味が無く、残すと危ない
+ * いまのサイトが使っていない Google 連携の鍵（Account）、YouTube の鍵（つなぎ直せば済む）、Prisma の管理用。復元しても意味が無く、残すと危ない
  */
-const SKIPPED_TABLES = ['Session', 'VerificationToken', 'RateLimit', 'Account', '_prisma_migrations']
+const SKIPPED_TABLES = ['Session', 'VerificationToken', 'RateLimit', 'Account', 'YouTubeConnection', '_prisma_migrations']
 
 /**
  * すべてのテーブルを、同じ時点の内容で読む。

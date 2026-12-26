@@ -77,7 +77,7 @@ describe('自動バックアップ', () => {
     const { key } = (await runScheduledBackup(new Date()))!
     const names = JSON.parse(contentOf(key)).tables.map((table: { name: string }) => table.name)
     const all = await prisma.$queryRaw<{ name: string }[]>`SELECT tablename::text AS name FROM pg_tables WHERE schemaname = 'public'`
-    const skipped = ['Account', 'RateLimit', 'Session', 'VerificationToken']
+    const skipped = ['Account', 'RateLimit', 'Session', 'VerificationToken', 'YouTubeConnection']
     expect([...names, ...skipped].sort()).toEqual(all.map((row) => row.name).filter((name) => name !== '_prisma_migrations').sort())
     expect(names).toEqual(expect.arrayContaining(['User', 'Post', 'PollAnswer']))
   })

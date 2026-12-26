@@ -1,42 +1,55 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { formatBytes } from '../media.logic'
-import { uploadVideo, type VideoUploadProgress } from '../upload/video-upload'
+import type { VideoUploadProgress } from '../upload/video-upload'
 import { useStayAwake } from './useStayAwake'
 import { VideoProgress } from './VideoProgress'
 
-type Existing = { url: string; posterUrl: string | null }
+/** 登録済みの動画。name はフォームの項目名（保存先によって違う） */
+export type ExistingVideo = { name: string; url: string; posterUrl: string | null }
+
+/** 送り終えた動画 */
+export type SentVideo = { url: string; bytes: number; converted?: boolean }
+
+/** 動画の送り先 */
+export type VideoDestination = {
+  /** 送り終えた動画の URL を入れる、フォームの項目名 */
+  name: string
+  accept: string
+  label: string
+  /** 送信中に出す、時間の目安 */
+  note: string
+  upload: (file: File, options: { signal: AbortSignal; onProgress: (progress: VideoUploadProgress) => void }) => Promise<SentVideo>
+  /** 送り終えたあとに出す文 */
+  doneText: (video: SentVideo) => string
+}
 
 type Item = {
   id: number
   name: string
   state: 'waiting' | 'working' | 'done' | 'failed'
   progress: VideoUploadProgress | null
-  url?: string
-  converted?: boolean
-  bytes?: number
+  /** 選んだときの送り先（あとで送り先が変わっても、この動画には影響しない） */
+  destination: VideoDestination
+  sent?: SentVideo
   error?: string
 }
 
 type Props = {
-  /** フォームの項目名（送り終えた動画の URL を、この名前の hidden で送る） */
-  name: string
-  defaultVideos: Existing[]
+  /** 送り先。null のときは、新しい動画を選べない */
+  destination: VideoDestination | null
+  defaultVideos: ExistingVideo[]
   onBusyChange?: (busy: boolean) => void
   /** この画面で送り終えた動画を、保存する前に外したときに呼ばれる（保存先から消すため） */
   onDiscard?: (url: string) => void
 }
 
-/**
- * 動画を選んで送る欄。端末の中で軽い形（720p）に変換しながら、小分けにして送る。
- * 1時間ほどの長い動画でも、途中で通信が切れたところからやり直す。
- */
-export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Props) {
+/** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
+export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
   const [existing, setExisting] = useState(defaultVideos)
   const [items, setItems] = useState<Item[]>([])
-  const queue = useRef<{ id: number; file: File }[]>([])
+  const queue = useRef<{ id: number; file: File; destination: VideoDestination }[]>([])
   const running = useRef(false)
   const controllers = useRef(new Map<number, AbortController>())
   const nextId = useRef(1)
@@ -59,13 +72,13 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
     running.current = true
     try {
       for (let next = queue.current.shift(); next; next = queue.current.shift()) {
-        const { id, file } = next
+        const { id, file, destination } = next
         const controller = controllers.current.get(id)
         if (!controller || controller.signal.aborted) continue
         patch(id, { state: 'working' })
         try {
-          const result = await uploadVideo(file, { signal: controller.signal, onProgress: (progress) => patch(id, { progress }) })
-          patch(id, { state: 'done', url: result.url, converted: result.converted, bytes: result.bytes })
+          const sent = await destination.upload(file, { signal: controller.signal, onProgress: (progress) => patch(id, { progress }) })
+          patch(id, { state: 'done', sent })
         } catch (err) {
           if (controller.signal.aborted) continue
           patch(id, { state: 'failed', error: err instanceof Error && err.name === 'UploadError' ? err.message : '送信できませんでした。やり直してください。' })
@@ -78,12 +91,12 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
     }
   }
 
-  function addFiles(files: File[]) {
+  function addFiles(files: File[], destination: VideoDestination) {
     const added = files.map((file) => {
       const id = nextId.current++
       controllers.current.set(id, new AbortController())
-      queue.current.push({ id, file })
-      return { id, name: file.name, state: 'waiting', progress: null } satisfies Item
+      queue.current.push({ id, file, destination })
+      return { id, name: file.name, state: 'waiting', progress: null, destination } satisfies Item
     })
     setItems((current) => [...current, ...added])
     void drain()
@@ -93,7 +106,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
     controllers.current.get(id)?.abort()
     queue.current = queue.current.filter((entry) => entry.id !== id)
     // 送り終えた動画を外したら、保存先からも消す（送信の途中でやめた分は、送信の処理が片付ける）
-    const url = items.find((item) => item.id === id)?.url
+    const url = items.find((item) => item.id === id)?.sent?.url
     if (url) onDiscard?.(url)
     setItems((current) => current.filter((item) => item.id !== id))
   }
@@ -101,9 +114,9 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
   return (
     <div>
       {existing.map((video) => (
-        <input key={video.url} type="hidden" name={name} value={video.url} />
+        <input key={video.url} type="hidden" name={video.name} value={video.url} />
       ))}
-      {items.map((item) => item.url && <input key={item.id} type="hidden" name={name} value={item.url} />)}
+      {items.map((item) => item.sent && <input key={item.id} type="hidden" name={item.destination.name} value={item.sent.url} />)}
 
       {(existing.length > 0 || items.length > 0) && (
         <ul className="line-list">
@@ -127,12 +140,7 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
               </button>
               {item.state === 'waiting' && <div className="meta">順番待ち</div>}
               {item.state === 'working' && <VideoProgress name={item.name} progress={item.progress} />}
-              {item.state === 'done' && (
-                <div className="meta">
-                  送信済み（{formatBytes(item.bytes ?? 0)}
-                  {item.converted ? '・変換済み' : '・元の動画のまま'}）
-                </div>
-              )}
+              {item.sent && <div className="meta">{item.destination.doneText(item.sent)}</div>}
               {item.state === 'failed' && (
                 <div className="note-error" role="alert">
                   {item.error}
@@ -143,25 +151,29 @@ export function VideoPicker({ name, defaultVideos, onBusyChange, onDiscard }: Pr
         </ul>
       )}
 
-      <label htmlFor={inputId} className="hint">
-        動画を選ぶ（長い動画も可）
-      </label>
-      <input
-        id={inputId}
-        type="file"
-        accept="video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.m4v,.webm"
-        multiple
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          addFiles(files)
-        }}
-      />
+      {destination && (
+        <>
+          <label htmlFor={inputId} className="hint">
+            {destination.label}
+          </label>
+          <input
+            id={inputId}
+            type="file"
+            accept={destination.accept}
+            multiple
+            onChange={(event) => {
+              const files = [...(event.target.files ?? [])]
+              event.target.value = ''
+              addFiles(files, destination)
+            }}
+          />
+        </>
+      )}
       {busy && (
         <p className="note" role="status">
           動画を送信中です。<strong>終わるまでこの画面を閉じないでください。</strong>
           <br />
-          1時間の動画で10〜30分ほどかかります。Wi-Fi 推奨。
+          {destination?.note}
         </p>
       )}
     </div>

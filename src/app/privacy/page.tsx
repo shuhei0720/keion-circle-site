@@ -41,7 +41,23 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="section-title">5. 個人情報の管理</h2>
+        <h2 className="section-title">5. 動画について</h2>
+        <p>
+          活動報告に付けた動画は、本サイトの保存場所（Cloudflare, Inc. のストレージ）か、YouTube（Google LLC）に限定公開で保存します。
+          YouTube の動画は、URL を知っている人なら見られます。
+          YouTube に保存するときは YouTube API サービスを使い、動画・題名・活動報告の URL を送ります。チャンネルとつながっている間に動画をサイトから消すと、YouTube からも消します。
+        </p>
+        <p>
+          本サイトが使うのは、サークルの管理者がつないだチャンネルだけです。つないだチャンネルの名前と、操作に使う鍵を保存し、鍵は暗号化します。本サイトの「接続を切る」で、どちらも消します。
+          管理者は <a href="https://myaccount.google.com/permissions">Google のアカウントの設定</a>からも接続を切れます。この場合、保存した鍵は使えなくなります。
+        </p>
+        <p>
+          YouTube の動画を見るときは、<a href="https://www.youtube.com/t/terms">YouTube の利用規約</a>と
+          <a href="https://policies.google.com/privacy">Google のプライバシーポリシー</a>が適用されます。
+        </p>
+      </section>
+      <section>
+        <h2 className="section-title">6. 個人情報の管理</h2>
         <p>
           本サイトは、個人情報の紛失、破壊、改ざん、漏洩などを防止するため、適切なセキュリティ対策を実施します。
           個人情報は、データベースにて厳重に管理されます。
@@ -50,7 +66,7 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="section-title">6. Cookie（クッキー）について</h2>
+        <h2 className="section-title">7. Cookie（クッキー）について</h2>
         <p>
           本サイトでは、ユーザーの利便性向上のため Cookie を使用しています。
           Cookie は、ユーザーのログイン状態の維持などに利用されます。
@@ -58,26 +74,26 @@ export default function PrivacyPage() {
         </p>
       </section>
       <section>
-        <h2 className="section-title">7. アクセス解析ツールについて</h2>
+        <h2 className="section-title">8. アクセス解析ツールについて</h2>
         <p>
           本サイトでは、サービス向上のため、アクセス解析ツールを使用する場合があります。
           これらのツールは Cookie を使用してユーザーの行動を分析しますが、個人を特定する情報は含まれません。
         </p>
       </section>
       <section>
-        <h2 className="section-title">8. プライバシーポリシーの変更</h2>
+        <h2 className="section-title">9. プライバシーポリシーの変更</h2>
         <p>
           本プライバシーポリシーは、必要に応じて変更されることがあります。
           変更後のプライバシーポリシーは、本ページに掲載した時点で効力を生じるものとします。
         </p>
       </section>
       <section>
-        <h2 className="section-title">9. お問い合わせ</h2>
+        <h2 className="section-title">10. お問い合わせ</h2>
         <p>
           本プライバシーポリシーに関するお問い合わせは、サークル管理者までご連絡ください。
         </p>
       </section>
-      <p className="meta">制定日: 2025年12月21日 ｜ 改定日: 2026年12月26日（4 を追加し、3 に外部のサービスについての説明を追加）</p>
+      <p className="meta">制定日: 2025年12月21日 ｜ 改定日: 2026年12月26日（4 と 5 を追加し、3 に外部のサービスについての説明を追加）</p>
     </>
   )
 }

@@ -2,6 +2,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
+import { youtubeIds } from './posts.logic'
 import type { MonthCount, PostDetail, PostInput, PostNeighbors, PostStatus, PostSummary } from './posts.types'
 
 const SUMMARY_SELECT = {
@@ -111,7 +112,7 @@ export async function findPostDetail(id: string, viewerId: string | null): Promi
 
 /** 編集の可否や URL の検証に使う、最小限の情報 */
 export async function findPostForEdit(id: string) {
-  return prisma.post.findUnique({ where: { id }, select: { id: true, status: true, userId: true, images: true, videoUrls: true, updatedAt: true } })
+  return prisma.post.findUnique({ where: { id }, select: { id: true, title: true, status: true, userId: true, images: true, videoUrls: true, youtubeUrls: true, updatedAt: true } })
 }
 
 function sourceColumns(input: PostInput) {
@@ -183,6 +184,22 @@ export async function findPostsWithVideos(): Promise<{ id: string; title: string
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     select: { id: true, title: true, createdAt: true, videoUrls: true },
   })
+}
+
+/** YouTube の動画が付いた活動報告（下書きを含む）を、新しい順に返す */
+export async function findPostsWithYouTube(): Promise<{ id: string; title: string; status: string; youtubeUrls: string[] }[]> {
+  return prisma.post.findMany({
+    where: { youtubeUrls: { isEmpty: false } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, title: true, status: true, youtubeUrls: true },
+  })
+}
+
+/** 渡した YouTube の動画 ID のうち、どの活動報告（下書きを含む）にも付いていないもの。URL の書き方の違いは、同じ動画として扱う */
+export async function filterUnusedYouTubeIds(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const used = new Set((await findPostsWithYouTube()).flatMap((post) => youtubeIds(post.youtubeUrls)))
+  return ids.filter((id) => !used.has(id))
 }
 
 /** 渡した写真・動画の URL のうち、どの活動報告（下書きを含む）にも使われていないもの */

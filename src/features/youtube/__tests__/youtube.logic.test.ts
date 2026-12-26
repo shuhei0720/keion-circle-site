@@ -1,0 +1,135 @@
+import { cleanTitle, connectMessage, fileProblem, formatDuration, isUploadUrl, isVideoId, parseDuration, refusalMessage, removalNote, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+
+const GB = 1024 ** 3
+
+describe('題名', () => {
+  it('使えない記号を除き、空なら決まった題名にする', () => {
+    expect(cleanTitle('  <定例ライブ>\n 12月  ')).toBe('定例ライブ 12月')
+    expect(cleanTitle('<>')).toBe('活動報告の動画')
+  })
+
+  it('100文字までに収め、絵文字の途中で切らない', () => {
+    expect(cleanTitle('あ'.repeat(101))).toBe('あ'.repeat(100))
+    expect(cleanTitle('あ'.repeat(99) + '🎸')).toBe('あ'.repeat(99))
+    expect(cleanTitle('あ'.repeat(98) + '🎸')).toBe('あ'.repeat(98) + '🎸')
+  })
+
+  it('2本以上あるときだけ番号を付け、番号も100文字に入れる', () => {
+    expect(videoTitle('12月ライブ', 0, 1)).toBe('12月ライブ')
+    expect(videoTitle('12月ライブ', 1, 3)).toBe('12月ライブ 2')
+    expect(videoTitle('あ'.repeat(120), 9, 12)).toBe('あ'.repeat(97) + ' 10')
+  })
+})
+
+describe('送るファイル', () => {
+  it('256GB までを送れる', () => {
+    expect(fileProblem(1)).toBeNull()
+    expect(fileProblem(256 * GB)).toBeNull()
+    expect(fileProblem(256 * GB + 1)).toContain('256GB')
+    expect(fileProblem(0)).toContain('空')
+  })
+
+  it.each([undefined, '100', -1, 1.5, NaN])('大きさとして正しくない %p は断る', (size) => {
+    expect(fileProblem(size)).toBe('動画の情報が正しくありません')
+  })
+
+  it('動画の種類だけをそのまま伝える', () => {
+    expect(uploadType('video/quicktime')).toBe('video/quicktime')
+    expect(uploadType('')).toBe('application/octet-stream')
+    expect(uploadType('text/html')).toBe('application/octet-stream')
+    expect(uploadType('video/mp4\r\nX-Evil: 1')).toBe('application/octet-stream')
+  })
+})
+
+describe('送り先の URL', () => {
+  const endpoints = ['https://www.googleapis.com/upload/youtube/v3/videos']
+
+  it('YouTube の受け口だけを認める', () => {
+    expect(isUploadUrl('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=abc', endpoints)).toBe(true)
+  })
+
+  it.each([
+    'https://www.googleapis.com/upload/youtube/v3/videos',
+    'https://www.googleapis.com/upload/youtube/v3/videos/../../drive?upload_id=a',
+    'https://www.googleapis.com.example.com/upload/youtube/v3/videos?upload_id=a',
+    'https://user:pass@www.googleapis.com/upload/youtube/v3/videos?upload_id=a',
+    'http://www.googleapis.com/upload/youtube/v3/videos?upload_id=a',
+    'http://169.254.169.254/?upload_id=a',
+    'upload_id=a',
+    null,
+  ])('%p は認めない', (url) => {
+    expect(isUploadUrl(url, endpoints)).toBe(false)
+  })
+
+  it('動画の ID の形を確かめる', () => {
+    expect(isVideoId('dQw4w9WgXcQ')).toBe(true)
+    expect(isVideoId('a/../b12345')).toBe(false)
+    expect(isVideoId(12345678)).toBe(false)
+  })
+})
+
+describe('長さ', () => {
+  it.each([
+    ['PT1H2M3S', 3723, '1:02:03'],
+    ['PT45S', 45, '0:45'],
+    ['PT15M', 900, '15:00'],
+    ['P1DT1S', 86401, '24:00:01'],
+  ])('%s', (value, seconds, text) => {
+    expect(parseDuration(value)).toBe(seconds)
+    expect(formatDuration(seconds)).toBe(text)
+  })
+
+  it('処理中（0秒）や読めない値は、不明にする', () => {
+    expect(parseDuration('P0D')).toBeNull()
+    expect(parseDuration('')).toBeNull()
+  })
+})
+
+describe('YouTube での状態', () => {
+  const base = { uploadStatus: 'processed', reason: null, blockedIn: [], allowedIn: null, duration: 'PT1M' }
+
+  it('再生できる・処理中・無い', () => {
+    expect(videoCondition(base)).toEqual({ state: 'ready' })
+    expect(videoCondition({ ...base, uploadStatus: 'uploaded' })).toEqual({ state: 'processing' })
+    expect(videoCondition({ ...base, uploadStatus: 'deleted' })).toEqual({ state: 'missing' })
+    expect(videoCondition(undefined)).toEqual({ state: 'missing' })
+  })
+
+  it('権利や長さで止められたときは、理由を出す', () => {
+    expect(videoCondition({ ...base, uploadStatus: 'rejected', reason: 'length' })).toMatchObject({ state: 'blocked', reason: expect.stringContaining('15分') })
+    expect(videoCondition({ ...base, uploadStatus: 'rejected', reason: 'claim' })).toMatchObject({ state: 'blocked', reason: expect.stringContaining('音楽') })
+    expect(videoCondition({ ...base, uploadStatus: 'rejected', reason: 'new-reason' })).toMatchObject({ state: 'blocked' })
+    expect(videoCondition({ ...base, uploadStatus: 'failed' })).toMatchObject({ state: 'failed' })
+  })
+
+  it('日本で見られるかどうかだけを見る', () => {
+    expect(videoCondition({ ...base, blockedIn: ['US', 'JP'] })).toMatchObject({ state: 'blocked' })
+    expect(videoCondition({ ...base, allowedIn: ['US'] })).toMatchObject({ state: 'blocked' })
+    expect(videoCondition({ ...base, blockedIn: ['US'] })).toEqual({ state: 'ready' })
+    expect(videoCondition({ ...base, allowedIn: ['JP'] })).toEqual({ state: 'ready' })
+  })
+})
+
+describe('画面に出す文', () => {
+  it('つなぐ操作の結果は、知っている値だけを出す', () => {
+    expect(connectMessage('connected')).toMatchObject({ ok: true })
+    expect(connectMessage('scope')).toMatchObject({ ok: false, text: expect.stringContaining('チェック') })
+    expect(connectMessage('toString')).toBeNull()
+    expect(connectMessage(['connected'])).toBeNull()
+  })
+
+  it('断られた理由のうち、直し方の分かるものだけを出す', () => {
+    expect(refusalMessage(403, 'quotaExceeded')).toContain('上限')
+    expect(refusalMessage(403, 'insufficientPermissions')).toContain('つなぎ直して')
+    expect(refusalMessage(401, '')).toContain('切れて')
+    expect(refusalMessage(503, 'backendError')).toBeNull()
+    // 短い時間の使いすぎは、待てば直る（「明日」とは言わない）
+    expect(refusalMessage(403, 'rateLimitExceeded')).toBeNull()
+  })
+
+  it('つながっているときだけ、YouTube からも消えると伝える', () => {
+    expect(removalNote('ready')).toContain('消えます')
+    expect(removalNote('none')).toContain('残ります')
+    expect(removalNote('expired')).toContain('残ります')
+  })
+})

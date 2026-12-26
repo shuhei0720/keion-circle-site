@@ -1,0 +1,162 @@
+import { expect, test, type Page } from '@playwright/test'
+import { acceptDialogs, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
+import { resetYouTube } from './youtube-state'
+
+// YouTube と Google の認証は、代役（node scripts/dev-storage.js）を使う。
+// つなぐと、動画の送り先がサイト全体で変わるので、ほかのテストが終わってから1つずつ流す（playwright.config.ts）
+test.describe.configure({ mode: 'serial' })
+
+const YOUTUBE = 'http://localhost:3901/youtube'
+
+type RemoteVideo = { id: string; snippet: { title: string; description: string }; status: { privacyStatus: string; selfDeclaredMadeForKids: boolean } }
+
+const remoteVideos = async (page: Page): Promise<RemoteVideo[]> => (await page.request.get(`${YOUTUBE}/dev/videos`)).json()
+
+/** 中身は見られないので、ただのデータでよい。cut-once を含む名前は、代役が1回目の送信を途中で切る */
+const videoFile = (name: string) => ({ name, mimeType: 'video/mp4', buffer: Buffer.alloc(3 * 1024 * 1024, 7) })
+
+async function connect(page: Page): Promise<void> {
+  await page.goto('/posts/videos')
+  await page.getByRole('button', { name: 'YouTube とつなぐ' }).click()
+  await expect(page.getByText('YouTube とつなぎました')).toBeVisible()
+  await expect(page.getByText('接続中のチャンネル: 開発用チャンネル')).toBeVisible()
+}
+
+async function sendVideo(page: Page, name: string): Promise<void> {
+  await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile(name))
+  await expect(page.getByText(/送信済み（3\.0MB）/)).toBeVisible({ timeout: 30_000 })
+}
+
+test.describe('YouTube の限定公開に動画を置く', () => {
+  test.beforeEach(async ({ page }) => {
+    await resetYouTube()
+    // 静止画は外のサイトにあるので、取りに行かない
+    await page.route('https://i.ytimg.com/**', (route) => route.fulfill({ status: 404 }))
+  })
+  test.afterAll(resetYouTube)
+
+  test('つなぐ→動画を選んで公開→題名を変える→外す、がサイトだけでできる。途中で切れても続きから送る', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+
+    const title = uniqueTitle('YouTube の動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await sendVideo(page, 'cut-once.mp4')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const postUrl = page.url()
+    await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
+
+    // 限定公開で上がり、題名が報告の題名になる
+    const mine = async (name: string) => (await remoteVideos(page)).find((video) => video.snippet.title === name)
+    await expect.poll(() => mine(title), { timeout: 15_000 }).toMatchObject({ status: { privacyStatus: 'unlisted', selfDeclaredMadeForKids: false }, snippet: { description: `活動報告: ${postUrl}` } })
+    const { id } = (await mine(title))!
+
+    // 動画の管理から、報告へ行ける。報告に付いている動画は、ここからは消せない
+    await page.goto('/posts/videos')
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await expect(row.getByText('1:05')).toBeVisible()
+    await expect(row.getByRole('button')).toHaveCount(0)
+    await row.getByRole('link', { name: `${title} を編集` }).click()
+
+    // 題名を変えると、YouTube の題名も変わる。手で貼った URL とは別の欄に出る
+    await expect(page.getByText('登録済みの動画 1')).toBeVisible()
+    await expect(page.getByLabel('YouTube の URL')).toHaveValue('')
+    await page.getByLabel('題名').fill(`${title} 改`)
+    await page.getByLabel('YouTube の URL').fill('https://youtu.be/dQw4w9WgXcQ')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(postUrl)
+    await expect(page.getByRole('button', { name: /^YouTube の動画 \dを再生する$/ })).toHaveCount(2)
+    await expect.poll(async () => (await mine(`${title} 改`))?.id, { timeout: 15_000 }).toBe(id)
+
+    // 外すと YouTube からも消える。手で貼った動画は残る
+    await page.goto(`${postUrl}/edit`)
+    await expect(page.getByLabel('YouTube の URL')).toHaveValue('https://youtu.be/dQw4w9WgXcQ')
+    await page.getByRole('button', { name: '外す', exact: true }).click()
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(postUrl)
+    await expect(page.getByRole('button', { name: /^YouTube の動画 \dを再生する$/ })).toHaveCount(1)
+    await expect.poll(async () => (await remoteVideos(page)).some((video) => video.id === id), { timeout: 15_000 }).toBe(false)
+  })
+
+  test('保存しなかった動画は、動画の管理から消せる。報告を消すと、付いている動画も消える', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    acceptDialogs(page)
+
+    // 送ったまま、保存せずに離れる
+    const file = `わすれもの${Date.now()}`
+    await page.goto('/posts/new')
+    await sendVideo(page, `${file}.mp4`)
+    await page.goto('/posts/videos')
+    const row = page.getByRole('listitem').filter({ hasText: file })
+    await expect(row).toContainText('どの報告にも付いていません')
+    await row.getByRole('button', { name: `${file} を YouTube から消す` }).click()
+    await expect(row).toHaveCount(0)
+    expect((await remoteVideos(page)).some((video) => video.snippet.title === file)).toBe(false)
+
+    // 下書きの間は、YouTube の題名をファイル名のままにする
+    const title = `消す報告の動画${Date.now()}`
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(uniqueTitle('消す報告'))
+    await sendVideo(page, `${title}.mp4`)
+    await page.getByRole('button', { name: '下書き保存' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    expect((await remoteVideos(page)).some((video) => video.snippet.title === title)).toBe(true)
+    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await page.waitForURL('/posts')
+    await expect.poll(async () => (await remoteVideos(page)).some((video) => video.snippet.title === title), { timeout: 15_000 }).toBe(false)
+  })
+
+  test('鍵が切れたら、つなぎ直すまで動画を選べない。接続を切ると、元の送り方に戻る', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    acceptDialogs(page)
+
+    const left = `残した動画${Date.now()}`
+    await page.goto('/posts/new')
+    await sendVideo(page, `${left}.mp4`)
+
+    await page.request.post(`${YOUTUBE}/dev/revoke`)
+    await page.goto('/posts/new')
+    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile('b.mp4'))
+    await expect(page.getByText('YouTube との接続が切れています。', { exact: false }).first()).toBeVisible()
+    await page.reload()
+    await expect(page.getByLabel(/^動画を選ぶ/)).toHaveCount(0)
+    await expect(page.getByText('YouTube との接続が切れているため、動画を上げられません')).toBeVisible()
+
+    // 切れている間は、消すボタンを出さない（YouTube に頼めないため）
+    await page.goto('/posts/videos')
+    const row = page.getByRole('listitem').filter({ hasText: left })
+    await expect(row).toContainText('どの報告にも付いていません')
+    await expect(row.getByRole('button')).toHaveCount(0)
+    // つなぎ直せないときのために、切って元の送り方に戻すこともできる
+    await expect(page.getByRole('button', { name: '接続を切る' })).toBeVisible()
+    await page.getByRole('button', { name: 'YouTube とつなぎ直す' }).click()
+    await expect(page.getByText('YouTube とつなぎました')).toBeVisible()
+    await page.getByRole('button', { name: '接続を切る' }).click()
+    await expect(page.getByRole('button', { name: 'YouTube とつなぐ' })).toBeVisible()
+    await page.goto('/posts/new')
+    await expect(page.getByLabel('動画を選ぶ（長い動画も可）')).toBeVisible()
+  })
+
+  test('つなげるのはサイト管理者だけ。メンバーは動画を上げられない', async ({ page, browser }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/posts/videos')
+    await expect(page.getByText('つなげるのはサイト管理者です')).toBeVisible()
+    await expect(page.getByRole('button', { name: /YouTube とつな/ })).toHaveCount(0)
+    // 合い言葉の無い戻りは、だれがやっても受け付けない
+    await page.goto('/api/youtube/callback?code=x&state=y')
+    await expect(page.getByText('時間が経ちすぎました')).toBeVisible()
+
+    const context = await browser.newContext()
+    const member = await context.newPage()
+    await loginAsMember(member)
+    const response = await member.request.post('/api/youtube/uploads', { data: { action: 'start', name: 'a.mp4', size: 10, type: 'video/mp4' } })
+    expect(response.status()).toBe(403)
+    await context.close()
+  })
+})

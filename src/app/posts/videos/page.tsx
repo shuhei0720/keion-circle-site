@@ -1,27 +1,55 @@
 import type { Metadata } from 'next'
+import { isSiteAdminRole } from '@/lib/roles'
 import { requireAdminUser } from '@/lib/session'
 import { formatInstant } from '@/lib/wallclock'
 import { VideoLightener } from '@/features/posts/components/VideoLightener'
-import { listPostVideosToLighten } from '@/features/posts/post-videos.service'
+import { YouTubeVideoList, isTrouble } from '@/features/posts/components/YouTubeVideoList'
+import { listPostVideosToLighten, listYouTubeVideos } from '@/features/posts/post-videos.service'
+import { YouTubeConnection } from '@/features/youtube/components/YouTubeConnection'
+import { connectMessage } from '@/features/youtube/youtube.logic'
+import { youtubeRedirectUri } from '@/features/youtube/youtube-connection.service'
 
-export const metadata: Metadata = { title: '動画を軽くする' }
+export const metadata: Metadata = { title: '動画の管理' }
 
-export default async function PostVideosPage() {
+type Props = { searchParams: Promise<{ youtube?: string | string[] }> }
+
+export default async function PostVideosPage({ searchParams }: Props) {
   const user = await requireAdminUser('/posts/videos')
-  const { videos, total } = await listPostVideosToLighten(user)
+  const [params, youtube, site] = await Promise.all([searchParams, listYouTubeVideos(user), listPostVideosToLighten(user)])
+  const message = connectMessage(params.youtube)
+  const troubles = youtube.videos.filter((video) => isTrouble(video.condition)).length
+  // 付いていないもの（消し忘れ）を先に見せる
+  const videos = [...youtube.videos.filter((video) => !video.post), ...youtube.videos.filter((video) => video.post)]
   return (
     <>
-      <h1 className="page-title">動画を軽くする</h1>
-      {total === 0 ? (
-        <p>活動報告に動画はありません。</p>
+      <h1 className="page-title">動画の管理</h1>
+      {message && (
+        <p className={message.ok ? 'note' : 'note-error'} role={message.ok ? 'status' : 'alert'}>
+          {message.text}
+        </p>
+      )}
+
+      <h2 className="section-title">YouTube</h2>
+      <div className="connection">
+        <YouTubeConnection connection={youtube.connection} canConnect={isSiteAdminRole(user.role)} redirectUri={youtubeRedirectUri()} />
+      </div>
+      {youtube.problem && !youtube.connection?.expired && <p className="note-error">{youtube.problem}</p>}
+      {troubles > 0 && <p className="note-error">再生できない動画が{troubles}本あります。</p>}
+      {videos.length > 0 ? (
+        <YouTubeVideoList videos={videos} canDelete={youtube.connection !== null && !youtube.connection.expired} now={new Date()} />
       ) : (
+        youtube.connection && <p>サイトから上げた動画はまだありません。</p>
+      )}
+
+      {site.total > 0 && (
         <>
-          {videos.length === 0 ? (
-            <p>軽くする動画はありません（{total}本すべて処理済み）。</p>
+          <h2 className="section-title">サイトに保存した動画（{site.total}本）</h2>
+          {site.videos.length === 0 ? (
+            <p>軽くする動画はありません（すべて処理済み）。</p>
           ) : (
             <>
               <p>
-                動画 {total}本のうち <strong>{videos.length}本</strong>が、撮ったままの大きさです。軽くするとスマホでの再生が速くなります。
+                <strong>{site.videos.length}本</strong>が、撮ったままの大きさです。軽くするとスマホでの再生が速くなります。
               </p>
               <ul className="dot-list" style={{ margin: '8px 0 16px' }}>
                 <li>元の動画は残ります。「ダウンロード」で落とせるのも元の動画です。</li>
@@ -31,7 +59,7 @@ export default async function PostVideosPage() {
             </>
           )}
           {/* 最後の1本が終わって一覧が空になっても、結果を見せ続けるため、いつも同じ場所に置く */}
-          <VideoLightener videos={videos.map(({ postDate, ...video }) => ({ ...video, dateText: formatInstant(postDate, 'date') }))} />
+          <VideoLightener videos={site.videos.map(({ postDate, ...video }) => ({ ...video, dateText: formatInstant(postDate, 'date') }))} />
         </>
       )}
     </>

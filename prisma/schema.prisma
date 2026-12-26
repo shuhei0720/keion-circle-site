@@ -306,3 +306,24 @@ model VideoAsset {
   bytes     BigInt? // 再生するファイルの大きさ
   createdAt DateTime @default(now())
 }
+
+// 動画を上げる先の YouTube チャンネル。1行だけ（id は常に "main"）
+model YouTubeConnection {
+  id            String    @id @default("main")
+  channelId     String
+  channelTitle  String
+  refreshToken  String // 更新用の鍵。暗号化して入れる（src/lib/secret-box.ts）
+  connectedById String?
+  connectedAt   DateTime  @default(now())
+  expiredAt     DateTime? // 鍵が使えなくなったことに気づいた日時。null なら使える
+}
+
+// このサイトから YouTube に上げた動画。ここにあるものだけを、題名の変更と削除の対象にする
+model YouTubeVideo {
+  id          String   @id // YouTube の動画 ID
+  channelId   String // 上げたときのチャンネル（つなぎ直して別のチャンネルになったときに見分ける）
+  title       String // YouTube 側の題名
+  link        String? // YouTube 側の説明に書いた、活動報告の URL
+  createdById String?
+  createdAt   DateTime @default(now())
+}
