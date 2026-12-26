@@ -51,6 +51,23 @@ test.describe('スマホの幅での表示', () => {
     await expect(page.locator('.header-photo img')).toBeVisible()
   })
 
+  test('題名の帯の写真は、どの幅でも、演奏している全員が入る', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    for (const width of [320, 390, 600, 761, 820, 1024, 1280, 1359, 1360, 1920, 2560, 3440]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      const photo = page.locator('.header-photo img')
+      await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+      // 左から・上から何割まで見えているか。寄りの写真は端まで、PC の写真は右端の人まで（84%）入っていればよい
+      const { across, down, needed } = await photo.evaluate((img: HTMLImageElement) => {
+        const scale = Math.max(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight)
+        return { across: img.clientWidth / (img.naturalWidth * scale), down: img.clientHeight / (img.naturalHeight * scale), needed: img.currentSrc.includes('narrow') ? 0.98 : 0.84 }
+      })
+      expect(across, `幅 ${width}px の横`).toBeGreaterThanOrEqual(needed)
+      expect(down, `幅 ${width}px の縦`).toBeGreaterThanOrEqual(0.98)
+    }
+  })
+
   test('ログイン前の画面も、横にはみ出さない', async ({ page }) => {
     for (const path of ['/', '/auth/signin', '/auth/signup', '/auth/forgot-password', '/posts']) {
       await page.goto(path)

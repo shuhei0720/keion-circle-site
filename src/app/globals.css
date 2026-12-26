@@ -269,7 +269,8 @@
     align-items: center;
     align-content: center;
     position: relative;
-    min-height: clamp(120px, 7.8vw, 150px);
+    /* 最後の値は、とても幅の広い画面で、写真の下側が切れない高さ */
+    min-height: clamp(120px, 7.8vw, max(150px, 6.05vw + 23px));
     background: var(--header-bg);
   }
 
@@ -305,6 +306,13 @@
     height: 100%;
     object-fit: cover;
     object-position: left top;
+  }
+
+  /* 幅が足りないと、写真の右の人が切れる。寄りの写真（HeaderPhoto.tsx）に替え、全員が入る高さにする */
+  @media (min-width: 761px) and (max-width: 1359px) {
+    .site-header:has(.header-photo) {
+      min-height: calc((100vw - max(228px, 50vw - 190px)) * 0.1736);
+    }
   }
 
   /* 題名の右から画面の端まで張った弦 */
@@ -454,13 +462,22 @@
       min-height: 60px;
     }
 
+    /* 横に並べると、写真の人が切れる。題名の下に、写真を画面の幅いっぱいに置いて全員を見せる */
     .site-header:has(.header-photo) {
-      min-height: 84px;
+      display: block;
+      padding-top: 9px;
     }
 
     .header-photo {
-      left: 172px;
-      clip-path: polygon(26px 0, 100% 0, 100% 100%, 0 100%);
+      position: static;
+      display: block;
+      margin: 7px -16px 0;
+      clip-path: polygon(0 12px, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .header-photo img {
+      display: block;
+      height: auto;
     }
 
     .site-title {

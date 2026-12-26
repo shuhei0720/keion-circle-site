@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { isBackupConfigured } from '@/lib/backup-storage'
 import { AppError } from '@/lib/errors'
 import { isSiteAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
@@ -8,7 +7,6 @@ import { formatInstant } from '@/lib/wallclock'
 import { formatSize } from '@/features/backup/backup.logic'
 import { getBackupOverview } from '@/features/backup/backup.service'
 import { BackupNowButton } from '@/features/backup/components/BackupNowButton'
-import { BackupSetup } from '@/features/backup/components/BackupSetup'
 
 export const metadata: Metadata = { title: 'バックアップ' }
 
@@ -18,14 +16,6 @@ export default async function BackupPage() {
   const user = await requireUser('/backup')
   // サイト管理者以外には、ページがあること自体を見せない
   if (!isSiteAdminRole(user.role)) notFound()
-  if (!isBackupConfigured()) {
-    return (
-      <>
-        <h1 className="page-title">バックアップ</h1>
-        <BackupSetup />
-      </>
-    )
-  }
 
   // 保存先の設定が違うときは、エラー画面にせず、直し方をこの画面に出す
   const overview = await getBackupOverview(user, new Date()).catch((err: unknown) => {
@@ -53,7 +43,7 @@ export default async function BackupPage() {
       ) : auto === 'stopped' ? (
         <p className="note-error">
           自動バックアップが止まっています。{latestAuto ? `最後に自動で保存したのは ${formatInstant(latestAuto.takenAt)} です。` : 'まだ1回も自動で保存できていません。'}
-          「いますぐ保存」を押すと、理由が分かることがあります。保存できるのに自動だけが動かないときは、Vercel の環境変数 CRON_SECRET を確かめてください。
+          「いますぐ保存」を押すと、理由が分かることがあります。保存できるのに自動だけが動かないときは、Vercel の Cron Jobs の画面で、止まっていないか確かめてください。
         </p>
       ) : (
         <p>

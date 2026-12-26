@@ -2,7 +2,7 @@
 // 使い方: node scripts/dev-storage.js   （ファイルは .dev-storage/ に保存される）
 //
 //   Supabase Storage  POST/DELETE /storage/v1/object/<バケット>/<パス>、GET /storage/v1/object/public/<バケット>/<パス>
-//   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / マルチパートアップロード一式
+//   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / ListObjectsV2 / マルチパートアップロード一式。/s3/<バケット> への CreateBucket
 //   R2（公開 URL）    GET /r2/<キー>
 //
 // 本番の R2 と同じく「マルチパートは最後以外すべて同じ大きさ・5MiB 以上」を検査する。
@@ -68,6 +68,9 @@ const esc = (value) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;'
 const xml = (res, status, body) => send(res, status, `<?xml version="1.0" encoding="UTF-8"?>${body}`, { 'Content-Type': 'application/xml' })
 const s3Error = (res, status, code, message) => xml(res, status, `<Error><Code>${code}</Code><Message>${message}</Message></Error>`)
 
+/** ファイルを流す。確かめた直後に消されていても（テストの後片付けなど）、この応答だけを打ち切り、代役ごと落ちないようにする */
+const streamFile = (res, file, range) => fs.createReadStream(file, range).on('error', () => res.destroy()).pipe(res)
+
 function serveFile(req, res, file) {
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, 'not found')
   const size = fs.statSync(file).size
@@ -84,11 +87,11 @@ function serveFile(req, res, file) {
     if (start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` })
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 })
     if (req.method === 'HEAD') return res.end()
-    return fs.createReadStream(file, { start, end }).pipe(res)
+    return streamFile(res, file, { start, end })
   }
   res.writeHead(200, { ...headers, 'Content-Length': size })
   if (req.method === 'HEAD') return res.end()
-  fs.createReadStream(file).pipe(res)
+  streamFile(res, file)
 }
 
 /** multipart/form-data から、最初のファイル部分を取り出す（supabase-js が Blob を送るときの形） */
@@ -155,6 +158,13 @@ function listObjects(res, bucket, prefix) {
 async function handleS3(req, res, rest, query) {
   const [bucket, ...keyParts] = rest
   const key = keyParts.join('/')
+  if (bucket && !key && req.method === 'PUT') {
+    if (fs.existsSync(resolveInside('r2', bucket))) return s3Error(res, 409, 'BucketConflict', 'Bucket name already exists.')
+    fs.mkdirSync(resolveInside('r2', bucket), { recursive: true })
+    return send(res, 200)
+  }
+  // 動画のバケットは、最初からあるものとして扱う
+  if (bucket && bucket !== R2_BUCKET && !fs.existsSync(resolveInside('r2', bucket))) return s3Error(res, 404, 'NoSuchBucket', 'The specified bucket does not exist.')
   if (bucket && !key && req.method === 'GET' && query.get('list-type') === '2') return listObjects(res, bucket, query.get('prefix') ?? '')
   if (!bucket || !key) return s3Error(res, 400, 'InvalidRequest', 'bucket and key are required')
   const object = resolveInside('r2', bucket, key)

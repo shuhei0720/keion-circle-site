@@ -32,7 +32,6 @@ const customJestConfig = {
     'src/features/media/upload/part-assembler.ts',
     'src/features/media/upload/part-uploader.ts',
     'src/features/media/upload/video-plan.ts',
-    'src/lib/cron.ts',
     'src/lib/wallclock.ts',
     'src/lib/roles.ts',
     'src/lib/rich-text.ts',
