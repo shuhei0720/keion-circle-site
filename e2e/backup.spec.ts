@@ -23,8 +23,15 @@ test.describe('バックアップ', () => {
     expect((await member.goto('/backup'))?.status()).toBe(404)
   })
 
-  test('定時実行の受け口は、合い言葉が無ければ動かない', async ({ request }) => {
-    expect((await request.get('/api/cron/backup')).status()).toBe(401)
-    expect((await request.get('/api/cron/backup', { headers: { Authorization: 'Bearer wrong' } })).status()).toBe(401)
+  test('定時実行の受け口は、だれが何度呼んでも、1日1回しか保存しない。中身や名前も返さない', async ({ page, request }) => {
+    const first = await request.get('/api/cron/backup')
+    expect(first.status()).toBe(200)
+    expect(Object.keys(await first.json())).toEqual(['saved'])
+    expect(await (await request.get('/api/cron/backup')).json()).toEqual({ saved: false })
+
+    await loginAsSiteAdmin(page)
+    await page.goto('/backup')
+    await expect(page.getByRole('row').filter({ hasText: '自動' }).first()).toBeVisible()
+    await expect(page.getByText('自動バックアップが止まっています')).toHaveCount(0)
   })
 })

@@ -58,7 +58,7 @@ export function expiredBackups(entries: BackupEntry[], now: Date): BackupEntry[]
 
 /**
  * 毎日の自動の保存が動いているか。手動の分では判断しない（手動で保存できても、自動が止まっていることに気づけなくなる）。
- * 'waiting' は、設定した直後で、まだ1回目の時刻が来ていないとみられるとき
+ * 'waiting' は、はじめて保存した直後で、まだ1回目の時刻が来ていないとみられるとき
  */
 export function autoBackupState(entries: BackupEntry[], now: Date): 'running' | 'waiting' | 'stopped' {
   const isRecent = (entry: BackupEntry | undefined) => entry !== undefined && now.getTime() - entry.takenAt.getTime() <= STALE_MS
