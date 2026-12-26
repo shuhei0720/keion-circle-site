@@ -1,10 +1,11 @@
 // 予定（活動・イベント）を調べる・出欠を答える道具。
 import { ValidationError } from '@/lib/errors'
-import { addDays, formatWallClock, instantToWallClock, parseWallClock, startOfDay } from '@/lib/wallclock'
+import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
-import { STATUS_LABEL, isAttendanceStatus, isAwaitingReport, isScheduleKind, schedulePath, splitUpcomingPast } from '@/features/schedule/schedule.logic'
-import { answerAttendance, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
-import type { ScheduleKind, ScheduleSummary, Song } from '@/features/schedule/schedule.types'
+import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, schedulePath, splitUpcomingPast } from '@/features/schedule/schedule.logic'
+import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import { ATTENDANCE_STATUSES, type ScheduleKind, type ScheduleSummary, type Song } from '@/features/schedule/schedule.types'
+import { findMembersByName } from './member-names'
 import { ID_SCHEMA, KIND_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
 
 const LIST_LIMIT = 30
@@ -78,7 +79,7 @@ export const scheduleTools: AssistantTool[] = [
   }),
   {
     name: 'answer_attendance',
-    description: '頼んだ人自身の出欠を答える。何度でも変えられる。ほかの人の出欠は変えられない。',
+    description: '頼んだ人自身の出欠を答える。何度でも変えられる。ほかの人の出欠には使わない。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, status: { type: 'string', enum: ['yes', 'maybe', 'no', 'clear'], description: 'yes = 参加、maybe = 未定、no = 不参加、clear = 未回答に戻す' } },
     required: ['kind', 'id', 'status'],
     status: '出欠を登録中',
@@ -94,6 +95,41 @@ export const scheduleTools: AssistantTool[] = [
           await answerAttendance(actor, kind, schedule.id, status, now)
           const answer = isAttendanceStatus(status) ? `「${STATUS_LABEL[status]}」にしました` : '未回答に戻しました'
           return { result: { ok: true }, done: { label: `${target}${answer}`, href: schedulePath(kind, schedule.id) } }
+        },
+      }
+    },
+  },
+  {
+    name: 'set_member_attendance',
+    description: '管理者が、ほかのメンバーの出欠を代わりに入れる（LINE などで返事を聞いたとき）。1回に1人。未回答に戻すことはできない。実行の前に、画面で利用者の確認が入る。',
+    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, member: { type: 'string', description: 'メンバーの名前' }, status: { type: 'string', enum: [...ATTENDANCE_STATUSES], description: 'yes = 参加、maybe = 未定、no = 不参加' } },
+    required: ['kind', 'id', 'member', 'status'],
+    adminOnly: true,
+    status: '出欠の変更を準備中',
+    writes: true,
+    prepare: async ({ actor, now }, input) => {
+      const kind = requiredKind(input)
+      const { status } = input
+      if (!isAttendanceStatus(status)) throw new ValidationError('status は yes・maybe・no で指定してください。未回答に戻すのは、予定の画面から行います')
+      const schedule = await getSchedule(actor, kind, requiredText(input, 'id'))
+      if (schedule.date && isPastDay(schedule.date, now)) throw new ValidationError('終わった予定の出欠は変更できません')
+      const [member] = await findMembersByName([requiredText(input, 'member')])
+      const current = schedule.attendees.find((a) => a.user.id === member.id)?.status ?? null
+      const name = displayName(member)
+      if (current === status) throw new ValidationError(`${name} さんの出欠は、もう「${attendanceLabel(status)}」になっています`)
+      return {
+        confirm: {
+          title: 'ほかの人の出欠を入れる',
+          rows: [
+            { label: '予定', value: `${schedule.title}\n${dateLabel(schedule.date)}` },
+            { label: 'メンバー', value: name },
+            { label: '出欠', value: `${attendanceLabel(current)} → ${attendanceLabel(status)}` },
+          ],
+          warnings: [],
+        },
+        run: async () => {
+          await answerAttendanceFor(actor, { kind, id: schedule.id, userId: member.id, status }, now)
+          return { result: { ok: true }, done: { label: `「${schedule.title}」の ${name} さんの出欠を「${attendanceLabel(status)}」にしました`, href: schedulePath(kind, schedule.id) } }
         },
       }
     },

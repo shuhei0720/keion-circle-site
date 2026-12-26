@@ -10,6 +10,7 @@ import type { PostDetail, PostInput } from '@/features/posts/posts.types'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { pickFiles } from '../assistant.files'
 import type { Confirmation } from '../assistant.types'
+import { findMembersByName } from './member-names'
 import { requiredKind } from './schedule.tools'
 import { assertStored } from './stored-files'
 import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
@@ -17,18 +18,7 @@ import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, changedRows, optionalText, requir
 const postPath = (id: string) => `/posts/${id}`
 const editPath = (id: string) => `/posts/${id}/edit`
 
-/** 名前の一覧を、メンバーの ID にする。だれのことか決められない名前があれば、断って理由を返す */
-async function memberIds(names: string[]): Promise<string[]> {
-  const members = await listActiveMembers()
-  return names.map((raw) => {
-    const name = raw.trim()
-    const exact = members.filter((member) => displayName(member) === name)
-    const found = exact.length > 0 ? exact : members.filter((member) => displayName(member).includes(name))
-    if (!name || found.length === 0) throw new ValidationError(`「${name}」というメンバーが見つかりません。list_members で名前を調べてください`)
-    if (found.length > 1) throw new ValidationError(`「${name}」に当てはまるメンバーが${found.length}人います。だれのことか、利用者に確かめてください`)
-    return found[0].id
-  })
-}
+const memberIds = async (names: string[]) => (await findMembersByName(names)).map((member) => member.id)
 
 async function participantNames(ids: string[]): Promise<string> {
   const names = new Map((await listActiveMembers()).map((m) => [m.id, displayName(m)]))

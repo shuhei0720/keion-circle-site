@@ -4,6 +4,7 @@ import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integrat
 import {
   addScheduleComment,
   answerAttendance,
+  answerAttendanceFor,
   createScheduleAsAdmin,
   deleteScheduleAsAdmin,
   getSchedule,
@@ -99,6 +100,44 @@ describe('出欠', () => {
     expect(Math.abs(first!.getTime() - Date.now())).toBeLessThan(60 * 1000)
     await answerAttendance(member, 'activity', id, 'no', BEFORE)
     expect(await answeredAt()).toEqual(first)
+  })
+
+  it('管理者は、ほかの人の出欠を代わりに入れられる。前の答えが返り、本人があとから変えられる', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    for (const kind of ['activity', 'event'] as const) {
+      const { id } = await createScheduleAsAdmin(admin, input({ kind }))
+      const answer = (status: string) => answerAttendanceFor(admin, { kind, id, userId: member.id, status }, BEFORE)
+      expect(await answer('yes')).toMatchObject({ member: { name: member.name }, previous: null })
+      expect(await getSchedule(member, kind, id)).toMatchObject({ myStatus: 'yes', counts: { yes: 1, maybe: 0, no: 0 } })
+      expect((await getSchedule(admin, kind, id)).myStatus).toBeNull()
+      expect((await answer('no')).previous).toBe('yes')
+      await answerAttendance(member, kind, id, 'maybe', BEFORE)
+      expect((await answer('clear')).previous).toBe('maybe')
+      expect((await getSchedule(member, kind, id)).myStatus).toBeNull()
+    }
+  })
+
+  it('代わりに入れられるのは管理者だけ。終わった予定・いない人・メール未確認の人・正しくない値は断る', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const other = await createTestUser('member')
+    const unverified = await createTestUser('member', { verified: false })
+    const { id } = await createScheduleAsAdmin(admin, input())
+    const answer = (actor: Actor, userId: string, status: string, now = BEFORE, kind = 'activity') => answerAttendanceFor(actor, { kind, id, userId, status }, now)
+    await expect(answer(other, member.id, 'yes')).rejects.toThrow(ForbiddenError)
+    // 日本時刻 6/6 0:00
+    await expect(answer(admin, member.id, 'yes', new Date('2027-06-05T15:00:00Z'))).rejects.toThrow(ValidationError)
+    await expect(answer(admin, 'nobody', 'yes')).rejects.toThrow(NotFoundError)
+    await expect(answer(admin, unverified.id, 'yes')).rejects.toThrow(NotFoundError)
+    await expect(answer(admin, member.id, 'perhaps')).rejects.toThrow(ValidationError)
+    await expect(answer(admin, member.id, '')).rejects.toThrow(ValidationError)
+    await expect(answer(admin, member.id, 'yes', BEFORE, 'meeting')).rejects.toThrow(ValidationError)
+    await expect(answer(admin, member.id, 'yes', BEFORE, 'event')).rejects.toThrow(NotFoundError)
+    expect((await getSchedule(admin, 'activity', id)).attendees).toEqual([])
+    // 当日いっぱいは入れられる。日本時刻 6/5 23:59
+    await answer(admin, member.id, 'yes', new Date('2027-06-05T14:59:00Z'))
+    expect((await getSchedule(admin, 'activity', id)).attendees).toHaveLength(1)
   })
 
   it('正しくない値・存在しない予定には答えられない', async () => {

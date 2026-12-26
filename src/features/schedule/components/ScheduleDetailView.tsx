@@ -10,11 +10,12 @@ import { RichText } from '@/components/RichText'
 import { ShareButtons } from '@/components/ShareButtons'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
-import { addScheduleCommentAction, answerAttendanceAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
+import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
 import { buildAttendanceReminderText, buildScheduleLineText, REMIND_DAYS_BEFORE } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
 import { AttendanceButtons } from './AttendanceButtons'
+import { ProxyAttendanceForm } from './ProxyAttendanceForm'
 import { ScheduleSongs } from './ScheduleSongs'
 
 type Props = {
@@ -47,8 +48,12 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
   // 始まった予定は報告を書ける。出欠は、その日のうちは答えられる（遅れて参加する人や、当日の変更のため）
   const started = schedule.date !== null && hasPassed(schedule.date, now)
   const closed = schedule.date !== null && isPastDay(schedule.date, now)
-  const answered = new Set(schedule.attendees.map((a) => a.user.id))
-  const unanswered = members.filter((member) => !answered.has(member.id))
+  const answers = new Map(schedule.attendees.map((a) => [a.user.id, a.status]))
+  const unanswered = members.filter((member) => !answers.has(member.id))
+  // 代わりに出欠を入れる相手。未回答の人を先に並べる
+  const others = [...unanswered, ...members.filter((member) => answers.has(member.id))]
+    .filter((member) => member.id !== viewer.id)
+    .map((user) => ({ user, status: answers.get(user.id) ?? null }))
 
   return (
     <article className="entry">
@@ -165,6 +170,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         {unanswered.length > 0 && schedule.date && daysUntil(schedule.date, now) > REMIND_DAYS_BEFORE && (
           <p className="meta">未回答の人には、{REMIND_DAYS_BEFORE}日前の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>
         )}
+        {admin && !closed && others.length > 0 && <ProxyAttendanceForm action={answerAttendanceForAction.bind(null, schedule.kind, schedule.id)} members={others} />}
       </section>
 
       <section id="comments">

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { withDatabase } from './database'
 import { acceptDialogs, loginAsAdminRole, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
+import { createTempMember } from './temp-users'
 import { E2E_USERS } from './users'
 
 /** 管理者として予定を登録し、個別ページまで進む */
@@ -146,6 +148,77 @@ test.describe('予定と出欠', () => {
     await copy.click()
     await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  })
+
+  test('管理者は、ほかの人の出欠を代わりに入れられる。メンバーには出ない', async ({ page, browser }) => {
+    await loginAsAdminRole(page)
+    const url = await createActivity(page, uniqueTitle('代わりの出欠'), '2031-06-21T19:00')
+    const { name } = E2E_USERS.member
+    const row = (label: string) => page.locator('table').filter({ hasText: '未回答' }).getByRole('row').filter({ hasText: label })
+    const nameIn = (label: string) => row(label).getByRole('link', { name, exact: true })
+    await expect(nameIn('未回答')).toBeVisible()
+
+    await page.getByText('ほかの人の出欠を入れる').click()
+    const member = page.getByLabel('メンバー:')
+    await member.selectOption({ label: `${name}（未回答）` })
+    // 上の「自分の出欠」にも同じ名前のボタンがある
+    const form = page.locator('form').filter({ has: member })
+    await form.getByRole('button', { name: '○ 参加', exact: true }).click()
+    await expect(form.getByRole('status')).toHaveText(`${name} さんの出欠を「参加」にしました（前は「未回答」）。`)
+    await expect(nameIn('○ 参加')).toBeVisible()
+    // 続けて次の人を選べるように、欄は空に戻る
+    await expect(member).toHaveValue('')
+
+    await member.selectOption({ label: `${name}（参加）` })
+    await form.getByRole('button', { name: '未回答に戻す' }).click()
+    await expect(form.getByRole('status')).toHaveText(`${name} さんの出欠を「未回答」にしました（前は「参加」）。`)
+    await expect(nameIn('未回答')).toBeVisible()
+    await expect(nameIn('○ 参加')).toHaveCount(0)
+
+    // 画面を動かすプログラムが届かなくても、結果が見える
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
+    const early = await slow.newPage()
+    await early.goto(url)
+    await early.getByText('ほかの人の出欠を入れる').click()
+    await early.getByLabel('メンバー:').selectOption({ label: `${name}（未回答）` })
+    await early.locator('.proxy-attendance').getByRole('button', { name: '× 不参加', exact: true }).click()
+    await expect(early.getByText(`${name} さんの出欠を「不参加」にしました（前は「未回答」）。`)).toBeVisible()
+    await slow.close()
+
+    // 遅れて届いたときは、下の方にある結果の知らせまで送る
+    const phone = await newPageAs(browser, 'admin')
+    await phone.setViewportSize({ width: 390, height: 664 })
+    await phone.route('**/_next/static/chunks/**/*.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      await route.continue()
+    })
+    await phone.goto(url, { waitUntil: 'commit' })
+    await phone.getByText('ほかの人の出欠を入れる').click()
+    await phone.getByLabel('メンバー:').selectOption({ label: `${name}（不参加）` })
+    await phone.locator('.proxy-attendance').getByRole('button', { name: '△ 未定', exact: true }).click()
+    await expect(phone.getByText(`${name} さんの出欠を「未定」にしました（前は「不参加」）。`)).toBeInViewport({ timeout: 15_000 })
+    await phone.context().close()
+
+    const other = await newPageAs(browser, 'member')
+    await other.goto(url)
+    await expect(other.getByRole('heading', { name: 'メンバーの出欠' })).toBeVisible()
+    await expect(other.getByText('ほかの人の出欠を入れる')).toHaveCount(0)
+    await other.context().close()
+  })
+
+  test('選んでいた人が消されたら、次の人が選ばれずに、欄が空に戻る', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await createActivity(page, uniqueTitle('消えた人の出欠'), '2031-06-21T19:00')
+    const { email, name } = await createTempMember()
+    await page.reload()
+    await page.getByText('ほかの人の出欠を入れる').click()
+    const member = page.getByLabel('メンバー:')
+    await member.selectOption({ label: `${name}（未回答）` })
+    await withDatabase((prisma) => prisma.user.delete({ where: { email } }))
+    // 自分の出欠を押すと、画面が新しくなる
+    await page.getByRole('main').getByRole('group').getByRole('button', { name: '○ 参加' }).first().click()
+    await expect(member.locator('option').filter({ hasText: name })).toHaveCount(0)
+    await expect(member).toHaveValue('')
   })
 
   test('自動の催促の受け口は、だれが何度呼んでも、送ったかどうかを返さない', async ({ request }) => {
