@@ -1,0 +1,73 @@
+/* カレンダー */
+
+@layer components {
+  .calendar {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .calendar caption {
+    font-weight: bold;
+    padding-bottom: 4px;
+  }
+
+  .calendar th,
+  .calendar td {
+    padding: 2px 0;
+    width: 14.28%;
+  }
+
+  .calendar th {
+    font-weight: normal;
+    color: var(--ink-soft);
+  }
+
+  .calendar .sun {
+    color: var(--sun);
+  }
+
+  .calendar .sat {
+    color: var(--sat);
+  }
+
+  /* どの日も同じ大きさの枠に入れ、今日と予定のある日の印の大きさをそろえる */
+  .calendar td :is(a, span) {
+    display: block;
+    width: 28px;
+    margin: 0 auto;
+    border-radius: 8px;
+    line-height: 26px;
+    text-decoration: none;
+  }
+
+  .calendar .today span {
+    background: var(--today-bg);
+    font-weight: bold;
+  }
+
+  /* 予定のある日 */
+  .calendar td a {
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  .calendar .today a {
+    box-shadow: 0 0 0 3px var(--today-bg);
+  }
+
+  .calendar td a:hover {
+    background: var(--primary-hover);
+  }
+
+  .avatar {
+    display: inline-block;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    background: var(--shade);
+    object-fit: cover;
+    vertical-align: middle;
+  }
+}

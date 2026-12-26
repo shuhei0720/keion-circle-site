@@ -1,11 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
-import './assistant.css'
-import './photos.css'
-import './schedule.css'
-import './top.css'
-import './motion.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
 import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
 

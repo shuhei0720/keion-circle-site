@@ -1,0 +1,212 @@
+/* 本文の部品（見出し・サイドバー・記事・一覧） */
+
+@layer components {
+  /* ---------- 見出し ---------- */
+  .page-title,
+  .section-title,
+  .entry-title {
+    color: var(--heading);
+    font-weight: bold;
+    font-feature-settings: "palt";
+    letter-spacing: 0.03em;
+    text-wrap: pretty;
+  }
+
+  .page-title {
+    font-size: 28px;
+    line-height: 1.3;
+    margin-bottom: 18px;
+  }
+
+  .section-title {
+    font-size: 20px;
+    line-height: 1.4;
+    margin: 36px 0 12px;
+  }
+
+  @media (max-width: 760px) {
+    .page-title {
+      font-size: 25px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      font-size: 19px;
+      margin-top: 32px;
+    }
+  }
+
+  /* ---------- サイドバー ---------- */
+  .side-box {
+    margin-bottom: 22px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
+  }
+
+  .side-box > h2 {
+    font-size: 15px;
+    font-weight: bold;
+    color: var(--heading);
+    margin-bottom: 6px;
+  }
+
+  .side-box ul > li {
+    padding: 5px 0;
+    line-height: 1.5;
+  }
+
+  .side-box .small {
+    font-size: 12px;
+    color: var(--ink-soft);
+  }
+
+  /* ---------- 記事（活動報告など） ---------- */
+  .entry {
+    margin-bottom: 24px;
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
+  }
+
+  .entry-date {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .entry-title {
+    font-size: 21px;
+    line-height: 1.4;
+    margin: 2px 0 10px;
+  }
+
+  h1.entry-title {
+    font-size: 26px;
+    line-height: 1.35;
+  }
+
+  .entry-title a,
+  .entry-title a:visited {
+    color: var(--heading);
+    text-decoration: none;
+  }
+
+  .entry-title a:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+
+  .entry-body {
+    line-height: 1.85;
+    overflow-wrap: anywhere;
+  }
+
+  .entry-footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--rule-soft);
+    font-size: 13px;
+    color: var(--ink-soft);
+    text-align: right;
+  }
+
+  .rich-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .rich-text .heading {
+    font-weight: bold;
+    font-size: 1.05em;
+  }
+
+  /* 前後の活動報告へのリンク */
+  .entry-nav {
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule-soft);
+    display: grid;
+    gap: 6px;
+  }
+
+  /* ---------- 一覧 ---------- */
+  .line-list > li {
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 10px 0;
+  }
+
+  .line-list > li:last-child {
+    border-bottom: 0;
+  }
+
+  .main > .line-list > li {
+    background: var(--card);
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    box-shadow: var(--card-shadow);
+    padding: 16px;
+    margin-bottom: 10px;
+  }
+
+  .dot-list > li {
+    padding-left: 1em;
+    text-indent: -1em;
+  }
+
+  .dot-list > li::before {
+    content: "・";
+  }
+
+  .meta {
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .meta + .line-list,
+  .btn + .meta,
+  form + .meta {
+    margin-top: 8px;
+  }
+
+  .tag {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--shade);
+    color: var(--ink-soft);
+    font-size: 12px;
+    line-height: 1.75;
+    white-space: nowrap;
+  }
+
+  .tag.soon {
+    margin-left: 6px;
+    background: var(--soon-bg);
+    color: var(--soon-ink);
+    font-weight: bold;
+  }
+
+  /* 一覧の題名と、右の欄の並び。リンクしか無い場所なので、下線はマウスを載せたときだけ引く */
+  .row-title a,
+  .row-title a:visited {
+    color: var(--heading);
+    text-decoration: none;
+  }
+
+  .side-box li a {
+    text-decoration: none;
+  }
+
+  .row-title a:hover {
+    color: var(--link-hover);
+  }
+
+  .row-title a:hover,
+  .side-box li a:hover {
+    text-decoration: underline;
+  }
+}

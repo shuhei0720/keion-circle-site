@@ -1,0 +1,156 @@
+/* ボタンとお知らせ枠 */
+
+@layer components {
+  /* ---------- ボタン ---------- */
+  .btn {
+    display: inline-block;
+    border: 1px solid var(--btn-rule);
+    border-radius: 10px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 7px 16px;
+    font-size: 15px;
+    line-height: 1.5;
+    min-height: 40px;
+    cursor: pointer;
+    text-decoration: none;
+    font-family: inherit;
+  }
+
+  a.btn:visited {
+    color: var(--btn-ink);
+  }
+
+  .btn:hover {
+    background: var(--btn-hover);
+    color: var(--btn-ink);
+  }
+
+  .btn:disabled {
+    color: var(--disabled-ink);
+    cursor: default;
+    background: var(--btn-disabled-bg);
+  }
+
+  .btn-primary,
+  a.btn-primary:visited {
+    background: var(--primary);
+    border-color: var(--primary-rule);
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  .btn-primary:hover {
+    background: var(--primary-hover);
+    color: #ffffff;
+  }
+
+  .btn-small {
+    padding: 3px 10px;
+    font-size: 13px;
+    min-height: 30px;
+  }
+
+  /* いいね（ピックの形の印が付く） */
+  .like {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .like .pick {
+    fill: transparent;
+    stroke: var(--accent);
+    stroke-width: 1.8;
+  }
+
+  .like.on {
+    border-color: var(--accent);
+    font-weight: bold;
+  }
+
+  .like.on .pick {
+    fill: var(--accent);
+  }
+
+  /* 写真の上に重ねるボタン（どちらの配色でも、写真に埋もれない濃い下地にする） */
+  .btn-over-photo,
+  .btn-over-photo:hover {
+    background: rgba(20, 12, 50, 0.85);
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #ffffff;
+  }
+
+  /* リンクに見えるボタン（フォームの送信をリンクの見た目で置く） */
+  .linklike {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    font: inherit;
+  }
+
+  .linklike:hover {
+    color: var(--link-hover);
+  }
+
+  .linklike.danger {
+    color: var(--danger);
+  }
+
+  .button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 12px;
+  }
+
+  .button-row + .meta {
+    margin-top: 8px;
+  }
+
+  /* ページの題名の下に置く、そのページで始められること */
+  .page-actions {
+    margin: 0 0 20px;
+  }
+
+  p + .page-actions {
+    margin-top: 12px;
+  }
+
+  @media (max-width: 760px) {
+    .page-actions .btn {
+      padding-inline: 11px;
+      font-size: 14px;
+    }
+  }
+
+  /* ---------- お知らせ枠 ---------- */
+  .note {
+    border: 1px solid var(--note-rule);
+    border-radius: 12px;
+    background: var(--note-bg);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+
+  .note-error {
+    border: 1px solid var(--error-rule);
+    border-radius: 12px;
+    background: var(--error-bg);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+
+  .note-plain {
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--shade);
+    padding: 8px 12px;
+    margin-bottom: 16px;
+  }
+}

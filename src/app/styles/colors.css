@@ -1,0 +1,137 @@
+/* 配色。色はすべてここの変数で決める（2つの配色で、同じ名前の変数を持つ） */
+
+/* 標準の配色（明るい背景） */
+:root {
+  /* 入力欄・日付の選択・スクロールバーなど、ブラウザが描く部品の配色 */
+  color-scheme: light;
+  --ink: #1e1a2e;
+  --ink-soft: #4f4968;
+  --ink-faint: #6b6585;
+  --heading: #1e1a2e;
+  --desk: #f2f0f8;
+  --page-bg: #f2f0f8;
+  --rule: #d3cde3;
+  --rule-soft: #e4dff0;
+  --shade: #f3f0fa;
+  --card: #ffffff;
+  --card-rule: #e2dcf0;
+  --card-shadow: 0 1px 2px rgb(42 26 94 / 5%), 0 10px 24px -18px rgb(42 26 94 / 35%);
+  --field: #ffffff;
+  --field-rule: #a9a1c6;
+  --link: #3a3fb5;
+  --link-visited: #6a3aa8;
+  --link-hover: #a62a7d;
+  --accent: #6d3fc4;
+  --mark: #6d3fc4;
+  --danger: #b3261e;
+  /* 題名の帯とメニュー */
+  --header-bg: #2a1a5e;
+  --header-ink: #ffffff;
+  --header-soft: #dcd5f2;
+  --header-string: #a996e8;
+  --nav-bg: #ffffff;
+  --nav-string: #b7a6e2;
+  --nav-ink: #4f4968;
+  --nav-ink-hover: #1e1a2e;
+  --nav-ink-on: #5b34b3;
+  /* ボタン */
+  --btn-bg: #ffffff;
+  --btn-rule: #a9a1c6;
+  --btn-ink: #1e1a2e;
+  --btn-hover: #f3f0fa;
+  --btn-disabled-bg: #f7f6fa;
+  --disabled-ink: #8e88a8;
+  --primary: #5b34b3;
+  --primary-hover: #4a2a95;
+  --primary-rule: #5b34b3;
+  --choice-bg: #ffffff;
+  --choice-hover: #f3f0fa;
+  /* ○△× */
+  --ok-bg: #e3f1dd;
+  --ok-on: #e3f1dd;
+  --ok-ring: #4b8a3a;
+  --maybe-bg: #fbf3cf;
+  --maybe-on: #fbf3cf;
+  --maybe-ring: #b8962a;
+  --no-bg: #eeeeee;
+  --no-on: #eeeeee;
+  --no-ring: #666666;
+  --no-ink: #6b6585;
+  /* お知らせ枠・カレンダー・動画 */
+  --note-bg: #fffbe0;
+  --note-rule: #d4b94e;
+  --error-bg: #fdeaea;
+  --error-rule: #c0392b;
+  --sun: #b03030;
+  --sat: #2f55a4;
+  --today-bg: #fff3b0;
+  --soon-bg: #5b34b3;
+  --soon-ink: #ffffff;
+  --media-rule: #2a1a5e;
+}
+
+/* 紫の配色（元のサイトに近い、濃い紺〜紫の背景と白い文字） */
+:root[data-theme="purple"] {
+  color-scheme: dark;
+  --ink: #f4f1fb;
+  --ink-soft: #d5cfea;
+  --ink-faint: #c4bde0;
+  --heading: #ffffff;
+  --desk: #1b1440;
+  --page-bg: linear-gradient(150deg, #0f172a 0%, #34186a 40%, #4c1d95 60%, #1a1338 100%);
+  --rule: rgba(255, 255, 255, 0.24);
+  --rule-soft: rgba(255, 255, 255, 0.15);
+  --shade: rgba(255, 255, 255, 0.08);
+  --card: rgba(255, 255, 255, 0.09);
+  --card-rule: rgba(255, 255, 255, 0.16);
+  --card-shadow: none;
+  --field: rgba(10, 6, 30, 0.55);
+  --field-rule: rgba(255, 255, 255, 0.38);
+  --link: #a9c8ff;
+  --link-visited: #cdb8ff;
+  --link-hover: #ffc4dd;
+  --accent: #d9a8ff;
+  --mark: #c084fc;
+  --danger: #ffb0a8;
+  --header-bg: #2a1a5e;
+  --header-ink: #ffffff;
+  --header-soft: #d5cfea;
+  --header-string: #b79bff;
+  /* 上に貼り付いたとき、後ろの文字が透けないようにする */
+  --nav-bg: #171038;
+  --nav-string: #8c6fd8;
+  --nav-ink: #e6e0fa;
+  --nav-ink-hover: #ffffff;
+  --nav-ink-on: #ffffff;
+  --btn-bg: rgba(255, 255, 255, 0.12);
+  --btn-rule: rgba(255, 255, 255, 0.34);
+  --btn-ink: #ffffff;
+  --btn-hover: rgba(255, 255, 255, 0.2);
+  --btn-disabled-bg: rgba(255, 255, 255, 0.05);
+  --disabled-ink: #a39cc0;
+  --primary: #7c4ddb;
+  --primary-hover: #6a3fc6;
+  --primary-rule: #a07ef0;
+  --choice-bg: rgba(255, 255, 255, 0.08);
+  --choice-hover: rgba(255, 255, 255, 0.16);
+  --ok-bg: #1e5a3a;
+  --ok-on: #1e6a42;
+  --ok-ring: #7ee2a8;
+  --maybe-bg: #6a5413;
+  --maybe-on: #7a6113;
+  --maybe-ring: #f5d76a;
+  --no-bg: #3b3560;
+  --no-on: #4a4470;
+  --no-ring: #cfc9ea;
+  --no-ink: #cfc9ea;
+  --note-bg: rgba(250, 204, 21, 0.13);
+  --note-rule: #d6b540;
+  --error-bg: #5a1f2b;
+  --error-rule: #ff9c92;
+  --sun: #ffa3a3;
+  --sat: #a9c8ff;
+  --today-bg: rgba(250, 204, 21, 0.24);
+  --soon-bg: #ffffff;
+  --soon-ink: #24194f;
+  --media-rule: rgba(255, 255, 255, 0.28);
+}

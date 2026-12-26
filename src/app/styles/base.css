@@ -1,0 +1,98 @@
+/* 文字・リンク・入力欄など、タグそのものの見た目 */
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--desk);
+  }
+
+  body {
+    background: var(--page-bg);
+    min-height: 100vh;
+    color: var(--ink);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, "Yu Gothic", "MS PGothic", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    /* 帯を画面の幅いっぱいに広げた分（縦のスクロールバーの幅）で、横に動いてしまわないように */
+    overflow-x: clip;
+  }
+
+  a {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  a:visited {
+    color: var(--link-visited);
+  }
+
+  a:hover {
+    color: var(--link-hover);
+  }
+
+  input,
+  select,
+  textarea {
+    /* iPhone は 16px 未満の入力欄を自動で拡大するため */
+    font-size: 16px;
+    font-family: inherit;
+  }
+
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="url"],
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"],
+  input[type="search"],
+  select,
+  textarea {
+    border: 1px solid var(--field-rule);
+    background: var(--field);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 8px;
+    max-width: 100%;
+  }
+
+  textarea {
+    width: 100%;
+    line-height: 1.6;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--mark);
+  }
+
+  /* 写真・動画を選ぶボタンを、ほかのボタンと同じ見た目にする */
+  input[type="file"] {
+    max-width: 100%;
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  input[type="file"]::file-selector-button {
+    border: 1px solid var(--btn-rule);
+    border-radius: 10px;
+    background: var(--btn-bg);
+    color: var(--btn-ink);
+    padding: 7px 16px;
+    margin-right: 10px;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+  }
+
+  input[type="file"]::file-selector-button:hover {
+    background: var(--btn-hover);
+  }
+
+  hr {
+    border: 0;
+    border-top: 1px solid var(--rule);
+    margin: 20px 0;
+  }
+}
