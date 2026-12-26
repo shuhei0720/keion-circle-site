@@ -36,7 +36,7 @@ import {
 } from './posts.repository'
 import type { MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
-export const POSTS_PER_PAGE = 8
+const POSTS_PER_PAGE = 8
 
 type RawPostInput = Parameters<typeof parsePostInput>[0]
 

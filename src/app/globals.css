@@ -49,8 +49,6 @@
   --btn-hover: #f3f0fa;
   --btn-disabled-bg: #f7f6fa;
   --disabled-ink: #8e88a8;
-  --btn-on-bg: #2a1a5e;
-  --btn-on-ink: #ffffff;
   --primary: #5b34b3;
   --primary-hover: #4a2a95;
   --primary-rule: #5b34b3;
@@ -119,8 +117,6 @@
   --btn-hover: rgba(255, 255, 255, 0.2);
   --btn-disabled-bg: rgba(255, 255, 255, 0.05);
   --disabled-ink: #a39cc0;
-  --btn-on-bg: #ffffff;
-  --btn-on-ink: #24194f;
   --primary: #7c4ddb;
   --primary-hover: #6a3fc6;
   --primary-rule: #a07ef0;
@@ -975,18 +971,6 @@
     padding: 3px 10px;
     font-size: 13px;
     min-height: 30px;
-  }
-
-  .btn-on {
-    background: var(--btn-on-bg);
-    border-color: var(--btn-on-bg);
-    color: var(--btn-on-ink);
-    font-weight: bold;
-  }
-
-  .btn-on:hover {
-    background: var(--btn-on-bg);
-    color: var(--btn-on-ink);
   }
 
   /* いいね（ピックの形の印が付く） */

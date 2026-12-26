@@ -19,7 +19,7 @@ const MAX_STEPS = 10
 /** これを過ぎたら、次の AI の呼び出しは始めずに、いったん区切る（受け口の制限時間に掛からないようにする） */
 const SOFT_LIMIT_MS = 60_000
 
-export type AssistantIo = {
+type AssistantIo = {
   emit: (event: AssistantEvent) => void
   /** 待たずに進めてよい処理（お知らせメールなど）を預ける。受け口が、終わるまで見届ける */
   defer: ToolContext['defer']

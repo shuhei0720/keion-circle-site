@@ -18,7 +18,6 @@ paths:
 - 次のコマンドは、実行前に `DATABASE_URL` のホストを確認する。`localhost` / `127.0.0.1` 以外なら実行しない
   - `prisma db push`、`prisma migrate dev`、`prisma migrate reset`、`prisma db seed`
   - `node scripts/create-admin.js`、`npm run dev:seed`
-  - `node scripts/optimize-videos.js --apply`（動画の一括変換。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `node scripts/restore-backup.js`（バックアップからの復元。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `npm run test:e2e`、`npm run test:integration`
 - `prisma migrate reset`、`prisma db push --accept-data-loss`、`--force-reset` は本番に対して決して実行しない

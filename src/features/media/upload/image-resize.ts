@@ -2,7 +2,7 @@
 import { fitWithin } from '../media.logic'
 
 /** 縮めたあとの長辺（px）。スマホで全画面表示しても十分な大きさ */
-export const PHOTO_MAX_EDGE = 2048
+const PHOTO_MAX_EDGE = 2048
 const JPEG_QUALITY = 0.85
 /** そのまま送ってよい大きさ（縮小に失敗したときの保険） */
 const PASS_THROUGH_BYTES = 4 * 1024 * 1024

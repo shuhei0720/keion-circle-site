@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test'
 
 // 別の場所に入っている Chromium を使うときに指定する（版の違うブラウザしか無い環境向け）
 const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
@@ -58,4 +58,4 @@ export default defineConfig({
     stdout: 'pipe',
     stderr: 'pipe',
   },
-});
+})

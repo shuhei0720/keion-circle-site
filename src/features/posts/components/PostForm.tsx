@@ -15,7 +15,7 @@ import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
 import { VIDEO_DESTINATIONS } from './video-destinations'
 
-export type PostFormDefaults = {
+type PostFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
   /** 編集のときだけ入る。画面を開いた時点の版（ほかの人の更新に気づくため） */

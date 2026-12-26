@@ -4,7 +4,7 @@ import { dayKey } from '@/lib/wallclock'
 /** 題名に添える名乗り */
 export const SITE_DESC = '大阪軽音部のメンバーサイト'
 
-export type CalendarCell = { day: number; key: string } | null
+type CalendarCell = { day: number; key: string } | null
 
 /**
  * 月のカレンダーを、日曜始まりの週ごとの配列にする。

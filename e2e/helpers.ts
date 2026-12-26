@@ -18,7 +18,6 @@ export const loginAs = (page: Page, who: E2eUserKey) => loginWith(page, E2E_USER
 export const loginAsSiteAdmin = (page: Page) => loginAs(page, 'siteAdmin')
 export const loginAsAdminRole = (page: Page) => loginAs(page, 'admin')
 export const loginAsMember = (page: Page) => loginAs(page, 'member')
-export const loginAsMember2 = (page: Page) => loginAs(page, 'member2')
 
 /** 使い捨てのメンバーを作ってログインする。1人あたりの回数に上限のある操作を試すときに使う */
 export async function loginAsNewMember(page: Page): Promise<TempUser> {

@@ -5,7 +5,7 @@ import { happenedWithinDays, hasPassed } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 
-export type HomeTodo = {
+type HomeTodo = {
   /** 出欠をまだ答えていない、これからの予定（近い順） */
   schedulesToAnswer: ScheduleSummary[]
   /** まだ答えていない、受付中の日程調整 */
@@ -16,14 +16,14 @@ export type HomeTodo = {
   reportsToWrite: ScheduleSummary[]
 }
 
-export type HomeView = {
+type HomeView = {
   todo: HomeTodo
   /** 次の予定（近い順に数件）。「やること」に出した予定は含めない */
   next: ScheduleSummary[]
 }
 
 /** 報告を催促する期間（日）。これより前に終わった予定は、ホームには出さない */
-export const REPORT_REMINDER_DAYS = 60
+const REPORT_REMINDER_DAYS = 60
 const UPCOMING_LIMIT = 3
 
 /**

@@ -2,7 +2,7 @@
 import { Resend } from 'resend'
 import { log } from '@/lib/logging/logger'
 
-export type Notice = {
+type Notice = {
   /** 件名 */
   subject: string
   /** 本文の行（1要素が1段落） */
@@ -13,7 +13,7 @@ export type Notice = {
   path: string
 }
 
-export type Recipient = { email: string; name: string | null }
+type Recipient = { email: string; name: string | null }
 
 export function siteBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000').replace(/\/$/, '')

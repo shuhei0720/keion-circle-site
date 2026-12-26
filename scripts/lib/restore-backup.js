@@ -1,7 +1,7 @@
 // バックアップ（src/features/backup が作るファイル）から、消えた行を戻す。
 // いまある行は書き換えない（同じ ID などの行があれば、飛ばす）。
 
-export const BACKUP_FORMAT = 'bold-keion-backup/1'
+const BACKUP_FORMAT = 'bold-keion-backup/1'
 
 const quote = (name) => `"${name.replace(/"/g, '""')}"`
 

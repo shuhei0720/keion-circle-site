@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 
 export const PASSWORD_MIN = 8
 /** bcrypt が扱えるのは 72 バイトまで（それ以上は切り捨てられる） */
-export const PASSWORD_MAX_BYTES = 72
+const PASSWORD_MAX_BYTES = 72
 
 /** 確認メールのリンクの有効時間 */
 export const VERIFY_TOKEN_MS = 24 * 60 * 60 * 1000

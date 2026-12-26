@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import type { Actor } from '@/lib/session'
 
-export type YouTubeSearchResult = {
+type YouTubeSearchResult = {
   url: string
   /** 動画そのものではなく、検索結果のページの URL のとき true（API キーが無い環境） */
   isSearchUrl: boolean

@@ -19,7 +19,7 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
-export type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'time'
+type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'time'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 

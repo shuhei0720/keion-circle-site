@@ -1,16 +1,16 @@
 // 動画を「どう変換して送るか」を決める純粋関数。
 
 /** 変換後の短辺の上限（720p） */
-export const TARGET_SHORT_SIDE = 720
+const TARGET_SHORT_SIDE = 720
 /** これを超えるビットレートの動画は、再生が重いので変換する */
-export const MAX_PASS_THROUGH_BITRATE = 3_500_000
+const MAX_PASS_THROUGH_BITRATE = 3_500_000
 /** 変換後の映像ビットレート。長い動画は容量を抑えるために下げる */
 export const BITRATE_NORMAL = 2_500_000
 export const BITRATE_LONG = 1_800_000
 /** 「長い動画」とみなす長さ（秒） */
-export const LONG_VIDEO_SECONDS = 20 * 60
+const LONG_VIDEO_SECONDS = 20 * 60
 /** 変換後のコマ数の上限 */
-export const MAX_FRAME_RATE = 30
+const MAX_FRAME_RATE = 30
 
 export type SourceVideo = {
   /** 映像の方式（`avc` = H.264） */

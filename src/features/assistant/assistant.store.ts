@@ -6,7 +6,7 @@ import type { AssistantRequest } from './assistant.types'
 const AUTO_CONTINUE = 3
 const STOPPED = '中止しました。始まっていた操作は実行されている場合があります。'
 
-export type ChatSnapshot = {
+type ChatSnapshot = {
   chat: Chat
   /** 書いている途中の返事 */
   streaming: string
@@ -19,7 +19,7 @@ export type ChatSnapshot = {
 /** サーバーで描くときと、会話を読み出す前に使う */
 export const INITIAL_SNAPSHOT: ChatSnapshot = { chat: EMPTY_CHAT, streaming: '', status: null, acted: 0 }
 
-export type ChatStore = ReturnType<typeof createChatStore>
+type ChatStore = ReturnType<typeof createChatStore>
 
 export function createChatStore(userId: string) {
   let state: ChatSnapshot = { ...INITIAL_SNAPSHOT, chat: loadChat(userId) }

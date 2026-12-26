@@ -125,7 +125,7 @@ async function refusalOf(response: Response): Promise<YouTubeApiError> {
 
 const apiUrl = (path: string, params: Record<string, string>) => `${endpoints().api}/${path}?${new URLSearchParams(params)}`
 
-export type OwnChannel = { id: string; title: string; uploadsPlaylistId: string | null }
+type OwnChannel = { id: string; title: string; uploadsPlaylistId: string | null }
 
 /** 鍵の持ち主のチャンネル。チャンネルを作っていなければ null */
 export async function getOwnChannel(token: string): Promise<OwnChannel | null> {

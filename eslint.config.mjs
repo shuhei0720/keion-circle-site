@@ -25,7 +25,7 @@ const eslintConfig = defineConfig([
   },
   // 書き方をそろえる（docs/rules/coding-style.md）
   {
-    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.js"],
+    files: ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "scripts/**/*.js", "jest.*.js", "playwright.config.ts"],
     rules: {
       semi: ["error", "never"],
       quotes: ["error", "single", { avoidEscape: true }],

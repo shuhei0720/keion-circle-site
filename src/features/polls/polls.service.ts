@@ -11,7 +11,6 @@ import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, sch
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { MAX_POLLS_PER_DAY, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
-  countUnansweredPolls,
   createPoll,
   deletePoll,
   deleteResponse,
@@ -42,10 +41,6 @@ async function dropDeletedSchedules<T extends { schedule: PollSummary['schedule'
 
 export async function listPolls(viewer: Actor): Promise<PollSummary[]> {
   return dropDeletedSchedules(await findPolls(viewer.id))
-}
-
-export function countPollsToAnswer(viewer: Actor): Promise<number> {
-  return countUnansweredPolls(viewer.id)
 }
 
 export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {

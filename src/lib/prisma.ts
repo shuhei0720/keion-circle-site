@@ -17,11 +17,5 @@ export const prisma =
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 
-// 本番環境でのクリーンアップ
-if (process.env.NODE_ENV === 'production') {
-  // Serverless環境でのコネクションプールの適切な管理
-  prisma.$connect()
-}
-
-// デフォルトエクスポートも追加
-export default prisma
+// 本番では、最初の問い合わせを待たせないように、先につないでおく
+if (process.env.NODE_ENV === 'production') prisma.$connect()

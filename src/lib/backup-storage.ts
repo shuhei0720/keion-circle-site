@@ -10,7 +10,7 @@ const TIMEOUT_MS = 15_000
 const timeLimit = () => ({ abortSignal: AbortSignal.timeout(TIMEOUT_MS) })
 
 /** 保存先のバケット。無ければ、はじめて保存するときに作る（R2 のバケットは、公開の設定をしない限り外から見えない） */
-export const BACKUP_BUCKET = 'keion-backup'
+const BACKUP_BUCKET = 'keion-backup'
 
 /** バックアップをしてよい場所か。Vercel の確認用のサイト（プレビュー）の内容が、本番の分に混ざらないようにする */
 export const isBackupPlace = (): boolean => !isPreviewSite()

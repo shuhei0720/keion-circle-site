@@ -101,7 +101,6 @@ http://localhost:3000 を開きます。初期データのログイン情報（�
 | `npm run test:e2e` | E2E テスト（ローカルのデータベースと、保存先・AI の代役を使う） |
 | `npm run build` / `npm run start` | 本番用ビルド / その起動 |
 | `node scripts/restore-backup.js <ファイル>` | バックアップから、消えた行を戻す（既定では数えるだけ） |
-| `node scripts/optimize-videos.js` | 保存済みの動画を再生しやすい形に変換する（既定では一覧を出すだけ） |
 
 テストとスクリプトは、接続先が `localhost` でないと止まります（`scripts/lib/assert-local-database.js`）。
 

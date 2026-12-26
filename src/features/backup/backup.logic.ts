@@ -5,12 +5,12 @@ import type { BackupEntry, BackupKind, TableDump } from './backup.types'
 /** 保存先の中の置き場所 */
 export const BACKUP_PREFIX = 'db/'
 /** ファイルの形の版。復元の道具（scripts/lib/restore-backup.js）と合わせる */
-export const BACKUP_FORMAT = 'bold-keion-backup/1'
+const BACKUP_FORMAT = 'bold-keion-backup/1'
 
 /** この日数以内の分は、すべて残す */
-export const KEEP_DAYS = 30
+const KEEP_DAYS = 30
 /** それより古い分は、月ごとに1つだけ、この月数まで残す */
-export const KEEP_MONTHS = 12
+const KEEP_MONTHS = 12
 /** どんなに古くても残す数（保存が長く止まったあとに、全部消えてしまわないように） */
 export const KEEP_LATEST = 7
 /** 最後の保存から、この時間を過ぎたら「止まっている」とみなす（毎日の実行は、1時間ほど前後する） */
