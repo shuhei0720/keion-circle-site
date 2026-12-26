@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { VideoUploadProgress } from '../upload/video-upload'
 import { useStayAwake } from './useStayAwake'
 import { VideoProgress } from './VideoProgress'
@@ -44,6 +44,14 @@ type Props = {
   onDiscard?: (url: string) => void
 }
 
+/** iPhone か。サーバーでは分からないので、画面が動きはじめてから決まる */
+const useIsIPhone = () =>
+  useSyncExternalStore(
+    () => () => undefined,
+    () => /iPhone/.test(navigator.userAgent),
+    () => false
+  )
+
 /** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
 export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
@@ -53,6 +61,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
   const running = useRef(false)
   const controllers = useRef(new Map<number, AbortController>())
   const nextId = useRef(1)
+  const isIPhone = useIsIPhone()
 
   const busy = items.some((item) => item.state === 'waiting' || item.state === 'working')
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
@@ -167,6 +176,8 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
               addFiles(files, destination)
             }}
           />
+          {/* 変換はサイトに渡る前に終わるので、その間はサイトから進み具合を出せない。選ぶ前に書いておく */}
+          {isIPhone && <p className="meta" style={{ marginTop: 8 }}>選んだあとの待ち時間は、iPhone が動画を変換している時間です。長い動画ほどかかります。</p>}
         </>
       )}
       {busy && (
