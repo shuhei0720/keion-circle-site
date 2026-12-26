@@ -19,6 +19,7 @@ paths:
   - `prisma db push`、`prisma migrate dev`、`prisma migrate reset`、`prisma db seed`
   - `node scripts/create-admin.js`、`npm run dev:seed`
   - `node scripts/optimize-videos.js --apply`（動画の一括変換。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
+  - `node scripts/restore-backup.js`（バックアップからの復元。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `npm run test:e2e`、`npm run test:integration`
 - `prisma migrate reset`、`prisma db push --accept-data-loss`、`--force-reset` は本番に対して決して実行しない
 - `docs/archive/README-2026-01.md`（古い README）の「データベース初期化 SQL」は先頭で全テーブルを `DROP` する。データのある DB で実行しない
@@ -39,7 +40,7 @@ paths:
   古い方を消すのは、新しいコードが本番で安定して動いたのを確認した後の別リリースにする
   （デプロイ中は新旧のコードが同時に動く。旧コードが読む列を先に消すと障害になる）
 - UNIQUE / NOT NULL などの制約を既存テーブルへ追加する前に、違反する行がないか読み取り専用の検査クエリで確認する
-- 本番へ適用する前に、GitHub Actions の `Database Backup`（`backup-database.yml`）を手動実行し、成功を確認する
+- 本番へ適用する前に、サイトの「管理メニュー → バックアップ」で「いますぐ保存」を押し、一覧に出たことを確認する（`docs/dbrestore/README.md`）
 - スキーマ変更を含むプランには「変更内容・追加のみかどうか・本番への適用手順・適用前後の確認クエリ」を必ず書く
 
 ## DBが守るもの／アプリが守るもの
@@ -62,6 +63,4 @@ paths:
   - 本番だけにある：使っていないテーブル `Schedule`・`ScheduleResponse`、使っていない列 `EventParticipant.part`・`comment`、検索用の索引、いくつかの列の既定値
   - 本番のほうが厳しい：`Post.content` と `User.email` が NOT NULL（コードから NULL を書くと、本番だけで失敗する）
   - 本番のほうが緩い：`PostParticipant.status` が NULL を許す
-- 自動バックアップ（`backup-database.yml`）は手動で無効にされており、動いていない。リポジトリが公開なので、
-  再開する前に、成果物の置き場所と暗号化（`BACKUP_ENCRYPTION_KEY`）を人が確かめる
 - CI は `prisma db push` で DB を作っており、マイグレーションファイルを検証していない

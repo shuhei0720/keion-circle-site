@@ -27,4 +27,15 @@ test.describe('配色の切り替え', () => {
     await expect(html).not.toHaveAttribute('data-theme', /.*/)
     await expect(page.getByRole('button', { name: '紫の配色にする' })).toBeVisible()
   })
+
+  test('React が画面を作り直して配色の印が外れても、描かれる前に付け直す', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('bold-theme', 'purple')
+      // 画面の準備ができる直前に、作り直しと同じ状態（<html> から印が外れた状態）にする
+      document.addEventListener('DOMContentLoaded', () => delete document.documentElement.dataset.theme)
+    })
+    await page.goto('/auth/signin')
+    await expect(page.getByRole('button', { name: '明るい配色にする' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'purple')
+  })
 })

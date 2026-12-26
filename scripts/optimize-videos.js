@@ -4,7 +4,7 @@
 //   node scripts/optimize-videos.js                      対象の一覧を出すだけ（何も変更しない）
 //   node scripts/optimize-videos.js --apply              変換して保存し、再生用として登録する
 //   node scripts/optimize-videos.js --apply --limit 3    3本だけ処理する
-//   node scripts/optimize-videos.js --env .env.production.local   読み込む環境変数ファイルを変える
+//   node scripts/optimize-videos.js --env .env.production-tools   読み込む環境変数ファイルを変える
 //
 // 安全のための決まり:
 // - 元の動画は消さない・上書きしない。変換したものを別の名前で保存し、VideoAsset.playUrl に登録する

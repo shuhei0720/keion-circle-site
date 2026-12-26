@@ -24,7 +24,7 @@ export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: 
           <Link href={`/users/${user.id}`}>{name}</Link>
         </strong>
         {isSelf && <span className="meta">（あなた）</span>}
-        {!user.emailVerified && <span className="tag" style={{ marginLeft: 8 }}>［メール未確認］</span>}
+        {!user.emailVerified && <span className="tag" style={{ marginLeft: 8 }}>メール未確認</span>}
       </div>
       <div className="meta" style={{ wordBreak: 'break-all' }}>
         {user.email ?? 'メールアドレスなし'}

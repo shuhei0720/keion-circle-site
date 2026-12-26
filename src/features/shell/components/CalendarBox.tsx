@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { WEEKDAYS } from '@/lib/wallclock'
 import { buildCalendarWeeks, shiftMonth } from '../shell.logic'
 
 type Props = {
@@ -9,8 +10,6 @@ type Props = {
   /** 今日（`2027-01-11` 形式） */
   today: string
 }
-
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
 
 /** サイドバーの月間カレンダー。予定のある日はリンクになる */
 export function CalendarBox({ month, links, today }: Props) {
@@ -43,8 +42,8 @@ export function CalendarBox({ month, links, today }: Props) {
               const href = links.get(cell.key)
               const className = [cell.key === today ? 'today' : '', di === 0 ? 'sun' : di === 6 ? 'sat' : ''].filter(Boolean).join(' ')
               return (
-                <td key={di} className={className || undefined}>
-                  {href ? <Link href={href}>{cell.day}</Link> : cell.day}
+                <td key={di} className={className || undefined} aria-current={cell.key === today ? 'date' : undefined}>
+                  {href ? <Link href={href}>{cell.day}</Link> : <span>{cell.day}</span>}
                 </td>
               )
             })}

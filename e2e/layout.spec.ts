@@ -13,7 +13,7 @@ test.describe('スマホの幅での表示', () => {
   test('どの画面も、横にはみ出さない', async ({ page }) => {
     // いちばん多くの操作が出る、サイト管理者で確かめる
     await loginAsSiteAdmin(page)
-    const paths = ['/', '/schedule', '/schedule?view=month', '/polls', '/polls/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/profile', '/assistant', '/terms', '/privacy']
+    const paths = ['/', '/schedule', '/schedule?view=month', '/polls', '/polls/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/backup', '/profile', '/assistant', '/terms', '/privacy']
     for (const path of paths) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
@@ -31,6 +31,24 @@ test.describe('スマホの幅での表示', () => {
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, href!)
     }
+  })
+
+  test('いちばん幅の狭いスマホでも、よく見る画面は横にはみ出さない', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await loginAsSiteAdmin(page)
+    for (const path of ['/', '/schedule', '/posts', '/polls']) {
+      await page.goto(path)
+      await expect(page.locator('h1').first()).toBeVisible()
+      await expectNoSideScroll(page, path)
+    }
+  })
+
+  test('題名の帯の写真は、ログインしている人にだけ出る', async ({ page }) => {
+    await page.goto('/auth/signin')
+    await expect(page.locator('.site-header')).toBeVisible()
+    await expect(page.locator('.header-photo')).toHaveCount(0)
+    await loginAsSiteAdmin(page)
+    await expect(page.locator('.header-photo img')).toBeVisible()
   })
 
   test('ログイン前の画面も、横にはみ出さない', async ({ page }) => {

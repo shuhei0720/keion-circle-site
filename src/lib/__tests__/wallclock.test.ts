@@ -1,13 +1,13 @@
 import {
   addDays,
   dayKey,
+  daysUntil,
   formatInstant,
   formatWallClock,
   happenedWithinDays,
   hasPassed,
   instantToWallClock,
   isPastDay,
-  isToday,
   monthKey,
   parseWallClock,
   startOfDay,
@@ -97,19 +97,19 @@ describe('今日・過去の判定（日本時刻の日付で切り替わる）'
 
   it('日本時刻で当日の 23:59 は「今日」で、まだ過去の日ではない', () => {
     const now = new Date('2026-12-23T14:59:00.000Z') // JST 12/23 23:59
-    expect(isToday(schedule, now)).toBe(true)
+    expect(daysUntil(schedule, now)).toBe(0)
     expect(isPastDay(schedule, now)).toBe(false)
   })
 
   it('日本時刻で翌日の 0:00 になったら過去の日', () => {
     const now = new Date('2026-12-23T15:00:00.000Z') // JST 12/24 0:00
-    expect(isToday(schedule, now)).toBe(false)
+    expect(daysUntil(schedule, now)).not.toBe(0)
     expect(isPastDay(schedule, now)).toBe(true)
   })
 
   it('前日はまだ今日でも過去でもない', () => {
     const now = new Date('2026-12-22T14:59:00.000Z') // JST 12/22 23:59
-    expect(isToday(schedule, now)).toBe(false)
+    expect(daysUntil(schedule, now)).not.toBe(0)
     expect(isPastDay(schedule, now)).toBe(false)
   })
 
@@ -124,4 +124,16 @@ describe('今日・過去の判定（日本時刻の日付で切り替わる）'
     expect(happenedWithinDays(schedule, new Date(now.getTime() + 1000), 60)).toBe(false)
     expect(happenedWithinDays(schedule, now, 59)).toBe(false)
   })
+})
+
+describe('daysUntil', () => {
+  // 日本時刻 2026-12-25 23:30（UTC では 14:30）
+  const now = new Date('2026-12-25T14:30:00Z')
+  it.each([
+    ['2026-12-25T00:00', 0],
+    ['2026-12-26T00:00', 1],
+    ['2026-12-28T23:59', 3],
+    ['2027-01-01T10:00', 7],
+    ['2026-12-24T23:59', -1],
+  ])('時刻ではなく、日付の差で数える: %s', (value, days) => expect(daysUntil(parseWallClock(value)!, now)).toBe(days))
 })

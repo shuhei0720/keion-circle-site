@@ -1,0 +1,39 @@
+'use client'
+
+import { useOptimistic } from 'react'
+import { useFormStatus } from 'react-dom'
+import { keepPageOnFailure } from '@/components/keepPageOnFailure'
+import { setLikeAction } from '../posts.actions'
+
+type Props = { postId: string; liked: boolean; count: number }
+
+function Button({ liked, count }: Omit<Props, 'postId'>) {
+  const { pending } = useFormStatus()
+  return (
+    <button type="submit" className={liked ? 'btn like on' : 'btn like'} aria-pressed={liked} aria-disabled={pending} onClick={(event) => pending && event.preventDefault()}>
+      {/* ギターのピックの形 */}
+      <svg className="pick" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true">
+        <path d="M10 18.2C6.6 15.6 2 9.6 2 5.6 2 2.9 5.6 1.8 10 1.8s8 1.1 8 3.8c0 4-4.6 10-8 12.6Z" />
+      </svg>
+      {liked ? 'いいね済み' : 'いいね！'} ({count})
+    </button>
+  )
+}
+
+/**
+ * いいね。押した瞬間に変わり、保存に失敗したら元に戻る。
+ * フォームの送信にしておくと、画面の準備が終わる前に押した分も、React が覚えておいて送ってくれる（onClick だけだと消える）
+ */
+export function LikeButton({ postId, liked, count }: Props) {
+  const [shown, setShown] = useOptimistic({ liked, count })
+  async function toggle() {
+    const next = !shown.liked
+    setShown({ liked: next, count: count + (next ? 1 : -1) })
+    await keepPageOnFailure(() => setLikeAction(postId, next))
+  }
+  return (
+    <form action={toggle}>
+      <Button {...shown} />
+    </form>
+  )
+}

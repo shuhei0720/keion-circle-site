@@ -91,3 +91,15 @@ export function excerpt(content: string | null | undefined, max = 110): string {
   const chars = [...(text || facts.join(' ・ '))]
   return chars.length > max ? `${chars.slice(0, max).join('')}…` : chars.join('')
 }
+
+/** 一覧に並べる写真・動画の数。これより多い分は、最後の1枚に「+N」と重ねる */
+export const ALBUM_TILES = 5
+
+export type AlbumTile = { kind: 'photo' | 'video'; url: string }
+
+/** 一覧に出す写真と動画を選ぶ（写真が先、動画の静止画が後） */
+export function albumTiles(images: string[], posterUrls: string[]): { tiles: AlbumTile[]; rest: number } {
+  const all: AlbumTile[] = [...images.map((url) => ({ kind: 'photo' as const, url })), ...posterUrls.map((url) => ({ kind: 'video' as const, url }))]
+  const tiles = all.slice(0, ALBUM_TILES)
+  return { tiles, rest: all.length - tiles.length }
+}

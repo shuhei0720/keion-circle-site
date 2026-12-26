@@ -1,5 +1,5 @@
 // 予定の判定・集計・変換（純粋関数）。
-import { formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { daysUntil, formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
 import {
   ATTENDANCE_STATUSES,
@@ -14,6 +14,13 @@ import {
 export const KIND_LABEL: Record<ScheduleKind, string> = { activity: '活動', event: 'イベント' }
 export const STATUS_LABEL: Record<AttendanceStatus, string> = { yes: '参加', maybe: '未定', no: '不参加' }
 export const STATUS_MARK: Record<AttendanceStatus, string> = { yes: '○', maybe: '△', no: '×' }
+
+/** 近い予定に付ける目印。1週間より先と、過ぎた予定には付けない */
+export function soonLabel(date: Date, now: Date): string | null {
+  const days = daysUntil(date, now)
+  if (days < 0 || days > 7) return null
+  return days === 0 ? '今日' : days === 1 ? '明日' : `あと${days}日`
+}
 
 /** 課題曲のパートに使う楽器（保存する値と表示名） */
 export const INSTRUMENTS: Record<string, string> = {

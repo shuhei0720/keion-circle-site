@@ -13,10 +13,13 @@ export const metadata: Metadata = { title: '日程調整' }
 function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
   return (
     <li>
-      <div>
-        <span className="tag">{POLL_STATUS_LABEL[poll.status]}</span> <Link href={`/polls/${poll.id}`}>{poll.title}</Link>
-        {poll.status === 'open' && !poll.answeredByViewer && <strong>　← まだ答えていません</strong>}
-      </div>
+      <p>
+        <span className="tag">{POLL_STATUS_LABEL[poll.status]}</span>
+        {poll.status === 'open' && !poll.answeredByViewer && <span className="tag soon">まだ答えていません</span>}
+      </p>
+      <p className="row-title">
+        <Link href={`/polls/${poll.id}`}>{poll.title}</Link>
+      </p>
       <div className="meta">
         候補 {poll.optionCount}件
         <span className="sep">|</span>
@@ -62,10 +65,11 @@ export default async function PollsPage() {
   return (
     <>
       <h1 className="page-title">日程調整</h1>
-      <p className="note-plain">
-        みんなの都合を ○ △ × で集めて、日程を決めます。決まった日程は、そのまま予定になります。
-        <br />
-        <Link href="/polls/new">日程調整を作る</Link>
+      <p>みんなの都合を ○ △ × で集めて、日程を決めます。決まった日程は、そのまま予定になります。</p>
+      <p className="button-row page-actions">
+        <Link href="/polls/new" className="btn btn-primary">
+          日程調整を作る
+        </Link>
       </p>
 
       <h2 className="section-title">回答を受け付けているもの</h2>

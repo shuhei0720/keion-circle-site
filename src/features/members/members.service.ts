@@ -13,6 +13,7 @@ import {
   findMemberProfile,
   findMemberProfiles,
   findNotificationRecipients,
+  findSiteAdminRecipients,
   findOwnProfile,
   findUserRole,
   updateAvatarUrl,
@@ -48,6 +49,11 @@ export async function getOwnProfile(actor: Actor) {
 /** お知らせメールの宛先。操作した本人は除く */
 export function listNotificationRecipients(excludeUserId?: string) {
   return findNotificationRecipients(excludeUserId)
+}
+
+/** サイト管理者への、運用の知らせの宛先（サーバーの中だけで使う） */
+export function listSiteAdminRecipients() {
+  return findSiteAdminRecipients()
 }
 
 export async function listUsersForAdmin(actor: Actor): Promise<MemberAdminRow[]> {

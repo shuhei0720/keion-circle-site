@@ -46,7 +46,7 @@ src/
   4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
 - 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
 - `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`）、
-  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索、返事を少しずつ流す AI アシスタント（`/api/assistant`）。画面の更新のために `route.ts` を増やさない
+  カレンダー用ファイル（`/api/schedule/ics`）、YouTube 検索、返事を少しずつ流す AI アシスタント（`/api/assistant`）、定時実行（`/api/cron/*`。`src/lib/cron.ts` で合い言葉を確かめる）。画面の更新のために `route.ts` を増やさない
 - メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
 - barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する
 - `new PrismaClient()` を書いてよいのは `src/lib/prisma.ts` だけ
@@ -80,7 +80,7 @@ src/
   「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
 - 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
 - `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
-- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `isToday` / `hasPassed` /
+- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `daysUntil` / `hasPassed` /
   `happenedWithinDays` に任せる（中で日本時刻へ直す）。呼び出し側で `instantToWallClock(new Date())` を渡さない
   （二重に9時間進み、15時以降に当日の予定が「終わった」扱いになる）
 
@@ -99,10 +99,16 @@ src/
 - 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
   もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
   （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
-- 光る演出・ぼかし・グラデーションの文字・動きの演出・装飾アイコンを足さない
+- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
+- 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
+  - CSS の動きは `src/app/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く
+  - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
+  - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう
+  - 押した結果は、保存を待たずに `useOptimistic` で先に見せる（出欠・いいね）。失敗したら自動で元に戻る。
+    `<form action>` で送ること（`onClick` だけだと、画面の準備が終わる前に押した分が消える）
 - 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
   （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
-- スタイルは `src/app/globals.css`（「AIに頼む」の画面だけは `src/app/assistant.css`）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
+- スタイルは `src/app/globals.css`（場面ごとに `schedule.css`・`photos.css`・`motion.css`・`assistant.css` に分けてある）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
 ## 副作用の分離（Functional Core / Imperative Shell）

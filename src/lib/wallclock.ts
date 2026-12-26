@@ -11,13 +11,13 @@
  * 作成日時（createdAt など）は本来の時刻で保存されている。表示するときは `instantToWallClock` で変換してから整形する。
  *
  * 現在時刻の決まり: 関数に渡す `now` は、どこでも「本来の時刻」（`new Date()`）にする。
- * 予定の日時との比較は、このファイルの isPastDay / isToday / hasPassed / happenedWithinDays で行う（中で日本時刻に直す）。
+ * 予定の日時との比較は、このファイルの isPastDay / daysUntil / hasPassed / happenedWithinDays で行う（中で日本時刻に直す）。
  * 呼び出し側で `instantToWallClock(new Date())` を作って渡すと、二重に 9 時間進んでしまう。
  */
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
-const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
+export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
 export type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'time'
 
@@ -106,9 +106,9 @@ export function isPastDay(date: Date, now: Date): boolean {
   return dayKey(date) < dayKey(instantToWallClock(now))
 }
 
-/** 予定の日が今日か */
-export function isToday(date: Date, now: Date): boolean {
-  return dayKey(date) === dayKey(instantToWallClock(now))
+/** 今日から数えて何日後の予定か（日付単位。当日は 0、過ぎていれば負の数） */
+export function daysUntil(date: Date, now: Date): number {
+  return Math.round((startOfDay(date).getTime() - startOfDay(instantToWallClock(now)).getTime()) / DAY_MS)
 }
 
 /**

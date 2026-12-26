@@ -60,6 +60,11 @@ export async function Sidebar({ user }: { user: Actor | null }) {
                 <Link href="/users/manage">メンバーの管理</Link>
               </li>
             )}
+            {isSiteAdminRole(user.role) && (
+              <li>
+                <Link href="/backup">バックアップ</Link>
+              </li>
+            )}
             {isSiteAdminRole(user.role) && !isAiConfigured() && (
               <li>
                 <Link href="/assistant">AIに頼む機能を使えるようにする</Link>

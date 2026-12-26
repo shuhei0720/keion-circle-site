@@ -140,9 +140,22 @@ const listParts = (dir) =>
         .map((n) => ({ n, size: fs.statSync(path.join(dir, String(n))).size, etag: fs.readFileSync(path.join(dir, `${n}.etag`), 'utf8') }))
     : []
 
+/** バケットの中の一覧（ListObjectsV2）。代役なので、1回で全部返す */
+function listObjects(res, bucket, prefix) {
+  const root = resolveInside('r2', bucket)
+  const files = fs.existsSync(root) ? fs.readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()) : []
+  const contents = files
+    .map((entry) => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'))
+    .filter((key) => key.startsWith(prefix))
+    .sort()
+    .map((key) => `<Contents><Key>${esc(key)}</Key><Size>${fs.statSync(path.join(root, key)).size}</Size></Contents>`)
+  return xml(res, 200, `<ListBucketResult><Name>${esc(bucket)}</Name><Prefix>${esc(prefix)}</Prefix><KeyCount>${contents.length}</KeyCount><IsTruncated>false</IsTruncated>${contents.join('')}</ListBucketResult>`)
+}
+
 async function handleS3(req, res, rest, query) {
   const [bucket, ...keyParts] = rest
   const key = keyParts.join('/')
+  if (bucket && !key && req.method === 'GET' && query.get('list-type') === '2') return listObjects(res, bucket, query.get('prefix') ?? '')
   if (!bucket || !key) return s3Error(res, 400, 'InvalidRequest', 'bucket and key are required')
   const object = resolveInside('r2', bucket, key)
   const uploadId = query.get('uploadId')

@@ -30,10 +30,13 @@ export default async function PostsPage({ searchParams }: Props) {
       <h1 className="page-title">活動報告{month ? `（${monthLabel(month)}）` : ''}</h1>
 
       {user && isAdminRole(user.role) && (
-        <p className="note-plain">
-          <Link href="/posts/new">活動報告を書く</Link>
-          <span className="sep">|</span>
-          <Link href="/posts/drafts">下書きの一覧</Link>
+        <p className="button-row page-actions">
+          <Link href="/posts/new" className="btn btn-primary">
+            活動報告を書く
+          </Link>
+          <Link href="/posts/drafts" className="btn">
+            下書きの一覧
+          </Link>
         </p>
       )}
       {month && (
@@ -45,7 +48,7 @@ export default async function PostsPage({ searchParams }: Props) {
       {result.items.length === 0 ? (
         <p>活動報告はまだありません。</p>
       ) : (
-        result.items.map((post) => <PostEntry key={post.id} post={post} />)
+        result.items.map((post, index) => <PostEntry key={post.id} post={post} eager={index === 0} />)
       )}
 
       {result.pages > 1 && (

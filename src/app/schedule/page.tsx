@@ -24,16 +24,20 @@ export default async function SchedulePage({ searchParams }: Props) {
 
   // 日程調整は、メンバーならだれでも始められる。予定を直接登録できるのは管理者だけ
   const actionLinks = (
-    <p className="note-plain">
+    <p className="button-row page-actions">
+      <Link href="/polls/new" className="btn">
+        日程調整から決める
+      </Link>
       {admin && (
         <>
-          <Link href="/activity-schedules/new">活動の予定を登録する</Link>
-          <span className="sep">|</span>
-          <Link href="/events/new">イベントを登録する</Link>
-          <span className="sep">|</span>
+          <Link href="/activity-schedules/new" className="btn">
+            活動の予定を登録する
+          </Link>
+          <Link href="/events/new" className="btn">
+            イベントを登録する
+          </Link>
         </>
       )}
-      <Link href="/polls/new">日程調整から決める</Link>
     </p>
   )
 
@@ -58,7 +62,7 @@ export default async function SchedulePage({ searchParams }: Props) {
         ) : (
           <ul className="line-list">
             {items.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={!isPastDay(item.date!, now)} showReportLink={admin && isAwaitingReport(item, now)} />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={!isPastDay(item.date!, now)} showReportLink={admin && isAwaitingReport(item, now)} />
             ))}
           </ul>
         )}
@@ -89,7 +93,7 @@ export default async function SchedulePage({ searchParams }: Props) {
       ) : (
         <ul className="line-list">
           {upcoming.map((item) => (
-            <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable />
+            <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
           ))}
         </ul>
       )}
@@ -100,7 +104,7 @@ export default async function SchedulePage({ searchParams }: Props) {
           <p className="meta">終わった予定の活動報告です。出欠と内容から下書きを用意してあるので、写真を足して公開するだけです。</p>
           <ul className="line-list">
             {awaiting.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={false} showReportLink />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />
             ))}
           </ul>
         </>
@@ -113,7 +117,7 @@ export default async function SchedulePage({ searchParams }: Props) {
         <>
           <ul className="line-list">
             {shownPast.map((item) => (
-              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} answerable={false} />
+              <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} />
             ))}
           </ul>
           {!showAllPast && past.length > PAST_LIMIT && (

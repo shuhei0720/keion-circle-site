@@ -1,8 +1,16 @@
 import type { Metadata, Viewport } from 'next'
+import localFont from 'next/font/local'
 import './globals.css'
 import './assistant.css'
+import './photos.css'
+import './schedule.css'
+import './motion.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
 import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
+
+// 題名と日付の数字に使う、太い看板のような書体。使う文字（BOLD 軽音・数字・年月日と曜日）だけを入れてあるので軽い。
+// 文字を増やすときは、同じ書体（Dela Gothic One。ライセンスは fonts/OFL.txt）から作り直す
+const display = localFont({ src: './fonts/dela-gothic-one-subset.woff2', variable: '--font-display', display: 'swap' })
 
 export const metadata: Metadata = {
   title: { default: 'BOLD 軽音 メンバーサイト', template: '%s - BOLD 軽音' },
@@ -25,7 +33,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     // data-theme はブラウザ側（下のスクリプト）が付けるので、サーバーが描いた内容との違いを警告させない
-    <html lang="ja" suppressHydrationWarning>
+    <html lang="ja" className={display.variable} suppressHydrationWarning>
       <head>
         {/* 覚えている配色を、ページを描く前に反映する */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
