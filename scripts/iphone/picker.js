@@ -4,8 +4,10 @@ import { wait } from './driver.js'
 
 const button = (condition) => `type == 'XCUIElementTypeButton' AND ${condition}`
 const LIBRARY = button("label IN {'Photo Library', '写真ライブラリ'}")
-const CLOSE = button("name == 'Cancel'")
-const ADD = button("name == 'Add' AND enabled == true")
+// 1枚だけ選ぶ欄では、押した写真が大きく出て、その画面の「✓」で決まる（ReviewScreen）
+const REVIEW = button("name ENDSWITH 'ReviewScreenDone'")
+const CLOSE = button("(name == 'Cancel' OR name ENDSWITH 'ReviewScreenCancel')")
+const ADD = button("((name == 'Add' AND enabled == true) OR name ENDSWITH 'ReviewScreenDone')")
 const COLLECTIONS = button("name == 'Collections' AND value == '1'")
 const ALL_PHOTOS = button("name == 'Photos'")
 /** 下に出る「2 Photos」のような数 */
@@ -71,8 +73,7 @@ async function openPicker(phone, css) {
 export async function pickFromLibrary(phone, css, { name, kinds = ['Photo'], count = 1, single = false }) {
   await openPicker(phone, css)
   for (let i = 0; i < count; i++) {
-    // 1枚の欄では、選んだとたんに閉じる
-    const isPicked = async () => (await pickedCount(phone)) === i + 1 || (single && !(await isShown(phone, CLOSE)))
+    const isPicked = async () => (single ? await isShown(phone, REVIEW) : (await pickedCount(phone)) === i + 1)
     let done = false
     for (const touch of [...TOUCHES]) {
       const list = await phone.find(items(kinds), { timeout: 30_000 })
