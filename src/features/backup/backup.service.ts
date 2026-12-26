@@ -1,4 +1,5 @@
 // 自動バックアップの手順。定時実行と、サイト管理者の「いますぐ保存」の両方から使う。
+import { randomBytes } from 'node:crypto'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { assertSiteAdmin } from '@/lib/authorize'
@@ -7,7 +8,7 @@ import { log } from '@/lib/logging/logger'
 import { sendNotice } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
 import { listSiteAdminRecipients } from '@/features/members/members.service'
-import { BACKUP_PREFIX, backupKey, buildBackupDocument, expiredBackups, isBackupStale, parseBackupKey, sortNewestFirst } from './backup.logic'
+import { autoBackupState, BACKUP_PREFIX, backupKey, buildBackupDocument, expiredBackups, parseBackupKey, sortNewestFirst } from './backup.logic'
 import { dumpTables } from './backup.repository'
 import type { BackupEntry, BackupKind } from './backup.types'
 
@@ -33,13 +34,13 @@ async function removeExpired(now: Date): Promise<void> {
   }
 }
 
-async function takeBackup(kind: BackupKind, now: Date): Promise<BackupEntry> {
+async function takeBackup(kind: BackupKind, now: Date, userId?: string): Promise<BackupEntry> {
   const startedAt = Date.now()
   const tables = await dumpTables()
   const body = await compress(buildBackupDocument(tables, now))
-  const key = backupKey(now, kind)
+  const key = backupKey(now, kind, randomBytes(8).toString('hex'))
   await putBackup(key, body)
-  log.info('backup.take', { kind, tables: tables.length, rows: tables.reduce((sum, table) => sum + table.count, 0), bytes: body.length, ms: Date.now() - startedAt })
+  log.info('backup.take', { kind, userId, tables: tables.length, rows: tables.reduce((sum, table) => sum + table.count, 0), bytes: body.length, ms: Date.now() - startedAt })
   await removeExpired(now)
   return { key, kind, takenAt: now, size: body.length }
 }
@@ -72,11 +73,11 @@ async function notifyFailure(): Promise<void> {
 /** サイト管理者の「いますぐ保存」 */
 export async function takeBackupNow(actor: Actor, now: Date): Promise<BackupEntry> {
   assertSiteAdmin(actor)
-  return takeBackup('manual', now)
+  return takeBackup('manual', now, actor.id)
 }
 
-export async function getBackupOverview(actor: Actor, now: Date): Promise<{ entries: BackupEntry[]; stale: boolean }> {
+export async function getBackupOverview(actor: Actor, now: Date): Promise<{ entries: BackupEntry[]; auto: ReturnType<typeof autoBackupState> }> {
   assertSiteAdmin(actor)
   const entries = await listEntries()
-  return { entries, stale: isBackupStale(entries[0], now) }
+  return { entries, auto: autoBackupState(entries, now) }
 }

@@ -80,7 +80,7 @@ src/
   「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
 - 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
 - `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
-- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `isToday` / `hasPassed` /
+- 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `daysUntil` / `hasPassed` /
   `happenedWithinDays` に任せる（中で日本時刻へ直す）。呼び出し側で `instantToWallClock(new Date())` を渡さない
   （二重に9時間進み、15時以降に当日の予定が「終わった」扱いになる）
 
@@ -102,7 +102,8 @@ src/
 - 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
   - CSS の動きは `src/app/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く
-  - JavaScript で動かすものは `motionAllowed()`（`src/features/shell/navigation.client.ts`）か `transitionView()`（`src/lib/view-transition.ts`）を通す
+  - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
+  - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう
   - 押した結果は、保存を待たずに `useOptimistic` で先に見せる（出欠・いいね）。失敗したら自動で元に戻る。
     `<form action>` で送ること（`onClick` だけだと、画面の準備が終わる前に押した分が消える）
 - 色は `src/app/globals.css` の先頭の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない

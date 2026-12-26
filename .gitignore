@@ -68,5 +68,11 @@ dev.db-journal
 .claude/settings.local.json
 /docs/pr/
 
+# ダウンロードしたバックアップ（メンバーのメールアドレスとパスワードのハッシュが入っている）
+/db/
+*.json.gz
+*.sql.gz
+*.enc.gz
+
 # ローカルのストレージ代役の保存先
 /.dev-storage/

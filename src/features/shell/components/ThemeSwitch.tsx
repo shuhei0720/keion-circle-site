@@ -72,7 +72,7 @@ export function ThemeSwitch() {
   }
 
   return (
-    <button type="button" className="linklike" onClick={(event) => choose(theme === 'purple' ? 'light' : 'purple', event.currentTarget.getBoundingClientRect())}>
+    <button type="button" className="linklike" onClick={(event) => !document.documentElement.dataset.transition && choose(theme === 'purple' ? 'light' : 'purple', event.currentTarget.getBoundingClientRect())}>
       {theme === 'purple' ? '明るい配色にする' : '紫の配色にする'}
     </button>
   )

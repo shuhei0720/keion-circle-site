@@ -36,26 +36,29 @@ export default async function BackupPage() {
     return (
       <>
         <h1 className="page-title">バックアップ</h1>
-        <p className="note-error" role="alert">
+        <p className="note-error">
           {overview}
         </p>
       </>
     )
   }
 
-  const { entries, stale } = overview
+  const { entries, auto } = overview
+  const latestAuto = entries.find((entry) => entry.kind === 'auto')
   return (
     <>
       <h1 className="page-title">バックアップ</h1>
       {entries.length === 0 ? (
         <p className="note">まだ1つも保存していません。「いますぐ保存」を押して、保存できるか確かめてください。</p>
-      ) : stale ? (
-        <p className="note-error" role="alert">
-          自動バックアップが止まっています。最後に保存したのは {formatInstant(entries[0].takenAt)} です。「いますぐ保存」を押すと、理由が分かることがあります。
+      ) : auto === 'stopped' ? (
+        <p className="note-error">
+          自動バックアップが止まっています。{latestAuto ? `最後に自動で保存したのは ${formatInstant(latestAuto.takenAt)} です。` : 'まだ1回も自動で保存できていません。'}
+          「いますぐ保存」を押すと、理由が分かることがあります。保存できるのに自動だけが動かないときは、Vercel の環境変数 CRON_SECRET を確かめてください。
         </p>
       ) : (
         <p>
           最後に保存したのは <strong>{formatInstant(entries[0].takenAt)}</strong> です。
+          {auto === 'waiting' && '自動の保存は、次の朝4時台から始まります。'}
         </p>
       )}
       <p className="meta" style={{ margin: '8px 0 16px' }}>

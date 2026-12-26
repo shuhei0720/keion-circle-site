@@ -33,8 +33,3 @@ export function subscribeWaiting(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
-
-/** 動きを出してよいか（端末の「動きを減らす」設定を尊重する） */
-export function motionAllowed(): boolean {
-  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}

@@ -221,17 +221,18 @@ Supabase は、データベースのテーブルを「公開 API」としても�
 **パソコンから一括で行う方法**（ブラウザでうまくいかない動画があるとき）: 次のスクリプトを使う。
 
 必要なもの: Node.js、`ffmpeg`、`ffprobe`、本番の接続情報を書いた環境変数ファイル（`DATABASE_URL`・`R2_*`・`NEXT_PUBLIC_R2_PUBLIC_URL`）。
+名前は `.env.production-tools` のように、Next.js が自動で読まないものにする（`.env.production.local` だと、手元で動かしたサイトが本番につながる）。
 このファイルは作業が終わったら消す（本番の接続情報を手元に置いたままにしない）。
 
 ```bash
 # 1. まず一覧を見る（何も変更しない）
-node scripts/optimize-videos.js --env .env.production.local
+node scripts/optimize-videos.js --env .env.production-tools
 
 # 2. 1本だけ試す。--confirm-host には、1 の出力に出た「データベース:」のホスト名を書く
-node scripts/optimize-videos.js --env .env.production.local --apply --limit 1 --confirm-host=<ホスト名>
+node scripts/optimize-videos.js --env .env.production-tools --apply --limit 1 --confirm-host=<ホスト名>
 
 # 3. サイトでその動画を再生して確かめてから、残りを実行する
-node scripts/optimize-videos.js --env .env.production.local --apply --confirm-host=<ホスト名>
+node scripts/optimize-videos.js --env .env.production-tools --apply --confirm-host=<ホスト名>
 ```
 
 - 途中で止めても、もう一度実行すれば続きから進む（変換済みはスキップする）

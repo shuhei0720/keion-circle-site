@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { currentWaiting, motionAllowed, subscribeWaiting } from '../navigation.client'
+import { motionAllowed } from '@/lib/view-transition'
+import { currentWaiting, subscribeWaiting } from '../navigation.client'
 import { ringTime, stringPath, type Pluck, type StringTone } from '../string.logic'
 
 type Props = {

@@ -259,6 +259,12 @@
     background: rgb(255 255 255 / 26%);
   }
 
+  .viewer-prev[aria-disabled="true"],
+  .viewer-next[aria-disabled="true"] {
+    opacity: 0.3;
+    cursor: default;
+  }
+
   .viewer-prev {
     left: 12px;
   }
@@ -267,9 +273,15 @@
     right: 12px;
   }
 
-  .viewer :focus-visible {
+  .viewer :is(a, button):focus-visible {
     outline: 2px solid #ffffff;
     outline-offset: -4px;
+  }
+
+  /* 枠そのものは、矢印キーを受け取るために選ばれているだけなので、囲みを出さない */
+  .viewer,
+  .viewer-track {
+    outline: none;
   }
 
   /* 指で送れる端末では、矢印のボタンを出さない（写真に重なって邪魔になる） */

@@ -2,6 +2,7 @@
 
 import { useOptimistic } from 'react'
 import { useFormStatus } from 'react-dom'
+import { keepPageOnFailure } from '@/components/keepPageOnFailure'
 import { STATUS_LABEL, STATUS_MARK } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type AttendanceStatus } from '../schedule.types'
 
@@ -32,7 +33,7 @@ export function AttendanceButtons({ action, current, label }: Props) {
   async function answer(formData: FormData) {
     const chosen = ATTENDANCE_STATUSES.find((status) => status === formData.get('status'))
     if (chosen) setShown(chosen)
-    await action(formData)
+    await keepPageOnFailure(() => action(formData))
   }
   return (
     <form action={answer} style={{ display: 'inline' }}>

@@ -18,14 +18,17 @@ const STALE_MS = 50 * 60 * 60 * 1000
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** 保存する名前（`db/2026-12-25T19-03-21Z-auto.json.gz`） */
-export function backupKey(takenAt: Date, kind: BackupKind): string {
-  return `${BACKUP_PREFIX}${takenAt.toISOString().slice(0, 19).replace(/:/g, '-')}Z-${kind}.json.gz`
+/**
+ * 保存する名前（`db/2026-12-25T19-03-21Z-auto-0123456789abcdef.json.gz`）。
+ * 最後の random（16進16桁）は、バケットを誤って公開にしても、名前を言い当てて取り出せないようにするため
+ */
+export function backupKey(takenAt: Date, kind: BackupKind, random: string): string {
+  return `${BACKUP_PREFIX}${takenAt.toISOString().slice(0, 19).replace(/:/g, '-')}Z-${kind}-${random}.json.gz`
 }
 
 /** 保存先にある名前から、いつの分かを読み取る。このサイトが作ったものでなければ null（消す対象にもしない） */
 export function parseBackupKey(key: string): Pick<BackupEntry, 'kind' | 'takenAt'> | null {
-  const match = /^db\/(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z-(auto|manual)\.json\.gz$/.exec(key)
+  const match = /^db\/(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})Z-(auto|manual)-[0-9a-f]{16}\.json\.gz$/.exec(key)
   if (!match) return null
   const [, day, hour, minute, second, kind] = match
   const takenAt = new Date(`${day}T${hour}:${minute}:${second}Z`)
@@ -53,9 +56,16 @@ export function expiredBackups(entries: BackupEntry[], now: Date): BackupEntry[]
   })
 }
 
-/** 毎日の保存が止まっているか */
-export function isBackupStale(latest: BackupEntry | undefined, now: Date): boolean {
-  return !latest || now.getTime() - latest.takenAt.getTime() > STALE_MS
+/**
+ * 毎日の自動の保存が動いているか。手動の分では判断しない（手動で保存できても、自動が止まっていることに気づけなくなる）。
+ * 'waiting' は、設定した直後で、まだ1回目の時刻が来ていないとみられるとき
+ */
+export function autoBackupState(entries: BackupEntry[], now: Date): 'running' | 'waiting' | 'stopped' {
+  const isRecent = (entry: BackupEntry | undefined) => entry !== undefined && now.getTime() - entry.takenAt.getTime() <= STALE_MS
+  const sorted = sortNewestFirst(entries)
+  const latestAuto = sorted.find((entry) => entry.kind === 'auto')
+  if (latestAuto) return isRecent(latestAuto) ? 'running' : 'stopped'
+  return entries.length === 0 || isRecent(sorted.at(-1)) ? 'waiting' : 'stopped'
 }
 
 /** テーブルの中身を1つのファイルの内容にまとめる。行の JSON は読み直さずに、そのままつなぐ */

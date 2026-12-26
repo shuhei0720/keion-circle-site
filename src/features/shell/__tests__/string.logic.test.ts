@@ -45,6 +45,8 @@ describe('移動中にするリンクの判定', () => {
   it('サイトの中の別のページなら、行き先を返す', () => {
     expect(navigationTarget(link('https://example.com/schedule'), plain, here)).toBe('/schedule')
     expect(navigationTarget(link('https://example.com/posts?month=2026-11'), plain, here)).toBe('/posts?month=2026-11')
+    // いまのページへのリンクは、着く前の移動をやめるときに押される。呼び出し側で見分ける
+    expect(navigationTarget(link('https://example.com/posts?month=2026-12'), plain, here)).toBe('/posts?month=2026-12')
   })
 
   it.each([
@@ -53,7 +55,6 @@ describe('移動中にするリンクの判定', () => {
     ['ダウンロード', link('https://example.com/schedule', { download: true })],
     ['ファイルを返す受け口', link('https://example.com/api/schedule/ics?id=1')],
     ['同じページの中への移動', link('https://example.com/posts?month=2026-12#comments')],
-    ['いまと同じページ', link('https://example.com/posts?month=2026-12')],
     ['メールのリンク', link('mailto:someone@example.com')],
   ])('%s では、移動中にしない', (_, target) => expect(navigationTarget(target, plain, here)).toBeNull())
 

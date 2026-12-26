@@ -2,7 +2,8 @@
 
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { finishWaiting, motionAllowed, startWaiting } from '../navigation.client'
+import { motionAllowed } from '@/lib/view-transition'
+import { finishWaiting, startWaiting } from '../navigation.client'
 import { navigationTarget } from '../string.logic'
 
 /** 一度に動かす数。多すぎると、読みはじめるまで待たされる */
@@ -26,7 +27,10 @@ export function PageMotion({ children }: { children: React.ReactNode }) {
     const onClick = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest('a') : null
       const href = link && navigationTarget(link, event, window.location.href)
-      if (href) startWaiting({ href, x: event.detail === 0 ? null : event.clientX })
+      if (!href) return
+      // いまのページのリンクを押したら、着く前の移動をやめたことになる
+      if (href === window.location.pathname + window.location.search) finishWaiting()
+      else startWaiting({ href, x: event.detail === 0 ? null : event.clientX })
     }
     document.addEventListener('click', onClick)
     return () => document.removeEventListener('click', onClick)

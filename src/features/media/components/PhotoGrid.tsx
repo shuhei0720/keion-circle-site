@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { transitionView } from '@/lib/view-transition'
 import { Photo } from './Photo'
-import { PhotoViewer, type OpenPhoto } from './PhotoViewer'
+import { PhotoViewer, pushViewerHistory, type OpenPhoto } from './PhotoViewer'
 
 /** 広げる元・戻す先の写真に、一時的に付ける名前。同じ名前どうしが、なめらかにつながる */
 const SHARED = 'photo'
@@ -12,18 +12,18 @@ const SHARED = 'photo'
  * 写真の一覧。押すと、その場で大きく開く。
  * リンクとしても働く（新しいタブで開く・長押しで保存する、という使い方を残すため）
  */
-export function PhotoGrid({ urls }: { urls: string[] }) {
+export function PhotoGrid({ urls: given }: { urls: string[] }) {
+  // 古い報告には、同じ写真が2回入っていることがある
+  const urls = useMemo(() => [...new Set(given)], [given])
   const [open, setOpen] = useState<OpenPhoto | null>(null)
   // 閉じたら、いま見ていた写真にキーボードの位置を戻す（拡大表示が消えるまでは、後ろの写真を選べない）
   const returnTo = useRef<HTMLElement | null>(null)
   useEffect(() => {
     if (!open) returnTo.current?.focus({ preventScroll: true })
   }, [open])
-  if (urls.length === 0) return null
-
-  const thumbnail = (index: number) => document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(urls[index])}"]`)
 
   function show(index: number, tile: HTMLElement) {
+    pushViewerHistory()
     tile.style.viewTransitionName = SHARED
     transitionView(() => {
       tile.style.viewTransitionName = ''
@@ -32,8 +32,8 @@ export function PhotoGrid({ urls }: { urls: string[] }) {
     })
   }
 
-  function close(index: number) {
-    const tile = thumbnail(index)
+  const close = useCallback((index: number) => {
+    const tile = document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(urls[index])}"]`)
     returnTo.current = tile
     // 送って別の写真を見ていたときは、その写真の場所まで動かしてから閉じる
     tile?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
@@ -46,8 +46,9 @@ export function PhotoGrid({ urls }: { urls: string[] }) {
     }
     if (transition) transition.finished.then(clear, clear)
     else clear()
-  }
+  }, [urls])
 
+  if (urls.length === 0) return null
   return (
     <>
       <div className="photo-grid">

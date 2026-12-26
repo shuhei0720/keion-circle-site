@@ -54,7 +54,7 @@ export function stringPath(width: number, y: number, plucks: Pluck[], now: numbe
 type LinkLike = { href: string; target: string; hasAttribute: (name: string) => boolean }
 type ClickLike = { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }
 
-/** 押したリンクで、サイトの中の別のページへ移るか。移るならその行き先を返す */
+/** 押したリンクで、サイトの中のどのページへ移るか。移動にならない押し方（新しいタブなど）や、同じページの中への移動なら null */
 export function navigationTarget(link: LinkLike, click: ClickLike, here: string): string | null {
   if (click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return null
   if ((link.target && link.target !== '_self') || link.hasAttribute('download')) return null
@@ -62,6 +62,6 @@ export function navigationTarget(link: LinkLike, click: ClickLike, here: string)
   const from = new URL(here)
   if (to.origin !== from.origin || to.pathname.startsWith('/api/')) return null
   // 同じページの中への移動（#comments など）は、読み込みが起きない
-  if (to.pathname === from.pathname && to.search === from.search) return null
+  if (to.hash && to.pathname === from.pathname && to.search === from.search) return null
   return to.pathname + to.search
 }

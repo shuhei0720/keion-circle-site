@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motionAllowed } from '@/lib/view-transition'
 import { Photo } from './Photo'
 
 export type OpenPhoto = {
@@ -19,11 +20,19 @@ type Props = {
   onClose: (index: number) => void
 }
 
-/** 写真を画面いっぱいに見る。指で左右に送れる。PC では左右の矢印キーと Esc も使える */
+/** 拡大表示を開くとき、履歴に1つ足す。スマホの「戻る」で、ページごと戻らずに写真だけを閉じるため */
+export function pushViewerHistory(): void {
+  window.history.pushState(null, '')
+}
+
+/** 写真を画面いっぱいに見る。指で左右に送れる。PC では左右の矢印キーと Esc も使える。端末の「戻る」でも閉じる */
 export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const track = useRef<HTMLDivElement>(null)
   const [index, setIndex] = useState(opened.index)
+  // 送っている途中の行き先。続けて押したら、画面の位置ではなく、ここから数える
+  const heading = useRef<number | null>(null)
+  const closing = useRef(false)
   // 枠を写真と同じ形にする（一覧の小さな写真から広がるとき、ずれて二重に見えないように）
   const [ratios, setRatios] = useState<Record<number, number>>(opened.ratio ? { [opened.index]: opened.ratio } : {})
 
@@ -43,10 +52,26 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
     }
   }, [])
 
-  function go(to: number) {
+  // 閉じるのは、履歴が戻ったとき。ボタンや Esc で閉じるときも、足した履歴を戻すことで閉じる
+  useEffect(() => {
+    const onPopState = () => onClose(index)
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [index, onClose])
+
+  function close() {
+    // 続けて押したときに、ページまで戻ってしまわないように1回だけにする
+    if (closing.current) return
+    closing.current = true
+    window.history.back()
+  }
+
+  function go(step: 1 | -1) {
     const element = track.current
+    const to = (heading.current ?? index) + step
     if (!element || to < 0 || to >= urls.length) return
-    element.scrollTo({ left: to * element.clientWidth, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    heading.current = to
+    element.scrollTo({ left: to * element.clientWidth, behavior: motionAllowed() ? 'smooth' : 'instant' })
   }
 
   return (
@@ -56,11 +81,11 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
       aria-label="写真"
       onCancel={(event) => {
         event.preventDefault()
-        onClose(index)
+        close()
       }}
       onKeyDown={(event) => {
-        if (event.key === 'ArrowRight') go(index + 1)
-        else if (event.key === 'ArrowLeft') go(index - 1)
+        if (event.key === 'ArrowRight') go(1)
+        else if (event.key === 'ArrowLeft') go(-1)
         else return
         event.preventDefault()
       }}
@@ -68,14 +93,19 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
       <div
         ref={track}
         className="viewer-track"
-        onScroll={(event) => setIndex(Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth)))}
+        onPointerDown={() => (heading.current = null)}
+        onScroll={(event) => {
+          const shown = Math.round(event.currentTarget.scrollLeft / Math.max(1, event.currentTarget.clientWidth))
+          if (shown === heading.current) heading.current = null
+          setIndex(shown)
+        }}
       >
         {urls.map((url, i) => (
           <div
             key={url}
             className="viewer-page"
             // 写真の外側を押したら閉じる
-            onClick={(event) => event.target === event.currentTarget && onClose(index)}
+            onClick={(event) => event.target === event.currentTarget && close()}
           >
             <div
               className="viewer-photo"
@@ -106,19 +136,20 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
         <a href={urls[index]} target="_blank" rel="noopener noreferrer">
           元の写真
         </a>
-        <button type="button" onClick={() => onClose(index)}>
+        <button type="button" onClick={close}>
           閉じる
         </button>
       </div>
-      {index > 0 && (
-        <button type="button" className="viewer-prev" aria-label="前の写真" onClick={() => go(index - 1)}>
-          ‹
-        </button>
-      )}
-      {index < urls.length - 1 && (
-        <button type="button" className="viewer-next" aria-label="次の写真" onClick={() => go(index + 1)}>
-          ›
-        </button>
+      {/* 端の写真でもボタンは消さない（消すと、押した人のキーボードの位置が失われ、矢印キーが効かなくなる） */}
+      {urls.length > 1 && (
+        <>
+          <button type="button" className="viewer-prev" aria-label="前の写真" aria-disabled={index === 0} onClick={() => go(-1)}>
+            ‹
+          </button>
+          <button type="button" className="viewer-next" aria-label="次の写真" aria-disabled={index === urls.length - 1} onClick={() => go(1)}>
+            ›
+          </button>
+        </>
       )}
     </dialog>
   )

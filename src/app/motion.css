@@ -60,17 +60,27 @@
       opacity 0.15s;
   }
 
+  /*
+   * 選んだ印といいねのピックは、選んだときだけ弾む。animation で書くと、選んであるものを表示しただけでも動くので、
+   * 「変わったとき」だけ動く transition で書く（linear() の途中の値で、行きすぎてから戻る）
+   */
   .slide .on .mark,
   .slide input:checked + label .mark {
-    animation: pop 0.36s cubic-bezier(0.3, 1.4, 0.5, 1);
-  }
-
-  .like.on .pick {
-    animation: pick 0.5s cubic-bezier(0.3, 1.4, 0.5, 1);
+    scale: 1.12;
+    transition: scale 0.36s linear(0, 3.6 40%, 0.6 75%, 1);
   }
 
   .like .pick {
     transition: fill 0.15s;
+  }
+
+  .like.on .pick {
+    rotate: -8deg;
+    scale: 1.1;
+    transition:
+      fill 0.15s,
+      rotate 0.5s linear(0, 2.8 30%, -1.6 60%, 1),
+      scale 0.5s linear(0, 3.4 30%, 0.8 65%, 1);
   }
 
   .sound-bars i {
@@ -89,7 +99,18 @@
     animation-delay: -0.75s;
   }
 
-  .chat-log > *,
+  /* 会話は、やり取りの間に増えた分だけ（前の会話を開いただけのときは動かさない） */
+  .chat-log[data-live] > * {
+    transition:
+      opacity 0.32s cubic-bezier(0.2, 0.8, 0.2, 1),
+      transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
   .confirm-box,
   .note[role="status"],
   .note-error[role="alert"] {
@@ -124,22 +145,6 @@
   from {
     opacity: 0;
     transform: translateY(10px);
-  }
-}
-
-@keyframes pop {
-  40% {
-    transform: scale(1.45);
-  }
-}
-
-@keyframes pick {
-  30% {
-    transform: rotate(-22deg) scale(1.35);
-  }
-
-  60% {
-    transform: rotate(12deg) scale(1.1);
   }
 }
 

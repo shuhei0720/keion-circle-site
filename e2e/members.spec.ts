@@ -60,8 +60,10 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     const role = row.getByLabel('役割:')
     await expect(role).toHaveValue('member')
 
+    // 選んだ時点で、保存する前から選択欄は変わって見える。保存の応答を待ってから確かめる
+    const saved = () => page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/users/manage'))
     await role.selectOption('admin')
-    await row.getByRole('button', { name: '変更', exact: true }).click()
+    await Promise.all([saved(), row.getByRole('button', { name: '変更', exact: true }).click()])
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('admin')
     await page.reload()
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('admin')
@@ -69,7 +71,7 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     // 元に戻す
     const again = page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })
     await again.getByLabel('役割:').selectOption('member')
-    await again.getByRole('button', { name: '変更', exact: true }).click()
+    await Promise.all([saved(), again.getByRole('button', { name: '変更', exact: true }).click()])
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('member')
 
     // お知らせメール: 送らない → 送る → 送らない

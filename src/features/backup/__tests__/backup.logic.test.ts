@@ -1,9 +1,10 @@
-import { backupKey, buildBackupDocument, expiredBackups, formatSize, isBackupStale, KEEP_DAYS, parseBackupKey, sortByReference } from '../backup.logic'
+import { autoBackupState, backupKey, buildBackupDocument, expiredBackups, formatSize, KEEP_LATEST, parseBackupKey, sortByReference } from '../backup.logic'
 import type { BackupEntry } from '../backup.types'
 
+const RANDOM = '0123456789abcdef'
 const at = (iso: string, kind: 'auto' | 'manual' = 'auto'): BackupEntry => {
   const takenAt = new Date(iso)
-  return { key: backupKey(takenAt, kind), kind, takenAt, size: 1 }
+  return { key: backupKey(takenAt, kind, RANDOM), kind, takenAt, size: 1 }
 }
 const NOW = new Date('2026-12-26T00:00:00Z')
 const daysAgo = (days: number, base = NOW) => new Date(base.getTime() - days * 86_400_000).toISOString()
@@ -14,20 +15,25 @@ const removed = (entries: BackupEntry[], now = NOW) => expiredBackups(entries, n
 describe('バックアップの名前', () => {
   it('付けた名前から、同じ日時と種類を読み取れる', () => {
     const takenAt = new Date('2026-12-25T19:03:21Z')
-    expect(backupKey(takenAt, 'auto')).toBe('db/2026-12-25T19-03-21Z-auto.json.gz')
-    expect(parseBackupKey(backupKey(takenAt, 'manual'))).toEqual({ kind: 'manual', takenAt })
+    expect(backupKey(takenAt, 'auto', RANDOM)).toBe(`db/2026-12-25T19-03-21Z-auto-${RANDOM}.json.gz`)
+    expect(parseBackupKey(backupKey(takenAt, 'manual', RANDOM))).toEqual({ kind: 'manual', takenAt })
   })
 
-  it.each(['db/memo.txt', 'db/2026-12-25T19-03-21Z-other.json.gz', 'videos/2026-12-25T19-03-21Z-auto.json.gz', 'db/2026-13-45T19-03-21Z-auto.json.gz', ''])(
+  it.each(['db/memo.txt', 'db/2026-12-25T19-03-21Z-auto.json.gz', `db/2026-12-25T19-03-21Z-other-${RANDOM}.json.gz`, `videos/2026-12-25T19-03-21Z-auto-${RANDOM}.json.gz`, `db/2026-13-45T19-03-21Z-auto-${RANDOM}.json.gz`, ''])(
     'このサイトが付けた名前でなければ、数えない: %s',
     (key) => expect(parseBackupKey(key)).toBeNull()
   )
 })
 
 describe('古い分の整理', () => {
-  it('30日以内の分は、月に何個あっても残す', () => {
-    const kept = [at(daysAgo(KEEP_DAYS)), at(daysAgo(KEEP_DAYS - 1)), at(daysAgo(KEEP_DAYS - 2))]
-    expect(removed([...RECENT, ...kept])).toEqual([])
+  it('30日ちょうどまでは、月に何個あっても残す。1秒でも過ぎたら、月の最初の1つ以外は消す', () => {
+    const now = new Date('2026-12-31T19:00:00Z')
+    const recent = Array.from({ length: KEEP_LATEST }, (_, i) => at(`2026-12-${31 - i}T19:00:00Z`))
+    // どちらも日本では12月2日の朝。12月の最初の1つ（1日の分）が別にあるので、日数だけで決まる
+    const first = at('2026-11-30T19:00:00Z')
+    const over = at('2026-12-01T18:59:59Z')
+    const exact = at('2026-12-01T19:00:00Z')
+    expect(expiredBackups([...recent, first, over, exact], now).map((entry) => entry.key)).toEqual([over.key])
   })
 
   it('30日を過ぎた分は、月の最初の1つだけを残す', () => {
@@ -55,12 +61,16 @@ describe('古い分の整理', () => {
   })
 })
 
-describe('止まっているかの判定', () => {
+describe('自動の保存が動いているかの判定', () => {
+  const hoursAgo = (hours: number, kind: 'auto' | 'manual') => at(daysAgo(hours / 24), kind)
   it.each([
-    [49, false],
-    [51, true],
-  ])('最後の保存から %d 時間', (hours, stale) => expect(isBackupStale(at(new Date(NOW.getTime() - hours * 3_600_000).toISOString()), NOW)).toBe(stale))
-  it('1つも無ければ、止まっているとみなす', () => expect(isBackupStale(undefined, NOW)).toBe(true))
+    ['最後の自動が49時間前', [hoursAgo(49, 'auto')], 'running'],
+    ['最後の自動が51時間前', [hoursAgo(51, 'auto')], 'stopped'],
+    ['手動だけが新しい', [hoursAgo(1, 'manual'), hoursAgo(51, 'auto')], 'stopped'],
+    ['設定した直後で、手動しか無い', [hoursAgo(1, 'manual')], 'waiting'],
+    ['2日以上たっても、手動しか無い', [hoursAgo(1, 'manual'), hoursAgo(51, 'manual')], 'stopped'],
+    ['まだ1つも無い', [], 'waiting'],
+  ] as const)('%s', (_, entries, expected) => expect(autoBackupState([...entries], NOW)).toBe(expected))
 })
 
 describe('ファイルの中身', () => {

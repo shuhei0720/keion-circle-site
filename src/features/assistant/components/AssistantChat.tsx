@@ -125,7 +125,7 @@ export function AssistantChat({ userId, examples }: Props) {
         </>
       )}
 
-      <div role="log" aria-label="やり取り" className="chat-log">
+      <div role="log" aria-label="やり取り" className="chat-log" data-live={busy || undefined}>
         {chat.items.map((item, index) => (
           <Item key={index} item={item} />
         ))}

@@ -4,8 +4,11 @@ import { prisma } from '@/lib/prisma'
 import { sortByReference } from './backup.logic'
 import type { TableDump } from './backup.types'
 
-/** 短い間だけ使うもの。復元しても意味が無く、残すと危ないものもある（メールのリンクの合い言葉など） */
-const SKIPPED_TABLES = ['Session', 'VerificationToken', 'RateLimit']
+/**
+ * 入れないもの。短い間だけ使うもの（ログインの状態、メールのリンクの合い言葉、回数制限）と、
+ * いまのサイトが使っていない Google 連携の鍵（Account）、Prisma の管理用。復元しても意味が無く、残すと危ない
+ */
+const SKIPPED_TABLES = ['Session', 'VerificationToken', 'RateLimit', 'Account', '_prisma_migrations']
 
 /**
  * すべてのテーブルを、同じ時点の内容で読む。
@@ -20,7 +23,7 @@ export async function dumpTables(): Promise<TableDump[]> {
                (SELECT array_agg(a.attname::text ORDER BY a.attnum) FROM pg_attribute a
                  WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relkind = 'r' AND left(c.relname, 1) <> '_'
+        WHERE n.nspname = 'public' AND c.relkind = 'r'
           AND c.relname::text NOT IN (${Prisma.join(SKIPPED_TABLES)})`
       const references = await tx.$queryRaw<{ child: string; parent: string }[]>`
         SELECT child.relname::text AS child, parent.relname::text AS parent
@@ -38,6 +41,6 @@ export async function dumpTables(): Promise<TableDump[]> {
       }
       return dumps
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 45_000 }
+    { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 10_000, timeout: 30_000 }
   )
 }

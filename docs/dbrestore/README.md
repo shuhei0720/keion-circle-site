@@ -3,12 +3,13 @@
 ## どこに、何があるか
 
 - 毎日 朝4時台に、データベースの内容を Cloudflare R2 の非公開バケット（`BACKUP_BUCKET_NAME`）へ保存している（`src/features/backup`）
-- 置き場所: `db/2026-12-25T19-03-21Z-auto.json.gz`（日時は UTC。日本時間は9時間足す）。`manual` は、画面の「いますぐ保存」で作ったもの
+- 置き場所: `db/2026-12-25T19-03-21Z-auto-<ランダムな16文字>.json.gz`（日時は UTC。日本時間は9時間足す）。`manual` は、画面の「いますぐ保存」で作ったもの
 - 残す分: 30日以内はすべて、それより古い分は月ごとに1つを12か月
-- 入っているもの: すべてのテーブル（`Session`・`VerificationToken`・`RateLimit` は除く）。写真・動画のファイルは入らない
+- 入っているもの: すべてのテーブル（ログインの状態など、復元しても意味の無い `Session`・`VerificationToken`・`RateLimit`・`Account` は除く）。写真・動画のファイルは入らない
 - メールアドレスとパスワードのハッシュを含む。**ファイルを人に渡さない・リポジトリに置かない・使い終わったら消す**
 
-状態は、サイトの「管理メニュー → バックアップ」（サイト管理者だけ）で確かめられる。失敗した日は、サイト管理者にメールが届く。
+状態は、サイトの「管理メニュー → バックアップ」（サイト管理者だけ）で確かめられる。失敗した日は、お知らせメールを受け取る設定のサイト管理者にメールが届く
+（データベースにつながらない失敗のときは届かない。画面の「最後に保存した日時」で確かめる）。
 
 ## 設定（最初の1回）
 
@@ -23,31 +24,41 @@ R2 の API トークンが、このバケットにも読み書きできるよう
 
 ## 消えたデータを戻す（人が行う）
 
-「消えた行だけを足す」形で戻す。いまある行は書き換えないので、間違えて実行しても、いまのデータは壊れない。
+「いまは無い行だけを足す」形で戻す。いまある行は書き換えない。
 （書き換えてしまった内容を元に戻したいときは、ファイルの中の該当する行を見て、画面から直す）
 
+**わざと消したものも戻る**。取り消したいいね・消したコメントなども「いまは無い行」なので、戻したいものが決まっているときは `--only` で絞る。
+メンバーは、わざと削除した人が役割とパスワードごと戻ってしまわないように、`--with-users` を付けたときだけ戻す（その人の投稿も、メンバーを戻さないと戻らない）。
+消した活動報告の写真と動画は、消したときに保存先のファイルも無くなっているので、文章だけが戻る。
+
 1. 先に「いますぐ保存」を押して、いまの状態も残しておく
-2. Cloudflare の R2 の画面で、戻したい日のファイルをダウンロードする
-3. 手元のデータベースで試す（`.env.local` は手元を指していること）
+2. Cloudflare の R2 の画面で、戻したい日のファイルを、**このリポジトリの外のフォルダー**へダウンロードする
+3. 手元の、使い捨てのデータベースで試す（`.env.local` は手元を指していること）
 
    ```bash
-   node scripts/restore-backup.js <ファイル>            # 足せる行を数えるだけ
-   node scripts/restore-backup.js <ファイル> --apply    # 手元に足して、画面で確かめる
+   node scripts/restore-backup.js <ファイル>                                 # 足せる行を数えるだけ
+   node scripts/restore-backup.js <ファイル> --only=Post,PostParticipant     # 戻すものを絞る
+   node scripts/restore-backup.js <ファイル> --only=… --apply                # 手元に足して、画面で確かめる
    ```
 
-4. 本番に行う。接続情報を入れたファイル（例 `.env.production.local`）を用意し、まず数えるだけ、次に `--apply` を付ける
+4. 本番に行う。最初に出る「データベース:」の利用者名（`postgres.<プロジェクトの ID>`）が、本番のプロジェクトのものか確かめる。接続情報を入れたファイル `.env.restore` を用意し、まず数えるだけ、次に `--apply` を付ける
+   （`.env.production.local` という名前にしない。手元でサイトを動かしたときに自動で読まれ、本番につながってしまう）
 
    ```bash
-   node scripts/restore-backup.js <ファイル> --env .env.production.local --confirm-host=<データベースのホスト名>
-   node scripts/restore-backup.js <ファイル> --env .env.production.local --confirm-host=<データベースのホスト名> --apply
+   node scripts/restore-backup.js <ファイル> --only=… --env .env.restore --confirm-host=<データベースのホスト名>
+   node scripts/restore-backup.js <ファイル> --only=… --env .env.restore --confirm-host=<データベースのホスト名> --apply
    ```
 
-5. サイトで確かめたあと、ダウンロードしたファイルと接続情報のファイルを消す
+5. サイトで確かめたあと、ダウンロードしたファイル・`.env.restore`・手元の試し用のデータベースを消す
 
-データベースを丸ごと失ったとき（新しい Supabase のプロジェクトを作るとき）は、先に空のテーブルを作ってから（`npx prisma db push`）、同じ手順で戻す。
+データベースを丸ごと失ったとき（新しい Supabase のプロジェクトを作るとき）は、先に空のテーブルを作ってから（`npx prisma db push`）、同じ手順で、`--only` を付けず `--with-users` を付けて戻す。
 そのあと `docs/release/2026-12-renewal.md` の 1.4 に沿って、行レベルセキュリティを有効にする。
 
 ## 以前の形のバックアップ
 
-2026年12月より前の GitHub Actions 版（`db_backup_*.sql.enc.gz`）は、`scripts/restore-encrypted-backup.sh` で復号できる。
-GitHub の成果物は公開リポジトリだとだれでも取れるため、この版は廃止した。
+2026年12月より前の GitHub Actions 版（`db_backup_*.sql.enc.gz`）は、公開リポジトリの成果物をだれでも取れるため廃止した。
+手元に残っているファイルは `scripts/restore-encrypted-backup.sh` で戻せる。復号のあと、`.env.local` の `DATABASE_URL` へ書き込むかを聞いてくるので、
+先に接続先が手元であることを確かめる（この道具は、接続先を自分では確かめない）。
+
+GitHub のリポジトリの Settings → Secrets and variables → Actions に `DATABASE_URL` と `BACKUP_ENCRYPTION_KEY` が残っていたら、もう使わないので消してよい
+（`BACKUP_ENCRYPTION_KEY` は、上の古いファイルを残しておくなら控えておく）。

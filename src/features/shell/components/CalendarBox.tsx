@@ -42,8 +42,8 @@ export function CalendarBox({ month, links, today }: Props) {
               const href = links.get(cell.key)
               const className = [cell.key === today ? 'today' : '', di === 0 ? 'sun' : di === 6 ? 'sat' : ''].filter(Boolean).join(' ')
               return (
-                <td key={di} className={className || undefined}>
-                  {href ? <Link href={href}>{cell.day}</Link> : cell.day}
+                <td key={di} className={className || undefined} aria-current={cell.key === today ? 'date' : undefined}>
+                  {href ? <Link href={href}>{cell.day}</Link> : <span>{cell.day}</span>}
                 </td>
               )
             })}

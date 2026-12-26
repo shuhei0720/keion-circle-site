@@ -1082,23 +1082,30 @@
     color: var(--sat);
   }
 
-  .calendar .today {
-    background: var(--today-bg);
+  /* どの日も同じ大きさの枠に入れ、今日と予定のある日の印の大きさをそろえる */
+  .calendar td :is(a, span) {
+    display: block;
+    width: 28px;
+    margin: 0 auto;
     border-radius: 8px;
+    line-height: 26px;
+    text-decoration: none;
+  }
+
+  .calendar .today span {
+    background: var(--today-bg);
     font-weight: bold;
   }
 
   /* 予定のある日 */
   .calendar td a {
-    display: block;
-    width: 28px;
-    margin: 0 auto;
-    border-radius: 8px;
     background: var(--primary);
     color: #ffffff;
     font-weight: bold;
-    line-height: 26px;
-    text-decoration: none;
+  }
+
+  .calendar .today a {
+    box-shadow: 0 0 0 3px var(--today-bg);
   }
 
   .calendar td a:hover {

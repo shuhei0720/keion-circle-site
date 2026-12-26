@@ -2,6 +2,7 @@
 
 import { useOptimistic } from 'react'
 import { useFormStatus } from 'react-dom'
+import { keepPageOnFailure } from '@/components/keepPageOnFailure'
 import { setLikeAction } from '../posts.actions'
 
 type Props = { postId: string; liked: boolean; count: number }
@@ -28,7 +29,7 @@ export function LikeButton({ postId, liked, count }: Props) {
   async function toggle() {
     const next = !shown.liked
     setShown({ liked: next, count: count + (next ? 1 : -1) })
-    await setLikeAction(postId, next)
+    await keepPageOnFailure(() => setLikeAction(postId, next))
   }
   return (
     <form action={toggle}>
