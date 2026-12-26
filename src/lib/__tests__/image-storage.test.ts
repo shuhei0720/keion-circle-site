@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { hasImage } from '../image-storage'
+import { deleteImage, hasImage } from '../image-storage'
 import { imagePublicBase } from '../storage-urls'
 
 const url = () => `${imagePublicBase()}/event-reports/1766620800000-000000000001.jpg`
@@ -92,5 +92,20 @@ describe('saveImage', () => {
       const err = await save('service-key', '').catch((e: Error) => e)
       expect(err).toMatchObject(refused ? { name: 'AppError', message: expect.stringContaining(refused) } : { name: 'Error' })
     }
+  })
+})
+
+describe('deleteImage', () => {
+  it('何も消えなかったときだけ記録する（消す許可が無くても、エラーにならず空で返る）', async () => {
+    const warned = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-key'
+    const reply = (rows: unknown[]) => fetchMock.mockImplementation(async () => new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } }))
+    reply([{ name: 'event-reports/1766620800000-000000000001.jpg' }])
+    await deleteImage(url())
+    expect(warned).not.toHaveBeenCalled()
+    reply([])
+    await deleteImage(url())
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('imageStorage.nothingDeleted'))
+    warned.mockRestore()
   })
 })

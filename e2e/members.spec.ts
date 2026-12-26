@@ -143,3 +143,16 @@ test('スマホの幅で、マイページの保存の知らせが画面の中�
   await page.getByRole('button', { name: '保存する' }).last().click()
   await expect(page.getByRole('alert').filter({ hasText: '名前' })).toBeInViewport()
 })
+
+test('iPhone でアイコンの写真が届かなかったら、やり直し方が出る。1枚だけ選ぶ欄なので「追加」とは言わない', async ({ browser }) => {
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
+  const page = await context.newPage()
+  await loginAsNewMember(page)
+  await page.goto('/profile')
+  await Promise.all([page.waitForEvent('filechooser'), page.getByText('写真を選ぶ').click()])
+  await expect(page.getByText('が届くのを待っています')).toBeVisible()
+  await page.getByLabel('写真を選ぶ').dispatchEvent('cancel')
+  await expect(page.getByText('いまの操作では、写真は届いていません')).toBeVisible()
+  await expect(page.getByText('「追加」')).toHaveCount(0)
+  await context.close()
+})

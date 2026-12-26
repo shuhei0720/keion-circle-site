@@ -33,10 +33,17 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     setStage('nothing')
   })
   useEffect(() => {
-    // React の onCancel は <dialog> 用で、この欄の知らせを受け取れない
     const element = input.current
+    const form = element?.form
+    // フォームを送ったら、前に選んだときの知らせは片付ける。選んでいる途中のものは残す
+    const tidy = () => setStage((current) => (current === 'picking' ? current : 'idle'))
+    // React の onCancel は <dialog> 用で、この欄の知らせを受け取れない
     element?.addEventListener('cancel', onCancel)
-    return () => element?.removeEventListener('cancel', onCancel)
+    form?.addEventListener('submit', tidy)
+    return () => {
+      element?.removeEventListener('cancel', onCancel)
+      form?.removeEventListener('submit', tidy)
+    }
   }, [])
 
   useEffect(() => {
@@ -80,15 +87,16 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
       {isIPhone && stage === 'picking' && (
         <p className="note" role="status">
           iPhone から{noun}が届くのを待っています。
-          {noun.includes('動画') && '動画は、長いほど時間がかかります。'}
-          {noun.includes('写真') && '写真だけで1分待っても出ないときは、選び直してください。'}
+          {/* 前の結果が返るまで、iPhone は選ぶ画面をもう一度開かない */}
+          {noun.includes('写真') && '写真だけで1分待っても出ないときは、ページを読み込み直してから選んでください。書きかけの文章は消えます。'}
         </p>
       )}
       {isIPhone && stage === 'nothing' && (
         <p className="note" role="status">
-          {noun}は届いていません。選んだあと、右上の「追加」か「✓」を押してください。
+          {/* 1枚だけ選ぶ欄は、押した時点で選び終わる（「追加」のボタンが出ない） */}
+          いまの操作では、{noun}は届いていません。{multiple && '選んだあと、右上の「追加」か「✓」を押してください。'}
           <br />
-          押しても出ないときは、iPhone が iCloud から取り寄せられていません。「写真」アプリで一度開いてから選び直してください。
+          選んだのに出ないときは、「写真」アプリで一度開いてから選び直してください。iCloud にあるものは、iPhone が取り寄せに失敗することがあります。
         </p>
       )}
     </>

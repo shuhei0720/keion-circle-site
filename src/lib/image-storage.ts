@@ -84,6 +84,8 @@ export async function hasImage(url: string): Promise<boolean> {
 export async function deleteImage(url: string): Promise<void> {
   const path = imagePathOf(url)
   if (!path) return
-  const { error } = await storage().remove([path])
+  const { data, error } = await storage().remove([path])
   if (error) throw new Error(`写真を削除できませんでした: ${error.message}`)
+  // 消す許可が無いときも、もともと無いときも、エラーにならず空で返る。消え残りに気づけるように記録する
+  if (data.length === 0) log.warn('imageStorage.nothingDeleted', { path })
 }

@@ -5,18 +5,18 @@ const key = (noun: string) => `bold-picking:${noun}`
 
 export function markPicking(noun: string): void {
   try {
-    sessionStorage.setItem(key(noun), '1')
+    sessionStorage.setItem(key(noun), window.location.pathname)
   } catch {
     // 保存できない設定のブラウザでは、読み込み直されたことを知らせられないだけ
   }
 }
 
-/** 印を消す。@returns 付いていたか */
+/** 印を消す。@returns この画面で付けた印があったか */
 export function clearPicking(noun: string): boolean {
   try {
-    const marked = sessionStorage.getItem(key(noun)) !== null
+    const markedAt = sessionStorage.getItem(key(noun))
     sessionStorage.removeItem(key(noun))
-    return marked
+    return markedAt === window.location.pathname
   } catch {
     return false
   }

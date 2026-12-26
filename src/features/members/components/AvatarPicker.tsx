@@ -42,8 +42,6 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
           <label htmlFor={inputId} className="btn btn-small" aria-disabled={busy} style={busy ? { pointerEvents: 'none', opacity: 0.6 } : undefined}>
             {busy ? '送信中…' : url ? '写真を変える' : '写真を選ぶ'}
           </label>
-          {/* 大きさを 1px にするだけでは、iPhone で中のボタンがはみ出し、隣の「写真を削除」にかぶさって押せなくなる。sr-only で切り抜く */}
-          <FileInput id={inputId} noun="写真" className="sr-only" accept="image/*" disabled={busy} onFiles={([file]) => void change(file)} />
           {url && !busy && (
             <>
               {' '}
@@ -54,6 +52,8 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
           )}
         </div>
       </div>
+      {/* 大きさを 1px にするだけでは、iPhone で中のボタンがはみ出し、近くの「写真を削除」にかぶさって押せなくなる。sr-only で切り抜く */}
+      <FileInput id={inputId} noun="写真" className="sr-only" accept="image/*" disabled={busy} onFiles={([file]) => void change(file)} />
       {error && (
         <p className="note-error" role="alert">
           {error}
