@@ -15,7 +15,7 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
     <li>
       <p>
         <span className="tag">{POLL_STATUS_LABEL[poll.status]}</span>
-        {poll.status === 'open' && !poll.answeredByViewer && <span className="tag soon">まだ答えていません</span>}
+        {poll.status === 'open' && !poll.answeredByViewer && <span className="tag soon">未回答</span>}
       </p>
       <p className="row-title">
         <Link href={`/polls/${poll.id}`}>{poll.title}</Link>
@@ -28,7 +28,7 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
           <>
             <span className="sep">|</span>
             締切 {formatWallClock(poll.deadline, 'shortDate')}
-            {isPastDeadline(poll.deadline, now) && '（過ぎています）'}
+            {isPastDeadline(poll.deadline, now) && '（期限切れ）'}
           </>
         )}
         {poll.decidedAt && (
@@ -65,16 +65,16 @@ export default async function PollsPage() {
   return (
     <>
       <h1 className="page-title">日程調整</h1>
-      <p>みんなの都合を ○ △ × で集めて、日程を決めます。決まった日程は、そのまま予定になります。</p>
+      <p>候補の日時に ○ △ × で回答します。決まった日程は予定に登録されます。</p>
       <p className="button-row page-actions">
         <Link href="/polls/new" className="btn btn-primary">
           日程調整を作る
         </Link>
       </p>
 
-      <h2 className="section-title">回答を受け付けているもの</h2>
+      <h2 className="section-title">回答受付中</h2>
       {open.length === 0 ? (
-        <p>いまはありません。</p>
+        <p>なし</p>
       ) : (
         <ul className="line-list">
           {open.map((poll) => (
@@ -85,7 +85,7 @@ export default async function PollsPage() {
 
       {closed.length > 0 && (
         <>
-          <h2 className="section-title">終わったもの</h2>
+          <h2 className="section-title">終了</h2>
           <ul className="line-list">
             {closed.map((poll) => (
               <PollRow key={poll.id} poll={poll} now={now} />

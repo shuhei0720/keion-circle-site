@@ -25,23 +25,23 @@ export type ModelRequest = {
 
 /** 利用者に見せる文面に直す。原因の詳細は記録にだけ残す */
 function toAppError(err: unknown, firstTurn: boolean): unknown {
-  if (err instanceof Anthropic.APIUserAbortError) return new AppError('時間がかかりすぎたので、止めました。もう一度お試しください。')
+  if (err instanceof Anthropic.APIUserAbortError) return new AppError('時間がかかりすぎたため中止しました。やり直してください。')
   if (err instanceof Anthropic.APIError) {
     // 会話の内容が混ざらないように、番号と種類だけを記録する
     log.warn('assistant.model.failed', { status: err.status ?? null, kind: err.name, type: err.type, code: err.errorCode, requestId: err.requestID ?? null })
-    if (err instanceof Anthropic.RateLimitError) return new AppError('AI が混み合っています。1分ほど待って、もう一度お試しください。')
+    if (err instanceof Anthropic.RateLimitError) return new AppError('AI が混み合っています。1分ほど待ってやり直してください。')
     if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError || err instanceof Anthropic.PaymentRequiredError) {
-      return new AppError('AI に接続できませんでした。鍵（ANTHROPIC_API_KEY）か、利用料の残高を、サイト管理者が確かめてください。')
+      return new AppError('AI に接続できませんでした。サイト管理者が API キー（ANTHROPIC_API_KEY）と残高を確認してください。')
     }
     // 最初の頼みごとから断られるのは、会話ではなく設定（モデルの名前など）の問題
-    if (err instanceof Anthropic.BadRequestError && firstTurn) return new AppError('AI の設定に問題があって、使えませんでした。サイト管理者に伝えてください。')
-    if (err instanceof Anthropic.BadRequestError) return new AppError('この会話の続きを、AI が読み取れませんでした。「新しい会話」から始め直してください。')
-    return new AppError('AI に接続できませんでした。時間をおいて、もう一度お試しください。')
+    if (err instanceof Anthropic.BadRequestError && firstTurn) return new AppError('AI の設定に問題があります。サイト管理者に連絡してください。')
+    if (err instanceof Anthropic.BadRequestError) return new AppError('会話の続きを読み取れませんでした。「新しい会話」からやり直してください。')
+    return new AppError('AI に接続できませんでした。時間をおいてやり直してください。')
   }
   if (err instanceof Anthropic.AnthropicError) {
     // 返事を読み取れなかったとき。例外の文面には会話の内容が入ることがあるので、記録しない
     log.warn('assistant.model.failed', { status: null, kind: err.name, requestId: null })
-    return new AppError('AI の返事を読み取れませんでした。もう一度お試しください。')
+    return new AppError('AI の返事を読み取れませんでした。やり直してください。')
   }
   return err
 }

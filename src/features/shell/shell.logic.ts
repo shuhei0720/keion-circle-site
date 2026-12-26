@@ -1,6 +1,9 @@
 // サイトの枠（ナビ・サイドバー）で使う純粋関数。
 import { dayKey } from '@/lib/wallclock'
 
+/** 題名に添える名乗り */
+export const SITE_DESC = '大阪軽音部のメンバーサイト'
+
 export type CalendarCell = { day: number; key: string } | null
 
 /**

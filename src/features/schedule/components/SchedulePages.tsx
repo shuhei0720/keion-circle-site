@@ -86,7 +86,7 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
     <>
       <h1 className="page-title">活動報告を書く</h1>
       <p className="note">
-        予定の内容と出欠から、下書きを用意しました。<strong>写真や動画を足して、感想を書き加えるだけ</strong>で公開できます。
+        予定の内容と出欠を入力済みです。写真や動画、感想を足してください。
       </p>
       <PostForm
         members={members}

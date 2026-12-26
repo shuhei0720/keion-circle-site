@@ -26,7 +26,7 @@ const escapeHtml = (value: string) =>
 export function buildNoticeEmail(notice: Notice, recipientName: string | null, baseUrl: string): { subject: string; text: string; html: string } {
   const url = `${baseUrl}${notice.path}`
   const greeting = `${recipientName?.trim() || 'メンバー'} さん`
-  const footer = 'このメールは BOLD 軽音 メンバーサイトからお送りしています。\nお知らせメールが不要な場合は、マイページで止められます。'
+  const footer = 'BOLD 軽音 メンバーサイト\nお知らせメールの停止はマイページから'
   const text = [greeting, '', ...notice.lines, '', `${notice.linkLabel}:`, url, '', '--', footer, `${baseUrl}/profile`].join('\n')
   const html = [
     '<div style="font-family:sans-serif;font-size:15px;line-height:1.7;color:#222">',

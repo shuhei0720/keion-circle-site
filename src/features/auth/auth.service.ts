@@ -19,7 +19,7 @@ import {
 const BCRYPT_ROUNDS = 10
 const LIFETIME_MS: Record<LinkKind, number> = { verify: VERIFY_TOKEN_MS, reset: RESET_TOKEN_MS }
 const TOKEN_SHAPE = /^[a-f0-9]{64}$/
-const UNUSABLE_LINK = 'このリンクは無効か、期限が切れています。もう一度、メールを送り直してください。'
+const UNUSABLE_LINK = 'リンクが無効か期限切れです。メールを送り直してください。'
 
 const newToken = () => randomBytes(32).toString('hex')
 /** リンクの値はパスワードと同じ働きをするので、データベースには SHA-256 だけを保存する（中を見られても使えない） */
@@ -51,7 +51,7 @@ async function justSent(kind: LinkKind, userId: string, now: Date): Promise<bool
 export async function signUp(raw: Parameters<typeof parseSignUp>[0], now: Date): Promise<void> {
   const input = parseSignUp(raw)
   const existing = await findUserForAuth(input.email)
-  if (existing?.emailVerified) throw new ValidationError('このメールアドレスは、すでに登録されています。ログインするか、パスワードの再設定をお試しください。')
+  if (existing?.emailVerified) throw new ValidationError('このメールアドレスは登録済みです。ログインするか、パスワードを再設定してください。')
   let user: { id: string; email: string }
   if (existing) {
     // リンクを開かないまま登録し直した人は、今回の名前で上書きする

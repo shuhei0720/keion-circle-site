@@ -4,11 +4,11 @@ import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 
 export function assertAdmin(actor: Actor): void {
-  if (!isAdminRole(actor.role)) throw new ForbiddenError('管理者だけが行える操作です')
+  if (!isAdminRole(actor.role)) throw new ForbiddenError('管理者だけの操作です')
 }
 
 export function assertSiteAdmin(actor: Actor): void {
-  if (!isSiteAdminRole(actor.role)) throw new ForbiddenError('サイト管理者だけが行える操作です')
+  if (!isSiteAdminRole(actor.role)) throw new ForbiddenError('サイト管理者だけの操作です')
 }
 
 /** 本人か管理者であることを確かめる（コメントの削除など） */

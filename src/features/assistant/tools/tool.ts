@@ -23,7 +23,7 @@ export type ToolOutcome = {
 export type Prepared = {
   /** 実行する前に利用者へ見せる内容。保存される項目は、すべてここに出す。無ければ、確かめずに実行する */
   confirm?: Confirmation
-  /** 確認の要らない書き込みの説明。確認の要る操作と一緒に選ばれたとき、枠に「あわせて行うこと」として出す */
+  /** 確認の要らない書き込みの説明。確認の要る操作と一緒に選ばれたとき、枠に「一緒に実行する操作」として出す */
   also?: string
   run: () => Promise<ToolOutcome>
 }
@@ -88,7 +88,7 @@ export function commentText(input: ToolInput): string {
   return content
 }
 
-export const MAIL_WARNING = 'メンバー全員に、お知らせメールが届きます'
+export const MAIL_WARNING = 'メンバー全員にお知らせメールが届きます'
 export const UNDO_WARNING = '元に戻せません'
 
 // ---------- 入力の形でよく使うもの ----------

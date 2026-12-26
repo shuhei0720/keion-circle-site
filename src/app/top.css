@@ -1,0 +1,145 @@
+/*
+ * ログインしていない人のトップの帯。照明の色が違うライブの写真を、斜めに切って並べる。
+ * 濃い紫紺の帯は、どちらの配色でも同じ色なので、文字とボタンも帯の色（--header-*）で決める。
+ */
+@layer components {
+  .top-header {
+    /* 斜めに切る幅と、写真どうしのすき間 */
+    --slant: 52px;
+    --gap: 6px;
+    margin-inline: calc(50% - 50vw);
+    overflow: hidden;
+    background: var(--header-bg);
+  }
+
+  /* 両端の写真も斜めに切るので、その分だけ画面の外へはみ出させる */
+  .top-photos {
+    display: flex;
+    height: clamp(230px, 56svh, max(400px, 21vw));
+    margin-inline: calc(var(--slant) * -1);
+  }
+
+  .top-photos span {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-right: calc(var(--gap) - var(--slant));
+    clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+  }
+
+  .top-photos span:last-child {
+    margin-right: 0;
+  }
+
+  .top-photos img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+  }
+
+  .top-body {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    row-gap: 16px;
+    max-width: 980px;
+    margin: -58px auto 0;
+    padding: 0 16px 34px;
+    color: var(--header-ink);
+  }
+
+  .top-title {
+    grid-column: 1 / -1;
+    margin-left: -6px;
+    font-family: var(--font-display), "Hiragino Kaku Gothic ProN", Meiryo, sans-serif;
+    font-size: 116px;
+    font-weight: 400;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
+  .top-desc {
+    font-size: 17px;
+    font-weight: bold;
+  }
+
+  .top-links {
+    display: flex;
+    gap: 12px;
+  }
+
+  .top-links a {
+    min-width: 136px;
+    padding: 11px 20px;
+    border: 2px solid var(--header-ink);
+    border-radius: 6px;
+    color: var(--header-ink);
+    font-weight: bold;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .top-links .top-login {
+    background: var(--header-ink);
+    color: var(--header-bg);
+  }
+
+  .top-links a:hover {
+    background: var(--header-soft);
+    border-color: var(--header-soft);
+    color: var(--header-bg);
+  }
+
+  .top-header a:focus-visible {
+    outline: 3px solid var(--header-soft);
+    outline-offset: 3px;
+  }
+
+  /* 大きな帯のすぐ下は、見出しの上を空けない */
+  .main > .section-title:first-child {
+    margin-top: 0;
+  }
+
+  @media (max-width: 760px) {
+    .top-header {
+      --slant: 20px;
+      --gap: 3px;
+    }
+
+    .top-photos {
+      height: clamp(200px, 40svh, 340px);
+    }
+
+    /* 6枚だと1人ずつが細くなりすぎる */
+    .top-photos span:nth-child(5) {
+      margin-right: 0;
+    }
+
+    .top-photos span:last-child {
+      display: none;
+    }
+
+    .top-body {
+      grid-template-columns: 1fr;
+      row-gap: 12px;
+      margin-top: -8vw;
+      padding-bottom: 22px;
+    }
+
+    /* 画面の幅に合わせて、端から端まで使う */
+    .top-title {
+      margin-left: -2px;
+      font-size: 14.6vw;
+    }
+
+    .top-desc {
+      font-size: 14px;
+    }
+
+    .top-links a {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+}

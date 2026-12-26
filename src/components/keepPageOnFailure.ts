@@ -13,7 +13,7 @@ export async function keepPageOnFailure(run: () => Promise<void>): Promise<void>
     // サーバーの中での失敗（digest は連絡用の番号）は、通信のせいではないので、いつものエラー画面に出す
     if (err instanceof Error && 'digest' in err) throw err
     // 開いたままの間にサイトが新しくなった画面では、何度押しても送れない
-    if (unstable_isUnrecognizedActionError(err)) window.alert('サイトが新しくなっています。ページを読み込み直してから、もう一度押してください。')
-    else window.alert('保存できませんでした。通信の状態を確かめて、もう一度押してください。')
+    if (unstable_isUnrecognizedActionError(err)) window.alert('サイトが更新されました。ページを読み込み直してからやり直してください。')
+    else window.alert('保存できませんでした。通信状態を確認してやり直してください。')
   }
 }

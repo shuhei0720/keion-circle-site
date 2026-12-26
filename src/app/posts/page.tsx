@@ -41,12 +41,12 @@ export default async function PostsPage({ searchParams }: Props) {
       )}
       {month && (
         <p className="meta" style={{ marginBottom: 12 }}>
-          {monthLabel(month)}の報告は {result.total} 件です。 <Link href="/posts">すべての報告を見る</Link>
+          {result.total}件 <Link href="/posts">すべての月を見る</Link>
         </p>
       )}
 
       {result.items.length === 0 ? (
-        <p>活動報告はまだありません。</p>
+        <p>活動報告はありません。</p>
       ) : (
         result.items.map((post, index) => <PostEntry key={post.id} post={post} eager={index === 0} />)
       )}

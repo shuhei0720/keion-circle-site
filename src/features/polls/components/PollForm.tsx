@@ -62,7 +62,7 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
             </th>
             <td>
               <input id="poll-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 2月の練習" />
-              <span className="hint">決まったら、この題名のまま予定になります。</span>
+              <span className="hint">決まると予定の題名になります。</span>
             </td>
           </tr>
           <tr>
@@ -99,11 +99,11 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
                   1週間後の同じ時刻を追加
                 </button>
               </div>
-              {editing && <span className="hint">候補を外すと、その候補への回答も消えます。残した候補への回答は、そのまま残ります。</span>}
+              {editing && <span className="hint">外した候補への回答は消えます。</span>}
             </td>
           </tr>
           <tr>
-            <th scope="row">決まったら作る予定</th>
+            <th scope="row">予定の種類</th>
             <td>
               <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 18 }}>
                 <label className="check">
@@ -122,7 +122,7 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
               <label htmlFor="poll-location">場所</label>
             </th>
             <td>
-              <input id="poll-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空のまま）" />
+              <input id="poll-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空欄）" />
               <input type="hidden" name="locationUrl" value={defaults.locationUrl} />
             </td>
           </tr>
@@ -132,7 +132,7 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
             </th>
             <td>
               <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
-              <span className="hint">空のままでも作れます。締切を過ぎても、決めるまでは回答できます。</span>
+              <span className="hint">任意。締切を過ぎても、日程が決まるまでは回答できます。</span>
             </td>
           </tr>
           <tr>
@@ -141,18 +141,18 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
             </th>
             <td>
               <textarea id="poll-description" name="description" rows={5} maxLength={5000} defaultValue={defaults.description} />
-              <span className="hint">やる内容や持ち物など。決まったあと、予定の内容にもそのまま入ります。</span>
+              <span className="hint">内容や持ち物など。決まると予定の内容に入ります。</span>
             </td>
           </tr>
         </tbody>
       </table>
       <div className="button-row">
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
-          {editing ? '更新する' : '日程調整を始める'}
+          {editing ? '更新する' : '作成する'}
         </SubmitButton>
-        <Link href={cancelHref}>やめる</Link>
+        <Link href={cancelHref}>キャンセル</Link>
       </div>
-      {!editing && <p className="meta">始めると、メール通知を受け取る設定のメンバーに「回答してください」のお知らせが届きます。</p>}
+      {!editing && <p className="meta">作成するとメンバーにお知らせメールが届きます。</p>}
     </form>
   )
 }

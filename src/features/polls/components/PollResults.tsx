@@ -20,7 +20,7 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
         <table className="grid-table">
           <thead>
             <tr>
-              <th scope="col">候補の日時</th>
+              <th scope="col">候補</th>
               {ATTENDANCE_STATUSES.map((value) => (
                 <th key={value} scope="col" title={STATUS_LABEL[value]}>
                   {STATUS_MARK[value]}
@@ -39,7 +39,7 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
                     {decided && <div>↑ 決定</div>}
                     {!decided && best && poll.status === 'open' && (
                       <div className="meta" style={{ fontWeight: 'normal' }}>
-                        ↑ いちばん集まれる
+                        ↑ 最多
                       </div>
                     )}
                   </th>
@@ -65,7 +65,7 @@ export function PollResults({ poll, tallies, canDecide }: Props) {
       {poll.responses.length > 0 && (
         <>
           <h3 className="meta" style={{ marginTop: 16, fontWeight: 'bold' }}>
-            ひとりずつの回答（{poll.responses.length}名）
+            個別の回答（{poll.responses.length}名）
           </h3>
           <div className="table-scroll">
             <table className="grid-table">

@@ -29,7 +29,7 @@ it('返事を順に受け取り、保存する。開き直しても続きから�
   const store = createChatStore('u1')
   const sending = store.send({ type: 'message', text: 'やあ' })
   const [sent] = mockSent
-  expect(store.snapshot().status).toBe('送っています')
+  expect(store.snapshot().status).toBe('送信中')
   sent.emit(userTurn('やあ'))
   sent.emit({ type: 'text', text: 'こん' })
   sent.emit({ type: 'text', text: 'にちは' })
@@ -85,7 +85,7 @@ it('確認の返事が届いたか分からないときは、枠を戻して、�
   mockSent[1].fail()
   await second
   expect(store.snapshot().chat.confirm).toMatchObject({ digest: 'd1' })
-  expect(texts(store).at(-1)).toContain('ボタンを、もう一度押してください')
+  expect(texts(store).at(-1)).toContain('ボタンをもう一度押してください')
 })
 
 it('区切られたら自動で続きを送る。3回続いたら、利用者に任せる', async () => {

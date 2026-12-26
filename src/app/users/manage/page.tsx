@@ -22,7 +22,7 @@ export default async function UserManagePage() {
         {unverified > 0 && (
           <>
             <br />
-            「メール未確認」の {unverified}名は、登録のメールのリンクをまだ開いていない人です（ログインできません）。
+            「メール未確認」の {unverified}名は、登録のメールのリンクを開いていないためログインできません。
           </>
         )}
       </p>

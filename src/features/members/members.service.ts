@@ -61,7 +61,7 @@ export async function listUsersForAdmin(actor: Actor): Promise<MemberAdminRow[]>
   return findAllUsersForAdmin()
 }
 
-const LAST_SITE_ADMIN = 'サイト管理者が1人もいなくなるため、この変更はできません。ページを読み込み直して、いまの状態を確かめてください。'
+const LAST_SITE_ADMIN = 'サイト管理者がいなくなるため変更できません。ページを読み込み直してください。'
 
 /** 渡した ID のうち、いまも登録されている利用者の ID だけを、元の順で返す（退会した人の ID を保存しようとして失敗しないため） */
 export async function keepExistingUserIds(ids: string[]): Promise<string[]> {
@@ -107,7 +107,7 @@ export async function saveOwnProfile(actor: Actor, raw: Parameters<typeof parseP
  */
 export async function saveOwnAvatar(actor: Actor, avatarUrl: unknown): Promise<{ previousUrl: string | null }> {
   const base = imagePublicBase()
-  if (!isOwnAvatarUrl(avatarUrl, actor.id, base)) throw new ValidationError('アイコンの画像が正しくありません。もう一度選び直してください。')
+  if (!isOwnAvatarUrl(avatarUrl, actor.id, base)) throw new ValidationError('アイコンの画像が正しくありません。選び直してください。')
   const previousUrl = await findAvatarUrl(actor.id)
   await updateAvatarUrl(actor.id, avatarUrl)
   return { previousUrl: previousUrl && previousUrl !== avatarUrl && isOwnAvatarUrl(previousUrl, actor.id, base) ? previousUrl : null }

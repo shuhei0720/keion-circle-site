@@ -15,7 +15,7 @@ test.describe('マイページ', () => {
     await page.getByRole('button', { name: '保存する' }).click()
     await expect(page.getByRole('status').filter({ hasText: '保存しました' })).toBeVisible()
 
-    await page.getByRole('link', { name: /ほかのメンバーからの見え方/ }).click()
+    await page.getByRole('link', { name: /自分のプロフィール/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: E2E_USERS.profile.name })).toBeVisible()
     await expect(page.getByRole('row', { name: /楽器/ })).toContainText('ベース、ドラム')
     await expect(page.getByText('ベースを始めて3年です。')).toBeVisible()
@@ -30,12 +30,12 @@ test.describe('マイページ', () => {
     await loginAs(page, 'profile')
     await page.goto('/profile')
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
-    await expect(page.getByRole('button', { name: '写真を消す' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()
     // 最後に消して、元の状態に戻す
-    await page.getByRole('button', { name: '写真を消す' }).click()
+    await page.getByRole('button', { name: '写真を削除' }).click()
     await expect(page.getByText('写真を選ぶ')).toBeVisible()
-    await expect(page.getByRole('button', { name: '写真を消す' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '写真を削除' })).toHaveCount(0)
   })
 
   test('名前を空にすると保存できない', async ({ page }) => {
@@ -74,12 +74,12 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     await Promise.all([saved(), again.getByRole('button', { name: '変更', exact: true }).click()])
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('member')
 
-    // お知らせメール: 送らない → 送る → 送らない
-    await expect(again).toContainText('お知らせメール: 送らない')
-    await again.getByRole('button', { name: '送るようにする' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: 送る')
-    await page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByRole('button', { name: '止める' }).click()
-    await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: 送らない')
+    // お知らせメール: オフ → オン → オフ
+    await expect(again).toContainText('お知らせメール: オフ')
+    await again.getByRole('button', { name: 'オンにする' }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: オン')
+    await page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByRole('button', { name: 'オフにする' }).click()
+    await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: オフ')
   })
 
   test('登録の途中の人は「メール未確認」と出て、削除できる', async ({ page, browser }) => {
@@ -108,7 +108,7 @@ test.describe('ユーザー管理（サイト管理者）', () => {
     await loginAsSiteAdmin(page)
     await page.goto('/users/manage')
     const self = page.getByRole('listitem').filter({ hasText: E2E_USERS.siteAdmin.email })
-    await expect(self).toContainText('（あなた）')
+    await expect(self).toContainText('（自分）')
     await expect(self.getByLabel('役割:')).toHaveCount(0)
     await expect(self.getByRole('button', { name: 'このユーザーを削除' })).toHaveCount(0)
   })

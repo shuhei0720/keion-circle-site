@@ -282,7 +282,7 @@ describe('だれでも呼べる受け口から、何度も呼ばれたとき', (
     expect(await runScheduledBackup(at(24))).not.toBeNull()
   })
 
-  it('「いますぐ保存」をした日も、自動の分は保存する', async () => {
+  it('「今すぐ保存」をした日も、自動の分は保存する', async () => {
     await takeBackupNow(await createTestUser('site_admin'), at(-1))
     expect(await runScheduledBackup(at(0))).not.toBeNull()
   })

@@ -149,12 +149,12 @@ function remoteSource(mb: typeof import('mediabunny'), url: string, state: ReadS
       const response = await fetch(input, init)
       // 保存先の一時的な不調は、通信の途切れと同じように、間隔をあけてやり直す
       if (response.status >= 500 || response.status === 429) throw new Error(`保存先の一時的な不調（${response.status}）`)
-      if (response.status === 403 || response.status === 404) state.failure = new UploadError('元の動画が、保存先に見つかりませんでした。')
+      if (response.status === 403 || response.status === 404) state.failure = new UploadError('元の動画が保存先に見つかりませんでした。')
       return response
     },
     getRetryDelay: (attempts) => {
       if (attempts < 6) return Math.min(30, 2 ** attempts)
-      state.failure = new UploadError('動画を読み込めませんでした。通信の状態を確かめて、もう一度お試しください。', { retryable: true })
+      state.failure = new UploadError('動画を読み込めませんでした。通信状態を確認してやり直してください。', { retryable: true })
       return null
     },
   })
@@ -256,7 +256,7 @@ async function convertAndSend(from: File | string, options: Options): Promise<Vi
     if (losesAudio(conversion.utilizedTracks, conversion.discardedTracks.map((discarded) => discarded.track))) {
       throw new ConversionUnavailable('音声を引き継げません')
     }
-    // 準備の間に「やめる」を押されていたら、ここで止める
+    // 準備の間に「中止」を押されていたら、ここで止める
     signal.throwIfAborted()
     conversion.onProgress = (progress) => {
       convertRatio = progress
@@ -315,6 +315,6 @@ export async function reconvertVideo(url: string, uploadOptions: UploadOptions):
     return await convertAndSend(url, options)
   } catch (err) {
     if (options.signal.aborted || err instanceof UploadError) throw err
-    throw new UploadError('この動画は、いまの端末では軽くできませんでした（元の動画は、これまでどおり再生できます）。パソコンの Chrome で試すと、うまくいくことがあります。')
+    throw new UploadError('この端末では軽くできませんでした（元の動画は再生できます）。パソコンの Chrome でやり直してください。')
   }
 }

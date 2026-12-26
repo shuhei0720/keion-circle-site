@@ -103,8 +103,8 @@ export function AssistantChat({ userId, examples }: Props) {
     <div className="chat">
       {chat.items.length === 0 && (
         <>
-          <p>してほしいことを、ふつうの言葉で書いてください。サイトの中を調べて、代わりに行います。</p>
-          <h2 className="section-title">たとえば</h2>
+          <p>予定の登録、出欠の回答、日程調整、活動報告の下書きなどができます。</p>
+          <h2 className="section-title">例</h2>
           <ul className="chat-examples">
             {examples.map((example) => (
               <li key={example}>
@@ -141,7 +141,7 @@ export function AssistantChat({ userId, examples }: Props) {
           <>
             <SoundBars /> {status}…{' '}
             <button type="button" className="linklike" onClick={() => getChatStore(userId).stop()}>
-              止める
+              中止
             </button>
           </>
         )}
@@ -149,7 +149,7 @@ export function AssistantChat({ userId, examples }: Props) {
       {!busy && canResume(chat) && (
         <p>
           <button type="button" className="btn" onClick={() => void send({ type: 'continue' })}>
-            {chat.items.at(-1)?.kind === 'error' ? 'もう一度試す' : '続ける'}
+            {chat.items.at(-1)?.kind === 'error' ? '再試行' : '続ける'}
           </button>
         </p>
       )}

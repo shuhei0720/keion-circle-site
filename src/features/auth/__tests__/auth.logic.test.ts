@@ -19,8 +19,8 @@ describe('parseSignUp', () => {
     ['名前が空', { name: '   ' }, '名前を入力してください'],
     ['名前が長すぎる', { name: 'あ'.repeat(41) }, '40文字以内'],
     ['メールアドレスが空', { email: '' }, 'メールアドレスを入力してください'],
-    ['メールアドレスに @ が無い', { email: 'sho.example.com' }, '形が正しくありません'],
-    ['メールアドレスに空白がある', { email: 'sho @example.com' }, '形が正しくありません'],
+    ['メールアドレスに @ が無い', { email: 'sho.example.com' }, 'メールアドレスが正しくありません'],
+    ['メールアドレスに空白がある', { email: 'sho @example.com' }, 'メールアドレスが正しくありません'],
     ['文字列でない値', { name: 1, email: {} }, '名前を入力してください'],
   ])('%s ときはエラー', (_name, over, message) => {
     expect(() => parseSignUp(signUp(over))).toThrow(ValidationError)
@@ -46,7 +46,7 @@ describe('parsePassword', () => {
 
 describe('parseEmail', () => {
   it('255文字以上はエラー', () => {
-    expect(() => parseEmail(`${'a'.repeat(250)}@example.com`)).toThrow('形が正しくありません')
+    expect(() => parseEmail(`${'a'.repeat(250)}@example.com`)).toThrow('メールアドレスが正しくありません')
   })
 })
 

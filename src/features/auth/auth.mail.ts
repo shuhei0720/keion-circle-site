@@ -14,18 +14,18 @@ export function buildAuthMail(kind: 'verify' | 'reset', token: string, baseUrl: 
   if (kind === 'verify') {
     return {
       subject: '【BOLD軽音】登録の確認',
-      lines: ['BOLD 軽音 メンバーサイトへの登録ありがとうございます。', '下のリンクを開いて、ログインに使うパスワードを決めると、登録が終わります。'],
-      linkLabel: 'パスワードを決めて、登録を完了する',
+      lines: ['BOLD 軽音 メンバーサイトの登録を受け付けました。', '下のリンクからパスワードを決めてください。'],
+      linkLabel: 'パスワードを決める',
       url: `${baseUrl}/auth/verify-email?token=${token}`,
-      note: 'このリンクは24時間有効です。心当たりがない場合は、このメールを無視してください。',
+      note: 'リンクの期限は24時間です。心当たりがない場合は無視してください。',
     }
   }
   return {
     subject: '【BOLD軽音】パスワードの再設定',
-    lines: ['パスワードの再設定を受け付けました。', '下のリンクを開いて、新しいパスワードを設定してください。'],
+    lines: ['パスワードの再設定を受け付けました。', '下のリンクから新しいパスワードを設定してください。'],
     linkLabel: '新しいパスワードを設定する',
     url: `${baseUrl}/auth/reset-password?token=${token}`,
-    note: 'このリンクは1時間有効です。心当たりがない場合は、このメールを無視してください（パスワードは変わりません）。',
+    note: 'リンクの期限は1時間です。心当たりがない場合は無視してください（パスワードは変わりません）。',
   }
 }
 
@@ -55,6 +55,6 @@ export async function sendAuthMail(kind: 'verify' | 'reset', to: string, token: 
     if (error) throw new Error(error.message)
   } catch (err) {
     log.error('auth.sendMail', err, { kind })
-    throw new AppError('メールを送れませんでした。時間をおいて、もう一度お試しください。')
+    throw new AppError('メールを送れませんでした。時間をおいてやり直してください。')
   }
 }

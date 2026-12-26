@@ -14,7 +14,7 @@ export default async function ProfilePage() {
     <>
       <h1 className="page-title">マイページ</h1>
       <p className="meta" style={{ textAlign: 'right' }}>
-        <Link href={`/users/${user.id}`}>ほかのメンバーからの見え方を確認する »</Link>
+        <Link href={`/users/${user.id}`}>自分のプロフィールを見る »</Link>
       </p>
 
       <h2 className="section-title">アイコン</h2>

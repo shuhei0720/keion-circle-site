@@ -70,13 +70,13 @@ function inputRows(input: PollInput, mapUrl: boolean) {
 
 function pastWarnings(input: PollInput, now: Date): string[] {
   const past = input.options.filter((date) => isPastDay(date, now)).length
-  return [...(past > 0 ? [`候補のうち${past}件は、過ぎた日付です`] : []), ...(input.deadline && isPastDeadline(input.deadline, now) ? ['締切が、過ぎた日付です'] : [])]
+  return [...(past > 0 ? [`候補のうち${past}件は過ぎた日付です`] : []), ...(input.deadline && isPastDeadline(input.deadline, now) ? ['締切が過ぎた日付です'] : [])]
 }
 
 /** 変更・確定・中止できる人かどうかを、確認の枠を出す前に確かめる（実行するときは service がもう一度確かめる） */
 async function managedPoll({ actor }: ToolContext, input: ToolInput): Promise<PollDetail> {
   const poll = await getPoll(actor, requiredText(input, 'id'))
-  if (!canManagePoll(actor, poll)) throw new ForbiddenError('この日程調整を変更できるのは、作った人と管理者だけです')
+  if (!canManagePoll(actor, poll)) throw new ForbiddenError('この日程調整を変更できるのは作った人と管理者だけです')
   return poll
 }
 
@@ -88,7 +88,7 @@ export const pollTools: AssistantTool[] = [
     name: 'list_polls',
     description: '日程調整（みんなの都合を ○△× で集めて日程を決めるもの）の一覧を調べる。',
     properties: { only_open: { type: 'boolean', description: 'true なら、回答受付中のものだけ' } },
-    status: '日程調整を調べています',
+    status: '日程調整を確認中',
     read: async ({ actor, now }, input) => {
       const polls = (await listPolls(actor)).filter((poll) => input.only_open !== true || poll.status === 'open')
       return { total: polls.length, polls: polls.slice(0, 30).map((poll) => describePoll(poll, now)) }
@@ -99,7 +99,7 @@ export const pollTools: AssistantTool[] = [
     description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人が分かる。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
-    status: '日程調整の回答を調べています',
+    status: '日程調整の回答を確認中',
     read: async ({ actor }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
       const members = await listActiveMembers()
@@ -152,7 +152,7 @@ export const pollTools: AssistantTool[] = [
       comment: { type: 'string', description: 'みんなに見えるひとこと（300文字まで）。利用者が書いてほしいと言ったときだけ指定する。省略すると前のまま' },
     },
     required: ['id', 'answers'],
-    status: '日程調整に回答しています',
+    status: '日程調整に回答中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
@@ -179,7 +179,7 @@ export const pollTools: AssistantTool[] = [
                   { label: '回答', value: summary.join('\n') },
                   { label: 'ひとこと', value: before ? `${before} → ${after || '（なし）'}` : after },
                 ],
-                warnings: ['ひとことは、メンバー全員に見えます'],
+                warnings: ['ひとことはメンバー全員に見えます'],
               },
         also: `「${poll.title}」に回答する（${summary.join('、')}）`,
         run: async () => {
@@ -194,7 +194,7 @@ export const pollTools: AssistantTool[] = [
     description: '日程調整への、頼んだ人自身の回答を取り消して、未回答に戻す。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
-    status: '回答を取り消しています',
+    status: '回答を取り消し中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
@@ -221,7 +221,7 @@ export const pollTools: AssistantTool[] = [
       description: { type: 'string' },
     },
     required: ['title', 'options', 'kind'],
-    status: '日程調整を準備しています',
+    status: '日程調整を準備中',
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
       assertDateTimes(Array.isArray(input.options) ? input.options : [null])
@@ -251,7 +251,7 @@ export const pollTools: AssistantTool[] = [
       '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる（外した候補への回答は消える）。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, description: { type: 'string' } },
     required: ['id'],
-    status: '日程調整の変更を準備しています',
+    status: '日程調整の変更を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)
@@ -301,11 +301,11 @@ export const pollTools: AssistantTool[] = [
       kind: KIND_SCHEMA,
     },
     required: ['id', 'option_id'],
-    status: '日程の確定を準備しています',
+    status: '日程の確定を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)
-      if (poll.status !== 'open') throw new ValidationError('この日程調整は、すでに受付を終了しています')
+      if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
       const tally = tallyPoll(poll.options, poll.responses).find((t) => t.option.id === input.option_id)
       if (!tally) throw new ValidationError('決める候補が正しくありません。get_poll で候補の option_id を調べてください')
       const { counts } = tally
@@ -322,13 +322,13 @@ export const pollTools: AssistantTool[] = [
             { label: '作る予定', value: `${title}（${KIND_LABEL[kind]}）` },
             ...(location ? [{ label: '場所', value: location }] : []),
           ],
-          warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), MAIL_WARNING, '決めたあとは、回答を受け付けなくなります'],
+          warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
         },
         run: async () => {
           const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location })
           ctx.defer('poll.notifyDecided', () => notifyPollDecided(ctx.actor.id, poll.id))
           const path = schedulePath(schedule.kind, schedule.id)
-          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option.startsAt)} に決めて、予定を作りました`, href: path } }
+          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option.startsAt)} に決めて予定を作りました`, href: path } }
         },
       }
     },
@@ -338,7 +338,7 @@ export const pollTools: AssistantTool[] = [
     description: '日程調整を中止する（cancel）、中止したものの受付を再開する（reopen）、削除する（delete）。作った人と管理者だけ。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, action: { type: 'string', enum: ['cancel', 'reopen', 'delete'] } },
     required: ['id', 'action'],
-    status: '日程調整の操作を準備しています',
+    status: '日程調整の操作を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)

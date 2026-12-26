@@ -64,7 +64,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
               {schedule.date ? formatWallClock(schedule.date, 'full') : '日時未定'}
               {schedule.date && !started && (
                 <div className="meta">
-                  カレンダーに入れる:{' '}
+                  カレンダーに追加:{' '}
                   <a className="nowrap" href={googleCalendarUrl({ title: schedule.title, date: schedule.date, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">
                     Google カレンダー
                   </a>
@@ -149,12 +149,12 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
       <section>
         <h2 className="section-title">出欠</h2>
         {closed ? (
-          <p className="meta">この予定は終わりました。</p>
+          <p className="meta">終了した予定です。</p>
         ) : (
           <div>
-            あなたの出欠:{' '}
+            自分の出欠:{' '}
             <AttendanceButtons action={answerAttendanceAction.bind(null, schedule.kind, schedule.id)} current={schedule.myStatus} label={schedule.title} />
-            {schedule.myStatus === null && <span className="meta">　← まだ答えていません</span>}
+            {schedule.myStatus === null && <span className="meta">　未回答</span>}
           </div>
         )}
         <table className="grid-table" style={{ marginTop: 10 }}>
@@ -197,7 +197,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         )}
         {admin && started && !schedule.reportPostId && (
           <Link className="btn btn-primary" href={schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : `${path}/report`}>
-            {schedule.draftPostId ? '報告の下書きを仕上げる' : '活動報告を書く'}
+            {schedule.draftPostId ? '下書きを編集' : '活動報告を書く'}
           </Link>
         )}
       </div>
@@ -209,7 +209,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
           <Link href={`${path}/edit`}>編集</Link>
           <span className="sep">|</span>
           <form action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm="この予定を削除しますか？出欠とコメントも消えます。">
+            <SubmitButton className="linklike danger" confirm="この予定を削除しますか？\n出欠とコメントも消えます。">
               この予定を削除
             </SubmitButton>
           </form>

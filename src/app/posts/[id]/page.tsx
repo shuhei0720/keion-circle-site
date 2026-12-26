@@ -53,7 +53,7 @@ export default async function PostPage({ params }: Props) {
     <article className="entry">
       {post.status === 'draft' && (
         <p className="note">
-          この活動報告は<strong>下書き</strong>です。管理者にだけ表示されています。 <Link href={`/posts/${post.id}/edit`}>編集して公開する</Link>
+          <strong>下書き</strong>（管理者にだけ表示） <Link href={`/posts/${post.id}/edit`}>編集して公開する</Link>
         </p>
       )}
       <p className="entry-date">{formatInstant(post.createdAt, 'full')}</p>
@@ -106,7 +106,7 @@ export default async function PostPage({ params }: Props) {
             <Link href={`/posts/${post.id}/edit`}>編集</Link>
             <span className="sep">|</span>
             <form action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
-              <SubmitButton className="linklike danger" confirm="この活動報告を削除しますか？写真・動画・コメント・いいねも消えます。元に戻せません。">
+              <SubmitButton className="linklike danger" confirm="この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。">
                 この報告を削除
               </SubmitButton>
             </form>

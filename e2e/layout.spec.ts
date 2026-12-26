@@ -68,6 +68,54 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
+  test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
+    await page.goto('/')
+    const photos = page.locator('.top-photos img')
+    await expect(photos).toHaveCount(6)
+    // スマホでは5枚。どれも読み込めている
+    await expect(photos.nth(5)).toBeHidden()
+    for (let i = 0; i < 5; i++) {
+      await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+    }
+    await expect(page.locator('.site-header')).toHaveCount(0)
+
+    // ほかのページへ移ると、いつもの帯に替わる。戻ると、また出る
+    const top = page.locator('.top-header')
+    await top.getByRole('link', { name: 'ログイン' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'ログイン' })).toBeVisible()
+    await expect(page.locator('.site-header')).toBeVisible()
+    await expect(top).toHaveCount(0)
+    await page.locator('.site-title').getByRole('link').click()
+    await top.getByRole('link', { name: '新規登録' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '新規登録' })).toBeVisible()
+
+    await loginAsSiteAdmin(page)
+    await page.goto('/')
+    await expect(page.locator('.site-header')).toBeVisible()
+    await expect(top).toHaveCount(0)
+  })
+
+  test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まる', async ({ page }) => {
+    for (const [width, height] of [[320, 568], [390, 844], [667, 375], [760, 1000], [761, 1000], [1024, 768], [1280, 800], [1920, 1080], [3440, 1440]]) {
+      await page.setViewportSize({ width, height })
+      await page.goto('/')
+      await expectNoSideScroll(page, `${width}px`)
+      const top = page.locator('.top-header')
+      for (const part of [top.getByRole('heading', { level: 1 }), top.getByRole('link', { name: 'ログイン' }), top.getByRole('link', { name: '新規登録' })]) {
+        const { left, right, bottom, inner } = await part.evaluate((element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const { left, right, bottom } = range.getBoundingClientRect()
+          return { left, right, bottom, inner: element.scrollWidth <= element.clientWidth }
+        })
+        expect(left, `幅 ${width}px の左`).toBeGreaterThanOrEqual(0)
+        expect(right, `幅 ${width}px の右`).toBeLessThanOrEqual(width)
+        expect(bottom, `幅 ${width}px の下`).toBeLessThanOrEqual(height)
+        expect(inner, `幅 ${width}px で文字が枠からはみ出す`).toBe(true)
+      }
+    }
+  })
+
   test('ログイン前の画面も、横にはみ出さない', async ({ page }) => {
     for (const path of ['/', '/auth/signin', '/auth/signup', '/auth/forgot-password', '/posts']) {
       await page.goto(path)

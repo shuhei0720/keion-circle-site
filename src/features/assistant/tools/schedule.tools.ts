@@ -166,7 +166,7 @@ export const scheduleTools: AssistantTool[] = [
       from: { type: 'string', description: 'この日以降（例: 2027-01-01）' },
       to: { type: 'string', description: 'この日まで（その日を含む）' },
     },
-    status: '予定を調べています',
+    status: '予定を確認中',
     read: async ({ actor, now }, input) => {
       const from = parseWallClock(optionalText(input, 'from'))
       const to = parseWallClock(optionalText(input, 'to'))
@@ -182,7 +182,7 @@ export const scheduleTools: AssistantTool[] = [
     description: '予定1件の詳しい内容（説明・課題曲・だれが参加するか・コメント）を調べる。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA },
     required: ['kind', 'id'],
-    status: '予定の内容を調べています',
+    status: '予定の内容を確認中',
     read: async ({ actor, now }, input) => {
       const item = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
       return {
@@ -200,7 +200,7 @@ export const scheduleTools: AssistantTool[] = [
     description: '頼んだ人自身の出欠を答える。何度でも変えられる。ほかの人の出欠は変えられない。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, status: { type: 'string', enum: ['yes', 'maybe', 'no', 'clear'], description: 'yes = 参加、maybe = 未定、no = 不参加、clear = 未回答に戻す' } },
     required: ['kind', 'id', 'status'],
-    status: '出欠を登録しています',
+    status: '出欠を登録中',
     writes: true,
     prepare: async ({ actor, now }, input) => {
       const kind = requiredKind(input)
@@ -231,7 +231,7 @@ export const scheduleTools: AssistantTool[] = [
     },
     required: ['kind', 'title', 'date'],
     adminOnly: true,
-    status: '予定の登録を準備しています',
+    status: '予定の登録を準備中',
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
       assertDateTimes([input.date])
@@ -254,7 +254,7 @@ export const scheduleTools: AssistantTool[] = [
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: { type: 'string' }, songs: SONGS_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,
-    status: '予定の変更を準備しています',
+    status: '予定の変更を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const { current, raw, next, rows } = await updatePlan(ctx, input)
@@ -274,7 +274,7 @@ export const scheduleTools: AssistantTool[] = [
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,
-    status: '予定の削除を準備しています',
+    status: '予定の削除を準備中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const kind = requiredKind(input)
@@ -301,7 +301,7 @@ export const scheduleTools: AssistantTool[] = [
     description: '予定に、頼んだ人の名前でコメントを書く。実行の前に、画面で利用者の確認が入る。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, content: { type: 'string', description: '1000文字まで' } },
     required: ['kind', 'id', 'content'],
-    status: 'コメントを準備しています',
+    status: 'コメントを準備中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const kind = requiredKind(input)

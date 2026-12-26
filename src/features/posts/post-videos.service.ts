@@ -30,7 +30,7 @@ export async function registerLightVideo(actor: Actor, url: unknown, lightUrl: u
   assertAdmin(actor)
   if (typeof url !== 'string' || typeof lightUrl !== 'string') throw new ValidationError('動画の指定が正しくありません')
   const unused = await filterUnusedMedia([url, lightUrl])
-  if (unused.includes(url)) throw new ValidationError('この動画は、どの活動報告にも付いていません。画面を読み込み直してください。')
+  if (unused.includes(url)) throw new ValidationError('この動画はどの活動報告にも付いていません。ページを読み込み直してください。')
   if (!unused.includes(lightUrl)) throw new ValidationError('動画の指定が正しくありません')
   await setLightVideo(actor, url, lightUrl)
 }

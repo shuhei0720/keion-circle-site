@@ -4,7 +4,7 @@ import type { AssistantRequest } from './assistant.types'
 
 /** 「続きから」を自動で送る回数の上限。超えたら、利用者に続けるかどうかを任せる */
 const AUTO_CONTINUE = 3
-const STOPPED = '止めました。すでに始まっていた操作は、行われていることがあります。'
+const STOPPED = '中止しました。始まっていた操作は実行されている場合があります。'
 
 export type ChatSnapshot = {
   chat: Chat
@@ -47,7 +47,7 @@ export function createChatStore(userId: string) {
     const before = state.chat
     const items = before.items.filter((item) => item.kind !== 'error')
     setChat({ confirm: null, items: request.type === 'message' ? [...items, { kind: 'user', text: request.text }] : items })
-    set({ status: '送っています' })
+    set({ status: '送信中' })
 
     let reply = ''
     let failed: string | null = null
@@ -87,7 +87,7 @@ export function createChatStore(userId: string) {
           }
         })
       } catch {
-        failed = controller.signal.aborted ? STOPPED : '通信が途中で切れました。'
+        failed = controller.signal.aborted ? STOPPED : '通信が切れました。'
         lost = !controller.signal.aborted
       }
       if (!alive()) return null
@@ -102,7 +102,7 @@ export function createChatStore(userId: string) {
       }
       // 確認の返事が届いたか分からないときは、もう一度押せるように枠を戻す（二重に届いても、実行は1回だけ）
       if (!accepted && request.type === 'decision') setChat({ confirm: before.confirm })
-      const guide = returned !== null ? 'もう一度「頼む」を押してください。' : state.chat.confirm ? '上の枠のボタンを、もう一度押してください。' : canResume(state.chat) ? '「もう一度試す」を押すと、続きから進めます。' : ''
+      const guide = returned !== null ? 'もう一度「頼む」を押してください。' : state.chat.confirm ? '上のボタンをもう一度押してください。' : canResume(state.chat) ? '「再試行」を押すと続きから始まります。' : ''
       addItem({ kind: 'error', text: lost ? `${failed}${guide}` : failed })
     }
     running = null

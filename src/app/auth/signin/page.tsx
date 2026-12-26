@@ -11,9 +11,9 @@ type Props = { searchParams: Promise<{ callbackUrl?: string; registered?: string
 
 /** メールのリンクなどから戻ってきたときに出す案内 */
 function notice(params: Awaited<Props['searchParams']>): { kind: 'ok' | 'error'; text: string } | null {
-  if (params.registered) return { kind: 'ok', text: '登録が終わりました。決めたパスワードでログインしてください。' }
+  if (params.registered) return { kind: 'ok', text: '登録しました。ログインしてください。' }
   if (params.reset) return { kind: 'ok', text: 'パスワードを変更しました。新しいパスワードでログインしてください。' }
-  if (params.error) return { kind: 'error', text: 'ログインできませんでした。もう一度お試しください。' }
+  if (params.error) return { kind: 'error', text: 'ログインできませんでした。やり直してください。' }
   return null
 }
 
@@ -32,7 +32,7 @@ export default async function SignInPage({ searchParams }: Props) {
       )}
       <SignInForm callbackUrl={callbackUrl} />
       <p style={{ marginTop: 20 }}>
-        はじめての方は <Link href="/auth/signup">新規登録</Link> へ。
+        登録していない場合は <Link href="/auth/signup">新規登録</Link>
       </p>
     </>
   )

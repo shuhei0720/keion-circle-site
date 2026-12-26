@@ -17,7 +17,7 @@ export async function resizePhoto(file: File, maxEdge = PHOTO_MAX_EDGE): Promise
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
   } catch {
     if (file.size <= PASS_THROUGH_BYTES && /^image\/(jpeg|png|webp|gif)$/.test(file.type)) return file
-    throw new Error('この写真は読み込めませんでした。JPEG か PNG の写真を選んでください。')
+    throw new Error('この写真は読み込めませんでした。JPEG か PNG を選んでください。')
   }
   try {
     const size = fitWithin(bitmap.width, bitmap.height, maxEdge)

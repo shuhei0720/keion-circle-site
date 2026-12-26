@@ -55,7 +55,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
             <>
               {' '}
               <button type="button" className="linklike" disabled={removing} onClick={() => startRemove(() => removeAvatarAction())}>
-                {removing ? '消しています…' : '写真を消す'}
+                {removing ? '削除中…' : '写真を削除'}
               </button>
             </>
           )}

@@ -18,8 +18,8 @@ type Item = LightenTarget & {
   error: string | null
 }
 
-const FAILED = '終わりませんでした。通信の状態を確かめて、もう一度お試しください。'
-const REGISTER_FAILED = '軽くした動画の登録だけが終わりませんでした。通信の状態を確かめて「軽くする」を押すと、続きから始めます。'
+const FAILED = '処理できませんでした。通信状態を確認してやり直してください。'
+const REGISTER_FAILED = '軽くした動画を登録できませんでした。通信状態を確認して「軽くする」を押すと、続きから始まります。'
 
 /**
  * 保存済みの動画を、このブラウザの中で軽くして、再生用として登録する。
@@ -61,7 +61,7 @@ export function VideoLightener({ videos }: { videos: LightenTarget[] }) {
       }
       return true
     } catch (err) {
-      // 「やめる」を押したとき。表示は stop() が戻しているので、何もしない（すぐ始め直した次の回の表示を壊さない）
+      // 「中止」を押したとき。表示は stop() が戻しているので、何もしない（すぐ始め直した次の回の表示を壊さない）
       if (signal.aborted) return false
       patch(url, { state: 'failed', error: err instanceof UploadError ? err.message : FAILED })
       return !(err instanceof UploadError && err.retryable)
@@ -96,7 +96,7 @@ export function VideoLightener({ videos }: { videos: LightenTarget[] }) {
       <p style={{ marginBottom: 8 }}>
         {busy ? (
           <button type="button" className="btn" onClick={stop}>
-            やめる
+            中止
           </button>
         ) : (
           rest.length > 0 && (
@@ -106,12 +106,12 @@ export function VideoLightener({ videos }: { videos: LightenTarget[] }) {
           )
         )}
       </p>
-      {!busy && restBytes > 0 && <p className="meta">読み込む動画は、合わせて {formatBytes(restBytes)} です。</p>}
+      {!busy && restBytes > 0 && <p className="meta">合計 {formatBytes(restBytes)}</p>}
       {busy && (
         <p className="note" role="status">
-          動画を軽くしています。<strong>終わるまで、この画面を開いたままにしてください。</strong>
+          処理中です。<strong>終わるまでこの画面を閉じないでください。</strong>
           <br />
-          「やめる」を押しても、終わった分はそのまま残ります。続きは、いつでも始められます。
+          途中で中止しても、終わった分は残ります。
         </p>
       )}
       <ul className="line-list" style={{ marginTop: 12 }}>
@@ -135,7 +135,7 @@ export function VideoLightener({ videos }: { videos: LightenTarget[] }) {
               <div className="meta">
                 {item.dateText}
                 {item.bytes !== null && ` ・ ${formatBytes(item.bytes)}`}
-                {item.state === 'waiting' && ' ・ 順番を待っています'}
+                {item.state === 'waiting' && ' ・ 順番待ち'}
               </div>
               {item.state === 'working' && <VideoProgress name={label} progress={item.progress} />}
               {item.state === 'done' && (

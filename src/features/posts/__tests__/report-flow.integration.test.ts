@@ -84,7 +84,7 @@ describe('開催後の報告づくり', () => {
     expect(await getSchedule(member, 'activity', schedule.id)).toMatchObject({ reportPostId: saved.id, draftPostId: null })
     expect((await listSchedules(member)).find((s) => s.id === schedule.id)?.reportPostId).toBe(saved.id)
 
-    await expect(createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))).rejects.toThrow('すでに作られています')
+    await expect(createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))).rejects.toThrow('すでにあります')
   })
 
   it('すでに報告がある予定では、案内先が返る（下書きなら編集画面、公開済みなら報告）', async () => {
@@ -200,7 +200,7 @@ describe('写真・動画の片付け', () => {
     await updatePostAsAdmin(first, id, postInput({ images: [image('keep'), image('added')] }), now, opened)
 
     // 2人目は、足された写真を知らない画面のまま保存しようとする
-    await expect(updatePostAsAdmin(second, id, postInput({ images: [image('keep')], content: '2人目の本文' }), now, opened)).rejects.toThrow('ほかの人が更新しました')
+    await expect(updatePostAsAdmin(second, id, postInput({ images: [image('keep')], content: '2人目の本文' }), now, opened)).rejects.toThrow('ほかの人がこの報告を更新したため')
     const post = await getPost(null, id)
     expect(post.images).toEqual([image('keep'), image('added')])
     expect(post.content).not.toBe('2人目の本文')

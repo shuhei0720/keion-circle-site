@@ -55,7 +55,7 @@ function openChat(actor: Actor) {
     return { events, seen, confirm, unused: queue.length, done: events.flatMap((e) => (e.type === 'done' ? [e.label] : [])) }
   }
   const say = (text: string, turns: Turn[]) => send({ type: 'message', text }, turns)
-  /** 確認の枠の「実行する」「やめる」を押す */
+  /** 確認の枠の「実行する」「キャンセル」を押す */
   const decide = (approved: boolean) => (confirm: AssistantEvent | undefined, turns: Turn[], options: { history?: HistoryMessage[] } = {}) => {
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていません')
     return send({ type: 'decision', approved, digest: confirm.digest }, turns, options)
@@ -108,7 +108,7 @@ describe('自分の出欠', () => {
     const { id } = await createActivity(admin, 'AI終わった練習', '2027-03-01T19:00:00Z')
     const { seen, done } = await openChat(admin).say('この前の練習、参加で', [{ tools: [{ name: 'answer_attendance', input: { kind: 'activity', id, status: 'yes' } }] }, { text: '変えられませんでした' }])
     expect(done).toEqual([])
-    expect(lastResults(seen)).toEqual([{ content: '終わった予定の出欠は変えられません', isError: true }])
+    expect(lastResults(seen)).toEqual([{ content: '終わった予定の出欠は変更できません', isError: true }])
   })
 })
 
@@ -130,7 +130,7 @@ describe('権限', () => {
     const poll = await prisma.poll.create({ data: { title: 'AI他人の日程調整', kind: 'activity', userId: owner.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } }, select: { id: true } })
     const { seen, confirm } = await openChat(other).say('中止して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'cancel' } }] }, { text: 'できませんでした' }])
     expect(confirm).toBeUndefined()
-    expect(lastResults(seen)[0]).toEqual({ content: 'この日程調整を変更できるのは、作った人と管理者だけです', isError: true })
+    expect(lastResults(seen)[0]).toEqual({ content: 'この日程調整を変更できるのは作った人と管理者だけです', isError: true })
     expect((await prisma.poll.findUniqueOrThrow({ where: { id: poll.id } })).status).toBe('open')
   })
 
@@ -151,7 +151,7 @@ describe('確認の枠', () => {
     const chat = openChat(member)
     const title = 'AI日程調整の確認'
     const first = await chat.say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: pollInput(title) }] }])
-    expect(first.confirm).toMatchObject({ changed: false, items: [{ title: '日程調整を作る', warnings: ['メンバー全員に、お知らせメールが届きます'] }] })
+    expect(first.confirm).toMatchObject({ changed: false, items: [{ title: '日程調整を作る', warnings: ['メンバー全員にお知らせメールが届きます'] }] })
     expect(first.confirm!.type === 'confirm' && first.confirm!.items[0].rows).toEqual(
       expect.arrayContaining([
         { label: '題名', value: title },
@@ -176,7 +176,7 @@ describe('確認の枠', () => {
     expect(chat.deferred).toHaveLength(1)
   })
 
-  it('「やめる」なら行わず、そのことが AI に伝わる', async () => {
+  it('「キャンセル」なら行わず、そのことが AI に伝わる', async () => {
     const member = await createTestUser('member')
     const chat = openChat(member)
     const title = 'AIやめる日程調整'
@@ -221,7 +221,7 @@ describe('確認の枠', () => {
     expect(lastResults(seen)).toEqual([{ content: '日時は 2027-01-11T19:00 の形で、時刻まで指定してください。時刻が分からなければ、利用者に聞いてください', isError: true }])
   })
 
-  it('確認の要る操作と要らない操作が一緒のときは、両方を枠に並べる。「やめる」なら、どちらも行わない', async () => {
+  it('確認の要る操作と要らない操作が一緒のときは、両方を枠に並べる。「キャンセル」なら、どちらも行わない', async () => {
     const admin = await createTestUser('admin')
     const { id } = await createActivity(admin, 'AI同時の練習')
     const chat = openChat(admin)
@@ -280,7 +280,7 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
 })
 
 describe('実行の結果が画面に届かなかったとき', () => {
-  it('作ったあとに「やめる」を押しても、「行っていない」とは答えない', async () => {
+  it('作ったあとに「キャンセル」を押しても、「行っていない」とは答えない', async () => {
     const member = await createTestUser('member')
     const chat = openChat(member)
     const { confirm } = await chat.say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: pollInput('AI届かなかった結果') }] }])
@@ -331,7 +331,7 @@ describe('確認の枠に出る内容', () => {
     const { version } = JSON.parse(lastResults(read.seen)[0].content) as { version: string }
     const edit = { tools: [{ name: 'update_post', input: { id: post.id, version, content: '短い本文' } }] }
     const { confirm } = await chat.say('直して', [edit])
-    expect(confirm).toMatchObject({ items: [{ warnings: ['本文が、いまの半分より短くなります'], rows: [{ label: '前の本文' }, { label: '新しい本文', value: '短い本文' }] }] })
+    expect(confirm).toMatchObject({ items: [{ warnings: ['本文が今の半分より短くなります'], rows: [{ label: '前の本文' }, { label: '新しい本文', value: '短い本文' }] }] })
 
     await prisma.post.update({ where: { id: post.id }, data: { content: 'ほかの人が書いた本文' } })
     const stale = await chat.say('やっぱり直して', [edit, { text: '調べ直します' }])
@@ -369,7 +369,7 @@ describe('日程調整から活動報告まで', () => {
       { tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: first.id, value: 'yes' }, { option_id: second.id, value: 'no' }], comment: '20時から' } }] },
     ]).then(async ({ confirm }) => {
       // ひとことは全員に見えるので、書く前に見せる
-      expect(confirm).toMatchObject({ items: [{ rows: [{ label: '回答' }, { label: 'ひとこと', value: '20時から' }], warnings: ['ひとことは、メンバー全員に見えます'] }] })
+      expect(confirm).toMatchObject({ items: [{ rows: [{ label: '回答' }, { label: 'ひとこと', value: '20時から' }], warnings: ['ひとことはメンバー全員に見えます'] }] })
       expect(await prisma.pollResponse.count({ where: { pollId: poll.id } })).toBe(0)
       await memberChat.approve(confirm, [{ text: '答えました' }])
     })
@@ -437,7 +437,7 @@ describe('止まり方', () => {
 
   it('AI が答えを断ったときと、返事が長すぎたときは、利用者に分かる文面で終わる', async () => {
     const member = await createTestUser('member')
-    await expect(openChat(member).say('a', [{ stop: 'refusal' }])).rejects.toThrow('お答えできませんでした')
+    await expect(openChat(member).say('a', [{ stop: 'refusal' }])).rejects.toThrow('答えられません')
     const chat = openChat(member)
     await expect(chat.say('a', [{ text: '途中まで', tools: [{ name: 'list_polls', input: {} }], stop: 'max_tokens' }])).rejects.toThrow(AppError)
     // 途中で切れた道具の呼び出しは、やり取りに残さない

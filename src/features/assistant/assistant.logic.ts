@@ -12,7 +12,7 @@ export const MAX_HISTORY_CHARS = 120_000
 export const MAX_SEND_CHARS = 300_000
 const MAX_HISTORY_MESSAGES = 400
 
-const BROKEN = '会話の内容を読み取れませんでした。「新しい会話」から始め直してください。'
+const BROKEN = '会話を読み取れませんでした。「新しい会話」からやり直してください。'
 
 /** 画面が預かるやり取りに現れる部品の種類。これ以外は受け付けない（画像や、宣言していない道具を差し込ませない） */
 const USER_BLOCKS = new Set(['text', 'tool_result'])
@@ -32,7 +32,7 @@ function isBlock(value: unknown, allowed: Set<string>): boolean {
 export function parseHistory(raw: unknown, maxChars = MAX_HISTORY_CHARS): HistoryMessage[] {
   if (!Array.isArray(raw)) throw new ValidationError(BROKEN)
   if (raw.length > MAX_HISTORY_MESSAGES || JSON.stringify(raw).length > maxChars) {
-    throw new ValidationError('会話が長くなりました。「新しい会話」から始め直してください。')
+    throw new ValidationError('会話が長すぎます。「新しい会話」からやり直してください。')
   }
   for (const [index, message] of raw.entries()) {
     if (!isRecord(message) || !Array.isArray(message.content) || message.content.length === 0) throw new ValidationError(BROKEN)
@@ -87,10 +87,10 @@ export function buildContext(actor: { name: string | null; role: string }, now: 
 
 /** 画面に出す、頼み方の例。その人の権限でできることだけを並べる */
 export function exampleRequests(isAdmin: boolean): string[] {
-  const common = ['いま、やることある？', '次の予定、参加で答えて', '来月の土日の昼で、新曲合わせの日程調整を作って']
+  const common = ['今やることある？', '次の予定、参加で答えて', '来月の土日の昼で新曲合わせの日程調整を作って']
   return isAdmin
-    ? [...common, 'まだ回答していない人への催促の文面を作って', 'この前の練習の報告を下書きして', '来週の土曜19時に、スタジオ梅田で練習の予定を入れて']
-    : [...common, 'いま受け付けている日程調整に、全部△で答えて']
+    ? [...common, 'まだ回答していない人への催促の文面を作って', 'この前の練習の報告を下書きして', '来週の土曜19時にスタジオ梅田で練習の予定を入れて']
+    : [...common, '受付中の日程調整に全部△で答えて']
 }
 
 // ---------- 返事の文章 ----------

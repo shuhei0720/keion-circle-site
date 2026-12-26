@@ -81,7 +81,7 @@ export function takeAsk(userId: string, now = Date.now()): string | null {
   return saved && saved.userId === userId && now - saved.at < ASK_LIFETIME_MS ? saved.text : null
 }
 
-/** 最後の要求が、答えの途中で止まっているか（「もう一度試す」で続きから進められる） */
+/** 最後の要求が、答えの途中で止まっているか（「再試行」で続きから進められる） */
 export function canResume(chat: Chat): boolean {
   const last = chat.history.at(-1)
   if (!last || chat.confirm) return false
@@ -93,7 +93,7 @@ export async function sendRequest(history: HistoryMessage[], request: AssistantR
   const response = await fetch('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history, request }), signal })
   if (!response.ok || !response.body) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null
-    onEvent({ type: 'error', message: response.status === 401 ? 'ログインが切れました。ページを読み込み直して、もう一度ログインしてください。' : (body?.error ?? 'うまく送れませんでした。もう一度お試しください。') })
+    onEvent({ type: 'error', message: response.status === 401 ? 'ログインが切れました。ページを読み込み直して、もう一度ログインしてください。' : (body?.error ?? '送信できませんでした。やり直してください。') })
     return
   }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()

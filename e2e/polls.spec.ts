@@ -11,7 +11,7 @@ async function createPoll(page: Page, title: string): Promise<string> {
   await expect(page.getByLabel('候補 2', { exact: true })).toHaveValue('2031-02-14T19:00')
   await page.getByLabel('場所').fill('スタジオ梅田')
   await page.getByLabel('説明').fill('新曲を合わせます')
-  await page.getByRole('button', { name: '日程調整を始める' }).click()
+  await page.getByRole('button', { name: '作成する' }).click()
   await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   return page.url()
@@ -48,17 +48,17 @@ test.describe('日程調整', () => {
     const admin = await newPageAs(browser, 'admin')
     await answer(admin, pollUrl, ['yes', 'no'])
 
-    // みんなの回答が集計されている
+    // 全員の回答が集計されている
     await page.goto(pollUrl)
-    await expect(page.getByRole('heading', { name: /みんなの回答/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^回答の集計/ })).toBeVisible()
     await expect(page.getByRole('list', { name: 'ひとこと' }).getByRole('listitem').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
-    await expect(page.getByText(/まだ答えていない人/)).toBeVisible()
+    await expect(page.getByText(/未回答（\d+名）/)).toBeVisible()
 
     // 作成者が、2つ目の候補で確定する
     await page.getByRole('link', { name: /2月14日.*に決める/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
     await expect(page.getByLabel('予定の題名')).toHaveValue(title)
-    await page.getByRole('button', { name: 'この日程で予定を作る' }).click()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
 
     // 予定ができ、回答が出欠として入っている
     await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
@@ -79,7 +79,7 @@ test.describe('日程調整', () => {
 
     // 一覧では「終わったもの」に入る
     await page.goto('/polls')
-    await expect(page.getByRole('heading', { name: /終わったもの/ })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /^終了/ })).toBeVisible()
     await expect(page.getByRole('listitem').filter({ hasText: title })).toContainText('決定')
 
     await other.context().close()
@@ -119,7 +119,7 @@ test.describe('日程調整', () => {
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
     await answer(page, pollUrl, ['yes', 'yes'])
-    await expect(page.getByRole('heading', { name: 'あなたの回答（変更できます）' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '自分の回答' })).toBeVisible()
     await answer(page, pollUrl, ['no', 'maybe'])
 
     await page.reload()
@@ -129,7 +129,7 @@ test.describe('日程調整', () => {
 
     acceptDialogs(page)
     await page.getByRole('button', { name: '回答を取り消す' }).click()
-    await expect(page.getByRole('heading', { name: 'あなたの都合を答える' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '回答する' })).toBeVisible()
   })
 
   test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる', async ({ page }) => {
@@ -159,7 +159,7 @@ test.describe('日程調整', () => {
     await page.getByLabel('題名').fill(title)
     await page.getByLabel('場所').fill('スタジオ梅田')
     await page.getByLabel('説明').fill('候補を入れ忘れたときの説明')
-    await page.getByRole('button', { name: '日程調整を始める' }).click()
+    await page.getByRole('button', { name: '作成する' }).click()
     await expect(page.getByRole('alert').filter({ hasText: '候補の日時を1つ以上入力してください' })).toBeVisible()
     await expect(page).toHaveURL('/polls/new')
     await expect(page.getByLabel('題名')).toHaveValue(title)
@@ -167,7 +167,7 @@ test.describe('日程調整', () => {
     await expect(page.getByLabel('説明')).toHaveValue('候補を入れ忘れたときの説明')
 
     await page.getByLabel('候補 1', { exact: true }).fill('2031-03-07T19:00')
-    await page.getByRole('button', { name: '日程調整を始める' }).click()
+    await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
     await expect(page.getByText('候補を入れ忘れたときの説明')).toBeVisible()

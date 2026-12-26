@@ -4,7 +4,7 @@ export default function NotFound() {
   return (
     <>
       <h1 className="page-title">ページが見つかりません</h1>
-      <p>お探しのページは、削除されたか、アドレスが変わった可能性があります。</p>
+      <p>削除されたか、URL が間違っています。</p>
       <ul className="dot-list" style={{ marginTop: 12 }}>
         <li>
           <Link href="/">ホームへ</Link>

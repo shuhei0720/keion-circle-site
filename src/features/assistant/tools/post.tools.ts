@@ -75,7 +75,7 @@ export const postTools: AssistantTool[] = [
     name: 'list_posts',
     description: '公開されている活動報告の一覧を、新しい順に調べる。',
     properties: { month: { type: 'string', description: 'この月のものだけ（例: 2026-12）' }, page: { type: 'integer', description: 'ページ番号。1ページ10件' } },
-    status: '活動報告を調べています',
+    status: '活動報告を確認中',
     read: async (_ctx, input) => {
       const { items, total, page, pages } = await listPosts({ month: optionalText(input, 'month'), page: typeof input.page === 'number' ? input.page : 1, perPage: 10 })
       return { total, page, pages, posts: items.map(describePost) }
@@ -86,7 +86,7 @@ export const postTools: AssistantTool[] = [
     description: '活動報告の下書きの一覧を調べる。',
     properties: {},
     adminOnly: true,
-    status: '下書きを調べています',
+    status: '下書きを確認中',
     read: async ({ actor }) => ({ drafts: (await listDrafts(actor)).map((post) => ({ ...describePost(post), edit_path: editPath(post.id) })) }),
   }),
   readTool({
@@ -94,7 +94,7 @@ export const postTools: AssistantTool[] = [
     description: '活動報告1件の全文・参加者・コメントを調べる。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
-    status: '活動報告を読んでいます',
+    status: '活動報告を確認中',
     read: async ({ actor }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))
       return {
@@ -124,7 +124,7 @@ export const postTools: AssistantTool[] = [
       youtube_urls: YOUTUBE_SCHEMA,
     },
     adminOnly: true,
-    status: '活動報告の下書きを作っています',
+    status: '活動報告の下書きを作成中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const source = input.schedule_id ? { kind: requiredKind({ kind: input.schedule_kind }), id: requiredText(input, 'schedule_id') } : null
@@ -166,7 +166,7 @@ export const postTools: AssistantTool[] = [
     },
     required: ['id', 'version'],
     adminOnly: true,
-    status: '活動報告の変更を準備しています',
+    status: '活動報告の変更を準備中',
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
       const current = await getPost(actor, requiredText(input, 'id'))
@@ -190,7 +190,7 @@ export const postTools: AssistantTool[] = [
         if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id))
         return { result: { ok: true, path: postPath(saved.id) }, done: { label: `活動報告「${raw.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
       }
-      const warnings = raw.content.length < current.content.length / 2 ? ['本文が、いまの半分より短くなります'] : []
+      const warnings = raw.content.length < current.content.length / 2 ? ['本文が今の半分より短くなります'] : []
       return {
         confirm: publishing
           ? {
@@ -202,7 +202,7 @@ export const postTools: AssistantTool[] = [
                 { label: 'YouTube', value: raw.youtubeUrls.join('\n') || '（なし）' },
                 { label: '写真・動画', value: `写真 ${raw.images.length}枚、動画 ${raw.videoUrls.length}本` },
               ],
-              warnings: [...warnings, MAIL_WARNING, '公開すると、下書きには戻せません'],
+              warnings: [...warnings, MAIL_WARNING, '公開すると下書きには戻せません'],
             }
           : { title: `活動報告${current.status === 'draft' ? 'の下書き' : ''}「${current.title}」を変更する`, rows, warnings },
         run,
@@ -215,7 +215,7 @@ export const postTools: AssistantTool[] = [
     properties: { id: ID_SCHEMA },
     required: ['id'],
     adminOnly: true,
-    status: '活動報告の削除を準備しています',
+    status: '活動報告の削除を準備中',
     writes: true,
     prepare: async ({ actor, defer }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))
@@ -242,7 +242,7 @@ export const postTools: AssistantTool[] = [
     description: '活動報告に、頼んだ人の名前でコメントを書く。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, content: { type: 'string', description: '1000文字まで' } },
     required: ['id', 'content'],
-    status: 'コメントを準備しています',
+    status: 'コメントを準備中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))
@@ -261,7 +261,7 @@ export const postTools: AssistantTool[] = [
     description: '活動報告に、頼んだ人の「いいね」を付ける・外す。',
     properties: { id: ID_SCHEMA, liked: { type: 'boolean', description: 'true で付ける、false で外す' } },
     required: ['id', 'liked'],
-    status: 'いいねを登録しています',
+    status: 'いいねを登録中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))

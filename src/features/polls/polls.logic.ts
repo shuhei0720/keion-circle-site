@@ -63,7 +63,7 @@ export function parseAnswers(raw: Record<string, unknown>, optionIds: string[], 
     const value = raw[id]
     if (isAttendanceStatus(value)) answers[id] = value
   }
-  if (Object.keys(answers).length === 0) throw new ValidationError('○ △ × のどれかを、1つ以上の候補で選んでください')
+  if (Object.keys(answers).length === 0) throw new ValidationError('1つ以上の候補に回答してください')
   const text = typeof comment === 'string' ? comment.trim() : ''
   if (text.length > 300) throw new ValidationError('コメントは300文字以内で入力してください')
   return { answers, comment: text || null }
@@ -131,13 +131,13 @@ export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description'
   lines.push('■ 候補')
   for (const option of poll.options) lines.push(`・${formatWallClock(option.startsAt, 'short')}`)
   if (poll.deadline) lines.push('', `■ 締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
-  lines.push('', '都合を ○ △ × で答えてください', url)
+  lines.push('', '回答はこちらから', url)
   return lines.join('\n')
 }
 
 /** まだ答えていない人への、催促の文面 */
 export function buildReminderText(poll: Pick<PollDetail, 'title' | 'deadline'>, names: string[], url: string): string {
-  const lines = [`【日程調整】${poll.title}`, '', 'まだ回答していない方は、お願いします。']
+  const lines = [`【日程調整】${poll.title}`, '', '未回答の方は回答をお願いします。']
   if (names.length > 0) lines.push(names.map((name) => `${name}さん`).join('、'))
   if (poll.deadline) lines.push('', `締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
   lines.push('', url)

@@ -22,7 +22,7 @@ export const generalTools: AssistantTool[] = [
     name: 'get_overview',
     description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、決める時期の日程調整、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
-    status: 'サイト全体のようすを調べています',
+    status: 'サイトを確認中',
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
       const [schedules, polls, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
@@ -41,7 +41,7 @@ export const generalTools: AssistantTool[] = [
     name: 'list_members',
     description: 'メンバーの名簿（名前・役割・楽器）を調べる。',
     properties: {},
-    status: 'メンバーを調べています',
+    status: 'メンバーを確認中',
     read: async () => {
       const members = await listMemberProfiles()
       return { total: members.length, members: members.map((m) => ({ name: displayName(m), role: roleLabel(m.role), instruments: m.instruments, path: `/users/${m.id}` })) }
@@ -53,7 +53,7 @@ export const generalTools: AssistantTool[] = [
       'LINE などに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
     properties: { target: { type: 'string', enum: ['poll', 'poll_reminder', 'schedule', 'post'] }, id: ID_SCHEMA, kind: { ...KIND_SCHEMA, description: 'target が schedule のときだけ指定する。activity か event' } },
     required: ['target', 'id'],
-    status: '貼り付け用の文面を作っています',
+    status: '文面を作成中',
     read: async ({ actor }, input) => {
       const id = requiredText(input, 'id')
       const url = (path: string) => `${siteBaseUrl()}${path}`
@@ -82,7 +82,7 @@ export const generalTools: AssistantTool[] = [
     properties: { query: { type: 'string', description: '曲名とアーティスト名' } },
     required: ['query'],
     adminOnly: true,
-    status: 'YouTube で動画を探しています',
+    status: 'YouTube で動画を検索中',
     read: async ({ actor }, input) => {
       const found = await searchYouTube(actor, input.query)
       if (!found) return { found: false }
@@ -98,7 +98,7 @@ export const generalTools: AssistantTool[] = [
       instruments: { type: 'array', items: { type: 'string', enum: [...INSTRUMENT_CHOICES] }, description: '残す楽器も含めてすべて並べる' },
       email_notifications: { type: 'boolean', description: 'お知らせメールを受け取るか' },
     },
-    status: 'プロフィールの変更を準備しています',
+    status: 'プロフィールの変更を準備中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const current = await getOwnProfile(actor)

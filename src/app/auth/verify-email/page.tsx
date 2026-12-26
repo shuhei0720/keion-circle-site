@@ -18,13 +18,13 @@ export default async function VerifyEmailPage({ searchParams }: Props) {
       {usable && token ? (
         <>
           <p className="note" role="status">
-            メールアドレスを確認できました。最後に、ログインに使うパスワードを決めてください。
+            ログインに使うパスワードを決めてください。
           </p>
           <SetPasswordForm token={token} purpose="signup" />
         </>
       ) : (
         <p className="note-error" role="alert">
-          このリンクは無効か、期限が切れています。 <Link href="/auth/signup">もう一度、新規登録から</Link>やり直してください（同じメールアドレスで登録し直せます）。
+          リンクが無効か期限切れです。 <Link href="/auth/signup">新規登録</Link>からやり直してください（同じメールアドレスで登録できます）。
         </p>
       )}
     </>

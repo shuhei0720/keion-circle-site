@@ -26,14 +26,14 @@ export function AnswerForm({ action, options, current, currentComment, answered 
       <FormError message={state.error} />
       {state.saved && (
         <p className="note" role="status">
-          回答を保存しました。あとから何度でも変えられます。
+          回答を保存しました。
         </p>
       )}
       <table className="grid-table">
         <thead>
           <tr>
-            <th scope="col">候補の日時</th>
-            <th scope="col">あなたの都合</th>
+            <th scope="col">候補</th>
+            <th scope="col">回答</th>
           </tr>
         </thead>
         <tbody>
@@ -68,10 +68,10 @@ export function AnswerForm({ action, options, current, currentComment, answered 
         </tbody>
       </table>
       <p className="meta" style={{ margin: '4px 0 12px' }}>
-        ○ 参加できる　△ 未定・調整中　× 参加できない
+        ○ 参加　△ 未定　× 不参加
       </p>
       <label htmlFor="poll-comment" className="meta">
-        ひとこと（任意。「20時から参加」など）
+        ひとこと（例: 20時から参加）
       </label>
       <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={currentComment} style={{ width: '100%', maxWidth: 480 }} />
       <div className="button-row" style={{ marginTop: 8 }}>

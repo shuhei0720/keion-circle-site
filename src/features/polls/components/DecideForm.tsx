@@ -17,7 +17,7 @@ type Props = {
   defaultLocation: string
 }
 
-/** 日程を確定するフォーム。日時を選び、予定の題名と場所を確かめてから作る */
+/** 日程を確定するフォーム。日時を選び、題名と場所を確かめてから作る */
 export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
   const [state, form] = useFormAction(decidePollAction.bind(null, pollId), EMPTY_FORM_STATE)
   return (
@@ -26,7 +26,7 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
       <table className="form-table">
         <tbody>
           <tr>
-            <th scope="row">決める日時</th>
+            <th scope="row">日時</th>
             <td>
               {options.map((option) => (
                 <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
@@ -36,7 +36,7 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
             </td>
           </tr>
           <tr>
-            <th scope="row">作る予定の種類</th>
+            <th scope="row">種類</th>
             <td>
               <label style={{ marginRight: 16 }}>
                 <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} /> 活動
@@ -48,7 +48,7 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="decide-title">予定の題名</label>
+              <label htmlFor="decide-title">題名</label>
             </th>
             <td>
               <input id="decide-title" name="title" type="text" required maxLength={100} defaultValue={defaultTitle} />
@@ -60,16 +60,16 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
             </th>
             <td>
               <input id="decide-location" name="location" type="text" maxLength={100} defaultValue={defaultLocation} />
-              <span className="hint">あとから予定の編集でも変えられます。</span>
+              <span className="hint">あとで変更できます。</span>
             </td>
           </tr>
         </tbody>
       </table>
       <div className="button-row">
         <SubmitButton className="btn btn-primary" pendingLabel="作成中…">
-          この日程で予定を作る
+          この日程に決める
         </SubmitButton>
-        <Link href={`/polls/${pollId}`}>やめる</Link>
+        <Link href={`/polls/${pollId}`}>キャンセル</Link>
       </div>
     </form>
   )

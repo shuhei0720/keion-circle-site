@@ -79,7 +79,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
         </ul>
       )}
       <label htmlFor={inputId} className="hint">
-        写真を選ぶ（複数まとめて選べます。大きな写真は自動で小さくして送ります）
+        写真を選ぶ（複数可）
       </label>
       <input
         id={inputId}
@@ -94,7 +94,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
       />
       {pending > 0 && (
         <p className="note" role="status">
-          写真を送信しています…（残り {pending} 枚）
+          写真を送信中…（残り {pending} 枚）
         </p>
       )}
       {errors.map((message) => (

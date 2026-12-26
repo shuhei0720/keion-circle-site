@@ -59,24 +59,24 @@ export async function PollDetailPage({ id }: { id: string }) {
 
       {poll.status === 'decided' && (
         <p className="note">
-          <strong>{decided ? formatWallClock(decided.startsAt, 'full') : ''} に決まりました。</strong>
+          <strong>{decided ? formatWallClock(decided.startsAt, 'full') : ''} に決定</strong>
           {poll.schedule && (
             <>
               {' '}
               <Link href={schedulePath(poll.schedule.kind, poll.schedule.id)}>予定を見る »</Link>
               <br />
-              ここでの回答は、予定の出欠としてそのまま登録してあります。
+              回答は予定の出欠に登録済みです。
             </>
           )}
-          {poll.scheduleDeleted && <> この日程で作った予定は、そのあと削除されました。</>}
+          {poll.scheduleDeleted && <> 予定は削除されました。</>}
         </p>
       )}
-      {poll.status === 'canceled' && <p className="note">この日程調整は中止になりました。</p>}
+      {poll.status === 'canceled' && <p className="note">中止になりました。</p>}
 
       <div className="entry-body">
         <RichText text={poll.description} />
         <p className="meta">
-          決まったら作る予定: {KIND_LABEL[poll.kind]}
+          予定の種類: {KIND_LABEL[poll.kind]}
           {poll.location && (
             <>
               <span className="sep">|</span>
@@ -87,7 +87,7 @@ export async function PollDetailPage({ id }: { id: string }) {
             <>
               <span className="sep">|</span>
               回答の締切: {formatWallClock(poll.deadline, 'shortDate')}
-              {poll.status === 'open' && isPastDeadline(poll.deadline, now) && '（過ぎています）'}
+              {poll.status === 'open' && isPastDeadline(poll.deadline, now) && '（期限切れ）'}
             </>
           )}
         </p>
@@ -95,11 +95,11 @@ export async function PollDetailPage({ id }: { id: string }) {
 
       {poll.status === 'open' && (
         <section>
-          <h2 className="section-title">{mine ? 'あなたの回答（変更できます）' : 'あなたの都合を答える'}</h2>
+          <h2 className="section-title">{mine ? '自分の回答' : '回答する'}</h2>
           <AnswerForm action={answerPollAction.bind(null, poll.id)} options={poll.options} current={mine?.answers ?? {}} currentComment={mine?.comment ?? ''} answered={Boolean(mine)} />
           {mine && (
             <form action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
-              <SubmitButton className="linklike danger" confirm="あなたの回答を取り消しますか？">
+              <SubmitButton className="linklike danger" confirm="回答を取り消しますか？">
                 回答を取り消す
               </SubmitButton>
             </form>
@@ -108,11 +108,11 @@ export async function PollDetailPage({ id }: { id: string }) {
       )}
 
       <section>
-        <h2 className="section-title">みんなの回答</h2>
+        <h2 className="section-title">回答の集計</h2>
         <PollResults poll={poll} tallies={tallies} canDecide={manage && poll.status === 'open'} />
         {poll.status === 'open' && (
           <p style={{ marginTop: 12 }}>
-            <strong>まだ答えていない人（{waiting.length}名）</strong>: {waiting.length === 0 ? '全員が回答しました。' : waiting.map((m) => displayName(m)).join('、')}
+            <strong>未回答（{waiting.length}名）</strong>: {waiting.length === 0 ? 'なし' : waiting.map((m) => displayName(m)).join('、')}
           </p>
         )}
       </section>
@@ -153,7 +153,7 @@ export async function PollDetailPage({ id }: { id: string }) {
             </>
           )}
           <form action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm="この日程調整を削除しますか？回答もすべて消えます。（作った予定は消えません）">
+            <SubmitButton className="linklike danger" confirm="この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。">
               この日程調整を削除
             </SubmitButton>
           </form>
@@ -203,7 +203,7 @@ export async function PollDecidePage({ id, optionId }: { id: string; optionId: s
     <>
       <h1 className="page-title">日程を決める</h1>
       <p className="note">
-        決めると、<strong>予定が自動で作られ</strong>、選んだ日時への回答（○ △ ×）が<strong>そのまま出欠として登録</strong>されます。メンバーには「日程が決まりました」のお知らせが届きます。
+        予定を作成し、選んだ日時への回答を出欠として登録します。メンバーにお知らせメールが届きます。
       </p>
       <DecideForm
         pollId={poll.id}
@@ -213,7 +213,7 @@ export async function PollDecidePage({ id, optionId }: { id: string; optionId: s
         defaultLocation={poll.location ?? ''}
         options={tallies.map((t) => ({
           id: t.option.id,
-          label: `${formatWallClock(t.option.startsAt, 'short')}　${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? '　← いちばん集まれる' : ''}`,
+          label: `${formatWallClock(t.option.startsAt, 'short')}　${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? '　← 最多' : ''}`,
         }))}
       />
     </>
