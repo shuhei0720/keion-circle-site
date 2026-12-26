@@ -127,11 +127,25 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
   await phone.typeWeb('#post-title', 'iPhone の試し')
   await pickFromLibrary(phone, 'form input[accept="image/*"]', { name: 'post-photo', count: 3 })
   await phone.until('document.querySelectorAll("input[type=hidden][name=images]").length === 3', 60_000)
-  // 動画を送っている間に画面が消えないように頼む。Safari が断らないかを控える
+  // 動画を送っている間に画面が消えないように頼む。Safari が断らないかを控える。
+  // navigator.wakeLock そのものを書き換えると、選ぶ画面を開いている間に Safari が作り直して、控えが途切れることがある
   await phone.run(`
     window.wakeLocks = []
-    const request = navigator.wakeLock.request.bind(navigator.wakeLock)
-    navigator.wakeLock.request = (type) => request(type).then((lock) => (window.wakeLocks.push('通った'), lock), (error) => { window.wakeLocks.push(error.name); throw error })
+    const { request } = WakeLock.prototype
+    WakeLock.prototype.request = function (type) {
+      const asked = performance.now()
+      const lock = { result: '返事なし', page: document.visibilityState, held: null }
+      window.wakeLocks.push(lock)
+      const reply = request.call(this, type)
+      reply.then(
+        (sentinel) => {
+          lock.result = '通った'
+          sentinel.addEventListener('release', () => (lock.held = Math.round(performance.now() - asked)))
+        },
+        (error) => (lock.result = error.name)
+      )
+      return reply
+    }
     return true`)
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
@@ -140,7 +154,10 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
   await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
   await wait(3000)
   await phone.shot('post')
-  if (locks.length < 2 || locks.some((lock) => lock !== '通った')) throw new Error(`画面を消さない頼みが断られた: ${locks.join('、')}`)
+  // 1回目は選ぶ画面を開くとき、2回目が送っている間の分
+  const note = `画面を消さない頼み: ${locks.map(({ result, page, held }) => `${result}（${page}、${held ?? '-'}ミリ秒）`).join('、')}`
+  if (locks.length < 2 || locks.some((lock) => lock.result !== '通った')) throw new Error(note)
+  return note
 })
 
 await check('活動報告: 動画を1回押して再生', async () => {
@@ -167,6 +184,12 @@ await check('予定: キーボードの改行では登録されない。日時�
   await phone.shot('schedule-date', { source: true })
   await phone.closeKeyboard()
   const date = await phone.until('document.querySelector("#schedule-date").value')
+  // 始まった予定には、カレンダーのリンクが出ない。1年先にする
+  await phone.run(`
+    const input = document.querySelector('#schedule-date')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, input.value.replace(/^\\d+/, (year) => Number(year) + 1))
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return input.value`)
   await phone.tapWeb('form .btn-primary')
   await phone.until('/^\\/activity-schedules\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
   await wait(2000)
