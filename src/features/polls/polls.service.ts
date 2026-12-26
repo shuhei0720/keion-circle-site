@@ -4,9 +4,10 @@ import { sendNotice } from '@/lib/notifications'
 import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
+import { oneLine } from '@/lib/text'
 import { formatWallClock } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
-import { KIND_LABEL, isScheduleKind, mapSearchUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
+import { KIND_LABEL, isScheduleKind, mapSearchUrl, parseLocation, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
@@ -122,9 +123,9 @@ export async function decidePoll(
   const option = poll.options.find((o) => o.id === raw.optionId)
   if (!option) throw new ValidationError('決める日時を選んでください')
   const kind = isScheduleKind(raw.kind) ? raw.kind : poll.kind
-  const title = (typeof raw.title === 'string' ? raw.title.trim() : '') || poll.title
+  const title = oneLine(raw.title) || poll.title
   if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
-  const location = typeof raw.location === 'string' ? raw.location.trim() || null : poll.location
+  const location = typeof raw.location === 'string' ? parseLocation(raw.location) : poll.location
   const locationUrl = location === poll.location ? poll.locationUrl : location ? mapSearchUrl(location) : null
 
   return runInTransaction(async (tx) => {

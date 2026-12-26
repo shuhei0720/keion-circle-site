@@ -3,12 +3,11 @@ import { cache } from 'react'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
-import { lineShareUrl } from '@/lib/in-app-browser'
 import { siteBaseUrl } from '@/lib/notifications'
 import { requireUser, type Actor } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock, instantToWallClock, startOfDay, toWallClockInput } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
-import { CopyButton } from '@/components/CopyButton'
+import { ShareButtons } from '@/components/ShareButtons'
 import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
@@ -65,13 +64,8 @@ export async function PollDetailPage({ id }: { id: string }) {
   const url = `${siteBaseUrl()}/polls/${poll.id}`
   const decided = poll.options.find((o) => o.id === poll.decidedOptionId)
   const invite = poll.status === 'open' && (
-    <div className="share-row">
-      <a href={lineShareUrl(buildPollLineText(poll, url))} className="btn send-line">
-        LINE で送る
-      </a>
-      <CopyButton text={buildPollCopyText(poll, url)} className="btn">
-        案内文をコピー
-      </CopyButton>
+    <div className="button-row">
+      <ShareButtons text={buildPollCopyText(poll, url)} lineText={buildPollLineText(poll, url)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
     </div>
   )
   // 作った直後は、まずメンバーに知らせる。だれかが答えたら、集計の下へ移す
@@ -154,13 +148,8 @@ export async function PollDetailPage({ id }: { id: string }) {
           </p>
         )}
         {poll.status === 'open' && waiting.length + partly.length > 0 && (
-          <div className="share-row">
-            <a href={lineShareUrl(buildReminderText(poll, [...waiting, ...partly], url))} className="btn send-line">
-              LINE で催促する
-            </a>
-            <CopyButton text={buildReminderText(poll, [...waiting, ...partly], url)} className="btn">
-              催促の文面をコピー
-            </CopyButton>
+          <div className="button-row">
+            <ShareButtons text={buildReminderText(poll, [...waiting, ...partly], url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
           </div>
         )}
       </section>

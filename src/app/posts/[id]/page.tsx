@@ -9,8 +9,8 @@ import { formatInstant } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
-import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
+import { ShareButtons } from '@/components/ShareButtons'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName } from '@/features/members/members.types'
 import { LazyVideo } from '@/features/media/components/LazyVideo'
@@ -20,7 +20,7 @@ import { listVideoInfos } from '@/features/media/media.service'
 import { addPostCommentAction, deletePostAction, deletePostCommentAction } from '@/features/posts/posts.actions'
 import { LikeButton } from '@/features/posts/components/LikeButton'
 import { excerpt } from '@/features/posts/post-digest'
-import { buildPostCopyText, extractYouTubeId } from '@/features/posts/posts.logic'
+import { buildPostCopyText, buildPostLineText, extractYouTubeId } from '@/features/posts/posts.logic'
 import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
 import type { PostDetail } from '@/features/posts/posts.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
@@ -126,9 +126,7 @@ export default async function PostPage({ params }: Props) {
           ) : (
             <span className="meta">いいね ({post.likeCount})</span>
           )}
-          <CopyButton text={buildPostCopyText(post, postUrl)} className="btn">
-            LINE 用の文面をコピー
-          </CopyButton>
+          <ShareButtons text={buildPostCopyText(post, postUrl)} lineText={buildPostLineText(post, postUrl)} lineLabel="LINE で送る" copyLabel="文面をコピー" />
         </div>
       )}
 

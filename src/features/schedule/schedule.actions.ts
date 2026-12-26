@@ -12,6 +12,8 @@ import {
   answerAttendance,
   createScheduleAsAdmin,
   deleteScheduleAsAdmin,
+  notifyScheduleCancelled,
+  notifyScheduleChanged,
   notifyScheduleCreated,
   removeScheduleComment,
   updateScheduleAsAdmin,
@@ -34,8 +36,10 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
   let path: string
   try {
     if (id) {
-      const updated = await updateScheduleAsAdmin(actor, id, raw, formText(formData, 'baseVersion'))
-      path = schedulePath(updated.kind, updated.id)
+      const now = new Date()
+      const { kind, change } = await updateScheduleAsAdmin(actor, id, raw, formText(formData, 'baseVersion'), now)
+      path = schedulePath(kind, id)
+      if (change) after(() => notifyScheduleChanged(actor.id, kind, id, change, now).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
     } else {
       const created = await createScheduleAsAdmin(actor, raw)
       path = schedulePath(created.kind, created.id)
@@ -51,7 +55,10 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
 
 export async function deleteScheduleAction(kind: ScheduleKind, id: string): Promise<void> {
   const actor = await requireUser('/schedule')
-  await runButtonAction('schedule.delete', () => deleteScheduleAsAdmin(actor, kind, id))
+  await runButtonAction('schedule.delete', async () => {
+    const cancelled = await deleteScheduleAsAdmin(actor, kind, id, new Date())
+    if (cancelled) after(() => notifyScheduleCancelled(actor.id, kind, cancelled).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
+  })
   redirect('/schedule')
 }
 

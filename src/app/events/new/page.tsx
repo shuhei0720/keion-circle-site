@@ -3,6 +3,8 @@ import { ScheduleNewPage } from '@/features/schedule/components/SchedulePages'
 
 export const metadata: Metadata = { title: 'イベントを登録する' }
 
-export default function Page() {
-  return <ScheduleNewPage kind="event" />
+type Props = { searchParams: Promise<{ from?: string | string[] }> }
+
+export default async function Page({ searchParams }: Props) {
+  return <ScheduleNewPage kind="event" from={(await searchParams).from} />
 }

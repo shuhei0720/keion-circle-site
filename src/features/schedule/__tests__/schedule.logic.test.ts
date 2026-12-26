@@ -10,6 +10,7 @@ import {
   mapSearchUrl,
   parseScheduleInput,
   parseSongs,
+  carriedMapUrl,
   refreshMapUrl,
   schedulePath,
   soonLabel,
@@ -134,6 +135,15 @@ describe('parseScheduleInput', () => {
     expect(input.date.toISOString()).toBe('2027-01-11T18:00:00.000Z')
   })
 
+  it('題名と場所は1行にする（題名は、メールの件名になる）', () => {
+    expect(parseScheduleInput({ ...base, title: '定期練習\r\nBcc: x', location: 'スタジオ梅田\n2階' })).toMatchObject({ title: '定期練習 Bcc: x', location: 'スタジオ梅田 2階' })
+  })
+
+  it('場所は100文字まで', () => {
+    expect(parseScheduleInput({ ...base, location: 'あ'.repeat(100) }).location).toHaveLength(100)
+    expect(() => parseScheduleInput({ ...base, location: 'あ'.repeat(101) })).toThrow('場所は100文字以内')
+  })
+
   it('地図の URL が空なら、場所の名前から自動で作る', () => {
     expect(parseScheduleInput(base).locationUrl).toBe(mapSearchUrl('スタジオ梅田'))
   })
@@ -170,6 +180,20 @@ describe('parseScheduleInput', () => {
   it('課題曲の URL が http(s) でなければ拒否する', () => {
     const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: 'javascript:alert(1)', youtubeUrl: '', parts: [] }])
     expect(() => parseScheduleInput({ ...base, kind: 'event', songs })).toThrow('楽譜')
+  })
+})
+
+describe('carriedMapUrl', () => {
+  it('自動で作った地図は引き継がない（場所を変えて登録したとき、新しい場所で作る）', () => {
+    expect(carriedMapUrl({ location: 'スタジオ梅田', locationUrl: mapSearchUrl('スタジオ梅田') })).toBe('')
+    expect(carriedMapUrl({ location: null, locationUrl: null })).toBe('')
+    // 編集して保存した URL は、記号の書き方が変わる。昔の予定は、場所の前後に空白が残っている
+    expect(carriedMapUrl({ location: "Joe's Bar", locationUrl: new URL(mapSearchUrl("Joe's Bar")).toString() })).toBe('')
+    expect(carriedMapUrl({ location: 'スタジオ梅田 ', locationUrl: mapSearchUrl('スタジオ梅田') })).toBe('')
+  })
+
+  it('自分で貼った地図は引き継ぐ', () => {
+    expect(carriedMapUrl({ location: 'スタジオ梅田', locationUrl: 'https://studio.example/umeda' })).toBe('https://studio.example/umeda')
   })
 })
 

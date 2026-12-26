@@ -1,6 +1,6 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
-import { shareUrl } from '@/lib/in-app-browser'
+import { clipForLine, shareUrl } from '@/lib/in-app-browser'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -148,6 +148,11 @@ export function buildPostCopyText(post: { title: string; content: string; youtub
   }
   lines.push('', '【大阪軽音部Webサイト】', shareUrl(postUrl))
   return lines.join('\n')
+}
+
+/** 「LINE で送る」に入れる文面。動画の URL が並ぶと長くなるので、ページで見てもらう */
+export function buildPostLineText(post: { title: string; content: string }, postUrl: string): string {
+  return buildPostCopyText({ title: post.title, content: clipForLine(post.content), youtubeUrls: [] }, postUrl)
 }
 
 /**

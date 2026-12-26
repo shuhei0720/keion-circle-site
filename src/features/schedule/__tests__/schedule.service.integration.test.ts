@@ -9,10 +9,19 @@ import {
   getSchedule,
   getScheduleIcs,
   listSchedules,
+  notifyScheduleCancelled,
+  notifyScheduleChanged,
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
+
+// メールの送信だけを代役にして、送られる内容を確かめる（外部への通信はしない）
+const send = jest.fn().mockResolvedValue({ data: [{ id: 'mail_1' }], error: null })
+jest.mock('resend', () => ({
+  Resend: jest.fn().mockImplementation(() => ({ batch: { send } })),
+}))
+process.env.RESEND_API_KEY = 're_integration_mocked'
 
 // 予定（6月5日 19:00）より前の時刻。現在時刻は「本来の時刻」で渡す
 const BEFORE = new Date('2027-06-01T03:00:00Z')
@@ -93,8 +102,8 @@ describe('予定の管理', () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
     const { id } = await createScheduleAsAdmin(admin, input())
-    await expect(updateScheduleAsAdmin(member, id, input({ title: '書き換え' }), await versionOf(member, id))).rejects.toThrow(ForbiddenError)
-    await expect(deleteScheduleAsAdmin(member, 'activity', id)).rejects.toThrow(ForbiddenError)
+    await expect(updateScheduleAsAdmin(member, id, input({ title: '書き換え' }), await versionOf(member, id), BEFORE)).rejects.toThrow(ForbiddenError)
+    await expect(deleteScheduleAsAdmin(member, 'activity', id, new Date())).rejects.toThrow(ForbiddenError)
     expect((await getSchedule(member, 'activity', id)).title).toBe('結合テストの予定')
   })
 
@@ -103,7 +112,7 @@ describe('予定の管理', () => {
     const member = await createTestUser('member')
     const { id } = await createScheduleAsAdmin(admin, input())
     await answerAttendance(member, 'activity', id, 'yes', BEFORE)
-    await updateScheduleAsAdmin(admin, id, input({ title: '時間が変わりました', date: '2027-06-05T20:00' }), await versionOf(admin, id))
+    await updateScheduleAsAdmin(admin, id, input({ title: '時間が変わりました', date: '2027-06-05T20:00' }), await versionOf(admin, id), BEFORE)
     const schedule = await getSchedule(member, 'activity', id)
     expect(schedule.title).toBe('時間が変わりました')
     expect(schedule.date?.toISOString()).toBe('2027-06-05T20:00:00.000Z')
@@ -115,11 +124,11 @@ describe('予定の管理', () => {
     const second = await createTestUser('admin')
     const { id } = await createScheduleAsAdmin(first, input({ kind }))
     const opened = await versionOf(second, id, kind)
-    await updateScheduleAsAdmin(first, id, input({ kind, date: '2027-06-19T20:00' }), await versionOf(first, id, kind))
-    await expect(updateScheduleAsAdmin(second, id, input({ kind, location: '場所だけ直す' }), opened)).rejects.toThrow('この予定が更新されました')
+    await updateScheduleAsAdmin(first, id, input({ kind, date: '2027-06-19T20:00' }), await versionOf(first, id, kind), BEFORE)
+    await expect(updateScheduleAsAdmin(second, id, input({ kind, location: '場所だけ直す' }), opened, BEFORE)).rejects.toThrow('この予定が更新されました')
     expect((await getSchedule(first, kind, id)).date?.toISOString()).toBe('2027-06-19T20:00:00.000Z')
     // 読み込み直せば保存できる
-    await updateScheduleAsAdmin(second, id, input({ kind, date: '2027-06-19T20:00', location: '場所だけ直す' }), await versionOf(second, id, kind))
+    await updateScheduleAsAdmin(second, id, input({ kind, date: '2027-06-19T20:00', location: '場所だけ直す' }), await versionOf(second, id, kind), BEFORE)
     expect((await getSchedule(first, kind, id)).location).toBe('場所だけ直す')
   })
 
@@ -129,10 +138,66 @@ describe('予定の管理', () => {
     const { id } = await createScheduleAsAdmin(admin, input())
     await answerAttendance(member, 'activity', id, 'yes', BEFORE)
     await addScheduleComment(member, 'activity', id, '行きます')
-    await deleteScheduleAsAdmin(admin, 'activity', id)
+    await deleteScheduleAsAdmin(admin, 'activity', id, new Date())
     await expect(getSchedule(admin, 'activity', id)).rejects.toThrow(NotFoundError)
     expect(await prisma.activityParticipant.count({ where: { activityScheduleId: id } })).toBe(0)
     expect(await prisma.comment.count({ where: { activityScheduleId: id } })).toBe(0)
+  })
+
+  it.each(['activity', 'event'] as const)('日時か場所を変えたときだけ、変える前と後を返す（%s）', async (kind) => {
+    const admin = await createTestUser('admin')
+    const { id } = await createScheduleAsAdmin(admin, input({ kind }))
+    const update = async (over: Record<string, unknown>, now = BEFORE) => (await updateScheduleAsAdmin(admin, id, input({ kind, ...over }), await versionOf(admin, id, kind), now)).change
+
+    expect(await update({ title: '題名だけ直す', content: '持ち物: 譜面台' })).toBeNull()
+    expect(await update({ date: '2027-06-12T19:00', location: 'スタジオ梅田' })).toEqual({
+      before: { title: '題名だけ直す', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' },
+      after: { title: '結合テストの予定', date: new Date('2027-06-12T19:00:00.000Z'), location: 'スタジオ梅田' },
+    })
+    // 終わったあとの記録の直しは、知らせない
+    expect(await update({ date: '2027-06-12T20:00' }, new Date('2027-07-01T03:00:00Z'))).toBeNull()
+  })
+
+  it.each(['activity', 'event'] as const)('これからの予定を消したときだけ、知らせる内容を返す（%s）', async (kind) => {
+    const admin = await createTestUser('admin')
+    const coming = await createScheduleAsAdmin(admin, input({ kind }))
+    const past = await createScheduleAsAdmin(admin, input({ kind }))
+    expect(await deleteScheduleAsAdmin(admin, kind, coming.id, BEFORE)).toEqual({ title: '結合テストの予定', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' })
+    expect(await deleteScheduleAsAdmin(admin, kind, past.id, new Date('2027-07-01T03:00:00Z'))).toBeNull()
+    await expect(deleteScheduleAsAdmin(admin, kind, past.id, BEFORE)).rejects.toThrow(NotFoundError)
+  })
+
+  it('変更と取り消しのメールは、受け取る設定の人にだけ届く。操作した本人には送らない', async () => {
+    const admin = await createTestUser('admin', { emailNotifications: true })
+    const member = await createTestUser('member', { emailNotifications: true })
+    const off = await createTestUser('member', { emailNotifications: false })
+    const before = { title: '定期練習', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' }
+
+    /** 送られたメールのうち、member に届いた1通 */
+    const received = async (notify: () => Promise<void>) => {
+      send.mockClear()
+      await notify()
+      const mails = send.mock.calls.flatMap(([batch]) => batch as { to: string; subject: string; text: string }[])
+      const to = mails.map((mail) => mail.to)
+      expect(to).not.toContain(admin.email)
+      expect(to).not.toContain(off.email)
+      return mails.filter((mail) => mail.to === member.email)
+    }
+
+    const changed = await received(() => notifyScheduleChanged(admin.id, 'activity', 'cschedule', { before, after: { ...before, location: 'スタジオ梅田' } }, BEFORE))
+    expect(changed).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の変更「定期練習」' })])
+    expect(changed[0].text).toContain('活動の予定が変わりました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波 → スタジオ梅田\n出欠が変わる人は、直してください。')
+    expect(changed[0].text).toContain('/activity-schedules/cschedule')
+
+    // 過ぎた日へ直したときは、できない回答を頼まない
+    const [toPast] = await received(() => notifyScheduleChanged(admin.id, 'activity', 'cschedule', { before, after: { ...before, date: new Date('2026-06-05T19:00:00.000Z') } }, BEFORE))
+    expect(toPast.text).toContain('2027年6月5日(土) 19:00 → 2026年6月5日(金) 19:00')
+    expect(toPast.text).not.toContain('直してください')
+
+    const cancelled = await received(() => notifyScheduleCancelled(admin.id, 'event', before))
+    expect(cancelled).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の取り消し「定期練習」' })])
+    expect(cancelled[0].text).toContain('イベントが取り消されました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波')
+    expect(cancelled[0].text).toContain('/schedule')
   })
 
   it('カレンダーに入れるデータは、日本時間の日時で出る', async () => {

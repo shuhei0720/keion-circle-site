@@ -252,7 +252,7 @@ describe('日程の確定', () => {
     const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '', location: '' }, await versionOf(owner, id))
     expect(await getPoll(owner, id)).toMatchObject({ schedule, scheduleDeleted: false })
 
-    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
     expect(await getPoll(owner, id)).toMatchObject({ status: 'decided', schedule: null, scheduleDeleted: true })
     expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ schedule: null, scheduleDeleted: true })
   })

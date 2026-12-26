@@ -39,6 +39,11 @@ describe('parsePollInput', () => {
     expect(input.deadline).toBeNull()
   })
 
+  it('題名と場所は1行にする。場所は100文字まで', () => {
+    expect(parsePollInput(rawInput({ title: '1月の練習\r\nBcc: x', location: 'スタジオ梅田\n2階' }))).toMatchObject({ title: '1月の練習 Bcc: x', location: 'スタジオ梅田 2階' })
+    expect(() => parsePollInput(rawInput({ location: 'あ'.repeat(101) }))).toThrow('場所は100文字以内')
+  })
+
   it('同じ日時の候補は1つにまとめ、空の行は無視する', () => {
     const input = parsePollInput(rawInput({ options: ['2027-01-11T19:00', '', '2027-01-11T19:00', '  '] }))
     expect(input.options).toHaveLength(1)
@@ -270,7 +275,7 @@ describe('buildPollLineText', () => {
 
   it('絵文字の途中で切らない（切ると URL を作れず、ページが開けなくなる）', () => {
     const text = buildPollLineText({ ...poll, description: `${'あ'.repeat(199)}🎸いい` }, 'https://example.com/polls/1')
-    expect(text).toContain(`${'あ'.repeat(199)}🎸…\n`)
+    expect(text).toContain(`${'あ'.repeat(199)}…\n`)
     expect(() => lineShareUrl(text)).not.toThrow()
   })
 

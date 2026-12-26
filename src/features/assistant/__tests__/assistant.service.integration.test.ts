@@ -264,6 +264,8 @@ describe('確認の枠', () => {
 
     const third = await chat.send({ type: 'decision', approved: true, digest: second.confirm!.type === 'confirm' ? second.confirm!.digest : '' }, [{ text: '変えました' }])
     expect(third.done).toEqual(['予定「AI書き換わった題名」を変更しました'])
+    // 場所が変わったので、メンバーに知らせる
+    expect(chat.deferred).toHaveLength(1)
     expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id }, select: { title: true, location: true } })).toEqual({ title: 'AI書き換わった題名', location: 'スタジオ難波' })
   })
 
@@ -284,7 +286,7 @@ describe('確認の枠', () => {
     ]
     const { confirm } = await chat.say('場所を変えて、自分は未定で', [{ tools }])
     expect(confirm).toMatchObject({
-      items: [{ title: '予定「AI同時の練習」を変更する', rows: [{ label: '場所', value: 'スタジオ梅田 → スタジオ天王寺' }] }],
+      items: [{ title: '予定「AI同時の練習」を変更する', rows: [{ label: '場所', value: 'スタジオ梅田 → スタジオ天王寺' }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
       also: ['「AI同時の練習」（2027年4月10日(土) 19:00）の出欠を「未定」にする'],
     })
     expect(await prisma.activityParticipant.count({ where: { activityScheduleId: id } })).toBe(0)

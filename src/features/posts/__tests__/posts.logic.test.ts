@@ -1,7 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
+import { buildPostCopyText, buildPostLineText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -172,6 +172,11 @@ describe('buildReportDraft', () => {
     expect(draft.title).toBe('定期練習 活動報告')
     expect(draft.content).not.toContain('日時:')
   })
+})
+
+it('LINE で送る文面は、長い本文を途中までにして、動画の URL を入れない', () => {
+  const text = buildPostLineText({ title: '定期練習', content: 'あ'.repeat(9000) }, 'https://example.com/posts/p1')
+  expect(text).toBe(`【定期練習】\n\n${'あ'.repeat(200)}…\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1`)
 })
 
 describe('buildPostCopyText', () => {

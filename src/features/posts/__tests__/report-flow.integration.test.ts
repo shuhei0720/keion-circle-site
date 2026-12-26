@@ -90,7 +90,7 @@ describe('開催後の報告づくり', () => {
   it('書いている間に予定が消されても、報告は保存できる（予定とのつながりだけ外れる）', async () => {
     const admin = await createTestUser('admin')
     const schedule = await createScheduleAsAdmin(admin, scheduleInput())
-    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
     const { id } = await createPostAsAdmin(admin, postInput({ content: '書いた本文', sourceKind: 'activity', sourceId: schedule.id }))
     expect(await getPost(admin, id)).toMatchObject({ content: '書いた本文', source: null })
   })
@@ -113,7 +113,7 @@ describe('開催後の報告づくり', () => {
     const { id } = await createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))
     expect((await getPost(admin, id)).source).toEqual({ kind: 'activity', id: schedule.id })
 
-    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
     const post = await getPost(admin, id)
     expect(post.source).toBeNull()
     expect(post.title).toBe(postInput().title)

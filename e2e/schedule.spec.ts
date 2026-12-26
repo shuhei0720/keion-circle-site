@@ -73,6 +73,77 @@ test.describe('予定と出欠', () => {
     expect(response?.status()).toBe(404)
   })
 
+  test('予定を開いた1画面目で、自分の出欠を答えられる（内容が長くても）', async ({ page, browser }) => {
+    await loginAsAdminRole(page)
+    const title = uniqueTitle('長い内容')
+    await page.goto('/activity-schedules/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('日時').fill('2031-06-07T13:00')
+    await page.getByLabel('場所', { exact: true }).fill('スタジオ難波')
+    await page.getByLabel('内容').fill('持ち物の説明\n'.repeat(40))
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
+
+    const member = await newPageAs(browser, 'member')
+    await member.setViewportSize({ width: 390, height: 664 })
+    await member.goto(page.url())
+    const buttons = member.getByRole('group', { name: `${title}の出欠` })
+    for (const name of ['○ 参加', '△ 未定', '× 不参加']) await expect(buttons.getByRole('button', { name })).toBeInViewport({ ratio: 1 })
+    await member.context().close()
+  })
+
+  test('未回答の人がいると、LINE で送る催促の文面ができ、コピーもできる', async ({ page, isMobile, browserName }) => {
+    const title = uniqueTitle('催促')
+    await loginAsAdminRole(page)
+    const url = await createActivity(page, title, '2031-06-14T19:00')
+    const remind = page.getByRole('main').getByRole('link', { name: 'LINE で催促する', includeHidden: true })
+    const text = new URL((await remind.getAttribute('href'))!).searchParams.get('text')!
+    expect(text).toContain(`【出欠のお願い】\n${title}\n日時: 2031年6月14日(土) 19:00`)
+    expect(text).toContain(E2E_USERS.member.name)
+    expect(text).toContain(`${new URL(url).pathname}?openExternalBrowser=1`)
+    // パソコン版の LINE では送る相手を選べないので、コピーだけを出す
+    if (isMobile) await expect(remind).toBeVisible()
+    else await expect(remind).toBeHidden()
+    const copy = page.getByRole('button', { name: '催促の文面をコピー' })
+    await expect(copy).toBeVisible()
+    // クリップボードの許可を出して中身を読めるのは、Chromium だけ
+    if (browserName !== 'chromium') return
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+    await copy.click()
+    await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+  })
+
+  test('前の予定をもとに登録すると、日時のほかが入っている。場所を変えれば地図も変わる。元の予定は変わらない', async ({ page }) => {
+    const title = uniqueTitle('もとの予定')
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('日時').fill('2031-06-21T18:00')
+    await page.getByLabel('場所', { exact: true }).fill('ライブハウス梅田')
+    await page.getByLabel('内容').fill('集合は30分前です')
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    await page.getByLabel('曲名').fill('春の歌')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL(/\/events\/c[a-z0-9]{20,}$/)
+    const original = page.url()
+
+    await page.getByRole('link', { name: 'この予定をもとに登録' }).click()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByLabel('場所', { exact: true })).toHaveValue('ライブハウス梅田')
+    await expect(page.getByLabel('内容')).toHaveValue('集合は30分前です')
+    await expect(page.getByLabel('曲名')).toHaveValue('春の歌')
+    await expect(page.getByLabel('日時')).toHaveValue('')
+    await page.getByLabel('日時').fill('2031-07-19T18:00')
+    await page.getByLabel('場所', { exact: true }).fill('ライブハウス難波')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL((url) => /\/events\/c[a-z0-9]{20,}$/.test(url.pathname) && url.href !== original)
+    await expect(page.getByText('2031年7月19日(土) 18:00').first()).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: '地図' })).toHaveAttribute('href', new RegExp(encodeURIComponent('ライブハウス難波')))
+    await page.goto(original)
+    await expect(page.getByText('2031年6月21日(土) 18:00').first()).toBeVisible()
+  })
+
   test('課題曲の動画を自動で探せないときは、YouTube の検索結果へのリンクが出る', async ({ page }) => {
     await loginAsAdminRole(page)
     await page.goto('/events/new')

@@ -1,4 +1,4 @@
-import { inAppBrowserName, lineShareUrl, shareUrl } from '@/lib/in-app-browser'
+import { clipForLine, inAppBrowserName, lineShareUrl, shareUrl } from '@/lib/in-app-browser'
 
 describe('shareUrl', () => {
   it('LINE でいつものブラウザを開かせる印を付ける。元の URL の値は残す', () => {
@@ -39,5 +39,19 @@ describe('lineShareUrl', () => {
 
   it('壊れた文字（絵文字の片割れ）が混ざっても、止まらない', () => {
     expect(() => lineShareUrl('練習\ud83d')).not.toThrow()
+  })
+})
+
+describe('clipForLine', () => {
+  it('200文字までは、そのまま。超えたら途中までにする', () => {
+    expect(clipForLine('あ'.repeat(200))).toBe('あ'.repeat(200))
+    expect(clipForLine('あ'.repeat(201))).toBe(`${'あ'.repeat(200)}…`)
+  })
+
+  it('URL の途中で切れるときは、その URL を外す（開けないリンクを送らない）', () => {
+    const url = 'https://maps.example.com/abcdefghij'
+    expect(clipForLine(`${'あ'.repeat(190)} ${url}`)).toBe(`${'あ'.repeat(190)} …`)
+    // ちょうど URL の終わりで切れるときは、残す
+    expect(clipForLine(`${'あ'.repeat(200 - url.length)}${url}\nつづき`)).toBe(`${'あ'.repeat(200 - url.length)}${url}…`)
   })
 })
