@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { resizePhoto } from '../upload/image-resize'
 import { uploadImageBlob } from '../upload/upload-api'
+import { Photo } from './Photo'
 
 type Props = {
   /** フォームの項目名（選んだ写真の URL を、この名前の hidden で送る） */
@@ -63,8 +64,8 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
         <ul className="photo-grid" style={{ listStyle: 'none', padding: 0 }}>
           {urls.map((url, index) => (
             <li key={url} style={{ position: 'relative', aspectRatio: '1 / 1', border: '1px solid var(--rule)', borderRadius: 8, overflow: 'hidden', background: 'var(--shade)' }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt={`写真 ${index + 1}`} loading="lazy" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {/* 大きさの指定は、報告の画面（PhotoGrid）とそろえる。小さくした写真を使い回せる */}
+              <Photo url={url} alt={`写真 ${index + 1}`} sizes="(max-width: 760px) 33vw, 240px" />
               <button
                 type="button"
                 className="btn btn-small btn-over-photo"
