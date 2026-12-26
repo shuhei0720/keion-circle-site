@@ -267,6 +267,9 @@ export async function findMissingMedia(urls: string[]): Promise<string[]> {
   const exists = await Promise.all(
     urls.map(async (url) => {
       const key = videoKeyOf(url)
+      const path = imagePathOf(url)
+      // サイトが付けた名前の形でなければ、保存先に聞かない（ほかのファイルの有無を調べるのに使わせない）
+      if (key ? !isVideoKey(key) : !isPostImagePath(path) && !isAvatarImagePath(path)) return false
       try {
         return key ? (await findVideoObjectSize(key)) !== null : await hasImage(url)
       } catch (err) {

@@ -26,7 +26,9 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
       <table className="form-table">
         <tbody>
           <tr>
-            <th scope="row">日時</th>
+            <th scope="row">
+              日時<span className="required">必須</span>
+            </th>
             <td>
               {options.map((option) => (
                 <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
@@ -49,6 +51,7 @@ export function DecideForm({ pollId, options, defaultOptionId, defaultKind, defa
           <tr>
             <th scope="row">
               <label htmlFor="decide-title">題名</label>
+              <span className="required">必須</span>
             </th>
             <td>
               <input id="decide-title" name="title" type="text" required maxLength={100} defaultValue={defaultTitle} />

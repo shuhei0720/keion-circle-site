@@ -376,6 +376,23 @@ describe('確認の枠に出る内容', () => {
     expect(schedule.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([row]) }] })
   })
 
+  it('任意の項目が無くても進められ、無いことが枠に出る。必須の日時が無ければ、枠を出さずに断る', async () => {
+    const admin = await createTestUser('admin')
+    const none = (label: string) => ({ label, value: '（なし）' })
+    const create = (kind: string, date?: string) => ({ tools: [{ name: 'create_schedule', input: { kind, title: 'AI任意なし', ...(date ? { date } : {}) } }] })
+    const event = await openChat(admin).say('ライブを入れて', [create('event', '2027-05-01T19:00')])
+    expect(event.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所'), none('課題曲')] }] })
+    // 活動には課題曲の欄が無いので、出さない
+    const activity = await openChat(admin).say('練習を入れて', [create('activity', '2027-05-01T19:00')])
+    expect(activity.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所')] }] })
+    const poll = await openChat(admin).say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: { ...pollInput('AI任意なし'), location: undefined } }] }])
+    expect(poll.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([none('締切'), none('場所')]) }] })
+
+    const undated = await openChat(admin).say('練習を入れて', [create('activity'), { text: '日時をください' }])
+    expect(undated.confirm).toBeUndefined()
+    expect(lastResults(undated.seen)[0]).toMatchObject({ isError: true })
+  })
+
   it('下書きの本文も、書き換える前に前後を見せる。読んだあとに変わっていたら断る', async () => {
     const admin = await createTestUser('admin')
     const post = await prisma.post.create({ data: { title: 'AI下書き', content: '長い本文。'.repeat(20), youtubeUrls: [], videoUrls: [], images: [], status: 'draft', userId: admin.id }, select: { id: true } })

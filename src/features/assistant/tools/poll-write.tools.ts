@@ -36,9 +36,9 @@ function inputRows(input: PollInput, mapUrl: boolean) {
   return [
     { label: '題名', value: input.title },
     { label: '候補', value: optionsText(input.options) },
-    { label: '締切', value: deadlineLabel(input.deadline) },
+    { label: '締切', value: deadlineLabel(input.deadline) || '（なし）' },
     { label: '決まったら', value: `「${KIND_LABEL[input.kind]}」の予定にする` },
-    { label: '場所', value: input.location ?? '' },
+    { label: '場所', value: input.location || '（なし）' },
     { label: '地図の URL', value: mapUrl ? (input.locationUrl ?? '') : '' },
     { label: '説明', value: input.description ?? '' },
   ].filter((row) => row.value)

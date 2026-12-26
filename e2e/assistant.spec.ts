@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
@@ -195,12 +196,13 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     // 外して選び直したものが、また失敗したら、もう一度知らせる
     await page.getByRole('listitem').filter({ hasText: broken.name }).getByRole('button', { name: '外す' }).click()
     await expect(stopped).toBeHidden()
-    await input.setInputFiles(broken)
+    await input.setInputFiles([{ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: readFileSync(fixture('photo.jpg')) }, broken])
     await page.getByRole('button', { name: '頼む', exact: true }).click()
-    await expect(stopped).toBeVisible()
+    await expect(stopped).toBeVisible({ timeout: 30_000 })
     await expect(log(page)).toBeEmpty()
     await page.getByRole('button', { name: '頼む', exact: true }).click()
     await expect(log(page)).toContainText('お手伝いします')
+    await expect(log(page)).toContainText('写真1枚')
     await expect(page.getByText(broken.name)).toHaveCount(0)
   })
 

@@ -86,7 +86,7 @@ function decide(messages) {
     if (last) return { text: '作りました。' }
     return { tool: ['create_poll', { title, kind: 'activity', options: [daysLater(30, '13:00'), daysLater(31, '13:00')], location: 'スタジオ（AI）' }] }
   }
-  if (ask.includes('報告を書いて')) return { text: '当日の様子と、写真・動画をください。' }
+  if (ask.includes('報告を書いて')) return { text: '当日の様子と、写真・動画をください。無ければ「なし」で。' }
   if (ask.includes('アイコンにして')) return last ? { text: '変えました。' } : { tool: ['set_my_avatar', { photo: files[0] ?? '写真1' }] }
   const reporting = ask.includes('下書き') || ask.includes('公開して')
   if (ask.includes('出欠を参加にして') || reporting) {

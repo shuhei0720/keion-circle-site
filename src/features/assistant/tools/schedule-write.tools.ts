@@ -68,16 +68,19 @@ const SONGS_SCHEMA = {
 
 const pastWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? [PAST_WARNING] : [])
 
-/** @param mapUrl 地図の URL が指定されたかどうか（自動で付く地図のリンクは出さない） */
+/**
+ * 任意の項目のうち、AI が聞くことにしているもの（場所と課題曲）は、無いことも見せる。入れ忘れに気づけるようにする
+ * @param mapUrl 地図の URL が指定されたかどうか（自動で付く地図のリンクは出さない）
+ */
 function inputRows(input: ScheduleInput, mapUrl: boolean) {
   return [
     { label: '種類', value: KIND_LABEL[input.kind] },
     { label: '題名', value: input.title },
     { label: '日時', value: dateLabel(input.date) },
-    { label: '場所', value: input.location ?? '' },
+    { label: '場所', value: input.location || '（なし）' },
     { label: '地図の URL', value: mapUrl ? (input.locationUrl ?? '') : '' },
     { label: '内容', value: input.content ?? '' },
-    { label: '課題曲', value: songsText(input.songs) },
+    { label: '課題曲', value: songsText(input.songs) || (input.kind === 'event' ? '（なし）' : '') },
   ].filter((row) => row.value)
 }
 
