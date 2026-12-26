@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { youtubeIds } from './posts.logic'
-import type { MonthCount, PostDetail, PostInput, PostNeighbors, PostStatus, PostSummary } from './posts.types'
+import type { DraftSummary, MonthCount, PostDetail, PostInput, PostNeighbors, PostStatus, PostSummary } from './posts.types'
 
 const SUMMARY_SELECT = {
   id: true,
@@ -69,9 +69,9 @@ export async function findNeighborPosts(post: { id: string; createdAt: Date }): 
   return { older, newer }
 }
 
-export async function findDraftPosts(): Promise<PostSummary[]> {
-  const rows = await prisma.post.findMany({ where: { status: 'draft' }, orderBy: { updatedAt: 'desc' }, take: 20, select: SUMMARY_SELECT })
-  return rows.map(toSummary)
+export async function findDraftPosts(): Promise<DraftSummary[]> {
+  const rows = await prisma.post.findMany({ where: { status: 'draft' }, orderBy: { updatedAt: 'desc' }, select: { ...SUMMARY_SELECT, updatedAt: true } })
+  return rows.map((row) => ({ ...toSummary(row), savedAt: row.updatedAt }))
 }
 
 /** 月ごとの公開件数（日本時刻の月で数える） */

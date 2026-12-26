@@ -1,7 +1,7 @@
 // メール確認・パスワード再設定のメールを送る。
-import { Resend } from 'resend'
 import { AppError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
+import { mailSender } from '@/lib/mail'
 import { siteBaseUrl } from '@/lib/notifications'
 
 type AuthMail = { subject: string; lines: string[]; linkLabel: string; url: string; note: string }
@@ -35,8 +35,8 @@ function buildAuthMail(kind: 'verify' | 'reset', token: string, baseUrl: string)
  */
 export async function sendAuthMail(kind: 'verify' | 'reset', to: string, token: string): Promise<void> {
   const mail = buildAuthMail(kind, token, siteBaseUrl())
-  const apiKey = process.env.RESEND_API_KEY
-  if (!apiKey || apiKey.startsWith('re_dev_') || apiKey.startsWith('re_test_')) {
+  const sender = mailSender()
+  if (!sender) {
     // 手元の開発環境ではメールを送らず、リンクを画面（標準出力）に出す
     if (process.env.NODE_ENV === 'development') process.stdout.write(`\n[開発用] ${mail.linkLabel}: ${mail.url}\n\n`)
     else log.warn('auth.sendMail.skipped', { kind })
@@ -51,7 +51,7 @@ export async function sendAuthMail(kind: 'verify' | 'reset', to: string, token: 
     '</div>',
   ].join('')
   try {
-    const { error } = await new Resend(apiKey).emails.send({ from: process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev', to, subject: mail.subject, text, html })
+    const { error } = await sender.resend.emails.send({ from: sender.from, to, subject: mail.subject, text, html })
     if (error) throw new Error(error.message)
   } catch (err) {
     log.error('auth.sendMail', err, { kind })

@@ -87,6 +87,14 @@ describe('開催後の報告づくり', () => {
     await expect(createPostAsAdmin(admin, postInput({ sourceKind: 'activity', sourceId: schedule.id }))).rejects.toThrow('すでにあります')
   })
 
+  it('書いている間に予定が消されても、報告は保存できる（予定とのつながりだけ外れる）', async () => {
+    const admin = await createTestUser('admin')
+    const schedule = await createScheduleAsAdmin(admin, scheduleInput())
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id)
+    const { id } = await createPostAsAdmin(admin, postInput({ content: '書いた本文', sourceKind: 'activity', sourceId: schedule.id }))
+    expect(await getPost(admin, id)).toMatchObject({ content: '書いた本文', source: null })
+  })
+
   it('すでに報告がある予定では、案内先が返る（下書きなら編集画面、公開済みなら報告）', async () => {
     const admin = await createTestUser('admin')
     const schedule = await createScheduleAsAdmin(admin, scheduleInput())
@@ -135,6 +143,17 @@ describe('開催後の報告づくり', () => {
 const versionOf = async (actor: Parameters<typeof getPost>[0], id: string) => (await getPost(actor, id)).version
 
 describe('下書きと公開', () => {
+  it('下書きは、いくつあってもすべて一覧に出る。最後に保存した順に並ぶ', async () => {
+    const admin = await createTestUser('admin')
+    const ids: string[] = []
+    for (let i = 0; i < 22; i++) ids.push((await createPostAsAdmin(admin, postInput({ title: `下書き${i}`, status: 'draft' }))).id)
+    await updatePostAsAdmin(admin, ids[0], postInput({ title: '直した下書き', status: 'draft' }), now, await versionOf(admin, ids[0]))
+    const mine = (await listDrafts(admin)).filter((post) => ids.includes(post.id))
+    expect(mine).toHaveLength(22)
+    expect(mine[0].id).toBe(ids[0])
+    expect(mine[0].savedAt.getTime()).toBeGreaterThan(mine[0].createdAt.getTime())
+  })
+
   it('下書きは、管理者にしか見えない（メンバーと未ログインには存在も知らせない）', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
@@ -200,7 +219,7 @@ describe('写真・動画の片付け', () => {
     await updatePostAsAdmin(first, id, postInput({ images: [image('keep'), image('added')] }), now, opened)
 
     // 2人目は、足された写真を知らない画面のまま保存しようとする
-    await expect(updatePostAsAdmin(second, id, postInput({ images: [image('keep')], content: '2人目の本文' }), now, opened)).rejects.toThrow('ほかの人がこの報告を更新したため')
+    await expect(updatePostAsAdmin(second, id, postInput({ images: [image('keep')], content: '2人目の本文' }), now, opened)).rejects.toThrow('この報告が更新されました')
     const post = await getPost(null, id)
     expect(post.images).toEqual([image('keep'), image('added')])
     expect(post.content).not.toBe('2人目の本文')

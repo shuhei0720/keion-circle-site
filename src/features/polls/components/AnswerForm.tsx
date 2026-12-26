@@ -24,7 +24,8 @@ export function AnswerForm({ action, options, current, currentComment, answered 
   return (
     <form {...form}>
       <FormError message={state.error} />
-      {state.saved && (
+      {/* 保存したあとに取り消したら、消す */}
+      {state.saved && answered && (
         <p className="note" role="status">
           回答を保存しました。
         </p>

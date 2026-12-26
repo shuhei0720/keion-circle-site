@@ -3,7 +3,8 @@ import Link from 'next/link'
 import { SetPasswordForm } from '@/features/auth/components/PasswordForms'
 import { isLinkUsable } from '@/features/auth/auth.service'
 
-export const metadata: Metadata = { title: '新しいパスワードの設定', referrer: 'no-referrer' }
+// referrer の理由は、登録の完了の画面（verify-email）と同じ
+export const metadata: Metadata = { title: '新しいパスワードの設定', referrer: 'strict-origin' }
 
 type Props = { searchParams: Promise<{ token?: string }> }
 

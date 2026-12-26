@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
+import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
@@ -13,6 +14,8 @@ import { MAX_OPTIONS } from '../polls.logic'
 type PollFormDefaults = {
   /** 編集のときだけ入る */
   id: string | null
+  /** 編集のときだけ入る。画面を開いた時点の版（ほかの人の更新に気づくため） */
+  version: string | null
   title: string
   description: string
   kind: ScheduleKind
@@ -49,10 +52,11 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
   }
 
   return (
-    <form {...form}>
+    <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
       {/* 名前を "id" にしない。form.id が隠し項目に置き換わり、押したボタンの値（公開か下書きか）が送られなくなる */}
       {defaults.id && <input type="hidden" name="targetId" value={defaults.id} />}
+      {defaults.version && <input type="hidden" name="baseVersion" value={defaults.version} />}
       <table className="form-table">
         <tbody>
           <tr>
@@ -77,7 +81,6 @@ export function PollForm({ defaults, cancelHref }: { defaults: PollFormDefaults;
                     name="options"
                     aria-label={`候補 ${index + 1}`}
                     value={row.value}
-                    step={300}
                     onChange={(event) => setRows((current) => current.map((r) => (r.key === row.key ? { ...r, value: event.target.value } : r)))}
                     style={{ width: 'auto', flex: '0 1 auto', minWidth: 0 }}
                   />

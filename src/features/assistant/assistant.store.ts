@@ -125,7 +125,7 @@ export function createChatStore(userId: string) {
       }
       // 確認の返事が届いたか分からないときは、もう一度押せるように枠を戻す（二重に届いても、実行は1回だけ）
       if (!accepted && request.type === 'decision') setChat({ confirm: before.confirm })
-      const guide = returned !== null ? 'もう一度「頼む」を押してください。' : state.chat.confirm ? '上のボタンをもう一度押してください。' : canResume(state.chat) ? '「再試行」を押すと続きから始まります。' : ''
+      const guide = returned !== null ? 'もう一度「頼む」を押してください。' : state.chat.confirm ? '下のボタンをもう一度押してください。' : canResume(state.chat) ? '「再試行」を押すと続きから始まります。' : ''
       addItem({ kind: 'error', text: lost ? `${failed}${guide}` : failed })
     }
     running = null

@@ -14,7 +14,7 @@ const results = []
 /** 1つずつ試す。途中で失敗しても、次へ進む */
 async function check(name, run) {
   try {
-    await phone.dismissPasswordPrompt()
+    await phone.dismissWindow()
     await phone.web()
     const note = await run()
     results.push([true, name, note ?? ''])
@@ -35,6 +35,15 @@ async function open(path) {
     120_000
   )
   await wait(2000)
+}
+
+/** iPhone 側の画面で、名前の合うボタンがあれば押す */
+async function pressIfShown(labels, timeout) {
+  await phone.native()
+  const [button] = await phone.find(`type == 'XCUIElementTypeButton' AND label IN {${labels.map((label) => `'${label}'`).join(', ')}}`, { timeout })
+  if (button) await phone.tap(button)
+  await phone.web()
+  return Boolean(button)
 }
 
 /** 指が触れてから、押したことになるまでの動きを記録する */
@@ -77,6 +86,22 @@ await check('ログイン', async () => {
   return `${taps}回押した`
 })
 
+await check('AI: キーボードを出したまま頼んでも、答えが見える', async () => {
+  await open('/assistant')
+  await phone.typeWeb('.chat-form textarea', 'こんにちは')
+  await phone.tapWeb('.chat-form button[type=submit]', { keyboard: true })
+  await phone.until('document.querySelector("[role=log]").innerText.includes("お手伝いします") && document.querySelector(".chat-status").innerText.trim() === ""', 60_000)
+  await wait(1500)
+  await phone.shot('ai-reply')
+  // キーボードに隠れていない範囲（visualViewport）に、答えが入っているか
+  const { top, bottom, from, to } = await phone.run(`
+    const reply = [...document.querySelectorAll('.chat-reply')].at(-1).getBoundingClientRect()
+    return { top: reply.top, bottom: reply.bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height }`)
+  const place = `答え ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}`
+  if (top < from || bottom > to) throw new Error(place)
+  return place
+})
+
 await check('AI: 写真を1枚', async () => {
   await open('/assistant')
   await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-1' })
@@ -102,12 +127,37 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
   await phone.typeWeb('#post-title', 'iPhone の試し')
   await pickFromLibrary(phone, 'form input[accept="image/*"]', { name: 'post-photo', count: 3 })
   await phone.until('document.querySelectorAll("input[type=hidden][name=images]").length === 3', 60_000)
+  // 動画を送っている間に画面が消えないように頼む。Safari が断らないかを控える。
+  // navigator.wakeLock そのものを書き換えると、選ぶ画面を開いている間に Safari が作り直して、控えが途切れることがある
+  await phone.run(`
+    window.wakeLocks = []
+    const { request } = WakeLock.prototype
+    WakeLock.prototype.request = function (type) {
+      const asked = performance.now()
+      const lock = { result: '返事なし', page: document.visibilityState, held: null }
+      window.wakeLocks.push(lock)
+      const reply = request.call(this, type)
+      reply.then(
+        (sentinel) => {
+          lock.result = '通った'
+          sentinel.addEventListener('release', () => (lock.held = Math.round(performance.now() - asked)))
+        },
+        (error) => (lock.result = error.name)
+      )
+      return reply
+    }
+    return true`)
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
+  const locks = await phone.run('return window.wakeLocks')
   await phone.tapWeb('button[value=publish]')
   await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
   await wait(3000)
   await phone.shot('post')
+  // 1回目は選ぶ画面を開くとき、2回目が送っている間の分
+  const note = `画面を消さない頼み: ${locks.map(({ result, page, held }) => `${result}（${page}、${held ?? '-'}ミリ秒）`).join('、')}`
+  if (locks.length < 2 || locks.some((lock) => lock.result !== '通った')) throw new Error(note)
+  return note
 })
 
 await check('活動報告: 動画を1回押して再生', async () => {
@@ -121,6 +171,53 @@ await check('アイコンの写真を変える', async () => {
   await pickFromLibrary(phone, { text: '写真を選ぶ' }, { name: 'avatar', single: true })
   await phone.until('document.querySelector("img.avatar[width=\\"72\\"]")', 60_000)
   await phone.shot('avatar')
+})
+
+await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
+  await open('/activity-schedules/new')
+  await phone.typeWeb('#schedule-title', 'iPhone の試し\n')
+  await wait(3000)
+  if ((await phone.run('return location.pathname')) !== '/activity-schedules/new') throw new Error('キーボードの改行で、フォームが送られた')
+  // 日時の欄は、開いて「✓」で閉じるだけで今の時刻が入る（閉じるボタンの名前は、キーボードと同じ）
+  await phone.tapWeb('#schedule-date')
+  await wait(2000)
+  await phone.shot('schedule-date', { source: true })
+  await phone.closeKeyboard()
+  const date = await phone.until('document.querySelector("#schedule-date").value')
+  // 始まった予定には、カレンダーのリンクが出ない。1年先にする
+  await phone.run(`
+    const input = document.querySelector('#schedule-date')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, input.value.replace(/^\\d+/, (year) => Number(year) + 1))
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return input.value`)
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('/^\\/activity-schedules\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(2000)
+  await phone.shot('schedule')
+  await phone.tapWeb('a[href^="/api/schedule/ics"]')
+  await wait(5000)
+  await phone.shot('ics', { source: true })
+  await pressIfShown(['Cancel', 'Close', 'Done', 'キャンセル', '閉じる'], 2000)
+  await open(await phone.run('return location.pathname'))
+  // 「削除しますか」の確認は、iPhone の側の画面に出る
+  await phone.tapWeb('form button.danger')
+  if (!(await pressIfShown(['OK'], 10_000))) throw new Error('削除の確認が出ない')
+  await phone.until('location.pathname === "/schedule"', 60_000)
+  return `日時は ${date}`
+})
+
+await check('YouTube の動画を1回押して再生', async () => {
+  await open('/posts/new')
+  await phone.typeWeb('#post-title', 'YouTube の試し')
+  await phone.typeWeb('[name=youtubeUrls]', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+  await phone.tapWeb('button[value=publish]')
+  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(2000)
+  await phone.tapWeb('.media-box .play')
+  await phone.until('document.querySelector(".media-box iframe") !== null')
+  await wait(10_000)
+  // 中の様子は、サイトからは見えない。写真で確かめる
+  await phone.shot('youtube')
 })
 
 await phone.close()

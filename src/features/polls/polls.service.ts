@@ -1,5 +1,5 @@
 // 日程調整に関するユースケース（手順と認可）。
-import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
+import { UpdatedSinceOpenedError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import { sendNotice } from '@/lib/notifications'
 import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import { isAdminRole } from '@/lib/roles'
@@ -9,7 +9,7 @@ import { listNotificationRecipients } from '@/features/members/members.service'
 import { KIND_LABEL, isScheduleKind, mapSearchUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
-import { MAX_POLLS_PER_DAY, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
+import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
   createPoll,
   deletePoll,
@@ -70,14 +70,17 @@ export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: D
   return createPoll(input, actor.id)
 }
 
-export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput): Promise<void> {
+/** @param baseVersion 編集画面を開いたときの version（getPoll が返す）。その後にほかの人が更新していたら、保存しない */
+export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput, baseVersion: string): Promise<void> {
   const poll = await getManagedPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('受付中の日程調整だけ編集できます')
+  // 重ねて保存すると、ほかの人が足した候補と、そこへの回答が消える
+  if (poll.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
   const input = parsePollInput(raw)
   // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
-  const saved = await updatePoll(id, { ...input, locationUrl: refreshMapUrl(input, poll) })
-  // 確かめてから書き込むまでの間に、確定・中止された場合
-  if (!saved) throw new ValidationError('受付中の日程調整だけ編集できます')
+  const saved = await updatePoll(id, { ...input, locationUrl: refreshMapUrl(input, poll) }, new Date(poll.version))
+  // 確かめてから書き込むまでの間に、更新・確定・中止された場合
+  if (!saved) throw new UpdatedSinceOpenedError('日程調整')
 }
 
 export async function deletePollAsManager(actor: Actor, id: string): Promise<void> {
@@ -93,7 +96,7 @@ export async function answerPoll(actor: Actor, id: string, rawAnswers: Record<st
   // 画面を開いてから答えるまでの間に、確定・中止・候補の入れ替えがあった場合は、保存しない
   const result = await saveResponse(id, actor.id, parsed.answers, parsed.comment)
   if (result === 'closed') throw new ValidationError('この日程調整は受付を終了しています')
-  if (result === 'changed') throw new ValidationError('候補の日時が変更されました。ページを読み込み直して回答してください。')
+  if (result === 'changed') throw new ValidationError(OPTIONS_CHANGED)
 }
 
 export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
@@ -105,14 +108,17 @@ export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
 /**
  * 日程を確定する。確定した日時で予定を作り、その候補への回答を出欠として入れる。
  * 予定の作成と「決定」への切り替えは、1つのトランザクションで行う（片方だけ成功することがない）。
+ * @param baseVersion 決める画面を開いたときの version。その後に編集されていたら、古い題名・場所では作らない
  */
 export async function decidePoll(
   actor: Actor,
   id: string,
-  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown }
+  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown },
+  baseVersion: string
 ): Promise<{ kind: ScheduleKind; id: string }> {
   const poll = await getManagedPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
+  if (poll.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
   const option = poll.options.find((o) => o.id === raw.optionId)
   if (!option) throw new ValidationError('決める日時を選んでください')
   const kind = isScheduleKind(raw.kind) ? raw.kind : poll.kind
@@ -127,7 +133,7 @@ export async function decidePoll(
     // 回答は、確定の直前のものを使う（確認画面を開いている間に答えた人も取り込む）
     const latest = await findPollDetail(id, tx)
     if (!latest || latest.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
-    if (!latest.options.some((o) => o.id === option.id)) throw new ValidationError('候補の日時が変更されました。ページを読み込み直して選んでください。')
+    if (latest.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
     const scheduleId = await createScheduleFromPoll(
       actor,
       { kind, title, date: option.startsAt, location, locationUrl, content: poll.description, songs: [] },

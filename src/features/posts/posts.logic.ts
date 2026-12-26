@@ -1,5 +1,6 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
+import { shareUrl } from '@/lib/in-app-browser'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -145,7 +146,7 @@ export function buildPostCopyText(post: { title: string; content: string; youtub
   if (post.youtubeUrls.length > 0) {
     lines.push('', '【軽音動画】', ...post.youtubeUrls.map((url, i) => `${i + 1}. ${url}`))
   }
-  lines.push('', '【大阪軽音部Webサイト】', postUrl)
+  lines.push('', '【大阪軽音部Webサイト】', shareUrl(postUrl))
   return lines.join('\n')
 }
 

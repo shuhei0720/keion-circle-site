@@ -1,5 +1,5 @@
 // 活動報告に関するユースケース（手順と認可）。
-import { NotFoundError, ValidationError } from '@/lib/errors'
+import { UpdatedSinceOpenedError, NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
 import { sendNotice } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
@@ -34,7 +34,7 @@ import {
   removeLike,
   updatePost,
 } from './posts.repository'
-import type { MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
+import type { DraftSummary, MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
 const POSTS_PER_PAGE = 8
 
@@ -43,7 +43,8 @@ type RawPostInput = Parameters<typeof parsePostInput>[0]
 /** 公開済みの活動報告（未ログインでも見られる） */
 export async function listPosts(options: { month?: string | null; page?: number; perPage?: number } = {}): Promise<{ items: PostSummary[]; total: number; page: number; pages: number }> {
   const perPage = options.perPage ?? POSTS_PER_PAGE
-  const page = Number.isInteger(options.page) && options.page! > 0 ? options.page! : 1
+  // 大きすぎる番号は、データベースが受け付けない
+  const page = Number.isInteger(options.page) && options.page! > 0 ? Math.min(options.page!, 10_000) : 1
   const { items, total } = await findPublishedPosts({ range: monthRange(options.month), skip: (page - 1) * perPage, take: perPage })
   return { items, total, page, pages: Math.max(1, Math.ceil(total / perPage)) }
 }
@@ -70,7 +71,7 @@ export function listPostMonths(): Promise<MonthCount[]> {
 }
 
 /** 下書きの一覧（管理者だけ） */
-export async function listDrafts(actor: Actor): Promise<PostSummary[]> {
+export async function listDrafts(actor: Actor): Promise<DraftSummary[]> {
   assertAdmin(actor)
   return findDraftPosts()
 }
@@ -106,21 +107,27 @@ export async function getReportDraft(
   return { ...buildReportDraft(schedule), source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId, existingPostPath }
 }
 
+async function getScheduleIfExists(viewer: Actor, { kind, id }: PostSource) {
+  try {
+    return await getSchedule(viewer, kind, id)
+  } catch (err) {
+    if (err instanceof NotFoundError) return null
+    throw err
+  }
+}
+
 /** 活動報告を作成する。公開したら newlyPublished が true になる（お知らせメールの判断に使う） */
 export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promise<{ id: string; newlyPublished: boolean }> {
   assertAdmin(actor)
   const input = parsePostInput(raw, { imageBase: imagePublicBase(), videoBase: videoPublicBase() })
-  if (input.source) {
-    const schedule = await getSchedule(actor, input.source.kind, input.source.id)
-    if (schedule.reportPostId || schedule.draftPostId) throw new ValidationError('この予定の活動報告はすでにあります。そちらを編集してください。')
-  }
+  // 書いている間に予定が消されていたら、予定とのつながりだけ外して保存する（書いた内容を無駄にしない）
+  const schedule = input.source && (await getScheduleIfExists(actor, input.source))
+  if (schedule?.reportPostId || schedule?.draftPostId) throw new ValidationError('この予定の活動報告はすでにあります。そちらを編集してください。')
+  const source = schedule ? input.source : null
   // 画面を開いたあとで退会した人が混ざっていても、保存は止めない（その人だけ外す）
-  const id = await createPost({ ...input, participantIds: await keepExistingUserIds(input.participantIds) }, actor.id)
+  const id = await createPost({ ...input, source, participantIds: await keepExistingUserIds(input.participantIds) }, actor.id)
   return { id, newlyPublished: input.status === 'published' }
 }
-
-const EDITED_BY_OTHERS =
-  '編集中にほかの人がこの報告を更新したため、保存していません。入力した内容を控えてから、ページを読み込み直して編集し直してください。'
 
 /**
  * 活動報告を更新する。
@@ -139,7 +146,7 @@ export async function updatePostAsAdmin(
   if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
   // 2人が同じ報告を開いて順に保存すると、あとの人の保存で、先の人が足した写真・動画が外れて、保存先からも消える。
   // それを防ぐため、開いたときから変わっていたら止める
-  if (current.updatedAt.toISOString() !== baseVersion) throw new ValidationError(EDITED_BY_OTHERS)
+  if (current.updatedAt.toISOString() !== baseVersion) throw new UpdatedSinceOpenedError('報告')
   const input = parsePostInput(raw, {
     imageBase: imagePublicBase(),
     videoBase: videoPublicBase(),
@@ -150,7 +157,7 @@ export async function updatePostAsAdmin(
   const newlyPublished = current.status === 'draft' && status === 'published'
   // 確認してから書き込むまでの間に更新された場合も、同じように止める
   const participantIds = await keepExistingUserIds(input.participantIds)
-  if (!(await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt))) throw new ValidationError(EDITED_BY_OTHERS)
+  if (!(await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt))) throw new UpdatedSinceOpenedError('報告')
   const kept = new Set([...input.images, ...input.videoUrls])
   const keptIds = new Set(youtubeIds(input.youtubeUrls))
   const removedYouTube = current.youtubeUrls.filter((url) => youtubeIds([url]).some((videoId) => !keptIds.has(videoId)))

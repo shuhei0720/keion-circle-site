@@ -122,6 +122,7 @@ describe('parsePostInput', () => {
 describe('buildReportDraft', () => {
   const person = (id: string, name: string | null) => ({ id, name, avatarUrl: null })
   const schedule: ScheduleDetail = {
+    version: '2026-12-01T00:00:00.000Z',
     kind: 'activity', id: 's1', title: '定期練習', date: parseWallClock('2026-12-23T19:00'), location: 'スタジオ（梅田）', locationUrl: null,
     counts: { yes: 2, maybe: 1, no: 1 }, myStatus: null, commentCount: 0, reportPostId: null, draftPostId: null,
     content: '年内最後の練習です。', songs: [], comments: [], createdBy: null,
@@ -176,11 +177,11 @@ describe('buildReportDraft', () => {
 describe('buildPostCopyText', () => {
   it('YouTube があれば一覧にし、最後に報告のページを付ける', () => {
     const text = buildPostCopyText({ title: '定期練習', content: '本文', youtubeUrls: ['https://youtu.be/a', 'https://youtu.be/b'] }, 'https://example.com/posts/p1')
-    expect(text).toBe('【定期練習】\n\n本文\n\n【軽音動画】\n1. https://youtu.be/a\n2. https://youtu.be/b\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
+    expect(text).toBe('【定期練習】\n\n本文\n\n【軽音動画】\n1. https://youtu.be/a\n2. https://youtu.be/b\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1')
   })
 
   it('YouTube が無ければその節を出さない', () => {
-    expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
+    expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1')
   })
 })
 

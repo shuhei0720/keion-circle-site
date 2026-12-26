@@ -30,7 +30,8 @@ export async function Sidebar({ user }: { user: Actor | null }) {
   const calendarLinks = new Map<string, string>()
   for (const s of dated) {
     const key = dayKey(s.date!)
-    if (!calendarLinks.has(key)) calendarLinks.set(key, schedulePath(s.kind, s.id))
+    // 同じ日に2つ以上あれば、どちらも選べるように、その月の一覧へ送る
+    calendarLinks.set(key, calendarLinks.has(key) ? `/schedule?month=${monthKey(s.date!)}` : schedulePath(s.kind, s.id))
   }
   const upcoming = dated.filter((s) => s.date!.getTime() >= today.getTime()).slice(0, 4)
 

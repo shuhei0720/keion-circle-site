@@ -130,6 +130,12 @@ test.describe('日程調整', () => {
     acceptDialogs(page)
     await page.getByRole('button', { name: '回答を取り消す' }).click()
     await expect(page.getByRole('heading', { name: '回答する' })).toBeVisible()
+
+    // 保存してすぐ取り消しても、「保存しました」は残らない
+    await answer(page, pollUrl, ['yes', 'yes'])
+    await page.getByRole('button', { name: '回答を取り消す' }).click()
+    await expect(page.getByRole('heading', { name: '回答する' })).toBeVisible()
+    await expect(page.getByText('回答を保存しました')).toHaveCount(0)
   })
 
   test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる', async ({ page }) => {

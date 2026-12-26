@@ -5,6 +5,7 @@ import { SITE_DESC } from '../shell.logic'
 import { GuestHeader } from './GuestHeader'
 import { HeaderPhoto } from './HeaderPhoto'
 import { PageMotion } from './PageMotion'
+import { ReloadButton } from './ReloadButton'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
 import { Strings } from './Strings'
@@ -58,6 +59,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
           <Link href="/privacy">プライバシーポリシー</Link>
           <span className="sep">|</span>
           <ThemeSwitch />
+          <ReloadButton />
         </p>
         <p>&copy; BOLD 軽音</p>
       </footer>

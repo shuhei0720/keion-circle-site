@@ -76,14 +76,19 @@ describe('parseAnswers', () => {
     expect(parseAnswers({ a: 'yes', b: 'no' }, ['a', 'b'], ' 遅れます ')).toEqual({ answers: { a: 'yes', b: 'no' }, comment: '遅れます' })
   })
 
-  it('この日程調整に無い候補への回答や、知らない値は捨てる', () => {
-    const parsed = parseAnswers({ a: 'yes', other: 'yes', b: 'always' }, ['a', 'b'], '')
+  it('知らない値は捨てる', () => {
+    const parsed = parseAnswers({ a: 'yes', other: '', b: 'always' }, ['a', 'b'], '')
     expect(parsed.answers).toEqual({ a: 'yes' })
     expect(parsed.comment).toBeNull()
   })
 
   it('1つも選んでいなければエラー', () => {
     expect(() => parseAnswers({}, ['a'], '')).toThrow('1つ以上の候補に回答してください')
+  })
+
+  it('古い画面から、無くなった候補に答えていたら、読み込み直すように伝える', () => {
+    expect(() => parseAnswers({ removed: 'yes' }, ['a'], '')).toThrow('候補の日時が変更されました')
+    expect(() => parseAnswers({ a: 'no', removed: 'yes' }, ['a'], '')).toThrow('候補の日時が変更されました')
   })
 
   it('コメントが長すぎればエラー', () => {
@@ -217,7 +222,7 @@ describe('文面', () => {
     expect(text).toContain('・1月18日(月) 19:00')
     expect(text).toContain('■ 締切: 1月5日(火)')
     expect(text).toContain('■ 場所: スタジオ梅田')
-    expect(text.endsWith('https://example.com/polls/p1')).toBe(true)
+    expect(text.endsWith('https://example.com/polls/p1?openExternalBrowser=1')).toBe(true)
   })
 
   it('締切・場所・説明が無ければ、その行を出さない', () => {

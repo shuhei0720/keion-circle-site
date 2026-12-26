@@ -26,7 +26,9 @@ export default async function PostVideosPage({ searchParams }: Props) {
   const canMove = connected && !isPreviewSite()
   // つながっていれば YouTube へ移せるので、サイトの中で軽くする必要は無い
   const [movable, site] = await Promise.all([canMove ? listMovableVideos(user) : [], connected ? null : listPostVideosToLighten(user)])
-  const message = connectMessage(params.youtube)
+  const result = connectMessage(params.youtube)
+  // つないだあとで切ったら、「つなぎました」は消す
+  const message = result?.ok && !connected ? null : result
   const count = (stage: MoveStage) => youtube.videos.filter((video) => video.move === stage).length
   // まだ入れ替わっていない動画は、報告では元の動画を再生できる
   const troubles = youtube.videos.filter((video) => !video.replaces && isTrouble(video.condition)).length

@@ -155,9 +155,13 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await page.getByLabel('動画', { exact: true }).setInputFiles(fixture('clip.mp4'))
     await ask(page, `公開して「${title}」`)
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
+    // 入力欄より上に出るので、画面の外に出たままにしない
+    await expect(confirmBox(page).getByText('この内容で実行しますか？')).toBeInViewport()
+    await expect(confirmBox(page).getByRole('button', { name: '実行する' })).toBeInViewport()
     await expect(log(page)).toContainText('写真2枚・動画1本')
     await expect(confirmBox(page).getByRole('img')).toHaveCount(2)
-    await expect(confirmBox(page).getByRole('img', { name: '写真 1' })).toHaveJSProperty('complete', true)
+    // 動画の変換と重なると、最初の1枚は出るまで5秒近くかかる
+    await expect(confirmBox(page).getByRole('img', { name: '写真 1' })).toHaveJSProperty('complete', true, { timeout: 30_000 })
     // 確認の途中で読み込み直しても、写真は残る
     await page.reload()
     await expect(confirmBox(page).getByRole('img')).toHaveCount(2)
@@ -179,6 +183,91 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     const kept = await page.getByRole('link', { name: '写真 1 を開く' }).getAttribute('href')
     expect((await page.request.get(kept!)).status()).toBe(200)
     await expect(page.getByRole('button', { name: '動画 1を再生する' })).toBeVisible()
+  })
+
+  test('答えは見える所に出る。写真を選んでも、画面は動かない', async ({ page }) => {
+    await loginAsNewMember(page, 'admin')
+    await open(page)
+    const replies = log(page).getByText('お手伝いします')
+    for (let count = 1; count <= 4; count++) {
+      // 入力欄が画面の上のほうにあると、答えはその上に隠れやすい
+      await page.getByRole('textbox', { name: '頼みたいこと' }).evaluate((box) => box.scrollIntoView({ block: 'start' }))
+      await ask(page, 'こんにちは')
+      await expect(replies).toHaveCount(count)
+      await expect(page.getByRole('button', { name: '中止' })).toBeHidden()
+      await expect(replies.last()).toBeInViewport({ ratio: 1 })
+    }
+    await page.getByRole('button', { name: '頼む', exact: true }).evaluate((button) => button.scrollIntoView({ block: 'start' }))
+    await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: '頼む', exact: true })).toBeInViewport()
+  })
+
+  test('長い返事の途中でも、中止を押せる。上を読み返しても、次の頼みを書いても、画面を引き戻さない', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    await ask(page, '長く話して')
+    const reply = log(page).getByText('長く話します。').last()
+    const stop = page.getByRole('button', { name: '中止' })
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    const length = async () => (await reply.innerText()).length
+    /** 続きが届くまで待つ */
+    const more = async () => {
+      const before = await length()
+      await expect.poll(length).toBeGreaterThan(before + 30)
+    }
+    await expect.poll(async () => (await reply.boundingBox())?.height ?? 0, { timeout: 15_000 }).toBeGreaterThan(480)
+    await expect(stop).toBeInViewport({ ratio: 1 })
+
+    await reply.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    const reading = await page.evaluate(() => scrollY)
+    await more()
+    expect(Math.abs((await page.evaluate(() => scrollY)) - reading)).toBeLessThan(5)
+
+    await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    await more()
+    await expect(box).toBeInViewport({ ratio: 1 })
+    await stop.click()
+    await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('頼みが届かなかったときは、長い頼みでも、理由が見える所に出る', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    // 圏外で頼んだとき
+    await page.route('**/api/assistant', (route) => route.abort())
+    await ask(page, '来週の練習のことで相談です。'.repeat(60))
+    await expect(log(page).getByRole('alert')).toContainText('もう一度「頼む」を押してください。')
+    await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('読み込み直すと、最後の返事が見える所に出る', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 480 })
+    await loginAsNewMember(page, 'admin')
+    await open(page)
+    const replies = log(page).getByText('お手伝いします')
+    for (let count = 1; count <= 4; count++) {
+      await ask(page, 'こんにちは')
+      await expect(replies).toHaveCount(count)
+      await expect(page.getByRole('button', { name: '中止' })).toBeHidden()
+    }
+    await page.evaluate(() => scrollTo(0, 0))
+    // 遅い回線では、写真を読み終えるのが、返事を見せたあとになる。ブラウザはそのときに元の位置へ戻そうとする
+    await page.route(/_next\/(image|static\/media)/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      await route.continue()
+    })
+    await page.reload()
+    await expect(replies).toHaveCount(4)
+    await page.waitForTimeout(300)
+    await expect(replies.last()).toBeInViewport({ ratio: 1 })
+
+    // ほかの画面へ移ったら、元の動きに戻す
+    await page.getByRole('navigation').getByRole('link', { name: '予定', exact: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: /予定/ })).toBeVisible()
+    expect(await page.evaluate(() => history.scrollRestoration)).toBe('auto')
   })
 
   test('送れなかったものがあれば、頼まずに止まる。もう一度押すと、送れた分で頼む', async ({ page }) => {

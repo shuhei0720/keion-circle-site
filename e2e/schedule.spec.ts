@@ -60,14 +60,72 @@ test.describe('予定と出欠', () => {
 
     await page.getByRole('link', { name: '編集', exact: true }).click()
     await page.getByLabel('題名').fill(`${title} 改`)
+    // iPhone の選ぶ画面は、開いただけで今の時刻（21:03 など）が入る。きりのよい時刻でなくても登録できる
+    await page.getByLabel('日時').fill('2031-03-15T21:03')
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page.getByRole('heading', { level: 1, name: `${title} 改` })).toBeVisible()
+    await expect(page.getByText('2031年3月15日(土) 21:03').first()).toBeVisible()
 
     acceptDialogs(page)
     await page.getByRole('button', { name: 'この予定を削除' }).click()
     await page.waitForURL('/schedule')
     const response = await page.goto(scheduleUrl)
     expect(response?.status()).toBe(404)
+  })
+
+  test('課題曲の動画を自動で探せないときは、YouTube の検索結果へのリンクが出る', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    await page.getByLabel('曲名').fill('春の歌')
+    await page.getByRole('button', { name: '曲名で探す' }).click()
+    await expect(page.getByRole('link', { name: 'YouTube の検索結果' })).toHaveAttribute('href', `https://www.youtube.com/results?search_query=${encodeURIComponent('春の歌')}`)
+  })
+
+  test('課題曲を探せないときの知らせは、押した曲のところに出る', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '課題曲を追加' }).click()
+    const third = page.getByRole('group', { name: '課題曲 3' })
+    // 押すボタンが画面の下の端にあると、その下に出る知らせは画面の外になる
+    await third.getByRole('button', { name: '曲名で探す' }).evaluate((button) => button.scrollIntoView({ block: 'end' }))
+    await third.getByRole('button', { name: '曲名で探す' }).click()
+    await expect(third.getByRole('alert')).toHaveText('先に曲名を入力してください。')
+    await expect(third.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('課題曲の担当の名前が、スマホでも読める幅で入れられる', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    await page.getByRole('button', { name: '担当を追加' }).click()
+    const box = await page.getByLabel('課題曲 1 の担当 1 の名前').boundingBox()
+    expect(box!.width).toBeGreaterThan(140)
+  })
+
+  test('同じ日に予定が2つあると、カレンダーからその月の一覧へ行ける', async ({ page }) => {
+    const title = uniqueTitle('同じ日')
+    await loginAsAdminRole(page)
+    // 見本の予定と重ならないように、今月の1日に置く
+    const today = new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString()
+    for (const [name, time] of [['昼', '13:00'], ['夜', '19:00']]) await createActivity(page, `${title} ${name}`, `${today.slice(0, 7)}-01T${time}`)
+    await page.locator('.calendar').getByRole('link', { name: '1', exact: true }).click()
+    await expect(page).toHaveURL(`/schedule?month=${today.slice(0, 7)}`)
+    await expect(page.getByRole('link', { name: `${title} 昼` })).toBeVisible()
+    await expect(page.getByRole('link', { name: `${title} 夜` })).toBeVisible()
+  })
+
+  test('題名の欄で Enter を押しても、登録されない', async ({ page }) => {
+    const title = uniqueTitle('Enter')
+    await loginAsAdminRole(page)
+    await page.goto('/activity-schedules/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('日時').fill('2031-05-10T19:00')
+    await page.getByLabel('題名').press('Enter')
+    await expect(page.getByRole('button', { name: '登録する' })).toBeEnabled()
+    await page.goto('/schedule?month=2031-05')
+    await expect(page.getByRole('link', { name: title })).toHaveCount(0)
   })
 
   test('コメントを書ける。消せるのは本人と管理者だけ', async ({ page, browser }) => {

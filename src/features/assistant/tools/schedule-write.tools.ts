@@ -162,7 +162,7 @@ export const scheduleWriteTools: AssistantTool[] = [
       return {
         confirm: { title: `予定「${current.title}」を変更する`, rows, warnings: pastWarning(next, ctx.now) },
         run: async () => {
-          await updateScheduleAsAdmin(ctx.actor, current.id, raw)
+          await updateScheduleAsAdmin(ctx.actor, current.id, raw, current.version)
           const path = schedulePath(current.kind, current.id)
           return { result: { ok: true, path }, done: { label: `予定「${next.title}」を変更しました`, href: path } }
         },

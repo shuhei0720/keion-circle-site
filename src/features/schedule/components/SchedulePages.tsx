@@ -46,7 +46,7 @@ export async function ScheduleNewPage({ kind }: { kind: ScheduleKind }) {
   return (
     <>
       <h1 className="page-title">{kind === 'event' ? 'イベントを登録する' : '活動の予定を登録する'}</h1>
-      <ScheduleForm cancelHref="/schedule" defaults={{ id: null, kind, title: '', date: '', location: '', locationUrl: '', content: '', songs: [] }} />
+      <ScheduleForm cancelHref="/schedule" defaults={{ id: null, version: null, kind, title: '', date: '', location: '', locationUrl: '', content: '', songs: [] }} />
     </>
   )
 }
@@ -63,6 +63,7 @@ export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: s
         cancelHref={path}
         defaults={{
           id: schedule.id,
+          version: schedule.version,
           kind,
           title: schedule.title,
           date: schedule.date ? toWallClockInput(schedule.date) : '',

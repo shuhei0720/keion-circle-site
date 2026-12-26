@@ -2,7 +2,6 @@
 //
 // これまでの報告は「📅 日時」「📍 場所」「👥 参加メンバー」「📝 活動内容」のような見出しで書かれている。
 // 先頭から切り取ると、題名・日時・地図の URL だけで終わってしまうので、開催日と場所を分け、活動の内容だけを抜粋にする。
-import { stripTags } from '@/lib/rich-text'
 
 type PostDigest = {
   /** 開催した日時と場所（本文に書かれている場合だけ） */
@@ -51,7 +50,7 @@ export function digestPost(content: string | null | undefined): PostDigest {
     at.filled = false
   }
 
-  for (const raw of stripTags(content ?? '').split('\n')) {
+  for (const raw of (content ?? '').split('\n')) {
     const line = raw.replace(/^#+\s*/, '').trim()
     if (RULE.test(line)) {
       open('body')

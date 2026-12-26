@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { withDatabase } from './database'
 import { loginAsSiteAdmin } from './helpers'
+import { E2E_PREFIX, E2E_USERS } from './users'
 
 /** 画面が横にはみ出していないか（スマホで、左右に動かさないと読めない状態になっていないか） */
 async function expectNoSideScroll(page: Page, label: string): Promise<void> {
@@ -30,6 +32,34 @@ test.describe('スマホの幅での表示', () => {
       await page.goto(href!)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, href!)
+    }
+  })
+
+  test('題名・場所・名前が切れ目の無い長い文字でも、横にはみ出さない', async ({ page }) => {
+    const long = `${E2E_PREFIX}${'https://www.youtube.com/watch?v=aqz-KE-bpKQ'.repeat(3)}`.slice(0, 100)
+    // 予定の日時は「日本時刻の数字を UTC として保存」する。今日のいちばん遅い時刻なら、ホーム・一覧・カレンダーのどれにも出る
+    const date = new Date(`${new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)}T23:59:00Z`)
+    const paths = await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      const songs = JSON.stringify([{ title: long, sheetUrl: `https://example.com/${long}`, youtubeUrl: '', parts: [{ instrument: 'vocal', player: long.slice(0, 40) }] }])
+      const event = await prisma.event.create({ data: { title: long, date, locationName: long, content: long, songs, userId } })
+      const post = await prisma.post.create({ data: { title: long, content: long, youtubeUrls: [], videoUrls: [], images: [], status: 'published', userId } })
+      const poll = await prisma.poll.create({ data: { title: long, kind: 'activity', location: long, description: long, userId, options: { create: [{ startsAt: date }] } } })
+      await prisma.comment.create({ data: { content: long, userId, postId: post.id } })
+      return [`/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`]
+    })
+    await loginAsSiteAdmin(page)
+    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/posts']) {
+      await page.goto(path)
+      await expect(page.locator('h1').first()).toBeVisible()
+      await expectNoSideScroll(page, path)
+    }
+    // PC では、右側に並ぶ一覧にも題名が出る
+    await page.setViewportSize({ width: 1280, height: 800 })
+    for (const path of [...paths, '/']) {
+      await page.goto(path)
+      await expect(page.locator('h1').first()).toBeVisible()
+      await expectNoSideScroll(page, path)
     }
   })
 

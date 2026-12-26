@@ -1,9 +1,36 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { acceptDialogs, loginAsAdminRole, loginAsMember, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+
+/** 横向きに撮った印（Orientation = 6）と、撮影した場所に見立てた印を入れた写真（JPEG の付帯情報は、先頭の2バイトのすぐあとに入る） */
+function photoWithPlace(mark: string): Buffer {
+  const jpeg = readFileSync(fixture('photo.jpg'))
+  const exif = Buffer.concat([Buffer.from('Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0', 'latin1'), Buffer.from(mark)])
+  const length = Buffer.alloc(2)
+  length.writeUInt16BE(exif.length + 2)
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, exif, jpeg.subarray(2)])
+}
+
+/** 撮影した場所の情報を入れた動画（MP4 の付帯情報は、末尾の moov の中の udta に入る） */
+function videoWithPlace(place: string): Buffer {
+  const box = (type: string, body: Buffer) => {
+    const head = Buffer.alloc(8)
+    head.writeUInt32BE(body.length + 8)
+    head.write(type, 4, 'latin1')
+    return Buffer.concat([head, body])
+  }
+  const text = Buffer.concat([Buffer.from([0, place.length, 0x15, 0xc7]), Buffer.from(place)])
+  const mp4 = readFileSync(fixture('clip.mp4'))
+  const moov = mp4.indexOf('moov', 0, 'latin1') - 4
+  const body = mp4.subarray(moov + 8, moov + mp4.readUInt32BE(moov))
+  // もとからある udta（作ったソフトの名前だけ）は使わない
+  const udta = body.indexOf('udta', 0, 'latin1') - 4
+  return Buffer.concat([mp4.subarray(0, moov), box('moov', Buffer.concat([body.subarray(0, udta), box('udta', box('\xa9xyz', text))]))])
+}
 
 // 写真と動画の保存先は、ローカルの代役（node scripts/dev-storage.js）を使う
 test.describe('写真と動画', () => {
@@ -16,11 +43,12 @@ test.describe('写真と動画', () => {
     await page.getByLabel('題名').fill(title)
 
     // 写真: 選ぶとすぐ送信され、小さな見本が出る
-    await page.getByLabel(/^写真を選ぶ/).setInputFiles(fixture('photo.jpg'))
+    const place = 'PLACE-34.69-135.50'
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photoWithPlace(place) })
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
 
     // 動画: 送信が終わるまで、保存のボタンは押せない
-    await page.getByLabel(/^動画を選ぶ/).setInputFiles(fixture('clip.mp4'))
+    await page.getByLabel(/^動画を選ぶ/).setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: videoWithPlace(place) })
     await expect(page.getByText(/送信済み（/)).toBeVisible({ timeout: 90_000 })
     await expect(page.getByRole('button', { name: '公開する' })).toBeEnabled()
     await page.getByRole('button', { name: '公開する' }).click()
@@ -32,7 +60,10 @@ test.describe('写真と動画', () => {
     await expect(photoLink.getByRole('img', { name: '写真 1' })).toBeVisible()
     const photoUrl = await photoLink.getAttribute('href')
     expect(photoUrl).toMatch(/\/event-reports\/.+\.jpg$/)
-    expect((await page.request.get(photoUrl!)).status()).toBe(200)
+    const photo = await page.request.get(photoUrl!)
+    expect(photo.status()).toBe(200)
+    // 撮影した場所は、保存先に送らない（保存先の写真は、URL を知っていればだれでも開ける）
+    expect((await photo.body()).includes(place)).toBe(false)
 
     // 動画は、再生を押すまで読み込まない
     await expect(page.locator('video')).toHaveCount(0)
@@ -45,8 +76,11 @@ test.describe('写真と動画', () => {
     expect(stored.status()).toBe(200)
     expect(stored.headers()['content-type']).toContain('video/mp4')
     if (browserName === 'chromium') {
-      // 再生できる形で保存されている（長さが読める）
+      // 再生できる形で保存されていて、1回押しただけで進む
       await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration), { timeout: 15_000 }).toBeGreaterThan(1.5)
+      await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime), { timeout: 15_000 }).toBeGreaterThan(0)
+      // 変換して送ったときは、撮影した場所を写さない
+      expect((await stored.body()).includes(place)).toBe(false)
     }
 
     // 報告を消すと、写真と動画も保存先から消える（消し忘れが溜まらない）
@@ -56,6 +90,36 @@ test.describe('写真と動画', () => {
     expect((await page.goto(postUrl))?.status()).toBe(404)
     await expect.poll(async () => (await page.request.get(videoUrl!)).status(), { timeout: 15_000 }).toBe(404)
     await expect.poll(async () => (await page.request.get(photoUrl!)).status(), { timeout: 15_000 }).toBe(404)
+  })
+
+  test('撮影時の向きの指定を知らない端末でも、写真を作り直して送る（元のファイルを、撮影した場所ごと送らない）', async ({ page }) => {
+    // 古い Safari の代わりに、向きの指定を断る
+    await page.addInitScript(() => {
+      const original = window.createImageBitmap.bind(window)
+      window.createImageBitmap = ((image: ImageBitmapSource, options?: ImageBitmapOptions) =>
+        options?.imageOrientation === 'from-image' ? Promise.reject(new TypeError('from-image')) : original(image, options)) as typeof window.createImageBitmap
+    })
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const place = 'PLACE-34.69-135.50'
+    const [sent] = await Promise.all([
+      page.waitForRequest((request) => request.url().includes('/api/media/images') && request.method() === 'POST'),
+      page.getByLabel(/^写真を選ぶ/).setInputFiles({ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: photoWithPlace(place) }),
+    ])
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    const response = await sent.response()
+    const { url } = (await response!.json()) as { url: string }
+    const photo = await (await page.request.get(url)).body()
+    expect(photo.includes(place)).toBe(false)
+    // もとの写真は横長。向きを直して保存すると、縦長になる
+    const size = await page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      return { width: image.naturalWidth, height: image.naturalHeight }
+    }, url)
+    expect(size.height).toBeGreaterThan(size.width)
+    await page.getByRole('button', { name: '写真 1 を外す' }).click()
   })
 
   test('送ったあとで外した写真・動画は、保存先に残らない。はじめから付いていた写真は、保存するまで消えない', async ({ page }) => {
@@ -271,6 +335,25 @@ test.describe('iPhone で写真を選ぶ', () => {
     await page.getByRole('button', { name: '頼む', exact: true }).click()
     await expect(page.getByRole('log')).toContainText('写真1枚')
     await expect(page.getByText('届いていません')).toHaveCount(0)
+  })
+
+  test('動画を選ぶ画面を開くときに、画面を消さないでおく頼みを通しておく（Safari は、押してから5秒を過ぎると断る）', async ({ page }) => {
+    await page.addInitScript(() => {
+      const calls: string[] = []
+      Object.assign(window, { wakeLockCalls: calls })
+      Object.defineProperty(navigator, 'wakeLock', {
+        value: {
+          request: async () => {
+            calls.push('request')
+            return { release: async () => void calls.push('release') }
+          },
+        },
+      })
+    })
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await Promise.all([page.waitForEvent('filechooser'), page.getByLabel(/^動画を選ぶ/).click()])
+    await expect.poll(() => page.evaluate(() => (window as unknown as { wakeLockCalls: string[] }).wakeLockCalls)).toEqual(['request', 'release'])
   })
 
   test('選んでいる間に端末がページを読み込み直したら、選び直すように知らせる。自分で移ったときは知らせない', async ({ page }) => {

@@ -8,6 +8,8 @@ export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
     log: process.env.NODE_ENV === 'development' ? ['error', 'warn'] : [],
+    // 接続は1つのサーバーに1本。回答が同時に重なったときに、2秒（既定）で諦めて失敗にしない
+    transactionOptions: { maxWait: 10_000 },
     datasources: {
       db: {
         url: process.env.DATABASE_URL,

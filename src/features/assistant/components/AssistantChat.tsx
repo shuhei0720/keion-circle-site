@@ -12,6 +12,7 @@ import { ConfirmBox } from './ConfirmBox'
 import { discardFiles } from './discard-files'
 import type { Attachable } from './FilePicker'
 import { Reply } from './Reply'
+import { useFollowChat } from './useFollowChat'
 
 type Props = { userId: string; examples: string[]; attachable: Attachable }
 
@@ -53,7 +54,6 @@ export function AssistantChat({ userId, examples, attachable }: Props) {
   // 「新しい会話」で入力欄を作り直し、前の会話で送っている途中のものと、頼むのを待っているものをやめる
   const [conversation, setConversation] = useState(0)
   const input = useRef<HTMLTextAreaElement>(null)
-  const bottom = useRef<HTMLDivElement>(null)
   // 会話はブラウザにしか無いので、サーバーで描くときは空にしておく
   const subscribe = useCallback((listener: () => void) => getChatStore(userId).subscribe(listener), [userId])
   const snapshot = useSyncExternalStore(subscribe, () => getChatStore(userId).snapshot(), () => INITIAL_SNAPSHOT)
@@ -83,9 +83,7 @@ export function AssistantChat({ userId, examples, attachable }: Props) {
     router.refresh()
   }, [acted, busy, router])
 
-  useEffect(() => {
-    if (chat.items.length > 0) bottom.current?.scrollIntoView({ block: 'nearest' })
-  }, [chat, streaming, status])
+  const { log, box, tail } = useFollowChat({ items: chat.items, confirm: chat.confirm, streaming, busy })
 
   function reset() {
     discardFiles(attachable, getChatStore(userId).reset())
@@ -121,7 +119,7 @@ export function AssistantChat({ userId, examples, attachable }: Props) {
         </>
       )}
 
-      <div role="log" aria-label="やり取り" className="chat-log" data-live={busy || undefined}>
+      <div ref={log} role="log" aria-label="やり取り" className="chat-log" data-live={busy || undefined}>
         {chat.items.map((item, index) => (
           <Item key={index} item={item} />
         ))}
@@ -131,25 +129,26 @@ export function AssistantChat({ userId, examples, attachable }: Props) {
           </div>
         )}
       </div>
-      {chat.confirm && <ConfirmBox confirm={chat.confirm} busy={busy} onDecide={(approved) => chat.confirm && void send({ type: 'decision', approved, digest: chat.confirm.digest })} />}
-      <div role="status" className="chat-status">
-        {busy && (
-          <>
-            <SoundBars /> {status}…{' '}
-            <button type="button" className="linklike" onClick={() => getChatStore(userId).stop()}>
-              中止
+      {chat.confirm && <ConfirmBox ref={box} confirm={chat.confirm} busy={busy} onDecide={(approved) => chat.confirm && void send({ type: 'decision', approved, digest: chat.confirm.digest })} />}
+      <div ref={tail}>
+        <div role="status" className="chat-status">
+          {busy && (
+            <>
+              <SoundBars /> {status}…{' '}
+              <button type="button" className="linklike" onClick={() => getChatStore(userId).stop()}>
+                中止
+              </button>
+            </>
+          )}
+        </div>
+        {!busy && canResume(chat) && (
+          <p>
+            <button type="button" className="btn" onClick={() => void send({ type: 'continue' })}>
+              {chat.items.at(-1)?.kind === 'error' ? '再試行' : '続ける'}
             </button>
-          </>
+          </p>
         )}
       </div>
-      {!busy && canResume(chat) && (
-        <p>
-          <button type="button" className="btn" onClick={() => void send({ type: 'continue' })}>
-            {chat.items.at(-1)?.kind === 'error' ? '再試行' : '続ける'}
-          </button>
-        </p>
-      )}
-      <div ref={bottom} />
 
       <AskForm
         key={conversation}

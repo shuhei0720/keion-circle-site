@@ -10,6 +10,13 @@ export class AppError extends Error {
 /** 入力が正しくない */
 export class ValidationError extends AppError {}
 
+/** 編集画面を開いたあとに更新されていた。重ねて保存すると、ほかの人の変更が消える。返事が届かずに、同じ人がもう一度押したときも来る */
+export class UpdatedSinceOpenedError extends ValidationError {
+  constructor(what: string) {
+    super(`編集画面を開いたあとに、この${what}が更新されました（ほかの人の編集か、前に押した分）。今回の分は保存していません。入力した内容を控えてから、ページを読み込み直してください。`)
+  }
+}
+
 /** その操作をする権限がない */
 export class ForbiddenError extends AppError {
   constructor(message = 'この操作をする権限がありません') {

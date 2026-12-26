@@ -8,7 +8,7 @@ import { signIn } from '@/lib/auth'
 import type { FormState } from '@/lib/form-state'
 import { clientAddress, isLoginBlocked } from '@/lib/login-guard'
 import { safeReturnPath } from './auth.logic'
-import { isPendingSignUp, requestPasswordReset, resendVerification, setPasswordWithLink, signUp } from './auth.service'
+import { isPendingSignUp, requestPasswordResetFromForm, resendVerification, setPasswordWithLink, signUp } from './auth.service'
 
 export type SignInState = FormState & { pendingEmail?: string }
 
@@ -40,7 +40,7 @@ export async function googleSignInAction(formData: FormData): Promise<void> {
 
 export async function signUpAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    await signUp({ name: formText(formData, 'name'), email: formText(formData, 'email') }, new Date())
+    await signUp({ name: formText(formData, 'name'), email: formText(formData, 'email') }, clientAddress(await headers()), new Date())
   } catch (err) {
     return actionError('auth.signUp', err)
   }
@@ -49,7 +49,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
 
 export async function resendVerificationAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    await resendVerification(formText(formData, 'email'), new Date())
+    await resendVerification(formText(formData, 'email'), clientAddress(await headers()), new Date())
   } catch (err) {
     return actionError('auth.resendVerification', err)
   }
@@ -58,7 +58,7 @@ export async function resendVerificationAction(_prev: FormState, formData: FormD
 
 export async function forgotPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    await requestPasswordReset(formText(formData, 'email'), new Date())
+    await requestPasswordResetFromForm(formText(formData, 'email'), clientAddress(await headers()), new Date())
   } catch (err) {
     return actionError('auth.forgotPassword', err)
   }

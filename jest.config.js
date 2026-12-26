@@ -36,6 +36,7 @@ const customJestConfig = {
     'src/lib/roles.ts',
     'src/lib/rich-text.ts',
     'src/lib/notifications.ts',
+    'src/lib/in-app-browser.ts',
     'src/lib/logging/logger.ts',
     'scripts/lib/assert-local-database.js',
   ],

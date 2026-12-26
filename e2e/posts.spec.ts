@@ -124,6 +124,32 @@ test.describe('活動報告', () => {
     await expect(page.getByText('URL を1つ間違えました。')).toBeVisible()
   })
 
+  test('題名の欄で Enter を押しても、公開されない', async ({ page }) => {
+    const title = uniqueTitle('Enter')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('題名').press('Enter')
+    // 送られていれば、報告のページへ移るか、ボタンが「保存中…」になる
+    await expect(page.getByRole('button', { name: '公開する' })).toBeEnabled()
+    await page.goto('/posts')
+    await expect(page.getByRole('link', { name: title })).toHaveCount(0)
+  })
+
+  test('コメントを上限の文字数まで書いても、改行を2文字と数えて断られない', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(uniqueTitle('長いコメント'))
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const comment = `${uniqueTitle('改行')}\n<Aメロ>を練習\n`
+    await page.getByLabel('コメントを書く').fill(comment + 'あ'.repeat(1000 - comment.length))
+    await page.getByRole('button', { name: 'コメントする' }).click()
+    await expect(page.getByLabel('コメントを書く')).toHaveValue('')
+    // < > で囲んだ文字も、消えずに出る
+    await expect(page.getByText('<Aメロ>を練習').last()).toBeVisible()
+  })
+
   test('2人が同じ報告を同時に編集すると、あとから保存した人は止められ、先の人の変更が残る', async ({ page, browser }) => {
     const title = uniqueTitle('同時編集')
     await loginAsAdminRole(page)
@@ -148,7 +174,7 @@ test.describe('活動報告', () => {
     // あとから保存しようとすると止められる。書いた内容は残っているので、控えられる
     await page.getByLabel('本文').fill('あとから保存しようとした本文')
     await page.getByRole('button', { name: '更新する' }).click()
-    await expect(page.getByRole('alert').filter({ hasText: 'ほかの人がこの報告を更新したため' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: 'この報告が更新されました' })).toBeVisible()
     await expect(page.getByLabel('本文')).toHaveValue('あとから保存しようとした本文')
 
     // 先の人の変更は消えていない

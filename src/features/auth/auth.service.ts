@@ -2,7 +2,22 @@
 import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { ValidationError } from '@/lib/errors'
-import { RESET_TOKEN_MS, VERIFY_TOKEN_MS, type LinkKind, linkIdentifier, parseEmail, parseLinkIdentifier, parsePassword, parseSignUp, sentRecently } from './auth.logic'
+import { log } from '@/lib/logging/logger'
+import { isKnownAddress } from '@/lib/login-guard'
+import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
+import {
+  MAILS_PER_DAY,
+  MAIL_REQUESTS_PER_ADDRESS,
+  RESET_TOKEN_MS,
+  VERIFY_TOKEN_MS,
+  type LinkKind,
+  linkIdentifier,
+  parseEmail,
+  parseLinkIdentifier,
+  parsePassword,
+  parseSignUp,
+  sentRecently,
+} from './auth.logic'
 import { sendAuthMail } from './auth.mail'
 import {
   createPendingUser,
@@ -17,8 +32,10 @@ import {
 } from './auth.repository'
 
 const BCRYPT_ROUNDS = 10
+const DAY_MS = 24 * 60 * 60 * 1000
 const LIFETIME_MS: Record<LinkKind, number> = { verify: VERIFY_TOKEN_MS, reset: RESET_TOKEN_MS }
 const TOKEN_SHAPE = /^[a-f0-9]{64}$/
+const TOO_MANY_MAILS = '送れるメールの上限に達しました。時間をおいてやり直してください（長くて24時間）。'
 const UNUSABLE_LINK = 'リンクが無効か期限切れです。メールを送り直してください。'
 
 const newToken = () => randomBytes(32).toString('hex')
@@ -27,6 +44,10 @@ const hashToken = (token: string) => createHash('sha256').update(token).digest('
 
 /** リンクつきのメールを送る。送れなかったときはトークンを消す（すぐにやり直せるように） */
 async function sendLink(kind: LinkKind, user: { id: string; email: string }, now: Date): Promise<void> {
+  if (!(await takeQuota([{ key: `mail-site:${kind}`, limit: MAILS_PER_DAY[kind] }], DAY_MS, now))) {
+    log.warn('auth.mailQuota', { kind })
+    throw new ValidationError(TOO_MANY_MAILS)
+  }
   const identifier = linkIdentifier(kind, user.id)
   const token = newToken()
   await replaceToken(identifier, hashToken(token), new Date(now.getTime() + LIFETIME_MS[kind]))
@@ -38,6 +59,12 @@ async function sendLink(kind: LinkKind, user: { id: string; email: string }, now
   }
 }
 
+/** この接続元がメールを頼める回数を1つ使う。登録の有無を探られないように、宛先を調べる前に数える */
+async function takeMailRequest(address: string, now: Date): Promise<void> {
+  if (!isKnownAddress(address)) return
+  if (!(await takeQuota([{ key: rateLimitKey('mail-from', address), limit: MAIL_REQUESTS_PER_ADDRESS }], DAY_MS, now))) throw new ValidationError(TOO_MANY_MAILS)
+}
+
 /** 直前に同じ種類のメールを送ったばかりか（短い間隔での連続送信を防ぐ） */
 async function justSent(kind: LinkKind, userId: string, now: Date): Promise<boolean> {
   return sentRecently(await findTokenExpiry(linkIdentifier(kind, userId)), LIFETIME_MS[kind], now)
@@ -47,9 +74,11 @@ async function justSent(kind: LinkKind, userId: string, now: Date): Promise<bool
  * 新規登録。名前とメールアドレスだけを受け取り、確認メールを送る。
  * パスワードは、メールのリンクを開いた人が決める（メールアドレスの持ち主でない人が、
  * 先にパスワードを決めておくことができないようにする）。
+ * @param address 接続元（`clientAddress`）
  */
-export async function signUp(raw: Parameters<typeof parseSignUp>[0], now: Date): Promise<void> {
+export async function signUp(raw: Parameters<typeof parseSignUp>[0], address: string, now: Date): Promise<void> {
   const input = parseSignUp(raw)
+  await takeMailRequest(address, now)
   const existing = await findUserForAuth(input.email)
   if (existing?.emailVerified) throw new ValidationError('このメールアドレスは登録済みです。ログインするか、パスワードを再設定してください。')
   let user: { id: string; email: string }
@@ -66,8 +95,10 @@ export async function signUp(raw: Parameters<typeof parseSignUp>[0], now: Date):
 }
 
 /** 確認メールを送り直す。登録の有無は答えない（メールアドレスが登録済みかを探られないようにする） */
-export async function resendVerification(rawEmail: unknown, now: Date): Promise<void> {
-  const user = await findUserForAuth(parseEmail(rawEmail))
+export async function resendVerification(rawEmail: unknown, address: string, now: Date): Promise<void> {
+  const email = parseEmail(rawEmail)
+  await takeMailRequest(address, now)
+  const user = await findUserForAuth(email)
   if (!user || user.emailVerified) return
   if (await justSent('verify', user.id, now)) return
   await sendLink('verify', user, now)
@@ -83,6 +114,13 @@ export async function requestPasswordReset(rawEmail: unknown, now: Date): Promis
   if (!user || (await justSent('reset', user.id, now))) return false
   await sendLink('reset', user, now)
   return true
+}
+
+/** ログインしていない人が、画面からパスワードの再設定を頼む。登録の有無は答えない */
+export async function requestPasswordResetFromForm(rawEmail: unknown, address: string, now: Date): Promise<void> {
+  const email = parseEmail(rawEmail)
+  await takeMailRequest(address, now)
+  await requestPasswordReset(email, now)
 }
 
 /** リンクのトークンを確かめ、だれのものかを返す。使えなければ null（期限切れのトークンは消す） */

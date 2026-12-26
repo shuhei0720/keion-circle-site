@@ -139,7 +139,7 @@ export const pollWriteTools: AssistantTool[] = [
       return {
         confirm: { title: `日程調整「${poll.title}」を変更する`, rows, warnings: pastWarnings(next, ctx.now) },
         run: async () => {
-          await updatePollAsManager(ctx.actor, poll.id, raw)
+          await updatePollAsManager(ctx.actor, poll.id, raw, poll.version)
           return { result: { ok: true, path: pollPath(poll.id) }, done: { label: `日程調整「${next.title}」を変更しました`, href: pollPath(poll.id) } }
         },
       }
@@ -181,7 +181,7 @@ export const pollWriteTools: AssistantTool[] = [
           warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
         },
         run: async () => {
-          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location })
+          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location }, poll.version)
           ctx.defer('poll.notifyDecided', () => notifyPollDecided(ctx.actor.id, poll.id))
           const path = schedulePath(schedule.kind, schedule.id)
           return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option.startsAt)} に決めて予定を作りました`, href: path } }

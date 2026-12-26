@@ -46,7 +46,7 @@ async function pickedCount(phone) {
 /** 欄を押して、写真を選ぶ画面を開く。遅れて出たメニューや画面も見落とさないように、毎回いまの様子から始める */
 async function openPicker(phone, target) {
   for (let i = 0; i < 8; i++) {
-    await phone.dismissPasswordPrompt()
+    await phone.dismissWindow()
     if (await isShown(phone, CLOSE)) {
       await wait(2000)
       if (await isShown(phone, COLLECTIONS)) await phone.tap((await phone.find(ALL_PHOTOS))[0])

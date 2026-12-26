@@ -180,6 +180,7 @@ export async function PollEditPage({ id }: { id: string }) {
         cancelHref={`/polls/${id}`}
         defaults={{
           id: poll.id,
+          version: poll.version,
           title: poll.title,
           description: poll.description ?? '',
           kind: poll.kind,
@@ -208,6 +209,7 @@ export async function PollDecidePage({ id, optionId }: { id: string; optionId: s
       </p>
       <DecideForm
         pollId={poll.id}
+        version={poll.version}
         defaultOptionId={chosen.option.id}
         defaultKind={poll.kind}
         defaultTitle={poll.title}

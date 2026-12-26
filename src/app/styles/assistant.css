@@ -55,6 +55,8 @@
 
   .chat-log > * {
     margin-bottom: 12px;
+    /* 見える所まで送ったとき、上に貼り付いたメニューに隠れないようにする */
+    scroll-margin-top: 72px;
   }
 
   .chat-user {

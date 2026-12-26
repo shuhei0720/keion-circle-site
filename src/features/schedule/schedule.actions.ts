@@ -34,7 +34,7 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
   let path: string
   try {
     if (id) {
-      const updated = await updateScheduleAsAdmin(actor, id, raw)
+      const updated = await updateScheduleAsAdmin(actor, id, raw, formText(formData, 'baseVersion'))
       path = schedulePath(updated.kind, updated.id)
     } else {
       const created = await createScheduleAsAdmin(actor, raw)

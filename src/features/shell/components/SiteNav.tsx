@@ -53,7 +53,8 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
     if (!element) return
     const measure = () => {
       const link = element.querySelector<HTMLElement>('[data-marked]')
-      setMark(link && { x: link.offsetLeft, y: link.offsetTop + link.offsetHeight, width: link.offsetWidth })
+      // 項目より少し短くする（端の項目と同じ幅にすると、端数の分だけ画面からはみ出して、横に動いてしまう）
+      setMark(link && { x: link.offsetLeft + 10, y: link.offsetTop + link.offsetHeight, width: link.offsetWidth - 20 })
     }
     measure()
     const resize = new ResizeObserver(measure)

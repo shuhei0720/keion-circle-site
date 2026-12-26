@@ -1,5 +1,5 @@
 // 予定に関するユースケース（手順と認可）。
-import { NotFoundError, ValidationError } from '@/lib/errors'
+import { UpdatedSinceOpenedError, NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
 import { sendNotice, siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
@@ -17,7 +17,7 @@ import {
   findScheduleComment,
   findScheduleDetail,
   findScheduleDate,
-  findScheduleLocation,
+  findScheduleForEdit,
   findSchedules,
   updateSchedule,
   upsertAttendance,
@@ -77,13 +77,17 @@ export function createScheduleFromPoll(
   return createScheduleWithAttendance(input, actor.id, attendance, tx)
 }
 
-export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput): Promise<{ kind: ScheduleKind; id: string }> {
+/** @param baseVersion 編集画面を開いたときの version（getSchedule が返す）。その後にほかの人が更新していたら、保存しない */
+export async function updateScheduleAsAdmin(actor: Actor, id: string, raw: RawScheduleInput, baseVersion: string): Promise<{ kind: ScheduleKind; id: string }> {
   assertAdmin(actor)
   const input = parseScheduleInput(raw)
-  const previous = await findScheduleLocation(input.kind, id)
+  const previous = await findScheduleForEdit(input.kind, id)
   if (!previous) throw new NotFoundError('予定が見つかりませんでした')
+  if (previous.updatedAt.toISOString() !== baseVersion) throw new UpdatedSinceOpenedError('予定')
   // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
-  await updateSchedule(id, { ...input, locationUrl: refreshMapUrl(input, previous) })
+  const saved = await updateSchedule(id, { ...input, locationUrl: refreshMapUrl(input, previous) }, previous.updatedAt)
+  // 確かめてから書き込むまでの間に更新された場合
+  if (!saved) throw new UpdatedSinceOpenedError('予定')
   return { kind: input.kind, id }
 }
 

@@ -9,7 +9,7 @@ export default async function NewPollPage() {
   return (
     <>
       <h1 className="page-title">日程調整を作る</h1>
-      <PollForm cancelHref="/polls" defaults={{ id: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', deadline: '', options: [] }} />
+      <PollForm cancelHref="/polls" defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', deadline: '', options: [] }} />
     </>
   )
 }
