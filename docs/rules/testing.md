@@ -66,10 +66,12 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 
 - 1回しか使えないもの（メールのリンク）と、1人あたりの回数に上限のある操作（日程調整の作成）を試すテストは、固定の利用者を使わず、
   テストの中で使い捨ての利用者を作る（`e2e/temp-users.ts` の `createLinkUser()`、`e2e/helpers.ts` の `loginAsNewMember(page)`）。
-  CI はブラウザ3種類を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
+  CI はブラウザ3種類（Chrome・Firefox・Android に見立てた Chrome）を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
 - はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
+- iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
+  `E2E_IPHONE=1 npm run test:e2e -- --project=iPhone`
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube の代役）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）
