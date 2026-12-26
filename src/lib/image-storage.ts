@@ -32,6 +32,27 @@ export function imagePathOf(url: string): string | null {
   return path && !path.includes('..') ? path : null
 }
 
+/** 自分の保存先の写真を読む */
+export async function readImage(url: string): Promise<Uint8Array> {
+  const path = imagePathOf(url)
+  if (!path) throw new Error('自分の保存先の写真ではありません')
+  const response = await fetch(`${imagePublicBase()}/${path}`, { signal: AbortSignal.timeout(20_000) })
+  if (!response.ok) throw new Error(`写真を読めませんでした: ${response.status}`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+/** 写真が保存先に残っているか */
+export async function hasImage(url: string): Promise<boolean> {
+  const path = imagePathOf(url)
+  if (!path) return false
+  // 配信の控え（キャッシュ）に残っている分で「ある」と答えないように、毎回違う URL で聞く
+  const response = await fetch(`${imagePublicBase()}/${path}?check=${Date.now()}`, { method: 'HEAD', signal: AbortSignal.timeout(10_000) })
+  // Supabase は、無い写真に 400 を返す
+  if (response.status === 400 || response.status === 404) return false
+  if (!response.ok) throw new Error(`写真の有無を確かめられませんでした: ${response.status}`)
+  return true
+}
+
 export async function deleteImage(url: string): Promise<void> {
   const path = imagePathOf(url)
   if (!path) return

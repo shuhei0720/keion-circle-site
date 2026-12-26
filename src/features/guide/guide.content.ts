@@ -2,6 +2,8 @@
 import type { StaticImageData } from 'next/image'
 import assistantGif from './images/assistant.gif'
 import assistantStill from './images/assistant.webp'
+import assistantReportGif from './images/assistant-report.gif'
+import assistantReportStill from './images/assistant-report.webp'
 import attendanceGif from './images/attendance.gif'
 import attendanceStill from './images/attendance.webp'
 import pollAnswerGif from './images/poll-answer.gif'
@@ -106,8 +108,22 @@ export const ASSISTANT_TOPIC: GuideTopic = {
   steps: [
     'ホームの欄に、頼みたいことを書く（例: 次の予定、参加で答えて）。',
     '予定の登録など、ほかの人にも見える操作は先に内容が出る。「実行する」を押すまで保存されない。',
+    '自分のアイコンも変えられる。欄の下で写真を選んで頼む。',
+    '削除はできない。それぞれの画面で消す。',
   ],
   clip: { gif: assistantGif, still: assistantStill },
+}
+
+export const ASSISTANT_ADMIN_TOPIC: GuideTopic = {
+  id: 'assistant-report',
+  title: '活動報告をAIに頼む',
+  steps: [
+    '「AIに頼む」で「この前の練習の報告を書いて」と頼む。',
+    '当日の様子を聞かれるので、短く書く。写真と動画は、欄の下で選ぶ。',
+    '「頼む」を押すと、できた報告が出る。直したいところは書いて頼む。',
+    '「実行する」で公開される。メンバーにお知らせメールが届く。',
+  ],
+  clip: { gif: assistantReportGif, still: assistantReportStill },
 }
 
 export const ADMIN_TOPICS: GuideTopic[] = [

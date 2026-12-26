@@ -2,16 +2,18 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { canResume, takeAsk, type ChatItem } from '../assistant.client'
-import { MAX_TEXT } from '../assistant.logic'
 import { INITIAL_SNAPSHOT, getChatStore } from '../assistant.store'
 import type { AssistantRequest } from '../assistant.types'
-import { ConfirmBox } from './ConfirmBox'
 import { SoundBars } from '@/components/SoundBars'
+import { AskForm } from './AskForm'
+import { ConfirmBox } from './ConfirmBox'
+import { discardFiles } from './discard-files'
+import type { Attachable } from './FilePicker'
 import { Reply } from './Reply'
 
-type Props = { userId: string; examples: string[] }
+type Props = { userId: string; examples: string[]; attachable: Attachable }
 
 function Item({ item }: { item: ChatItem }) {
   switch (item.kind) {
@@ -20,6 +22,7 @@ function Item({ item }: { item: ChatItem }) {
         <div className="chat-user">
           <span className="sr-only">あなた: </span>
           {item.text}
+          {item.files && <div className="meta">{item.files}</div>}
         </div>
       )
     case 'reply':
@@ -44,9 +47,11 @@ function Item({ item }: { item: ChatItem }) {
 }
 
 /** AI に頼みごとをする画面。会話はこのタブの中だけに置く */
-export function AssistantChat({ userId, examples }: Props) {
+export function AssistantChat({ userId, examples, attachable }: Props) {
   const router = useRouter()
   const [text, setText] = useState('')
+  // 「新しい会話」で入力欄を作り直し、前の会話で送っている途中のものと、頼むのを待っているものをやめる
+  const [conversation, setConversation] = useState(0)
   const input = useRef<HTMLTextAreaElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
   // 会話はブラウザにしか無いので、サーバーで描くときは空にしておく
@@ -62,10 +67,12 @@ export function AssistantChat({ userId, examples }: Props) {
   }, [])
   const send = (request: AssistantRequest) => getChatStore(userId).send(request).then(giveBack)
 
-  // ホームの入力欄から来たときは、そのまま送る
+  // ホームの入力欄から来たときは、そのまま送る。頼んだ直後に読み込み直されていたら、文章を入力欄へ戻す
   useEffect(() => {
     const ask = takeAsk(userId)
-    if (ask) void getChatStore(userId).send({ type: 'message', text: ask }).then(giveBack)
+    const store = getChatStore(userId)
+    const returned = ask ? store.send({ type: 'message', text: ask }) : Promise.resolve(store.takeUnsent())
+    void returned.then(giveBack)
   }, [giveBack, userId])
 
   // サイドバーなど、いま出ている画面にも、行った結果を反映する
@@ -80,30 +87,19 @@ export function AssistantChat({ userId, examples }: Props) {
     if (chat.items.length > 0) bottom.current?.scrollIntoView({ block: 'nearest' })
   }, [chat, streaming, status])
 
-  function submit() {
-    const value = text.trim()
-    if (!value || busy) return
-    setText('')
-    void send({ type: 'message', text: value })
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // 変換を確定する Enter では送らない（Mac の Safari は、確定の Enter を keyCode 229 で知らせる）。スマホの Enter は改行のままにする
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229 || !window.matchMedia('(pointer: fine)').matches) return
-    event.preventDefault()
-    submit()
-  }
-
   function reset() {
-    getChatStore(userId).reset()
-    input.current?.focus()
+    discardFiles(attachable, getChatStore(userId).reset())
+    setConversation((count) => count + 1)
   }
+  useEffect(() => {
+    if (conversation > 0) input.current?.focus()
+  }, [conversation])
 
   return (
     <div className="chat">
       {chat.items.length === 0 && (
         <>
-          <p>予定の確認・出欠の回答・日程調整などができます。</p>
+          <p>{attachable.photos === 'post' ? '予定の登録・日程調整・活動報告などができます。報告の写真と動画も、ここで選べます。' : '予定の確認・出欠の回答・日程調整などができます。'}削除はできません。</p>
           <h2 className="section-title">例</h2>
           <ul className="chat-examples">
             {examples.map((example) => (
@@ -155,26 +151,29 @@ export function AssistantChat({ userId, examples }: Props) {
       )}
       <div ref={bottom} />
 
-      <form
-        className="chat-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          submit()
+      <AskForm
+        key={conversation}
+        text={text}
+        onText={setText}
+        input={input}
+        ready={ready}
+        busy={busy}
+        attachable={attachable}
+        tray={chat.tray}
+        sent={chat.files}
+        onPick={(file) => getChatStore(userId).pick(file)}
+        onUnpick={(url) => discardFiles(attachable, getChatStore(userId).unpick(url))}
+        onAsk={(value) => {
+          // 送信を待つ間に、選んだものも文章も無くなっていることがある
+          if (value || getChatStore(userId).snapshot().chat.tray.length > 0) void send({ type: 'message', text: value })
         }}
       >
-        <label htmlFor="assistant-text">頼みたいこと</label>
-        <textarea id="assistant-text" ref={input} rows={3} maxLength={MAX_TEXT} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} />
-        <div className="button-row">
-          <button type="submit" className="btn btn-primary" disabled={!ready || busy || !text.trim()}>
-            頼む
+        {chat.items.length > 0 && (
+          <button type="button" className="btn" onClick={reset}>
+            新しい会話
           </button>
-          {chat.items.length > 0 && (
-            <button type="button" className="btn" onClick={reset}>
-              新しい会話
-            </button>
-          )}
-        </div>
-      </form>
+        )}
+      </AskForm>
     </div>
   )
 }

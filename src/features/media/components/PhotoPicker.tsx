@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { resizePhoto } from '../upload/image-resize'
 import { uploadImageBlob } from '../upload/upload-api'
-import { Photo } from './Photo'
+import { PickedPhotos } from './PickedPhotos'
 
 type Props = {
   /** フォームの項目名（選んだ写真の URL を、この名前の hidden で送る） */
@@ -60,25 +60,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
       {urls.map((url) => (
         <input key={url} type="hidden" name={name} value={url} />
       ))}
-      {urls.length > 0 && (
-        <ul className="photo-grid" style={{ listStyle: 'none', padding: 0 }}>
-          {urls.map((url, index) => (
-            <li key={url} style={{ position: 'relative', aspectRatio: '1 / 1', border: '1px solid var(--rule)', borderRadius: 8, overflow: 'hidden', background: 'var(--shade)' }}>
-              {/* 大きさの指定は、報告の画面（PhotoGrid）とそろえる。小さくした写真を使い回せる */}
-              <Photo url={url} alt={`写真 ${index + 1}`} sizes="(max-width: 760px) 33vw, 240px" />
-              <button
-                type="button"
-                className="btn btn-small btn-over-photo"
-                style={{ position: 'absolute', right: 4, bottom: 4 }}
-                onClick={() => remove(url)}
-                aria-label={`写真 ${index + 1} を外す`}
-              >
-                外す
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PickedPhotos urls={urls} onRemove={remove} />
       <label htmlFor={inputId} className="hint">
         写真を選ぶ（複数可）
       </label>

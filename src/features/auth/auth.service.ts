@@ -76,12 +76,13 @@ export async function resendVerification(rawEmail: unknown, now: Date): Promise<
 /**
  * パスワード再設定のメールを送る。登録の有無は答えない。
  * Google でログインしている人（パスワードなし）や、登録の途中の人にも送る（パスワードを決めれば、ログインできるようになる）。
+ * @returns 送ったか。ログインしていない人の画面には出さない（登録の有無が分かってしまう）
  */
-export async function requestPasswordReset(rawEmail: unknown, now: Date): Promise<void> {
+export async function requestPasswordReset(rawEmail: unknown, now: Date): Promise<boolean> {
   const user = await findUserForAuth(parseEmail(rawEmail))
-  if (!user) return
-  if (await justSent('reset', user.id, now)) return
+  if (!user || (await justSent('reset', user.id, now))) return false
   await sendLink('reset', user, now)
+  return true
 }
 
 /** リンクのトークンを確かめ、だれのものかを返す。使えなければ null（期限切れのトークンは消す） */

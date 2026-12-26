@@ -4,7 +4,7 @@ import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { POLL_STATUS_LABEL, isPastDeadline, parseAnswers, tallyPoll, unansweredMembers } from '@/features/polls/polls.logic'
-import { answerPoll, getPoll, listPolls, withdrawAnswer } from '@/features/polls/polls.service'
+import { answerPoll, getPoll, listPolls } from '@/features/polls/polls.service'
 import type { PollSummary } from '@/features/polls/polls.types'
 import { KIND_LABEL, STATUS_MARK, isAttendanceStatus, schedulePath } from '@/features/schedule/schedule.logic'
 import { ID_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
@@ -130,24 +130,6 @@ export const pollTools: AssistantTool[] = [
         run: async () => {
           await answerPoll(actor, poll.id, answers, after)
           return { result: { ok: true, answers: summary }, done: { label: `「${poll.title}」に回答しました（${summary.join('、')}）`, href: pollPath(poll.id) } }
-        },
-      }
-    },
-  },
-  {
-    name: 'withdraw_poll_answer',
-    description: '日程調整への、頼んだ人自身の回答を取り消して、未回答に戻す。',
-    properties: { id: ID_SCHEMA },
-    required: ['id'],
-    status: '回答を取り消し中',
-    writes: true,
-    prepare: async ({ actor }, input) => {
-      const poll = await getPoll(actor, requiredText(input, 'id'))
-      return {
-        also: `「${poll.title}」への回答を取り消す`,
-        run: async () => {
-          await withdrawAnswer(actor, poll.id)
-          return { result: { ok: true }, done: { label: `「${poll.title}」への回答を取り消しました`, href: pollPath(poll.id) } }
         },
       }
     },

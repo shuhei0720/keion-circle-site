@@ -3,15 +3,16 @@ import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
 import { GuideSection } from '@/features/guide/components/GuideSection'
-import { ADMIN_TOPICS, ASSISTANT_TOPIC, MEMBER_TOPICS, SITE_ADMIN_TOPICS, type GuideTopic } from '@/features/guide/guide.content'
+import { ADMIN_TOPICS, ASSISTANT_ADMIN_TOPIC, ASSISTANT_TOPIC, MEMBER_TOPICS, SITE_ADMIN_TOPICS, type GuideTopic } from '@/features/guide/guide.content'
 
 export const metadata: Metadata = { title: '使い方', description: 'BOLD 軽音 メンバーサイトの使い方。' }
 
 export default async function GuidePage() {
   const role = (await getCurrentUser())?.role ?? ''
+  const hasAi = isAiConfigured()
   const groups: { title: string; topics: GuideTopic[] }[] = [
-    { title: 'メンバーの操作', topics: [...MEMBER_TOPICS, ...(isAiConfigured() ? [ASSISTANT_TOPIC] : [])] },
-    ...(isAdminRole(role) ? [{ title: '管理者の操作', topics: [...ADMIN_TOPICS, ...(isSiteAdminRole(role) ? SITE_ADMIN_TOPICS : [])] }] : []),
+    { title: 'メンバーの操作', topics: [...MEMBER_TOPICS, ...(hasAi ? [ASSISTANT_TOPIC] : [])] },
+    ...(isAdminRole(role) ? [{ title: '管理者の操作', topics: [...ADMIN_TOPICS, ...(hasAi ? [ASSISTANT_ADMIN_TOPIC] : []), ...(isSiteAdminRole(role) ? SITE_ADMIN_TOPICS : [])] }] : []),
   ]
   return (
     <>

@@ -18,6 +18,8 @@ async function publishPost(page: Page, label: string, photos = 0): Promise<void>
 
 test('写真を送った直後に閉じても、必ず閉じる', async ({ page }) => {
   // 以前は、履歴が戻る瞬間と重なると25回に1回ほど閉じなかった。1回では見つからないので、続けて試す
+  // iPhone のブラウザでは1回に1秒あまりかかり、ふだんの制限（30秒）では40回が終わらない
+  test.setTimeout(120_000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await loginAsAdminRole(page)
   await publishPost(page, '写真をすぐ閉じる', 3)

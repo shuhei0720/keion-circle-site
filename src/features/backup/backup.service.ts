@@ -92,11 +92,14 @@ async function notifyFailure(today: string, now: Date): Promise<void> {
   }
 }
 
-/** サイト管理者の「今すぐ保存」 */
-export async function takeBackupNow(actor: Actor, now: Date): Promise<BackupEntry> {
+/**
+ * サイト管理者の「今すぐ保存」。
+ * @param cleanUp 期限の切れた控えも片付けるか。AI から頼まれたときは、消す操作をさせないために片付けない（次の自動保存が片付ける）
+ */
+export async function takeBackupNow(actor: Actor, now: Date, { cleanUp = true }: { cleanUp?: boolean } = {}): Promise<BackupEntry> {
   assertSiteAdmin(actor)
   const entry = await takeBackup('manual', now, actor.id)
-  await removeExpired(now)
+  if (cleanUp) await removeExpired(now)
   return entry
 }
 

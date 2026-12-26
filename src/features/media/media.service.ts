@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { ValidationError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
-import { deleteImage, imagePathOf, saveImage } from '@/lib/image-storage'
+import { deleteImage, hasImage, imagePathOf, readImage, saveImage } from '@/lib/image-storage'
 import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
 import {
@@ -259,6 +259,28 @@ export async function getVideoDownloadUrl(actor: Actor, url: unknown): Promise<s
   return signDownloadUrl(key, key.split('/').pop()!)
 }
 
+/**
+ * 渡した写真・動画（YouTube を除く）のうち、保存先にもう無いものを選ぶ。
+ * 保存先に聞けなかったものは、有るとみなす（一時的な不調で、報告の公開まで止めない）
+ */
+export async function findMissingMedia(urls: string[]): Promise<string[]> {
+  const exists = await Promise.all(
+    urls.map(async (url) => {
+      const key = videoKeyOf(url)
+      const path = imagePathOf(url)
+      // サイトが付けた名前の形でなければ、保存先に聞かない（ほかのファイルの有無を調べるのに使わせない）
+      if (key ? !isVideoKey(key) : !isPostImagePath(path) && !isAvatarImagePath(path)) return false
+      try {
+        return key ? (await findVideoObjectSize(key)) !== null : await hasImage(url)
+      } catch (err) {
+        log.error('media.exists', err)
+        return true
+      }
+    })
+  )
+  return urls.filter((_, index) => !exists[index])
+}
+
 /** 写真を保存する。活動報告の写真は管理者だけ、アイコンは本人なら誰でも */
 export async function storeImage(actor: Actor, purpose: unknown, bytes: Uint8Array): Promise<{ url: string }> {
   if (purpose !== 'post' && purpose !== 'avatar') throw new ValidationError('写真の用途が正しくありません')
@@ -270,4 +292,13 @@ export async function storeImage(actor: Actor, purpose: unknown, bytes: Uint8Arr
   const name = purpose === 'avatar' ? `${actor.id}_${Date.now()}` : `${Date.now()}-${randomBytes(6).toString('hex')}`
   const url = await saveImage(`${IMAGE_FOLDERS[purpose]}/${name}.${type.ext}`, bytes, type.contentType)
   return { url }
+}
+
+/**
+ * 送り終えた写真を、自分のアイコン用の URL にする。活動報告用に送った写真なら、アイコン用の場所へ写す
+ * （同じファイルを使うと、報告を消したときにアイコンも消えてしまう）。
+ */
+export async function prepareAvatarImage(actor: Actor, url: string): Promise<string> {
+  if (!isPostImagePath(imagePathOf(url))) return url
+  return (await storeImage(actor, 'avatar', await readImage(url))).url
 }

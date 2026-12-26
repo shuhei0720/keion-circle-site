@@ -277,8 +277,8 @@ describe('パスワードの再設定', () => {
     expect(send).toHaveBeenCalledTimes(2)
   })
 
-  it('登録のないメールアドレスには、何も送らず成功を返す（登録の有無を答えない）', async () => {
-    await expect(requestPasswordReset(newEmail(), now)).resolves.toBeUndefined()
+  it('登録のないメールアドレスには、何も送らない。エラーにもしない（登録の有無を答えない）', async () => {
+    await expect(requestPasswordReset(newEmail(), now)).resolves.toBe(false)
     expect(send).not.toHaveBeenCalled()
   })
 

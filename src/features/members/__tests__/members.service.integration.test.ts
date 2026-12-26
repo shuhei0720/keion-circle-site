@@ -12,6 +12,7 @@ import {
   listNotificationRecipients,
   listUsersForAdmin,
   removeOwnAvatar,
+  unusedAvatars,
   removeUser,
   saveOwnAvatar,
   saveOwnProfile,
@@ -132,6 +133,15 @@ describe('自分のプロフィール', () => {
     expect((await getMemberProfile(member.id)).avatarUrl).toBe(own(1766620800001))
     expect(await removeOwnAvatar(member)).toEqual({ previousUrl: own(1766620800001) })
     expect((await getMemberProfile(member.id)).avatarUrl).toBeNull()
+  })
+
+  it('使わなかったアイコンの片付けは、自分の写真だけ。いま使っているものは残す', async () => {
+    const [member, other] = [await createTestUser('member'), await createTestUser('member')]
+    const image = (userId: string, n: number) => `${imagePublicBase()}/avatars/${userId}_${n}.jpg`
+    const [used, unused] = [image(member.id, 1766620800000), image(member.id, 1766620800001)]
+    await saveOwnAvatar(member, used)
+    expect(await unusedAvatars(member, [used, unused, image(other.id, 1766620800002), `${imagePublicBase()}/event-reports/1.jpg`, 3])).toEqual([unused])
+    expect(await unusedAvatars(member, 'x')).toEqual([])
   })
 
   it('Google のアイコンなど外部の画像が入っていた人が消しても、外部の画像は片付けの対象にしない', async () => {

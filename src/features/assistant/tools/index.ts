@@ -1,19 +1,21 @@
 // 道具の一覧。
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages'
-import { isAdminRole } from '@/lib/roles'
+import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import { generalTools } from './general.tools'
 import { pollTools } from './poll.tools'
 import { pollWriteTools } from './poll-write.tools'
 import { postTools } from './post.tools'
+import { postWriteTools } from './post-write.tools'
 import { scheduleTools } from './schedule.tools'
 import { scheduleWriteTools } from './schedule-write.tools'
+import { siteTools } from './site.tools'
 import type { AssistantTool } from './tool'
 
-const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...scheduleWriteTools, ...pollTools, ...pollWriteTools, ...postTools]
+const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...scheduleWriteTools, ...pollTools, ...pollWriteTools, ...postTools, ...postWriteTools, ...siteTools]
 
 /** この人が使える道具。できない操作を AI に持ちかけさせないため、管理者用の道具はメンバーに渡さない */
 export function toolsFor(role: string): AssistantTool[] {
-  return ALL.filter((tool) => !tool.adminOnly || isAdminRole(role))
+  return ALL.filter((tool) => (!tool.adminOnly || isAdminRole(role)) && (!tool.siteAdminOnly || isSiteAdminRole(role)))
 }
 
 /** API に渡す形にする。並びと中身を毎回同じにすると、同じ部分の読み込みが安く済む */

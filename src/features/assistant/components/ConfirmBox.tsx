@@ -1,3 +1,4 @@
+import { Photo } from '@/features/media/components/Photo'
 import type { PendingConfirm } from '../assistant.client'
 
 type Props = { confirm: PendingConfirm; busy: boolean; onDecide: (approved: boolean) => void }
@@ -20,6 +21,15 @@ export function ConfirmBox({ confirm, busy, onDecide }: Props) {
               </div>
             ))}
           </dl>
+          {item.photos && item.photos.length > 0 && (
+            <div className="photo-grid confirm-photos">
+              {item.photos.map((url, i) => (
+                <div key={url} className="photo">
+                  <Photo url={url} alt={`写真 ${i + 1}`} sizes="112px" />
+                </div>
+              ))}
+            </div>
+          )}
           {item.warnings.map((warning) => (
             <p key={warning} className="confirm-warning">
               ※ {warning}

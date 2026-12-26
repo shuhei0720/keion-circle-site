@@ -48,9 +48,10 @@ export function parseRequest(raw: unknown): AssistantRequest {
   if (isRecord(raw)) {
     if (raw.type === 'message') {
       const text = typeof raw.text === 'string' ? raw.text.trim() : ''
-      if (!text) throw new ValidationError('頼みたいことを入力してください')
+      const added = Number.isInteger(raw.added) && (raw.added as number) > 0 ? (raw.added as number) : 0
+      if (!text && added === 0) throw new ValidationError('頼みたいことを入力してください')
       if (text.length > MAX_TEXT) throw new ValidationError(`${MAX_TEXT}文字以内で入力してください`)
-      return { type: 'message', text }
+      return { type: 'message', text, added }
     }
     if (raw.type === 'decision' && typeof raw.approved === 'boolean' && typeof raw.digest === 'string') {
       return { type: 'decision', approved: raw.approved, digest: raw.digest }
@@ -89,7 +90,7 @@ export function buildContext(actor: { name: string | null; role: string }, now: 
 export function exampleRequests(isAdmin: boolean): string[] {
   const common = ['今やることある？', '次の予定、参加で答えて', '来月の土日の昼で新曲合わせの日程調整を作って']
   return isAdmin
-    ? [...common, 'まだ回答していない人への催促の文面を作って', 'この前の練習の報告を下書きして', '来週の土曜19時にスタジオ梅田で練習の予定を入れて']
+    ? [...common, 'まだ回答していない人への催促の文面を作って', 'この前の練習の報告を書いて', '来週の土曜19時にスタジオ梅田で練習の予定を入れて']
     : [...common, '受付中の日程調整に全部△で答えて']
 }
 
@@ -98,7 +99,7 @@ export function exampleRequests(isAdmin: boolean): string[] {
 type ReplySegment = { type: 'text'; value: string } | { type: 'link'; label: string; href: string }
 
 /** リンクしてよい、サイトの中の画面 */
-const INTERNAL_PATH = /^\/(?:$|(?:posts|schedule|polls|users|profile|events|activity-schedules|assistant)(?:[/?][\w\-./?=&]*)?$|auth\/forgot-password$)/
+const INTERNAL_PATH = /^\/(?:$|(?:posts|schedule|polls|users|profile|events|activity-schedules|assistant|guide|backup)(?:[/?][\w\-./?=&]*)?$|auth\/forgot-password$)/
 
 /** サイトの中の画面を指すリンクだけを通す。外のサイトや、操作の受け口（/api）には飛ばさない（% も通さない。%2e%2e は .. と同じ意味になる） */
 export function isInternalPath(href: string): boolean {

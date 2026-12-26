@@ -3,9 +3,10 @@
 import { after } from 'next/server'
 import { actionError, formText, formTexts, refreshSite, runButtonAction } from '@/lib/action'
 import type { FormState } from '@/lib/form-state'
+import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { removeAvatarImages } from '@/features/media/media.service'
-import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile } from './members.service'
+import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile, unusedAvatars } from './members.service'
 
 export async function saveProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser('/profile')
@@ -35,6 +36,16 @@ export async function saveAvatarAction(url: string): Promise<FormState> {
   }
   refreshSite()
   return { error: null, saved: true }
+}
+
+/** アイコン用に送ったあと、使わなかった自分の写真を片付ける。失敗しても画面は止めない */
+export async function discardAvatarsAction(urls: string[]): Promise<void> {
+  const user = await requireUser('/profile')
+  try {
+    await removeAvatarImages(await unusedAvatars(user, urls))
+  } catch (err) {
+    log.error('members.discardAvatars', err, { userId: user.id })
+  }
 }
 
 export async function removeAvatarAction(): Promise<void> {

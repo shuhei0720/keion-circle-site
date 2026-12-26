@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { VideoUploadProgress } from '../upload/video-upload'
+import { IPhoneVideoNote } from './IPhoneVideoNote'
 import { useStayAwake } from './useStayAwake'
+import { useUploadQueue } from './useUploadQueue'
 import { VideoProgress } from './VideoProgress'
 
 /** 登録済みの動画。name はフォームの項目名（保存先によって違う） */
@@ -24,17 +26,6 @@ export type VideoDestination = {
   doneText: (video: SentVideo) => string
 }
 
-type Item = {
-  id: number
-  name: string
-  state: 'waiting' | 'working' | 'done' | 'failed'
-  progress: VideoUploadProgress | null
-  /** 選んだときの送り先（あとで送り先が変わっても、この動画には影響しない） */
-  destination: VideoDestination
-  sent?: SentVideo
-  error?: string
-}
-
 type Props = {
   /** 送り先。null のときは、新しい動画を選べない */
   destination: VideoDestination | null
@@ -44,80 +35,25 @@ type Props = {
   onDiscard?: (url: string) => void
 }
 
-/** iPhone か。サーバーでは分からないので、画面が動きはじめてから決まる */
-const useIsIPhone = () =>
-  useSyncExternalStore(
-    () => () => undefined,
-    () => /iPhone/.test(navigator.userAgent),
-    () => false
-  )
-
 /** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
 export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscard }: Props) {
   const inputId = useId()
   const [existing, setExisting] = useState(defaultVideos)
-  const [items, setItems] = useState<Item[]>([])
-  const queue = useRef<{ id: number; file: File; destination: VideoDestination }[]>([])
-  const running = useRef(false)
-  const controllers = useRef(new Map<number, AbortController>())
-  const nextId = useRef(1)
-  const isIPhone = useIsIPhone()
+  // 送り先は選んだときのものを覚えておく（あとで送り先が変わっても、送った動画には影響しない）
+  const { items, busy, add, remove: removeItem } = useUploadQueue<{ destination: VideoDestination; video: SentVideo }>()
 
-  const busy = items.some((item) => item.state === 'waiting' || item.state === 'working')
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
-
   useStayAwake(busy)
 
-  useEffect(() => {
-    const all = controllers.current
-    return () => all.forEach((controller) => controller.abort())
-  }, [])
-
-  const patch = (id: number, change: Partial<Item>) => setItems((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item)))
-
-  // 1本ずつ順番に送る（同時に変換すると、端末が重くなって結局遅くなるため）
-  async function drain() {
-    if (running.current) return
-    running.current = true
-    try {
-      for (let next = queue.current.shift(); next; next = queue.current.shift()) {
-        const { id, file, destination } = next
-        const controller = controllers.current.get(id)
-        if (!controller || controller.signal.aborted) continue
-        patch(id, { state: 'working' })
-        try {
-          const sent = await destination.upload(file, { signal: controller.signal, onProgress: (progress) => patch(id, { progress }) })
-          patch(id, { state: 'done', sent })
-        } catch (err) {
-          if (controller.signal.aborted) continue
-          patch(id, { state: 'failed', error: err instanceof Error && err.name === 'UploadError' ? err.message : '送信できませんでした。やり直してください。' })
-        } finally {
-          controllers.current.delete(id)
-        }
-      }
-    } finally {
-      running.current = false
-    }
-  }
-
-  function addFiles(files: File[], destination: VideoDestination) {
-    const added = files.map((file) => {
-      const id = nextId.current++
-      controllers.current.set(id, new AbortController())
-      queue.current.push({ id, file, destination })
-      return { id, name: file.name, state: 'waiting', progress: null, destination } satisfies Item
-    })
-    setItems((current) => [...current, ...added])
-    void drain()
+  function addFiles(files: File[], to: VideoDestination) {
+    add(files.map((file) => ({ name: file.name, run: async (options) => ({ destination: to, video: await to.upload(file, options) }) })))
   }
 
   function remove(id: number) {
-    controllers.current.get(id)?.abort()
-    queue.current = queue.current.filter((entry) => entry.id !== id)
     // 送り終えた動画を外したら、保存先からも消す（送信の途中でやめた分は、送信の処理が片付ける）
-    const url = items.find((item) => item.id === id)?.sent?.url
+    const url = items.find((item) => item.id === id)?.sent?.video.url
     if (url) onDiscard?.(url)
-    setItems((current) => current.filter((item) => item.id !== id))
+    removeItem(id)
   }
 
   return (
@@ -125,7 +61,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
       {existing.map((video) => (
         <input key={video.url} type="hidden" name={video.name} value={video.url} />
       ))}
-      {items.map((item) => item.sent && <input key={item.id} type="hidden" name={item.destination.name} value={item.sent.url} />)}
+      {items.map((item) => item.sent && <input key={item.id} type="hidden" name={item.sent.destination.name} value={item.sent.video.url} />)}
 
       {(existing.length > 0 || items.length > 0) && (
         <ul className="line-list">
@@ -149,7 +85,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
               </button>
               {item.state === 'waiting' && <div className="meta">順番待ち</div>}
               {item.state === 'working' && <VideoProgress name={item.name} progress={item.progress} />}
-              {item.sent && <div className="meta">{item.destination.doneText(item.sent)}</div>}
+              {item.sent && <div className="meta">{item.sent.destination.doneText(item.sent.video)}</div>}
               {item.state === 'failed' && (
                 <div className="note-error" role="alert">
                   {item.error}
@@ -176,8 +112,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
               addFiles(files, destination)
             }}
           />
-          {/* 変換はサイトに渡る前に終わるので、その間はサイトから進み具合を出せない。選ぶ前に書いておく */}
-          {isIPhone && <p className="meta" style={{ marginTop: 8 }}>選んだあとの待ち時間は、iPhone が動画を変換している時間です。長い動画ほどかかります。</p>}
+          <IPhoneVideoNote />
         </>
       )}
       {busy && (

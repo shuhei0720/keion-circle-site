@@ -113,6 +113,13 @@ export async function saveOwnAvatar(actor: Actor, avatarUrl: unknown): Promise<{
   return { previousUrl: previousUrl && previousUrl !== avatarUrl && isOwnAvatarUrl(previousUrl, actor.id, base) ? previousUrl : null }
 }
 
+/** 自分がアイコン用に送った写真のうち、いま使っていないものを選ぶ */
+export async function unusedAvatars(actor: Actor, urls: unknown): Promise<string[]> {
+  const current = await findAvatarUrl(actor.id)
+  const base = imagePublicBase()
+  return (Array.isArray(urls) ? urls : []).slice(0, 20).filter((url) => isOwnAvatarUrl(url, actor.id, base) && url !== current)
+}
+
 export async function removeOwnAvatar(actor: Actor): Promise<{ previousUrl: string | null }> {
   const previousUrl = await findAvatarUrl(actor.id)
   await updateAvatarUrl(actor.id, null)

@@ -1,10 +1,21 @@
-import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { withDatabase } from './database'
 import { loginAsAdminRole, loginAsNewMember, uniqueTitle } from './helpers'
 
 // AI は代役（scripts/dev-ai.js）が、決まった言い方に決まった動きを返す。ここで確かめるのは、画面と安全装置のほう。
 
 const log = (page: Page) => page.getByRole('log', { name: 'やり取り' })
 const confirmBox = (page: Page) => page.getByRole('region', { name: '実行する前の確認' })
+
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+
+/** 小さくして出している写真の、元の写真の URL */
+async function originalOf(page: Page, img: Locator): Promise<string> {
+  const src = (await img.getAttribute('src'))!
+  return new URL(src, page.url()).searchParams.get('url') ?? src
+}
 
 async function ask(page: Page, text: string): Promise<void> {
   await page.getByRole('textbox', { name: '頼みたいこと' }).fill(text)
@@ -122,4 +133,122 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く', as
   await expect(page.getByRole('button', { name: '中止' })).toBeHidden({ timeout: 30_000 })
   await expect(log(page).getByText('ゆっくり話します。')).toHaveCount(1)
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+})
+
+test.describe('会話の中で写真と動画を選ぶ', () => {
+  test('活動報告を、写真と動画を付けて公開するまで進められる。使わなかった写真は、保存先から消える', async ({ page }) => {
+    // 動画の変換を含むため、ほかのテストより時間がかかる
+    test.setTimeout(120_000)
+    const { email } = await loginAsNewMember(page, 'admin')
+    const title = uniqueTitle('AI の報告')
+    await withDatabase(async (prisma) => {
+      const user = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } })
+      await prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2026-11-07T19:00:00Z'), location: 'スタジオ梅田', userId: user.id } })
+    })
+    await open(page)
+    await ask(page, `報告を書いて「${title}」`)
+    await expect(log(page)).toContainText('当日の様子と、写真・動画をください。')
+
+    // 送り終わるのを待たずに「頼む」を押せる。終わったら、そのまま頼む
+    const input = page.getByLabel('写真・動画', { exact: true })
+    await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg'), fixture('clip.mp4')])
+    await ask(page, `公開して「${title}」`)
+    await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
+    await expect(log(page)).toContainText('写真2枚・動画1本')
+    await expect(confirmBox(page).getByRole('img')).toHaveCount(2)
+    await expect(confirmBox(page).getByRole('img', { name: '写真 1' })).toHaveJSProperty('complete', true)
+    // 確認の途中で読み込み直しても、写真は残る
+    await page.reload()
+    await expect(confirmBox(page).getByRole('img')).toHaveCount(2)
+    await confirmBox(page).getByRole('button', { name: '実行する' }).click()
+    await expect(log(page)).toContainText('を公開しました')
+
+    // 選んだだけで使わなかった写真は、「新しい会話」で片付ける。報告に付けた写真は残る。番号は、AI の数え方と同じ通し番号
+    await input.setInputFiles(fixture('photo.jpg'))
+    await expect(page.getByRole('button', { name: '写真 3 を外す' })).toBeVisible({ timeout: 30_000 })
+    const unusedUrl = await originalOf(page, page.getByRole('img', { name: '写真 3' }))
+    expect((await page.request.get(unusedUrl)).status()).toBe(200)
+    const report = await log(page).getByRole('link', { name: /を公開しました/ }).getAttribute('href')
+    await page.getByRole('button', { name: '新しい会話' }).click()
+    await expect(page.getByRole('button', { name: '写真 3 を外す' })).toHaveCount(0)
+    await expect.poll(async () => (await page.request.get(unusedUrl)).status(), { timeout: 15_000 }).toBe(404)
+
+    await page.goto(report!)
+    await expect(page.getByRole('link', { name: '写真 2 を開く' })).toBeVisible()
+    const kept = await page.getByRole('link', { name: '写真 1 を開く' }).getAttribute('href')
+    expect((await page.request.get(kept!)).status()).toBe(200)
+    await expect(page.getByRole('button', { name: '動画 1を再生する' })).toBeVisible()
+  })
+
+  test('送れなかったものがあれば、頼まずに止まる。もう一度押すと、送れた分で頼む', async ({ page }) => {
+    await loginAsNewMember(page, 'admin')
+    await open(page)
+    const input = page.getByLabel('写真・動画', { exact: true })
+    const broken = { name: '壊れた写真.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') }
+    const stopped = page.getByText('まだ頼んでいません')
+    await input.setInputFiles(broken)
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('この写真は読み込めませんでした')
+    // 送り終えて失敗が見えているときも、文章だけで先へ進まない
+    await ask(page, 'こんにちは')
+    await expect(stopped).toBeVisible()
+    await expect(log(page)).toBeEmpty()
+    await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('こんにちは')
+    // 外して選び直したものが、また失敗したら、もう一度知らせる
+    await page.getByRole('listitem').filter({ hasText: broken.name }).getByRole('button', { name: '外す' }).click()
+    await expect(stopped).toBeHidden()
+    await input.setInputFiles([{ name: 'photo.jpg', mimeType: 'image/jpeg', buffer: readFileSync(fixture('photo.jpg')) }, broken])
+    await page.getByRole('button', { name: '頼む', exact: true }).click()
+    await expect(stopped).toBeVisible({ timeout: 30_000 })
+    await expect(log(page)).toBeEmpty()
+    await page.getByRole('button', { name: '頼む', exact: true }).click()
+    await expect(log(page)).toContainText('お手伝いします')
+    await expect(log(page)).toContainText('写真1枚')
+    await expect(page.getByText(broken.name)).toHaveCount(0)
+  })
+
+  test('写真の送信を待っている間に「新しい会話」を押したら、前の頼みは送られない', async ({ page }) => {
+    await loginAsNewMember(page, 'admin')
+    await open(page)
+    await ask(page, 'こんにちは')
+    await expect(log(page)).toContainText('お手伝いします')
+    // 送信を止めておいて、待っている状態を作る
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/api/media/images', async (route) => {
+      await held
+      await route.continue().catch(() => {})
+    })
+    await page.getByLabel('写真・動画', { exact: true }).setInputFiles(fixture('photo.jpg'))
+    await ask(page, '前の会話の頼み')
+    await expect(page.getByText('送信が終わったら頼みます')).toBeVisible()
+    await page.getByRole('button', { name: '新しい会話' }).click()
+    release()
+    await expect(page.getByText('送信が終わったら頼みます')).toBeHidden()
+    await ask(page, 'こんばんは')
+    await expect(log(page)).toContainText('お手伝いします')
+    await expect(log(page)).not.toContainText('前の会話の頼み')
+  })
+
+  for (const role of ['member', 'admin'] as const) {
+    test(`自分のアイコンを変えられる（${role}）`, async ({ page }) => {
+      await loginAsNewMember(page, role)
+      await open(page)
+      // メンバーが選べるのは、アイコンにする写真だけ
+      const input = page.getByLabel(role === 'admin' ? '写真・動画' : '写真', { exact: true })
+      await expect(input).toHaveAttribute('accept', role === 'admin' ? /video/ : 'image/*')
+      await input.setInputFiles(fixture('photo.jpg'))
+      await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+      await ask(page, 'アイコンにして')
+      await expect(confirmBox(page)).toContainText('自分のアイコンを変更する')
+      await confirmBox(page).getByRole('button', { name: '実行する' }).click()
+      await expect(log(page)).toContainText('アイコンを変更しました')
+      // 片付けても、アイコンは残る
+      await page.getByRole('button', { name: '新しい会話' }).click()
+      await page.goto('/profile')
+      await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible()
+      const avatar = await originalOf(page, page.getByRole('main').locator('img').first())
+      expect(avatar).toMatch(/\/avatars\/[^/]+_\d+\.jpg$/)
+      expect((await page.request.get(avatar)).status()).toBe(200)
+    })
+  }
 })

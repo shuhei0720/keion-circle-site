@@ -20,8 +20,8 @@ export const loginAsAdminRole = (page: Page) => loginAs(page, 'admin')
 export const loginAsMember = (page: Page) => loginAs(page, 'member')
 
 /** 使い捨てのメンバーを作ってログインする。1人あたりの回数に上限のある操作を試すときに使う */
-export async function loginAsNewMember(page: Page): Promise<TempUser> {
-  const user = await createTempMember()
+export async function loginAsNewMember(page: Page, role?: 'member' | 'admin'): Promise<TempUser> {
+  const user = await createTempMember(role)
   await loginWith(page, user.email, E2E_PASSWORD)
   return user
 }
