@@ -24,6 +24,10 @@ const source = imageSource()
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
+  // AGENTS.md は人が決めたルールの置き場所なので、開発サーバーに書き足させない
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+
   // 写真は、表示する枠に合わせた大きさを配る（原寸の写真をそのまま送らない）
   images: {
     formats: ['image/webp'],

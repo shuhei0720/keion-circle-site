@@ -22,8 +22,6 @@ type Props = {
 
 /** 拡大表示を開くとき、履歴に1つ足す。スマホの「戻る」で、ページごと戻らずに写真だけを閉じるため */
 export function pushViewerHistory(): void {
-  // 閉じたときに、ブラウザが開く前の位置へ画面を戻さないようにする（いま見ていた写真の場所を見せるため）
-  window.history.scrollRestoration = 'manual'
   window.history.pushState(null, '')
 }
 
@@ -61,10 +59,8 @@ export function PhotoViewer({ urls, opened, sharedName, onClose }: Props) {
 
   // 閉じるのは、履歴が戻ったとき。ボタンや Esc で閉じるときも、足した履歴を戻すことで閉じる
   useEffect(() => {
-    const onPopState = () => {
-      window.history.scrollRestoration = 'auto'
-      onClose(index)
-    }
+    // ブラウザは popstate のあとで、画面を開く前の位置に戻す。そのあとで閉じないと、見ていた写真の位置に動かせない
+    const onPopState = () => requestAnimationFrame(() => onClose(index))
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [index, onClose])
