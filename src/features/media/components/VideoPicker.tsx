@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import type { VideoUploadProgress } from '../upload/video-upload'
+import { FileInput } from './FileInput'
 import { IPhoneVideoNote } from './IPhoneVideoNote'
 import { useStayAwake } from './useStayAwake'
 import { useUploadQueue } from './useUploadQueue'
@@ -101,17 +102,7 @@ export function VideoPicker({ destination, defaultVideos, onBusyChange, onDiscar
           <label htmlFor={inputId} className="hint">
             {destination.label}
           </label>
-          <input
-            id={inputId}
-            type="file"
-            accept={destination.accept}
-            multiple
-            onChange={(event) => {
-              const files = [...(event.target.files ?? [])]
-              event.target.value = ''
-              addFiles(files, destination)
-            }}
-          />
+          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple onFiles={(files) => addFiles(files, destination)} />
           <IPhoneVideoNote />
         </>
       )}

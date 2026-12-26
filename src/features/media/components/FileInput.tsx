@@ -1,0 +1,96 @@
+'use client'
+
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { clearPicking, markPicking } from './picking-mark'
+import { useIsIPhone } from './useIsIPhone'
+
+type Props = {
+  id: string
+  /** 選ぶもの（例: 写真・動画） */
+  noun: string
+  accept: string
+  multiple?: boolean
+  disabled?: boolean
+  className?: string
+  onFiles: (files: File[]) => void
+}
+
+/** picking: 選ぶ画面を開いてから届くまで / nothing: 届かなかった / reloaded: 選んでいる間に読み込み直された */
+type Stage = 'idle' | 'picking' | 'nothing' | 'reloaded'
+
+/**
+ * 写真・動画を選ぶ欄。
+ * iPhone は、選んだものを iCloud から取り寄せてからサイトに渡す。その間も、取り寄せに失敗して渡さなかったときも、
+ * サイトには何も知らせない。何も起きていないように見えるので、いまの様子とやり直し方を出す。
+ */
+export function FileInput({ id, noun, accept, multiple = false, disabled, className, onFiles }: Props) {
+  const input = useRef<HTMLInputElement>(null)
+  const [stage, setStage] = useState<Stage>('idle')
+  const isIPhone = useIsIPhone()
+
+  const onCancel = useEffectEvent(() => {
+    clearPicking(noun)
+    setStage('nothing')
+  })
+  useEffect(() => {
+    // React の onCancel は <dialog> 用で、この欄の知らせを受け取れない
+    const element = input.current
+    element?.addEventListener('cancel', onCancel)
+    return () => element?.removeEventListener('cancel', onCancel)
+  }, [])
+
+  useEffect(() => {
+    void Promise.resolve(clearPicking(noun)).then((marked) => marked && setStage('reloaded'))
+    // 自分でほかのページへ移ったときは、印を残さない。端末に捨てられたときは、この知らせが来ない
+    const forget = () => void clearPicking(noun)
+    window.addEventListener('pagehide', forget)
+    return () => {
+      window.removeEventListener('pagehide', forget)
+      forget()
+    }
+  }, [noun])
+
+  return (
+    <>
+      <input
+        ref={input}
+        id={id}
+        type="file"
+        className={className}
+        accept={accept}
+        multiple={multiple}
+        disabled={disabled}
+        onClick={() => {
+          markPicking(noun)
+          setStage('picking')
+        }}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])]
+          event.target.value = ''
+          clearPicking(noun)
+          setStage(files.length > 0 ? 'idle' : 'nothing')
+          if (files.length > 0) onFiles(files)
+        }}
+      />
+      {stage === 'reloaded' && (
+        <p className="note-error" role="alert">
+          {noun}を選んでいる間に、ページが読み込み直されました。もう一度選んでください。
+        </p>
+      )}
+      {isIPhone && stage === 'picking' && (
+        <p className="note" role="status">
+          iPhone から{noun}が届くのを待っています。
+          {noun.includes('動画') && '動画は、長いほど時間がかかります。'}
+          {noun.includes('写真') && '写真だけで1分待っても出ないときは、選び直してください。'}
+        </p>
+      )}
+      {isIPhone && stage === 'nothing' && (
+        <p className="note" role="status">
+          {noun}は届いていません。選んだあと、右上の「追加」か「✓」を押してください。
+          <br />
+          押しても出ないときは、iPhone が iCloud から取り寄せられていません。「写真」アプリで一度開いてから選び直してください。
+        </p>
+      )}
+    </>
+  )
+}

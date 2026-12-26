@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { resizePhoto } from '../upload/image-resize'
 import { uploadImageBlob } from '../upload/upload-api'
+import { FileInput } from './FileInput'
 import { PickedPhotos } from './PickedPhotos'
 
 type Props = {
@@ -34,7 +35,6 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
   useEffect(() => () => controller.current?.abort(), [])
 
   async function addFiles(files: File[]) {
-    if (files.length === 0) return
     controller.current ??= new AbortController()
     const { signal } = controller.current
     setErrors([])
@@ -64,17 +64,7 @@ export function PhotoPicker({ name, defaultUrls, onBusyChange, onDiscard }: Prop
       <label htmlFor={inputId} className="hint">
         写真を選ぶ（複数可）
       </label>
-      <input
-        id={inputId}
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          void addFiles(files)
-        }}
-      />
+      <FileInput id={inputId} noun="写真" accept="image/*" multiple onFiles={(files) => void addFiles(files)} />
       {pending > 0 && (
         <p className="note" role="status">
           写真を送信中…（残り {pending} 枚）

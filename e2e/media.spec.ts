@@ -200,3 +200,49 @@ test.describe('写真と動画', () => {
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toHaveCount(0)
   })
 })
+
+test.describe('iPhone で写真を選ぶ', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
+
+  test('届くまでの間と、届かなかったときに、様子とやり直し方が出る', async ({ page }) => {
+    await loginAsAdminRole(page)
+    for (const [path, label] of [['/assistant', '写真・動画'], ['/posts/new', /^写真を選ぶ/]] as const) {
+      await page.goto(path)
+      const input = page.getByLabel(label, typeof label === 'string' ? { exact: true } : undefined)
+      const waiting = page.getByText('が届くのを待っています')
+      const missing = page.getByText('届いていません')
+      const [first] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
+      expect(first.isMultiple()).toBe(true)
+      await expect(waiting).toBeVisible()
+      // iPhone は、取り寄せに失敗したときも、選ぶのをやめたときと同じ知らせを出す
+      await input.dispatchEvent('cancel')
+      await expect(waiting).toBeHidden()
+      await expect(missing).toBeVisible()
+
+      const [second] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
+      await expect(missing).toBeHidden()
+      await second.setFiles(fixture('photo.jpg'))
+      await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+      await expect(waiting).toBeHidden()
+      await expect(missing).toBeHidden()
+    }
+  })
+
+  test('選んでいる間に端末がページを読み込み直したら、選び直すように知らせる。自分で移ったときは知らせない', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/assistant')
+    const input = page.getByLabel('写真・動画', { exact: true })
+    const notice = page.getByText('ページが読み込み直されました')
+    await Promise.all([page.waitForEvent('filechooser'), input.click()])
+    await page.reload()
+    await expect(input).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    // 端末がページを捨てたときは、ページを離れる知らせが来ない
+    await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('bold-picking:写真・動画', '1')))
+    await page.reload()
+    await expect(notice).toBeVisible()
+    await page.reload()
+    await expect(input).toBeVisible()
+    await expect(notice).toHaveCount(0)
+  })
+})

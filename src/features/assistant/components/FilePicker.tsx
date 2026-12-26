@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useId } from 'react'
+import { FileInput } from '@/features/media/components/FileInput'
 import { IPhoneVideoNote } from '@/features/media/components/IPhoneVideoNote'
 import { PickedPhotos } from '@/features/media/components/PickedPhotos'
 import type { useUploadQueue } from '@/features/media/components/useUploadQueue'
@@ -39,6 +40,7 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
   const inputId = useId()
   const forPost = attachable.photos === 'post'
   const destination = forPost && attachable.videos !== 'expired' ? VIDEO_DESTINATIONS[attachable.videos === 'ready' ? 'youtube' : 'site'] : null
+  const noun = destination ? '写真・動画' : '写真'
 
   function addFiles(files: File[]) {
     uploads.add(
@@ -103,18 +105,8 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
           ))}
         </ul>
       )}
-      <label htmlFor={inputId}>{destination ? '写真・動画' : '写真'}</label>
-      <input
-        id={inputId}
-        type="file"
-        accept={destination ? `image/*,${destination.accept}` : 'image/*'}
-        multiple={forPost}
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          addFiles(files)
-        }}
-      />
+      <label htmlFor={inputId}>{noun}</label>
+      <FileInput id={inputId} noun={noun} accept={destination ? `image/*,${destination.accept}` : 'image/*'} multiple={forPost} onFiles={addFiles} />
       {destination && <IPhoneVideoNote />}
       {!forPost && <p className="meta">アイコンを変えるときに選びます。</p>}
       {forPost && attachable.videos === 'expired' && (

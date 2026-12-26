@@ -79,10 +79,18 @@ describe('saveImage', () => {
     expect(lines).not.toContain('sb_abcde')
   })
 
-  it('使える鍵が無いとき・保存先に断られたときは、そうと分かる文を返す', async () => {
-    await expect(save('•••', '')).rejects.toThrow('写真の保存先が設定されていません')
+  it('使える鍵が無いときは、つながずに、そうと分かる文を返す', async () => {
+    await expect(save('•••', '')).rejects.toThrow('保存先が設定されていません')
     expect(fetchMock).not.toHaveBeenCalled()
-    fetchMock.mockImplementation(async () => new Response('{"statusCode":"403","error":"Unauthorized","message":"Invalid key"}', { status: 403, headers: { 'content-type': 'application/json' } }))
-    await expect(save('service-key', '')).rejects.toThrow('写真の保存先に断られました（403）')
+  })
+
+  it('保存先に断られたときだけ、番号を付けて知らせる。一時的な不調は、やり直せる失敗のままにする', async () => {
+    // Supabase は、本当の番号を本文に入れて、HTTP は 400 で返すことが多い
+    for (const [http, body, refused] of [[400, '403', '（403）'], [401, undefined, '（401）'], [400, '503', null], [400, '404', null], [429, '429', null], [500, '500', null]] as const) {
+      fetchMock.mockReset()
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ statusCode: body, message: 'x' }), { status: http, headers: { 'content-type': 'application/json' } }))
+      const err = await save('service-key', '').catch((e: Error) => e)
+      expect(err).toMatchObject(refused ? { name: 'AppError', message: expect.stringContaining(refused) } : { name: 'Error' })
+    }
   })
 })

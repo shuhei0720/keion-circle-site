@@ -3,6 +3,7 @@
 import { useId, useState, useTransition } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { keepPageOnFailure, lostResponseMessage } from '@/components/keepPageOnFailure'
+import { FileInput } from '@/features/media/components/FileInput'
 import { resizePhoto } from '@/features/media/upload/image-resize'
 import { uploadImageBlob } from '@/features/media/upload/upload-api'
 import { removeAvatarAction, saveAvatarAction } from '../members.actions'
@@ -17,8 +18,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
   const [error, setError] = useState<string | null>(null)
   const [removing, startRemove] = useTransition()
 
-  async function change(file: File | undefined) {
-    if (!file) return
+  async function change(file: File) {
     setBusy(true)
     setError(null)
     try {
@@ -43,18 +43,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
             {busy ? '送信中…' : url ? '写真を変える' : '写真を選ぶ'}
           </label>
           {/* 大きさを 1px にするだけでは、iPhone で中のボタンがはみ出し、隣の「写真を削除」にかぶさって押せなくなる。sr-only で切り抜く */}
-          <input
-            id={inputId}
-            type="file"
-            className="sr-only"
-            accept="image/*"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              void change(file)
-            }}
-          />
+          <FileInput id={inputId} noun="写真" className="sr-only" accept="image/*" disabled={busy} onFiles={([file]) => void change(file)} />
           {url && !busy && (
             <>
               {' '}

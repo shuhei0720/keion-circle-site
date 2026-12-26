@@ -15,7 +15,7 @@ let client: SupabaseClient | null = null
 function readKey(name: string, value: string | undefined): string | null {
   const key = value?.trim()
   if (!key) return null
-  if (/^[\x21-\x7e]+$/.test(key)) return key
+  if (/^[\w.-]+$/.test(key)) return key
   log.error('imageStorage.key', new Error(`${name} に、鍵には使わない文字が混ざっています。貼り直してください`))
   return null
 }
@@ -26,7 +26,10 @@ function storage() {
     // サービスキーがあればそれを使う（バケットを「匿名では書き込めない」設定にできる）。無ければ従来どおり匿名キー
     const key =
       readKey('SUPABASE_SERVICE_ROLE_KEY', process.env.SUPABASE_SERVICE_ROLE_KEY) ?? readKey('NEXT_PUBLIC_SUPABASE_ANON_KEY', process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)
-    if (!url || !key) throw new AppError('写真の保存先が設定されていません。サイト管理者に知らせてください。')
+    if (!url || !key) {
+      log.error('imageStorage.settings', new Error('写真の保存先（Supabase）の URL か、使える鍵がありません'))
+      throw new AppError('写真を保存できませんでした。保存先が設定されていません。サイト管理者に連絡してください。')
+    }
     client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
   }
   return client.storage.from(BUCKET)
@@ -36,11 +39,13 @@ function storage() {
 export async function saveImage(path: string, bytes: Uint8Array, contentType: string): Promise<string> {
   const { error } = await storage().upload(path, bytes, { contentType, upsert: false, cacheControl: '31536000' })
   if (error) {
-    const status = 'status' in error ? Number(error.status) : 0
-    // やり直しても通らない断り（鍵が違う、書き込みが許されていない）は、そうと分かるように伝える
-    if (status >= 400 && status < 500 && status !== 429) {
-      log.error('imageStorage.save', error, { status })
-      throw new AppError(`写真の保存先に断られました（${status}）。サイト管理者に知らせてください。`)
+    // Supabase は、ほとんどの失敗を HTTP の 400 で返し、本当の番号を本文（statusCode）に入れる
+    const { status, statusCode } = error as { status?: number; statusCode?: string }
+    const reason = Number(statusCode) || status
+    // 鍵が違う・書き込みが許されていないときは、やり直しても通らないので、そうと分かるように伝える
+    if (reason === 401 || reason === 403) {
+      log.error('imageStorage.save', error, { status: reason })
+      throw new AppError(`写真を保存できませんでした。保存先に断られました（${reason}）。サイト管理者に連絡してください。`)
     }
     throw new Error(`写真を保存できませんでした: ${error.message}`)
   }

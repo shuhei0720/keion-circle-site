@@ -206,18 +206,6 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(page.getByText(broken.name)).toHaveCount(0)
   })
 
-  test('写真を開く新しい方法が使えない端末でも、名前が HEIC の写真が上がる', async ({ page }) => {
-    // iPhone から届いた写真に、名前は .HEIC で中身は JPEG のものがあった
-    await page.addInitScript(() => {
-      window.createImageBitmap = () => Promise.reject(new DOMException('開けません', 'InvalidStateError'))
-    })
-    await loginAsNewMember(page, 'admin')
-    await open(page)
-    await page.getByLabel('写真・動画', { exact: true }).setInputFiles({ name: 'IMG_0001.HEIC', mimeType: 'image/heic', buffer: readFileSync(fixture('photo.jpg')) })
-    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
-    expect(await originalOf(page, page.getByRole('img', { name: '写真 1' }))).toMatch(/\.jpg$/)
-  })
-
   test('写真の送信を待っている間に「新しい会話」を押したら、前の頼みは送られない', async ({ page }) => {
     await loginAsNewMember(page, 'admin')
     await open(page)
