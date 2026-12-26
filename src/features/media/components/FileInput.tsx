@@ -88,7 +88,7 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
         <p className="note" role="status">
           iPhone から{noun}が届くのを待っています。
           {/* 前の結果が返るまで、iPhone は同じタブで選ぶ画面をもう一度開かない（ページを読み込み直しても同じ） */}
-          {noun.includes('写真') && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。'}
+          {noun.includes('写真') && '写真だけで1分待っても出ないときは、新しいタブでこのサイトを開いて選んでください。ホーム画面から開いているときは、アプリを終了して開き直してください。'}
         </p>
       )}
       {isIPhone && stage === 'nothing' && (
