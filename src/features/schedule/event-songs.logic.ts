@@ -1,9 +1,15 @@
 // ライブの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
+import type { PersonRef } from '@/features/members/members.types'
 import type { AddedSong, EventWithSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const MAX_PARTS = 30
+
+/** 担当を足すときに、はじめから選んでおく楽器。よくあるバンドの編成のうち、まだ無いもの */
+export function nextInstrument(parts: { instrument: string }[]): string {
+  return ['vocal', 'lead_guitar', 'backing_guitar', 'bass', 'drums', 'keyboard'].find((key) => !parts.some((part) => part.instrument === key)) ?? 'other'
+}
 
 /** もとの曲の空いている所だけを埋める。人が直した内容は、上書きしない */
 function fillSong(song: Song, added: Song): Song {
@@ -92,6 +98,9 @@ export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
   }
   return [...songs.values()]
 }
+
+/** 担当に選べる名前。担当は名前で見分けるので、名前が未設定の人は選べない。同じ名前は1つにする */
+export const playerNames = (members: PersonRef[]): string[] => [...new Set(members.flatMap(({ name }) => (name?.trim() ? [name.trim()] : [])))]
 
 /** 曲名・担当した人・ライブの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
 export function filterPlayedSongs(songs: PlayedSong[], query: string): PlayedSong[] {

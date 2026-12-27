@@ -1,7 +1,7 @@
 import { ForbiddenError, NotFoundError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
-import { createFeeSheetAsAdmin, deleteFeeSheetAsAdmin, getFeeSheet, listFeeSheets, notifyFeeSheetCreated, settleFeeEntry, updateFeeSheetAsAdmin } from '../fees.service'
+import { createFeeSheetAsAdmin, deleteFeeSheetAsAdmin, getFeeSheet, listFeeSheets, listLastGuests, notifyFeeSheetCreated, settleFeeEntry, updateFeeSheetAsAdmin } from '../fees.service'
 import { sendFeeReminders } from '../reminders.service'
 
 // メールの送信だけを代役にする
@@ -70,6 +70,17 @@ describe('表を作る・直す', () => {
       [null, '鈴木', 1500, null],
     ])
     expect((await listFeeSheets(member)).find((row) => row.id === id)).toMatchObject({ title: '8月のスタジオ代', direction: 'collect', entries: expect.arrayContaining([expect.objectContaining({ name: '山田' })]) })
+  })
+
+  it('前回の表の、登録していない人を返す。そのあとメンバーになった人は除く', async () => {
+    await create({ guests: '古い人' })
+    await create({ guests: '山田\n鈴木 1500\n入部した人' })
+    await create()
+    expect(await listLastGuests(admin)).toEqual(['山田', '鈴木', '入部した人'])
+    const joined = await createTestUser('member')
+    await prisma.user.update({ where: { id: joined.id }, data: { name: '入部した人' } })
+    expect(await listLastGuests(admin)).toEqual(['山田', '鈴木'])
+    await expect(listLastGuests(member)).rejects.toThrow(ForbiddenError)
   })
 
   it('メンバーは、作る・直す・消すことができない', async () => {

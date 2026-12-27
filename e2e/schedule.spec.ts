@@ -1,8 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { acceptDialogs, copiedText, loginAsAdminRole, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, copiedText, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, uniqueTitle } from './helpers'
 import { createTempMember } from './temp-users'
-import { E2E_USERS } from './users'
+import { E2E_PASSWORD, E2E_USERS } from './users'
 
 /** 管理者として予定を登録し、個別ページまで進む */
 async function createActivity(page: Page, title: string, date: string, kind: 'activity-schedules' | 'events' = 'activity-schedules'): Promise<string> {
@@ -140,42 +140,54 @@ test.describe('予定と出欠', () => {
     expect(text.endsWith(new URL(url).pathname)).toBe(true)
   })
 
-  test('管理者は、ほかの人の出欠を代わりに入れられる。メンバーには出ない', async ({ page, browser }) => {
+  test('管理者は、ほかの人の出欠をまとめて入れられる。あとから本人が答えた分は変えない。メンバーには出ない', async ({ page, browser }) => {
     await loginAsAdminRole(page)
     const url = await createActivity(page, uniqueTitle('代わりの出欠'), '2031-06-21T19:00')
-    const { name } = E2E_USERS.member
-    const row = (label: string) => page.locator('table').filter({ hasText: '未回答' }).getByRole('row').filter({ hasText: label })
-    const nameIn = (label: string) => row(label).getByRole('link', { name, exact: true })
-    await expect(nameIn('未回答')).toBeVisible()
+    const [first, second, third] = [await createTempMember(), await createTempMember(), await createTempMember()]
+    await page.reload()
+    const answers = page.locator('table').filter({ hasText: '未回答' })
+    const nameIn = (label: string, name: string) => answers.getByRole('row').filter({ hasText: label }).getByRole('link', { name, exact: true })
+    const form = page.locator('.proxy-attendance form')
+    const choose = (on: Locator, name: string, answer: string) => on.getByRole('radiogroup', { name: `${name} の出欠` }).getByRole('radio', { name: answer, exact: true }).check()
+    await expect(nameIn('未回答', first.name)).toBeVisible()
 
     await page.getByText('ほかの人の出欠を入れる').click()
-    const member = page.getByLabel('メンバー:')
-    await member.selectOption({ label: `${name}（未回答）` })
-    // 上の「自分の出欠」にも同じ名前のボタンがある
-    const form = page.locator('form').filter({ has: member })
-    await form.getByRole('button', { name: '○ 参加', exact: true }).click()
-    await expect(form.getByRole('status')).toHaveText(`${name} さんの出欠を「参加」にしました（前は「未回答」）。`)
-    await expect(nameIn('○ 参加')).toBeVisible()
-    // 続けて次の人を選べるように、欄は空に戻る
-    await expect(member).toHaveValue('')
+    await choose(form, first.name, '参加')
+    await choose(form, second.name, '不参加')
+    await choose(form, third.name, '未定')
+    // 画面を開いたあとに、本人が答えた
+    const own = await (await browser.newContext()).newPage()
+    await loginWith(own, third.email, E2E_PASSWORD)
+    await own.goto(url)
+    await own.getByRole('main').getByRole('group').getByRole('button', { name: '○ 参加' }).first().click()
+    await expect(own.getByRole('main').getByRole('group').getByRole('button', { name: '○ 参加' }).first()).toHaveAttribute('aria-pressed', 'true')
+    await own.context().close()
 
-    await member.selectOption({ label: `${name}（参加）` })
-    await form.getByRole('button', { name: '未回答に戻す' }).click()
-    await expect(form.getByRole('status')).toHaveText(`${name} さんの出欠を「未回答」にしました（前は「参加」）。`)
-    await expect(nameIn('未回答')).toBeVisible()
-    await expect(nameIn('○ 参加')).toHaveCount(0)
+    await form.getByRole('button', { name: '出欠を保存する' }).click()
+    await expect(form.getByRole('status')).toHaveText(`2人の出欠を保存しました。${third.name} さんは回答が変わっていたので、変えていません。`)
+    await expect(nameIn('○ 参加', first.name)).toBeVisible()
+    await expect(nameIn('× 不参加', second.name)).toBeVisible()
+    await expect(nameIn('○ 参加', third.name)).toBeVisible()
+    await expect(form.getByRole('radiogroup', { name: `${third.name} の出欠` }).getByRole('radio', { name: '参加', exact: true })).toBeChecked()
+
+    await form.getByRole('button', { name: '出欠を保存する' }).click()
+    await expect(form.getByRole('alert')).toHaveText('変えたところがありません')
+    await choose(form, first.name, '未回答')
+    await form.getByRole('button', { name: '出欠を保存する' }).click()
+    await expect(form.getByRole('status')).toHaveText('1人の出欠を保存しました。')
+    await expect(nameIn('未回答', first.name)).toBeVisible()
 
     // 画面を動かすプログラムが届かなくても、結果が見える
     const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
     const early = await slow.newPage()
     await early.goto(url)
     await early.getByText('ほかの人の出欠を入れる').click()
-    await early.getByLabel('メンバー:').selectOption({ label: `${name}（未回答）` })
-    await early.locator('.proxy-attendance').getByRole('button', { name: '× 不参加', exact: true }).click()
-    await expect(early.getByText(`${name} さんの出欠を「不参加」にしました（前は「未回答」）。`)).toBeVisible()
+    await choose(early.locator('.proxy-attendance form'), first.name, '不参加')
+    await early.getByRole('button', { name: '出欠を保存する' }).click()
+    await expect(early.getByText('1人の出欠を保存しました。')).toBeVisible()
     await slow.close()
 
-    // 遅れて届いたときは、下の方にある結果の知らせまで送る
+    // 遅れて届いたときは、結果の知らせまで送る
     const phone = await newPageAs(browser, 'admin')
     await phone.setViewportSize({ width: 390, height: 664 })
     await phone.route('**/_next/static/chunks/**/*.js', async (route) => {
@@ -184,9 +196,9 @@ test.describe('予定と出欠', () => {
     })
     await phone.goto(url, { waitUntil: 'commit' })
     await phone.getByText('ほかの人の出欠を入れる').click()
-    await phone.getByLabel('メンバー:').selectOption({ label: `${name}（不参加）` })
-    await phone.locator('.proxy-attendance').getByRole('button', { name: '△ 未定', exact: true }).click()
-    await expect(phone.getByText(`${name} さんの出欠を「未定」にしました（前は「不参加」）。`)).toBeInViewport({ timeout: 15_000 })
+    await choose(phone.locator('.proxy-attendance form'), first.name, '未定')
+    await phone.getByRole('button', { name: '出欠を保存する' }).click()
+    await expect(phone.getByText('1人の出欠を保存しました。')).toBeInViewport({ timeout: 15_000 })
     await phone.context().close()
 
     const other = await newPageAs(browser, 'member')
@@ -194,6 +206,63 @@ test.describe('予定と出欠', () => {
     await expect(other.getByRole('heading', { name: 'メンバーの出欠' })).toBeVisible()
     await expect(other.getByText('ほかの人の出欠を入れる')).toHaveCount(0)
     await other.context().close()
+  })
+
+  test('前に使った場所のボタンで、場所と地図が入る。打ち直すと、前の地図は残らない', async ({ page }) => {
+    const place = uniqueTitle('スタジオ')
+    const map = 'https://maps.app.goo.gl/e2eplace'
+    await loginAsAdminRole(page)
+    await page.goto('/activity-schedules/new')
+    await page.getByLabel('題名').fill(uniqueTitle('もとの場所'))
+    await page.getByLabel('日時').fill('2031-06-28T19:00')
+    await page.getByLabel('場所', { exact: true }).fill(place)
+    await page.getByLabel('地図の URL').fill(map)
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL(/\/activity-schedules\/(?!new)/)
+
+    await page.goto('/activity-schedules/new')
+    const choice = page.getByRole('group', { name: '前に使った場所' }).getByRole('button', { name: place, exact: true })
+    await choice.click()
+    await expect(page.getByLabel('場所', { exact: true })).toHaveValue(place)
+    await expect(page.getByLabel('地図の URL')).toHaveValue(map)
+    await page.getByLabel('場所', { exact: true }).fill('別のスタジオ')
+    await expect(page.getByLabel('地図の URL')).toHaveValue('')
+    await choice.click()
+    await page.getByLabel('題名').fill(uniqueTitle('同じ場所'))
+    await page.getByLabel('日時').fill('2031-06-29T19:00')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL(/\/activity-schedules\/(?!new)/)
+    await expect(page.getByRole('main').getByRole('link', { name: /地図/ }).first()).toHaveAttribute('href', map)
+
+  })
+
+  test('課題曲の担当は、メンバーから選べる。登録していない人も入れられ、前の曲と同じ担当を写せる', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await page.getByLabel('題名').fill(uniqueTitle('担当を選ぶ'))
+    await page.getByLabel('日時').fill('2031-07-05T18:00')
+    const song = (number: number) => page.getByRole('group', { name: `課題曲 ${number}` })
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    await song(1).getByLabel('曲名', { exact: true }).fill('1曲目')
+    await song(1).getByRole('button', { name: '担当を追加' }).click()
+    await song(1).getByLabel('課題曲 1 の担当 1 の名前', { exact: true }).selectOption(E2E_USERS.member.name)
+    await song(1).getByRole('button', { name: '担当を追加' }).click()
+    // 楽器は、まだ無いものが選ばれる
+    const instrument = (part: number) => song(1).getByLabel(`課題曲 1 の担当 ${part} の楽器`)
+    expect(await instrument(2).inputValue()).not.toBe(await instrument(1).inputValue())
+    await song(1).getByLabel('課題曲 1 の担当 2 の名前', { exact: true }).selectOption('そのほか（名前を入れる）')
+    await song(1).getByLabel('課題曲 1 の担当 2 の名前（登録していない人）').fill('ゲストの人')
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    await song(2).getByLabel('曲名', { exact: true }).fill('2曲目')
+    await song(2).getByRole('button', { name: '前の曲と同じ担当' }).click()
+    await expect(song(2).getByLabel('課題曲 2 の担当 2 の名前（登録していない人）')).toHaveValue('ゲストの人')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL(/\/events\/(?!new)/)
+    const rows = page.getByRole('table').filter({ hasText: '曲名' }).getByRole('row')
+    for (const title of ['1曲目', '2曲目']) {
+      await expect(rows.filter({ hasText: title })).toContainText(E2E_USERS.member.name)
+      await expect(rows.filter({ hasText: title })).toContainText('ゲストの人')
+    }
   })
 
   test('管理者が準備を足して担当を決めると、担当の人のホームに出て、済みにすると消える', async ({ page, browser }) => {
@@ -276,21 +345,6 @@ test.describe('予定と出欠', () => {
     await expect(page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(`担当: ${first.name}`)
     await page.getByRole('button', { name: 'この予定を削除' }).click()
     await page.waitForURL(/\/schedule/)
-  })
-
-  test('選んでいた人が消されたら、次の人が選ばれずに、欄が空に戻る', async ({ page }) => {
-    await loginAsAdminRole(page)
-    await createActivity(page, uniqueTitle('消えた人の出欠'), '2031-06-21T19:00')
-    const { email, name } = await createTempMember()
-    await page.reload()
-    await page.getByText('ほかの人の出欠を入れる').click()
-    const member = page.getByLabel('メンバー:')
-    await member.selectOption({ label: `${name}（未回答）` })
-    await withDatabase((prisma) => prisma.user.delete({ where: { email } }))
-    // 自分の出欠を押すと、画面が新しくなる
-    await page.getByRole('main').getByRole('group').getByRole('button', { name: '○ 参加' }).first().click()
-    await expect(member.locator('option').filter({ hasText: name })).toHaveCount(0)
-    await expect(member).toHaveValue('')
   })
 
   test('自動の催促の受け口は、だれが何度呼んでも、送ったかどうかを返さない', async ({ request }) => {

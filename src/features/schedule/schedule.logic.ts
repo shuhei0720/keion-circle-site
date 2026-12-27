@@ -166,6 +166,13 @@ export function refreshMapUrl(next: Place, previous: Place): string | null {
   return next.location ? mapSearchUrl(next.location) : null
 }
 
+/** 地図の URL を確かめる。空なら、場所の名前から作る */
+export function parseMapUrl(rawUrl: string, location: string | null): string | null {
+  const url = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
+  if (rawUrl && !url) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
+  return url
+}
+
 function httpUrlOrNull(value: string): string | null {
   if (!value) return null
   try {
@@ -195,8 +202,7 @@ export function parseScheduleInput(raw: {
   if (!date) throw new ValidationError('日時を入力してください')
   const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
-  const locationUrl = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
-  if (rawUrl && !locationUrl) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
+  const locationUrl = parseMapUrl(rawUrl, location)
   const songs = raw.kind === 'event' ? parseSongs(typeof raw.songs === 'string' ? raw.songs : JSON.stringify(raw.songs ?? [])) : []
   for (const song of songs) {
     if (song.sheetUrl && !httpUrlOrNull(song.sheetUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の楽譜の URL が正しくありません`)

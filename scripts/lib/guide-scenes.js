@@ -192,7 +192,8 @@ export const SCENES = {
       await tap(date, { after: 200 })
       await date.fill(dateTime(70, 13))
       await wait(600)
-      await type(page.locator('#schedule-location'), 'スタジオ 梅田')
+      // 前に使った場所
+      await tap(page.getByRole('button', { name: 'スタジオ 梅田', exact: true }), { after: 700 })
       step(3)
       await tap(page.locator('form').filter({ has: page.locator('#schedule-title') }).locator('button.btn-primary'), { after: 1500 })
       await wait(600)

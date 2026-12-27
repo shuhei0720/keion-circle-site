@@ -144,6 +144,39 @@
     gap: 0 12px;
   }
 
+  /* 欄の下に並べる、前に使ったもの・選べる予定 */
+  .past-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 6px 0;
+  }
+
+  /* 題名の下に置いたとき */
+  nav.past-choices {
+    margin: 0 0 14px;
+  }
+
+  .past-choices .btn {
+    min-height: 40px;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+
+  /* 担当する人。登録していない人の名前の欄は、選ぶ欄の下に出す */
+  .player-input {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    flex: 1 1 160px;
+    gap: 6px;
+  }
+
+  .player-input select {
+    width: 100%;
+  }
+
   .check {
     display: flex;
     align-items: flex-start;

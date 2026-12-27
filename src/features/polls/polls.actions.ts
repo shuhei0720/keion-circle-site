@@ -83,6 +83,7 @@ export async function decidePollAction(pollId: string, _prev: FormState, formDat
         kind: formText(formData, 'kind'),
         title: formText(formData, 'title'),
         location: formText(formData, 'location'),
+        locationUrl: formText(formData, 'locationUrl'),
       },
       formText(formData, 'baseVersion')
     )

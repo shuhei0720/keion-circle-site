@@ -15,10 +15,12 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { isScheduleKind } from '@/features/schedule/schedule.logic'
+import { ScheduleChoices } from '@/features/schedule/components/ScheduleChoices'
+import { listAttendedSchedules } from '@/features/schedule/schedule-choices.service'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { deleteFeeSheetAction, settleFeeEntryAction } from '../fees.actions'
 import { DIRECTION_LABEL, SETTLED_LABEL, UNSETTLED_LABEL, buildFeeReminderText, canSettle, commonAmount, feeTotals, formatYen, guestLine, settlerName } from '../fees.logic'
-import { getFeeSheet } from '../fees.service'
+import { getFeeSheet, listLastGuests } from '../fees.service'
 import type { FeeEntry, FeeSheetDetail } from '../fees.types'
 import { FeeSheetForm, type FeeFormMember } from './FeeSheetForm'
 
@@ -175,11 +177,14 @@ const formMember = (member: PersonRef, over: Partial<FeeFormMember> = {}): FeeFo
 export async function FeeSheetNewPage({ from }: { from: unknown }) {
   const user = await requireUser('/fees/new')
   if (!isAdminRole(user.role)) redirect('/fees')
-  const [members, schedule] = await Promise.all([listActiveMembers(), fromSchedule(user, from)])
+  const [members, schedule, choices, lastGuests] = await Promise.all([listActiveMembers(), fromSchedule(user, from), listAttendedSchedules(user, new Date()), listLastGuests(user)])
   return (
     <>
       <h1 className="page-title">集金の表を作る</h1>
+      <ScheduleChoices label="予定から作る" items={choices} hrefOf={(item) => `/fees/new?from=${item.kind}:${item.id}`} />
       <FeeSheetForm
+        chosenFrom={String(from)}
+        lastGuests={lastGuests}
         defaults={{ editing: null, title: schedule.title, direction: 'collect', note: '', deadline: '', amount: '', guests: '' }}
         members={members.map((member) => formMember(member, { chosen: schedule.userIds.has(member.id) }))}
         cancelHref="/fees"

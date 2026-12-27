@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { acceptDialogs, copiedText, loginAsNewMember, newPageAs, replaceClipboard, uniqueTitle } from './helpers'
+import { loginAsAdminRole, acceptDialogs, copiedText, loginAsNewMember, newPageAs, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -31,7 +31,7 @@ async function createPoll(page: Page, title: string): Promise<string> {
   await pressDay(page, dayLabel(10))
   await pressDay(page, dayLabel(17))
   await expect(candidateRows(page)).toHaveCount(2)
-  await page.getByLabel('場所').fill('スタジオ梅田')
+  await page.getByLabel('場所', { exact: true }).fill('スタジオ梅田')
   await page.getByLabel('説明').fill('新曲を合わせます')
   await page.getByRole('button', { name: '作成する' }).click()
   await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
@@ -68,6 +68,8 @@ async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''):
 
 test.describe('日程調整', () => {
   test('メンバーが作成 → みんなが回答 → 作成者が確定すると、予定と出欠が自動でできる', async ({ page, browser }) => {
+    // 4人分のログインと操作を通すので、合格するときも、いちばん遅いブラウザでは20秒を超える
+    test.setTimeout(60_000)
     const title = uniqueTitle('日程調整')
     const author = await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
@@ -207,18 +209,58 @@ test.describe('日程調整', () => {
     expect(response?.status()).toBe(404)
   })
 
+  test('前に使った場所の地図が入る。入力エラーのあとも残り、場所を打ち直すと消える。日程を決める画面でも選べる', async ({ page }) => {
+    const [place, map] = [uniqueTitle('地図のスタジオ'), 'https://maps.app.goo.gl/e2epoll']
+    const nextRoom = `${place} B室`
+    await withDatabase((prisma) => prisma.activitySchedule.createMany({ data: [place, nextRoom].map((location) => ({ title: uniqueTitle('もとの場所'), content: '', location, locationUrl: map })) }))
+    await loginAsAdminRole(page)
+    const pick = (name = place) => page.getByRole('group', { name: '前に使った場所' }).getByRole('button', { name, exact: true }).click()
+    const link = (name: string) => page.getByRole('main').getByRole('link', { name, exact: true })
+
+    await page.goto('/polls/new')
+    await page.getByLabel('題名').fill(uniqueTitle('場所のある日程調整'))
+    await pick()
+    await page.getByRole('button', { name: '作成する' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '候補の日時を1つ以上入力してください' })).toBeVisible()
+    await pressDay(page, dayLabel(10))
+    await page.getByRole('button', { name: '作成する' }).click()
+    await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
+    const url = page.url()
+    await expect(link(place)).toHaveAttribute('href', map)
+
+    // 地図の URL が同じ、別の部屋。終わりに空白が入っても、同じ場所とみなす
+    await page.goto(`${url}/edit`)
+    await pick(nextRoom)
+    await page.getByLabel('場所', { exact: true }).fill(`${nextRoom} `)
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(url)
+    await expect(link(nextRoom)).toHaveAttribute('href', map)
+
+    await page.goto(`${url}/edit`)
+    await page.getByLabel('場所', { exact: true }).fill('別のスタジオ')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(url)
+    await expect(link('別のスタジオ')).toHaveAttribute('href', /google\.com\/maps/)
+
+    await page.goto(`${url}/decide`)
+    await pick()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await page.waitForURL(/\/activity-schedules\//)
+    await expect(page.getByRole('main').getByRole('link', { name: /地図/ }).first()).toHaveAttribute('href', map)
+  })
+
   test('候補が空のままでは作れない。書いた題名や説明は消えず、候補を足せばそのまま作れる', async ({ page }) => {
     const title = uniqueTitle('候補なし')
     await loginAsNewMember(page)
     await page.goto('/polls/new')
     await page.getByLabel('題名').fill(title)
-    await page.getByLabel('場所').fill('スタジオ梅田')
+    await page.getByLabel('場所', { exact: true }).fill('スタジオ梅田')
     await page.getByLabel('説明').fill('候補を入れ忘れたときの説明')
     await page.getByRole('button', { name: '作成する' }).click()
     await expect(page.getByRole('alert').filter({ hasText: '候補の日時を1つ以上入力してください' })).toBeVisible()
     await expect(page).toHaveURL('/polls/new')
     await expect(page.getByLabel('題名')).toHaveValue(title)
-    await expect(page.getByLabel('場所')).toHaveValue('スタジオ梅田')
+    await expect(page.getByLabel('場所', { exact: true })).toHaveValue('スタジオ梅田')
     await expect(page.getByLabel('説明')).toHaveValue('候補を入れ忘れたときの説明')
 
     await pressDay(page, dayLabel(10))

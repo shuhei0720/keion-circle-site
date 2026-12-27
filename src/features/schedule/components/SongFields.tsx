@@ -3,20 +3,26 @@
 import { useId } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
+import { nextInstrument } from '../event-songs.logic'
 import { SONG_INSTRUMENTS, instrumentLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
+import { PlayerInput } from './PlayerInput'
 import { SongTitleInput } from './SongTitleInput'
 
 type Props = {
   /** 何曲目か（1から） */
   number: number
   song: Song
+  /** 1つ前の曲の担当 */
+  previousParts: Song['parts']
+  /** 担当に選べるメンバーの名前 */
+  members: string[]
   onChange: (patch: Partial<Song>) => void
   onRemove: () => void
 }
 
 /** 課題曲の1曲分の欄 */
-export function SongFields({ number, song, onChange, onRemove }: Props) {
+export function SongFields({ number, song, previousParts, members, onChange, onRemove }: Props) {
   const id = useId()
   const video = useVideoSearch((youtubeUrl) => onChange({ youtubeUrl }))
   return (
@@ -52,7 +58,7 @@ export function SongFields({ number, song, onChange, onRemove }: Props) {
         担当
       </p>
       {song.parts.map((part, partIndex) => (
-        <div key={partIndex} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+        <div key={partIndex} className="part-form">
           <select
             aria-label={`課題曲 ${number} の担当 ${partIndex + 1} の楽器`}
             value={part.instrument}
@@ -66,14 +72,11 @@ export function SongFields({ number, song, onChange, onRemove }: Props) {
               </option>
             ))}
           </select>
-          <input
-            type="text"
-            aria-label={`課題曲 ${number} の担当 ${partIndex + 1} の名前`}
-            placeholder="名前"
+          <PlayerInput
+            label={`課題曲 ${number} の担当 ${partIndex + 1} の名前`}
+            members={members}
             value={part.player}
-            maxLength={40}
-            onChange={(e) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, player: e.target.value } : p)) })}
-            style={{ flex: '1 1 160px', width: 'auto', minWidth: 0 }}
+            onChange={(player) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, player } : p)) })}
           />
           <button type="button" className="btn btn-small" onClick={() => onChange({ parts: song.parts.filter((_, i) => i !== partIndex) })} aria-label={`担当 ${partIndex + 1} を外す`}>
             外す
@@ -81,9 +84,14 @@ export function SongFields({ number, song, onChange, onRemove }: Props) {
         </div>
       ))}
       <div className="button-row">
-        <button type="button" className="btn btn-small" onClick={() => onChange({ parts: [...song.parts, { instrument: 'vocal', player: '' }] })}>
+        <button type="button" className="btn btn-small" onClick={() => onChange({ parts: [...song.parts, { instrument: nextInstrument(song.parts), player: '' }] })}>
           担当を追加
         </button>
+        {song.parts.length === 0 && previousParts.length > 0 && (
+          <button type="button" className="btn btn-small" onClick={() => onChange({ parts: previousParts })}>
+            前の曲と同じ担当
+          </button>
+        )}
         <button type="button" className="linklike danger" onClick={onRemove}>
           この曲を外す
         </button>

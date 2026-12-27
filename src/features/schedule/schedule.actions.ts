@@ -6,15 +6,15 @@ import { actionError, formText, refreshSite, runButtonAction } from '@/lib/actio
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
-import { displayName } from '@/features/members/members.types'
 import { renewCalendarUrl } from './calendar.service'
 import { ownPartKey } from './event-songs.logic'
 import { joinEventSong, leaveEventSong } from './event-songs.service'
-import { attendanceLabel, instrumentLabel, isAttendanceStatus, schedulePath } from './schedule.logic'
+import { proxyResultText, type ProxyResult } from './proxy-attendance.logic'
+import { answerAttendanceForMany } from './proxy-attendance.service'
+import { instrumentLabel, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
-  answerAttendanceFor,
   createScheduleAsAdmin,
   deleteScheduleAsAdmin,
   notifyScheduleCancelled,
@@ -73,19 +73,20 @@ export async function answerAttendanceAction(kind: ScheduleKind, id: string, for
   await runButtonAction('schedule.attendance', () => answerAttendance(actor, kind, id, formText(formData, 'status'), new Date()))
 }
 
-/** ほかの人の出欠を、代わりに入れる（管理者） */
+/** ほかの人の出欠を、まとめて代わりに入れる（管理者） */
 export async function answerAttendanceForAction(kind: ScheduleKind, id: string, _prev: ProxyAttendanceState, formData: FormData): Promise<ProxyAttendanceState> {
   const actor = await requireUser(schedulePath(kind, id))
-  const status = formText(formData, 'status')
-  let message: string
+  const changes = formData.getAll('member').map((userId) => ({ userId: String(userId), from: formText(formData, `from:${userId}`), to: formText(formData, `to:${userId}`) }))
+  let result: ProxyResult
   try {
-    const { member, previous } = await answerAttendanceFor(actor, { kind, id, userId: formText(formData, 'userId'), status }, new Date())
-    message = `${displayName(member)} さんの出欠を「${attendanceLabel(isAttendanceStatus(status) ? status : null)}」にしました（前は「${attendanceLabel(previous)}」）。`
+    result = await answerAttendanceForMany(actor, { kind, id, changes }, new Date())
   } catch (err) {
+    // 途中まで保存できていることがある。画面の「もとの答え」を、いまの答えにそろえる
+    refreshSite()
     return actionError('schedule.attendance.proxy', err)
   }
   refreshSite()
-  return { error: null, message }
+  return { error: null, message: proxyResultText(result) }
 }
 
 /** ライブの課題曲の担当に、自分が入る。曲は「何番目:題名」の形で届く */

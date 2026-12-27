@@ -1,5 +1,5 @@
 import { parseWallClock } from '@/lib/wallclock'
-import { buildFeeReminderText, canSettle, commonAmount, feeBalances, feeEntryChanges, feeRecipients, feeTotals, guestLine, isOverdue, parseFeeSheetInput, parseYen, readGuestLines, settlerName, splitAmount } from '../fees.logic'
+import { addGuestNames, buildFeeReminderText, canSettle, commonAmount, feeBalances, feeEntryChanges, feeRecipients, feeTotals, guestLine, isOverdue, isPlainGuest, parseFeeSheetInput, parseYen, readGuestLines, settlerName, splitAmount } from '../fees.logic'
 import type { FeePerson } from '../fees.types'
 
 const DONE = new Date('2027-01-10T03:00:00.000Z')
@@ -217,6 +217,14 @@ it('登録していない人を入力欄に戻す。名前の終わりが数字�
   const line = guestLine({ name: '1年 2', amount: 1000 }, true)
   const { entries } = parseFeeSheetInput(raw({ members: [], guests: line }))
   expect(entries).toEqual([{ userId: null, name: '1年 2', amount: 1000 }])
+})
+
+it('前回の人を足す。もう書いた人は、金額や全角の空白が付いていても増やさない', () => {
+  expect(addGuestNames('', ['山田', '鈴木'])).toBe('山田\n鈴木')
+  expect(addGuestNames('山田　1500\n\n 鈴木：2000 \n新しい人\n', ['山田', '鈴木', '田中'])).toBe('山田　1500\n 鈴木：2000 \n新しい人\n田中')
+  // 「山田 太郎」は、「山田」とは別の人
+  expect(addGuestNames('山田 太郎', ['山田'])).toBe('山田 太郎\n山田')
+  expect(['山田', '山田 太郎', '友達 2'].map(isPlainGuest)).toEqual([true, true, false])
 })
 
 it('お知らせは、表に入っているメンバーだけに、その人の金額で出す', () => {

@@ -85,6 +85,16 @@ export function readGuestLines(text: string): NamedAmount[] {
 /** 編集の画面に入れる、登録していない人の1行。名前の終わりが数字のときは、それを金額と読まないように、必ず金額を付ける */
 export const guestLine = ({ name, amount }: { name: string; amount: number }, isCommonAmount: boolean) => (isCommonAmount && !readGuestLine(name).amount ? name : `${name} ${amount}`)
 
+/** 名前だけを書いても、名前と読めるか。終わりが数字の名前（「友達 2」）は、金額と読まれる */
+export const isPlainGuest = (name: string) => !readGuestLine(name).amount
+
+/** 「登録していない人」の欄に、まだ書いていない人だけを足す */
+export function addGuestNames(text: string, names: string[]): string {
+  const lines = text.split(/\r\n|\r|\n/).filter((line) => line.trim())
+  const written = new Set(lines.map(oneLine).map((line) => (line.length > MAX_GUEST_LINE ? line : readGuestLine(line).name)))
+  return [...lines, ...names.filter((name) => !written.has(name))].join('\n')
+}
+
 /** 名前の終わりの空白と区切りは落とす（編集の画面に戻したときに、金額との区切りと見分けられないため） */
 function guestPerson(rawName: unknown): FeePerson {
   const name = cutText(oneLine(rawName), MAX_NAME).replace(/[\s:：、,，]+$/, '')

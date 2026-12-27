@@ -7,8 +7,8 @@ import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { canSettle, feeEntryChanges, feeHeadline, feeRecipients, formatYen, parseFeeSheetInput, readGuestLines } from './fees.logic'
-import { createFeeSheet, deleteFeeSheet, findFeeSheet, findFeeSheets, setEntrySettled, updateFeeSheet, withLockedFeeSheet } from './fees.repository'
+import { canSettle, feeEntryChanges, feeHeadline, feeRecipients, formatYen, isPlainGuest, parseFeeSheetInput, readGuestLines } from './fees.logic'
+import { createFeeSheet, deleteFeeSheet, findFeeSheet, findFeeSheets, findLastGuests, setEntrySettled, updateFeeSheet, withLockedFeeSheet } from './fees.repository'
 import type { FeeSheetDetail, FeeSheetInput, FeeSheetSummary } from './fees.types'
 
 type FeeSheetFields = Parameters<typeof parseFeeSheetInput>[0]
@@ -28,6 +28,13 @@ export function listFeeSheets(_viewer: Actor): Promise<FeeSheetSummary[]> {
 
 export async function getFeeSheet(_viewer: Actor, id: string): Promise<FeeSheetDetail> {
   return present(await findFeeSheet(id))
+}
+
+/** 前回の表に入れた、登録していない人の名前。そのあとメンバーになった人と、名前だけでは金額と読まれる人は除く */
+export async function listLastGuests(actor: Actor): Promise<string[]> {
+  assertAdmin(actor)
+  const members = new Set((await listActiveMembers()).map(displayName))
+  return (await findLastGuests()).filter((name) => !members.has(name) && isPlainGuest(name))
 }
 
 /**

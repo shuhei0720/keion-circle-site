@@ -111,6 +111,7 @@
   .part-form {
     display: flex;
     flex-wrap: wrap;
+    align-items: flex-start;
     gap: 6px;
     margin: 6px 0;
   }

@@ -50,6 +50,9 @@ export type ScheduleSummary = {
 
 export type Attendee = { user: PersonRef; status: AttendanceStatus }
 
+/** 前に使った場所。url は、手で入れた地図の URL（無ければ空文字） */
+export type PastPlace = { name: string; url: string }
+
 /** ほかの人の出欠を入れた結果。message は「だれを、どうしたか」 */
 export type ProxyAttendanceState = FormState & { message?: string }
 

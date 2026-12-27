@@ -13,6 +13,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { STATUS_MARK } from '@/features/schedule/schedule.logic'
+import { listRecentPlaces } from '@/features/schedule/schedule-choices.service'
 import { listSchedules } from '@/features/schedule/schedule.service'
 import { busyDays } from '../candidates.logic'
 import { answerPath, earlyAnswerNote, ownAnswer } from '../guests.logic'
@@ -209,6 +210,7 @@ export async function PollNewPage() {
       <PollForm
         cancelHref="/polls"
         picker={{ ...(await pickerDays(user)), answered: [] }}
+        places={await listRecentPlaces()}
         defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', deadline: '', options: [] }}
       />
     </>
@@ -229,6 +231,7 @@ export async function PollEditPage({ id }: { id: string }) {
           ...(await pickerDays(user)),
           answered: poll.options.map((o) => ({ value: toWallClockInput(o.startsAt), count: allAnswers(poll).filter((r) => r.answers[o.id]).length })),
         }}
+        places={await listRecentPlaces()}
         defaults={{
           id: poll.id,
           version: poll.version,
@@ -273,6 +276,8 @@ export async function PollDecidePage({ id }: { id: string }) {
         defaultKind={poll.kind}
         defaultTitle={poll.title}
         defaultLocation={poll.location ?? ''}
+        defaultLocationUrl={poll.locationUrl ?? ''}
+        places={await listRecentPlaces()}
         options={tallies.map((t) => ({
           id: t.option.id,
           label: `${formatWallClock(t.option.startsAt, 'short')}　${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? '　← 最多' : ''}`,

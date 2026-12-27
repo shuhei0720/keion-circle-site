@@ -11,6 +11,8 @@ import { PostForm } from '@/features/posts/components/PostForm'
 import { getReportDraft } from '@/features/posts/posts.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, carriedMapUrl, schedulePath } from '../schedule.logic'
+import { playerNames } from '../event-songs.logic'
+import { listRecentPlaces } from '../schedule-choices.service'
 import { getSchedule } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
 import { listScheduleTasks } from '../tasks.service'
@@ -42,6 +44,12 @@ export async function scheduleTitle(kind: ScheduleKind, id: string): Promise<str
   return (await orNotFound(loadSchedule(user, kind, id))).title
 }
 
+/** 登録・編集の欄で選べるもの（前に使った場所と、メンバーの名前） */
+async function formChoices() {
+  const [places, members] = await Promise.all([listRecentPlaces(), listActiveMembers()])
+  return { places, members: playerNames(members) }
+}
+
 /**
  * 登録ページ
  * @param from もとにする予定の ID。題名・場所・内容・課題曲を引き継ぐ。日時は空のまま（前の日時を入れると、直し忘れたまま全員にメールが届く）
@@ -49,7 +57,7 @@ export async function scheduleTitle(kind: ScheduleKind, id: string): Promise<str
 export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from?: string | string[] }) {
   const baseId = typeof from === 'string' && from ? from : null
   const user = await requireAdminUser(`${schedulePath(kind, 'new')}${baseId ? `?from=${encodeURIComponent(baseId)}` : ''}`)
-  const base = baseId ? await orNotFound(getSchedule(user, kind, baseId)) : null
+  const [base, choices] = await Promise.all([baseId ? orNotFound(getSchedule(user, kind, baseId)) : null, formChoices()])
   return (
     <>
       <h1 className="page-title">{kind === 'event' ? 'ライブを登録する' : '活動の予定を登録する'}</h1>
@@ -57,6 +65,7 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
       <ScheduleForm
         // もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる）
         key={baseId}
+        {...choices}
         cancelHref={base ? schedulePath(kind, base.id) : '/schedule'}
         defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
       />
@@ -68,11 +77,12 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
 export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const path = schedulePath(kind, id)
   const user = await requireAdminUser(`${path}/edit`)
-  const schedule = await orNotFound(getSchedule(user, kind, id))
+  const [schedule, choices] = await Promise.all([orNotFound(getSchedule(user, kind, id)), formChoices()])
   return (
     <>
       <h1 className="page-title">{KIND_LABEL[kind]}の予定を編集する</h1>
       <ScheduleForm
+        {...choices}
         cancelHref={path}
         defaults={{
           id: schedule.id,

@@ -316,6 +316,11 @@
     background: var(--no-on);
   }
 
+  .choice.rounds input:checked + .clear {
+    border-color: var(--rule);
+    background: var(--no-bg);
+  }
+
   /* 横に送っても、どの日の回答かが分かるように、日程の列を残す */
   .board-table {
     overflow: clip;

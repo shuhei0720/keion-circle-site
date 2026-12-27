@@ -69,6 +69,35 @@ test('管理者が予定から集金の表を作る → 本人のホームに出
   await expect(member.getByRole('listitem').filter({ hasText: title }).getByText('2,000円')).toHaveCount(0)
 })
 
+test('集金の表を作る画面で、予定と前回の人を選べる', async ({ page }) => {
+  const title = uniqueTitle('選ぶ練習')
+  await seedSheet(uniqueTitle('前回の表'), 'collect', [{ name: '前回の人', amount: 1000 }, { name: '前回の別の人', amount: 1000 }])
+  await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.member.email }, select: { id: true } })
+    await prisma.activitySchedule.create({ data: { title, content: '', date: instantToWallClock(new Date()), participants: { create: { userId, status: 'yes' } } } })
+  })
+  await loginAsAdminRole(page)
+  await page.goto('/fees/new')
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await page.getByLabel('金額', { exact: true }).fill('1200')
+  await page.getByRole('navigation', { name: '予定から作る' }).getByRole('link', { name: title }).click()
+  await expect(page.getByLabel('題名')).toHaveValue(new RegExp(`${title}$`))
+  await expect(page.getByRole('checkbox', { checked: true })).toHaveCount(1)
+  await expect(page.getByRole('checkbox', { name: me, exact: true })).toBeChecked()
+  // 書いてあった金額は、消さない
+  await expect(page.getByLabel('金額', { exact: true })).toHaveValue('1200')
+  // ボタンに出る名前は、ほかの試しが作った表の人のことがある
+  const again = page.getByRole('button', { name: /^前回の人を入れる/ })
+  const names = (await again.innerText()).replace(/^.*?（|）$/g, '').split('、')
+  const guests = page.getByLabel('登録していない人')
+  await guests.fill('新しい人')
+  await again.click()
+  await expect(guests).toHaveValue(['新しい人', ...names].join('\n'))
+  // もう書いた人は、2回入れない
+  await again.click()
+  await expect(guests).toHaveValue(['新しい人', ...names].join('\n'))
+})
+
 test('直すときは、済んだ人がそのまま残る。割った金額は、直したときに勝手に変わらない', async ({ page }) => {
   const title = uniqueTitle('直す集金')
   const path = await seedSheet(title, 'collect', [{ name: me, amount: 1000, member: true }, { name: '山田', amount: 1000 }, { name: '鈴木', amount: 1500 }])
