@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { acceptDialogs, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
@@ -269,5 +269,91 @@ test.describe('曲の投票', () => {
     // 待っている間に曲を変えていなければ、入る
     await page.getByRole('button', { name: '曲名で探す' }).click()
     await expect(page.getByLabel('動画の URL')).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+  })
+})
+
+test.describe('課題曲の担当と、演奏した曲', () => {
+  const seedEvent = (title: string, days: number, songs: { title: string; parts: { instrument: string; player: string }[] }[]) =>
+    withDatabase((prisma) =>
+      prisma.event.create({
+        data: { title, content: '', date: addDays(instantToWallClock(new Date()), days), songs: JSON.stringify(songs.map((song) => ({ sheetUrl: '', youtubeUrl: '', ...song }))) },
+        select: { id: true },
+      })
+    )
+
+  test('メンバーが、イベントの課題曲の担当に入り、外れる。画面の準備が終わる前に押しても入れる', async ({ page, browser }) => {
+    const { id } = await seedEvent(uniqueTitle('担当のイベント'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }])
+    await loginAsMember(page)
+    await page.goto(`/events/${id}`)
+    const table = page.getByRole('table').filter({ hasText: '曲名' })
+    const me = E2E_USERS.member.name
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲イ' })
+    await page.getByLabel('楽器').selectOption({ label: 'ベース' })
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '「曲イ」のベースに入りました。' })).toBeVisible()
+    await expect(table.getByRole('row').filter({ hasText: '曲イ' })).toContainText(`ベース: ${me}`)
+    await expect(table.getByRole('row').filter({ hasText: '曲ア' })).toContainText('未定')
+    // ほかの人の担当には、外すボタンが出ない
+    await expect(table.getByRole('button')).toHaveCount(1)
+
+    // 通信が切れたら、前の「入りました」を消して、分からなかったことだけを知らせる
+    const cut = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.continue())
+    await page.route(`**/events/${id}`, cut)
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲ア' })
+    await page.getByLabel('楽器').selectOption({ label: 'ドラム' })
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '通信が切れて' })).toBeVisible()
+    await expect(page.getByText('に入りました。')).toHaveCount(0)
+    await page.unroute(`**/events/${id}`, cut)
+    await page.reload()
+
+    await page.getByRole('button', { name: '曲イ のベースから外れる' }).click()
+    await expect(table).not.toContainText(me)
+    // 外れたあとに「入りました」を残さない
+    await expect(page.getByText('に入りました。')).toHaveCount(0)
+
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
+    const early = await slow.newPage()
+    await early.goto(`/events/${id}`)
+    await early.getByLabel('担当に入る曲').selectOption({ label: '曲ア' })
+    await early.getByLabel('楽器').selectOption({ label: 'ドラム' })
+    await early.getByRole('button', { name: '担当に入る' }).click()
+    await expect(early.getByRole('status').filter({ hasText: '「曲ア」のドラムに入りました。' })).toBeVisible()
+    await expect(early.getByRole('row').filter({ hasText: '曲ア' })).toContainText(`ドラム: ${me}`)
+    await slow.close()
+  })
+
+  test('終わったイベントの曲が、曲ごとにまとまって並び、絞り込める。終わったイベントでは担当に入れない', async ({ page }) => {
+    const [song, other, player] = [uniqueTitle('演奏した曲'), uniqueTitle('別の曲'), uniqueTitle('歌った人')]
+    const [older, newer] = [uniqueTitle('古いライブ'), uniqueTitle('新しいライブ')]
+    await seedEvent(older, -400, [{ title: song, parts: [{ instrument: 'vocal', player }] }, { title: other, parts: [] }])
+    const { id } = await seedEvent(newer, -3, [{ title: song, parts: [] }])
+    await loginAsMember(page)
+    await page.goto('/songs')
+    const played = page.locator('.played-songs > li')
+    await page.getByLabel('演奏した曲を絞り込む').fill(player)
+    await expect(played).toHaveCount(1)
+    await expect(played).toContainText('2回')
+    await expect(played).toContainText(`ボーカル: ${player}`)
+    await expect(played.getByRole('link')).toHaveText([newer, older])
+    await page.getByLabel('演奏した曲を絞り込む').fill(older)
+    await expect(played).toHaveCount(2)
+    await page.getByLabel('演奏した曲を絞り込む').fill(newer)
+    await played.getByRole('link', { name: newer }).click()
+    await page.waitForURL(`**/events/${id}`)
+    await expect(page.getByText('終了した予定です。')).toBeVisible()
+    await expect(page.getByRole('button', { name: '担当に入る' })).toHaveCount(0)
+
+    // 遅い回線で、画面の準備が終わる前に入れた文字でも絞り込む
+    let ready = () => {}
+    const waiting = new Promise<void>((resolve) => (ready = resolve))
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await waiting
+      await route.continue()
+    })
+    await page.goto('/songs', { waitUntil: 'commit' })
+    await page.getByLabel('演奏した曲を絞り込む').fill(player)
+    ready()
+    await expect(played).toHaveCount(1)
   })
 })

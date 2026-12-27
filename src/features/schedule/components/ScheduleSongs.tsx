@@ -1,9 +1,21 @@
+import { ActionForm } from '@/components/ActionForm'
+import { SubmitButton } from '@/components/SubmitButton'
+import { ownPartKey } from '../event-songs.logic'
+import { joinEventSongAction, leaveEventSongAction } from '../schedule.actions'
 import { instrumentLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
+import { JoinSongForm } from './JoinSongForm'
+
+type Props = {
+  songs: Song[]
+  /** 担当に入れるとき（終わっていないイベント）だけ渡す。playerName は、見ている人の名前（未設定なら空文字） */
+  joining: { eventId: string; playerName: string } | null
+}
 
 /** 課題曲の表（曲名・担当・楽譜と動画） */
-export function ScheduleSongs({ songs }: { songs: Song[] }) {
+export function ScheduleSongs({ songs, joining }: Props) {
   if (songs.length === 0) return null
+  const isOwn = (player: string) => Boolean(joining?.playerName) && player === joining?.playerName
   return (
     <section>
       <h2 className="section-title">課題曲</h2>
@@ -29,6 +41,14 @@ export function ScheduleSongs({ songs }: { songs: Song[] }) {
                       .map((p, i) => (
                         <div key={i}>
                           {instrumentLabel(p.instrument)}: {p.player}
+                          {joining && isOwn(p.player) && (
+                            <ActionForm action={leaveEventSongAction.bind(null, joining.eventId, { index, title: song.title }, p.instrument)} style={{ display: 'inline' }}>
+                              {' '}
+                              <SubmitButton className="linklike" ariaLabel={`${song.title} の${instrumentLabel(p.instrument)}から外れる`}>
+                                外れる
+                              </SubmitButton>
+                            </ActionForm>
+                          )}
                         </div>
                       ))
                   )}
@@ -50,6 +70,13 @@ export function ScheduleSongs({ songs }: { songs: Song[] }) {
           </tbody>
         </table>
       </div>
+      {joining && (
+        <JoinSongForm
+          action={joinEventSongAction.bind(null, joining.eventId)}
+          titles={songs.map((song) => song.title)}
+          own={songs.flatMap(({ title, parts }, index) => parts.filter((p) => isOwn(p.player)).map((p) => ownPartKey({ index, title }, p.instrument)))}
+        />
+      )}
     </section>
   )
 }

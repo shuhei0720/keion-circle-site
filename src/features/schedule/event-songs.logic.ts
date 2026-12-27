@@ -1,5 +1,8 @@
-// イベントの課題曲に、曲を足すときの決まり（純粋関数）。
-import type { AddedSong, Song } from './schedule.types'
+// イベントの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
+import { ValidationError } from '@/lib/errors'
+import type { AddedSong, EventWithSongs, PlayedSong, Song, SongRef } from './schedule.types'
+
+const MAX_PARTS = 30
 
 /** もとの曲の空いている所だけを埋める。人が直した内容は、上書きしない */
 function fillSong(song: Song, added: Song): Song {
@@ -32,4 +35,66 @@ export function mergeSongs(songs: Song[], added: AddedSong[]): Song[] {
     else merged[index] = fillSong(merged[index], song)
   }
   return merged
+}
+
+/** 担当を変える曲を探す。課題曲には ID が無いので、順番と題名の両方が、画面を開いたときと同じものだけを使う */
+function songAt(songs: Song[], ref: SongRef): Song {
+  if (ref?.index === -1) throw new ValidationError('曲を選んでください')
+  // 番号と題名は、利用者が書き換えて送れる。数字でないものを、配列の名前（length など）として読まない
+  const song = Number.isInteger(ref?.index) ? songs[ref.index] : undefined
+  if (!song || song.title !== ref.title) throw new ValidationError('課題曲が変わっています。ページを読み込み直してください')
+  return song
+}
+
+/** 自分の担当を見分ける印。「入りました」の知らせを、外れたあとも出したままにしないために使う */
+export const ownPartKey = ({ index, title }: SongRef, instrument: string) => `${index}:${instrument}:${title}`
+
+/** 担当に入れる。名前の入っていない同じ楽器の担当があれば、そこに入れる */
+export function joinPart(songs: Song[], ref: SongRef, instrument: string, player: string): Song[] {
+  const { parts } = songAt(songs, ref)
+  if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new ValidationError('もう担当に入っています')
+  const vacant = parts.findIndex((part) => part.instrument === instrument && !part.player)
+  if (vacant === -1 && parts.length >= MAX_PARTS) throw new ValidationError(`担当は1曲に${MAX_PARTS}人までです`)
+  const next = vacant === -1 ? [...parts, { instrument, player }] : parts.with(vacant, { instrument, player })
+  return songs.map((song, index) => (index === ref.index ? { ...song, parts: next } : song))
+}
+
+/** 担当から外す */
+export function leavePart(songs: Song[], ref: SongRef, instrument: string, player: string): Song[] {
+  const { parts } = songAt(songs, ref)
+  const next = parts.filter((part) => !(part.instrument === instrument && part.player === player))
+  if (next.length === parts.length) throw new ValidationError('この担当は外れています')
+  return songs.map((song, index) => (index === ref.index ? { ...song, parts: next } : song))
+}
+
+/** 見比べるための形。全角と半角、大文字と小文字、空白の違いを無視する */
+const plain = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+
+/**
+ * 演奏した曲を、曲ごとにまとめる。新しく演奏した順に並べる。題名の無い曲はとばす。
+ * @param events 新しい順のイベント
+ */
+export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
+  const songs = new Map<string, PlayedSong>()
+  for (const { songs: played, ...event } of events) {
+    for (const song of played) {
+      if (!song.title) continue
+      const parts = song.parts.filter((part) => part.player)
+      const known = songs.get(plain(song.title))
+      if (known) {
+        known.youtubeUrl ||= song.youtubeUrl
+        known.times.push({ event, parts })
+      } else {
+        songs.set(plain(song.title), { title: song.title, youtubeUrl: song.youtubeUrl, times: [{ event, parts }] })
+      }
+    }
+  }
+  return [...songs.values()]
+}
+
+/** 曲名・担当した人・イベントの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
+export function filterPlayedSongs(songs: PlayedSong[], query: string): PlayedSong[] {
+  const words = query.split(/\s+/).map(plain).filter(Boolean)
+  const textOf = (song: PlayedSong) => [song.title, ...song.times.flatMap(({ event, parts }) => [event.title, ...parts.map((part) => part.player)])].map(plain)
+  return songs.filter((song) => words.every((word) => textOf(song).some((text) => text.includes(word))))
 }

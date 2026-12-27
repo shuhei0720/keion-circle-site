@@ -120,6 +120,19 @@
     min-width: 8em;
   }
 
+  .part-form select {
+    max-width: 100%;
+  }
+
+  .join-song {
+    margin-top: 10px;
+  }
+
+  .played-songs li li {
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+  }
+
   .song-url {
     display: flex;
     gap: 6px;

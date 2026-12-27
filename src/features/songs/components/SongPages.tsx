@@ -177,7 +177,7 @@ export async function SongPollDetailPage({ id }: { id: string }) {
       )}
 
       <p style={{ marginTop: 24 }}>
-        <Link href="/songs">« 曲の投票の一覧へ</Link>
+        <Link href="/songs">« 曲の一覧へ</Link>
       </p>
     </article>
   )

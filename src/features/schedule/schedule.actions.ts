@@ -8,7 +8,9 @@ import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { displayName } from '@/features/members/members.types'
 import { renewCalendarUrl } from './calendar.service'
-import { attendanceLabel, isAttendanceStatus, schedulePath } from './schedule.logic'
+import { ownPartKey } from './event-songs.logic'
+import { joinEventSong, leaveEventSong } from './event-songs.service'
+import { attendanceLabel, instrumentLabel, isAttendanceStatus, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
@@ -21,7 +23,7 @@ import {
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from './schedule.service'
-import type { ProxyAttendanceState, ScheduleKind } from './schedule.types'
+import type { JoinSongState, ProxyAttendanceState, ScheduleKind, SongRef } from './schedule.types'
 
 /** 予定の作成・更新（管理者） */
 export async function saveScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -84,6 +86,27 @@ export async function answerAttendanceForAction(kind: ScheduleKind, id: string, 
   }
   refreshSite()
   return { error: null, message }
+}
+
+/** イベントの課題曲の担当に、自分が入る。曲は「何番目:題名」の形で届く */
+export async function joinEventSongAction(eventId: string, _prev: JoinSongState, formData: FormData): Promise<JoinSongState> {
+  const actor = await requireUser(schedulePath('event', eventId))
+  const [index, ...title] = formText(formData, 'song').split(':')
+  const instrument = formText(formData, 'instrument')
+  const song = { index: index ? Number(index) : -1, title: title.join(':') }
+  try {
+    await joinEventSong(actor, eventId, song, instrument, new Date())
+  } catch (err) {
+    return actionError('schedule.song.join', err)
+  }
+  refreshSite()
+  return { error: null, message: `「${song.title || '曲名なし'}」の${instrumentLabel(instrument)}に入りました。`, joined: ownPartKey(song, instrument) }
+}
+
+/** 課題曲の担当から、自分を外す */
+export async function leaveEventSongAction(eventId: string, song: SongRef, instrument: string): Promise<void> {
+  const actor = await requireUser(schedulePath('event', eventId))
+  await runButtonAction('schedule.song.leave', () => leaveEventSong(actor, eventId, song, instrument, new Date()))
 }
 
 /** カレンダーに登録する、自分用の URL を作り直す */

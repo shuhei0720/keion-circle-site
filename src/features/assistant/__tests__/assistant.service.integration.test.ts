@@ -188,6 +188,7 @@ const WRITE_TOOLS = [
   'create_song_poll',
   'decide_poll',
   'decide_songs',
+  'join_event_song',
   'join_song_part',
   'like_post',
   'reopen_song_poll',
@@ -524,6 +525,27 @@ describe('日程調整から活動報告まで', () => {
     expect((await prisma.post.findUniqueOrThrow({ where: { id: postId } })).status).toBe('published')
     expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.syncVideos', 'post.notify'])
   })
+})
+
+it('課題曲の担当に、頼んだ人を入れる。演奏した曲を調べる', async () => {
+  const member = await createTestUser('member')
+  const songs = (title: string) => JSON.stringify([{ title, sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'vocal', player: 'AIの歌う人' }] }])
+  const event = (title: string, date: string, song: string) => prisma.event.create({ data: { title, content: '', date: new Date(date), songs: songs(song), userId: member.id }, select: { id: true } })
+  const { id } = await event('AI次のライブ', '2099-05-10T18:00:00Z', 'AI次の曲')
+  await event('AI前のライブ', '2020-05-10T18:00:00Z', 'AI前の曲')
+
+  const chat = openChat(member)
+  const joined = await chat.say('次のライブ、ベースで入る', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI次の曲', instrument: 'bass' } }] }, { text: '入れました' }])
+  expect(joined.confirm).toBeUndefined()
+  expect(joined.done).toEqual(['「AI次の曲」（AI次のライブ）のベースの担当に入りました'])
+  expect((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs).toContain(JSON.stringify({ instrument: 'bass', player: member.name }))
+  const { seen } = await chat.say('歌う人が前に何を歌ったか', [{ tools: [{ name: 'list_played_songs', input: { query: 'AIの歌う人' } }] }, { text: '「AI前の曲」です' }])
+  expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({ total: 1, songs: [{ title: 'AI前の曲', played: [{ event: 'AI前のライブ', parts: ['ボーカル: AIの歌う人'] }] }] })
+
+  // 同じ題名の曲が2つあるときは、どちらかを決めつけない
+  await prisma.event.update({ where: { id }, data: { songs: JSON.stringify([1, 2].map(() => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [] }))) } })
+  const unsure = await chat.say('同じ曲のドラムも', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI同じ曲', instrument: 'drums' } }] }, { text: 'どちらの曲ですか' }])
+  expect(lastResults(unsure.seen)[0].content).toContain('同じ題名の課題曲が2つあり')
 })
 
 describe('曲の投票', () => {

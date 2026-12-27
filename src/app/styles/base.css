@@ -57,6 +57,11 @@
     max-width: 100%;
   }
 
+  select {
+    /* 選んだ文字が欄より長いと、はみ出した分まで画面の幅に数える Safari がある（26.0 のころ） */
+    contain: paint;
+  }
+
   textarea {
     width: 100%;
     line-height: 1.6;
