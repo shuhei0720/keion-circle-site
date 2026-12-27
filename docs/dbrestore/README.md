@@ -56,7 +56,7 @@ R2 の API トークンが「管理者」の種類でなければ、サイトは
 ## 以前の形のバックアップ
 
 2026年12月より前の GitHub Actions 版（`db_backup_*.sql.enc.gz`）は、公開リポジトリの成果物をだれでも取れるため廃止した。
-手元に残っているファイルは `scripts/restore-encrypted-backup.sh` で戻せる。復号のあと、`.env.local` の `DATABASE_URL` へ書き込むかを聞いてくるので、
+手元に残っているファイルを戻す道具は、リポジトリから消した。要るときは `git show b211f98:scripts/restore-encrypted-backup.sh` で取り出す。復号のあと、`.env.local` の `DATABASE_URL` へ書き込むかを聞いてくるので、
 先に接続先が手元であることを確かめる（この道具は、接続先を自分では確かめない）。
 
 GitHub のリポジトリの Settings → Secrets and variables → Actions に `DATABASE_URL` と `BACKUP_ENCRYPTION_KEY` が残っていたら、もう使わないので消してよい
