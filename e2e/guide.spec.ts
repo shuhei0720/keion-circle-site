@@ -189,6 +189,23 @@ test.describe('使い方のページ', () => {
     await expect(play).toBeVisible()
   })
 
+  test('止めたままバーを右の端へ動かすと、最後の場面で止まっている。動かしているときは、最後まで来るとはじめに戻る', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/guide')
+    const { clip, play, stop, bar } = attendanceClip(page)
+    const video = clip.locator('video')
+    const end = CLIPS.attendance.seconds
+    await bar.fill(String(end))
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(end, 0)
+    await expect(play).toBeVisible()
+    const movingFromStart = () => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0.3 && element.currentTime < 5)
+    await play.click()
+    await expect.poll(movingFromStart).toBe(true)
+    await bar.fill(String(end - 1))
+    await expect.poll(movingFromStart).toBe(true)
+    await expect(stop).toBeVisible()
+  })
+
   test('端だけが見えている所で押した動画も、画面から出ると止まる', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/guide')

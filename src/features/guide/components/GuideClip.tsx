@@ -67,13 +67,16 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
     const player = video.current!
     // 途中まで読めて切れた動画は、長さが分かっていても、もう動かない
     const loaded = player.readyState >= HTMLMediaElement.HAVE_METADATA && !player.error
+    // 読み込み中に load() を呼ぶと、はじめからやり直しになり、動いていた動画も止まる。
+    // networkState では見分けない。WebKit は、返事を待っている間を「読み込み中」にしないことも、
+    // まだ何も頼んでいない動画を「読み込み中」にすることもある
+    const asked = !player.paused || waiting.current !== null
     waiting.current = loaded ? null : seconds
     if (loaded) {
       player.currentTime = seconds
       return
     }
-    // 読み込み中に load() を呼ぶと、はじめからやり直しになり、動いていた動画も止まる
-    if (player.networkState === HTMLMediaElement.NETWORK_LOADING) return
+    if (asked && !isBroken(player)) return
     player.preload = 'auto'
     player.load()
   }
@@ -81,6 +84,16 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
   function onLoaded() {
     if (waiting.current !== null) video.current!.currentTime = waiting.current
     waiting.current = null
+  }
+
+  /**
+   * 止まったとき。最後まで動いて止まったのなら、はじめから動かす（止めたままバーを右の端へ動かしたときは、ここに来ない）。
+   * loop は使わない。Linux の WebKit で、選んだ場面からはじめに戻ってしまった
+   */
+  function onStopped() {
+    const player = video.current!
+    if (player.ended) player.play().catch(() => setPlaying(false))
+    else setPlaying(false)
   }
 
   function playFrom(seconds: number) {
@@ -120,10 +133,9 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
             height={620}
             preload="none"
             muted
-            loop
             playsInline
             onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
+            onPause={onStopped}
             onLoadedMetadata={onLoaded}
             onTimeUpdate={(event) => setTime(waiting.current ?? event.currentTarget.currentTime)}
           >
@@ -152,9 +164,13 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
   )
 }
 
+/** 読めなかった・途中で切れた。play() だけでは、読み込みをやり直さない */
+function isBroken(player: HTMLVideoElement): boolean {
+  return player.error !== null || player.networkState === HTMLMediaElement.NETWORK_NO_SOURCE
+}
+
 /** 省電力の設定などで、押すまで動かせないことがある。そのときは「再生」の印のままにする */
 function play(player: HTMLVideoElement): void {
-  // 前に読めなかった・途中で切れた動画は、読み込みからやり直す（play() だけでは、やり直さない）
-  if (player.error || player.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) player.load()
+  if (isBroken(player)) player.load()
   player.play().catch(() => undefined)
 }
