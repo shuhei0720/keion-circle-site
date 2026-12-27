@@ -108,6 +108,10 @@ export async function resetData(prisma, pictureUrls) {
       data: { pollId: poll.id, userId: user.id, answers: { create: poll.options.map((option, i) => ({ optionId: option.id, value: answers[index][i] })) } },
     })
   }
+  // サイトに登録していない人の回答
+  await prisma.pollGuest.create({
+    data: { pollId: poll.id, name: '西村', answers: { create: poll.options.map((option, i) => ({ optionId: option.id, value: ['yes', 'yes', 'no'][i] })) } },
+  })
 
   const report = await prisma.post.create({
     data: { title: monthlyPractice(-5), content: REPORT_BODY, images: pictureUrls, videoUrls: [], youtubeUrls: [], userId: admin.id, createdAt: new Date(Date.now() - 5 * 86400_000) },

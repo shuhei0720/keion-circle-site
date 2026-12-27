@@ -212,7 +212,8 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   await phone.tapWeb('.choose-all button')
   await phone.tapWeb('form .btn-primary')
   await phone.until('document.querySelector("main [role=status]")?.innerText.includes("保存しました")', 60_000)
-  await phone.tapWeb('.tally-day')
+  // 表に自分の名前が出て、押すと自分の回答を直す欄へ移る
+  await phone.tapWeb('.board-person a')
   await wait(1000)
   await phone.shot('poll-answered')
   return place

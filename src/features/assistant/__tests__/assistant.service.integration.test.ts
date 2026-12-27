@@ -607,12 +607,12 @@ describe('日程調整から活動報告まで', () => {
     await memberChat.say('1つ目は参加、2つ目は無理', [
       { tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: first.id, value: 'yes' }, { option_id: second.id, value: 'no' }], comment: '20時から' } }] },
     ]).then(async ({ confirm }) => {
-      // ひとことは全員に見えるので、書く前に見せる
-      expect(confirm).toMatchObject({ items: [{ rows: [{ label: '回答' }, { label: 'ひとこと', value: '20時から' }], warnings: ['ひとことはメンバー全員に見えます'] }] })
+      // コメントは全員に見えるので、書く前に見せる
+      expect(confirm).toMatchObject({ items: [{ rows: [{ label: '回答' }, { label: 'コメント', value: '20時から' }], warnings: ['コメントは、メンバー全員と、回答用の URL を知っている人に見えます'] }] })
       expect(await prisma.pollResponse.count({ where: { pollId: poll.id } })).toBe(0)
       await memberChat.approve(confirm, [{ text: '答えました' }])
     })
-    // 1つだけ変えても、ほかの候補の回答とひとことは残る
+    // 1つだけ変えても、ほかの候補の回答とコメントは残る
     await memberChat.say('2つ目は△にして', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: second.id, value: 'maybe' }] } }] }, { text: '変えました' }])
     const response = await prisma.pollResponse.findFirstOrThrow({ where: { pollId: poll.id, userId: member.id }, include: { answers: true } })
     expect(response.comment).toBe('20時から')
@@ -829,6 +829,59 @@ describe('貼り付け用の文面', () => {
 
     await prisma.poll.update({ where: { id: poll.id }, data: { status: 'canceled' } })
     for (const target of ['poll', 'poll_reminder']) expect(await share(member, { target, id: poll.id })).toMatchObject({ text: null })
+  })
+
+  it('ログインせずに答えた本人が、1日だけ直しても、ほかの日の回答とコメントは残る', async () => {
+    const member = await createTestUser('member')
+    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const poll = await prisma.poll.create({ data: { title: 'AI答え直し', kind: 'activity', userId: member.id, options: { create: dates } }, select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } } })
+    const [first, second] = poll.options.map((option) => option.id)
+    await prisma.pollGuest.create({ data: { pollId: poll.id, name: member.name!, comment: '20時から', answers: { create: [first, second].map((optionId) => ({ optionId, value: 'yes' })) } } })
+    // 別の人が入れたものかもしれないので、引き継ぐ前に見せる
+    const chat = openChat(member)
+    const { confirm } = await chat.say('2日目は△にして', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: second, value: 'maybe' }] } }] }])
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '回答' }, { label: 'コメント', value: '20時から' }], warnings: [expect.stringContaining(`「${member.name}」の回答を、自分の回答にします`), expect.stringContaining('URL を知っている人')] }] })
+    await chat.approve(confirm, [{ text: '直しました' }])
+    const [saved] = await prisma.pollResponse.findMany({ where: { pollId: poll.id }, select: { comment: true, answers: { select: { optionId: true, value: true } } } })
+    expect(saved.comment).toBe('20時から')
+    expect(Object.fromEntries(saved.answers.map(({ optionId, value }) => [optionId, value]))).toEqual({ [first]: 'yes', [second]: 'maybe' })
+    expect(await prisma.pollGuest.count({ where: { pollId: poll.id } })).toBe(0)
+  })
+
+  it('ログインせずに答えた人も、集計と名前に入る。文面の URL は、ログインせずに開けるもの。決めたあとの予定にも名前が出る', async () => {
+    const [admin, member] = [await createTestUser('admin'), await createTestUser('member')]
+    const poll = await prisma.poll.create({
+      data: { title: 'AIリンクで回答', kind: 'activity', userId: admin.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } },
+      select: { id: true, shareKey: true, options: { select: { id: true } } },
+    })
+    const optionId = poll.options[0].id
+    for (const name of [member.name!, 'AI登録していない人']) await prisma.pollGuest.create({ data: { pollId: poll.id, name, answers: { create: { optionId, value: 'yes' } } } })
+
+    const { seen } = await openChat(admin).say('だれが答えた？', [{ tools: [{ name: 'get_poll', input: { id: poll.id } }] }, { text: 'お答えします' }])
+    const answered = JSON.parse(lastResults(seen)[0].content)
+    expect(answered.responses).toContainEqual({ name: 'AI登録していない人', without_login: true, answers: ['5月1日(土) 13:00 ○'], comment: null })
+    expect(answered.not_answered).toContain(admin.name)
+    expect(answered.not_answered).not.toContain(member.name)
+    for (const target of ['poll', 'poll_reminder']) {
+      const { text } = (await share(admin, { target, id: poll.id })) as { text: string }
+      expect(text).toContain(`/answer/${poll.shareKey}`)
+      expect(text).not.toContain(member.name)
+    }
+
+    // 答えた人が、登録していない人だけでも、候補は外せない
+    const refused = await openChat(admin).say('日を変えて', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2027-05-08T13:00'] } }] }, { text: 'できませんでした' }])
+    expect(refused.confirm).toBeUndefined()
+    expect(lastResults(refused.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('候補は外せません') })
+    const stop = await openChat(admin).say('中止して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'cancel' } }] }])
+    expect(stop.confirm).toMatchObject({ items: [{ rows: [{ label: '題名' }, { label: '回答', value: '2名' }] }] })
+
+    const forAdmin = openChat(admin)
+    const { confirm } = await forAdmin.say('決めて', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: optionId } }] }])
+    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '回答', value: '参加 2名、未定 0名、不参加 0名' }]), warnings: expect.arrayContaining([expect.stringContaining(`同じ名前のメンバーの出欠になります: ${member.name}`)]) }] })
+    await forAdmin.approve(confirm, [{ text: '決めました' }])
+    const { activityScheduleId } = await prisma.poll.findUniqueOrThrow({ where: { id: poll.id }, select: { activityScheduleId: true } })
+    const after = await openChat(admin).say('だれが来る？', [{ tools: [{ name: 'get_schedule', input: { kind: 'activity', id: activityScheduleId } }] }, { text: 'お答えします' }])
+    expect(JSON.parse(lastResults(after.seen)[0].content)).toMatchObject({ attendees: [{ name: member.name, status: '参加' }], without_login: [{ name: 'AI登録していない人', status: '参加' }] })
   })
 
   it('集金の催促には、まだの人と金額が入る。全員済みなら作らない。メンバーには作らない', async () => {

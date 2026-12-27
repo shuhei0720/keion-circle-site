@@ -1,7 +1,9 @@
 // 日程調整を作る・変える・決める道具。どれも、実行の前に利用者の確認が入る。
 import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { dayKey, isPastDay, toWallClockInput } from '@/lib/wallclock'
-import { POLL_STATUS_LABEL, canManagePoll, isPastDeadline, parsePollInput, tallyPoll } from '@/features/polls/polls.logic'
+import { listActiveMembers } from '@/features/members/members.service'
+import { earlyAnswerNote } from '@/features/polls/guests.logic'
+import { POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, tallyPoll } from '@/features/polls/polls.logic'
 import {
   cancelPoll,
   createPollAsMember,
@@ -138,7 +140,7 @@ export const pollWriteTools: AssistantTool[] = [
       if (rows.length === 0) throw new ValidationError('変わるところがありません')
       const kept = new Set(next.options.map((date) => date.getTime()))
       // 外した候補への回答は消えて戻せない。AI には行わせず、編集画面に任せる
-      if (poll.responses.length > 0 && before.some((date) => !kept.has(date.getTime()))) {
+      if (allAnswers(poll).length > 0 && before.some((date) => !kept.has(date.getTime()))) {
         throw new ValidationError(`回答が集まっているので、候補は外せません。外すと回答が消えます。編集画面（${pollPath(poll.id)}/edit）で行うように、利用者に伝えてください`)
       }
       return {
@@ -167,9 +169,10 @@ export const pollWriteTools: AssistantTool[] = [
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)
       if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
-      const tally = tallyPoll(poll.options, poll.responses).find((t) => t.option.id === input.option_id)
+      const tally = tallyPoll(poll.options, allAnswers(poll)).find((t) => t.option.id === input.option_id)
       if (!tally) throw new ValidationError('決める候補が正しくありません。get_poll で候補の option_id を調べてください')
       const { counts } = tally
+      const early = earlyAnswerNote(await listActiveMembers(), poll)
       const kind = isScheduleKind(input.kind) ? input.kind : poll.kind
       const title = optionalText(input, 'title')?.trim() || poll.title
       if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
@@ -183,7 +186,7 @@ export const pollWriteTools: AssistantTool[] = [
             { label: '作る予定', value: `${title}（${KIND_LABEL[kind]}）` },
             ...(location ? [{ label: '場所', value: location }] : []),
           ],
-          warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
+          warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), ...(early ? [early] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
         },
         run: async () => {
           const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location }, poll.version)
@@ -214,7 +217,7 @@ export const pollWriteTools: AssistantTool[] = [
           title: action.title,
           rows: [
             { label: '題名', value: poll.title },
-            { label: '回答', value: `${poll.responses.length}名` },
+            { label: '回答', value: `${allAnswers(poll).length}名` },
           ],
           warnings: [],
         },

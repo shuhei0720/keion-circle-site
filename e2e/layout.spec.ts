@@ -35,6 +35,22 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
+  test('ログインせずに開く日程調整のページは、候補が30個、人が15人でも、横にはみ出さない', async ({ page }) => {
+    const shareKey = await withDatabase(async (prisma) => {
+      const title = `${E2E_PREFIX}${'長い題名'.repeat(20)}`
+      const guests = Array.from({ length: 15 }, (_, i) => ({ name: `${i}${'name'.repeat(7)}`, comment: 'https://example.com/'.repeat(10) }))
+      const options = Array.from({ length: 30 }, (_, i) => ({ startsAt: new Date(Date.UTC(2037, 0, 1 + i, 19)) }))
+      const poll = await prisma.poll.create({ data: { title, kind: 'activity', location: 'a'.repeat(100), options: { create: options }, guests: { create: guests } }, select: { shareKey: true } })
+      return poll.shareKey
+    })
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 700 })
+      await page.goto(`/answer/${shareKey}`)
+      await expect(page.locator('.board-table tbody tr')).toHaveCount(30)
+      await expectNoSideScroll(page, `/answer（幅 ${width}）`)
+    }
+  })
+
   test('題名・場所・名前が切れ目の無い長い文字でも、横にはみ出さない', async ({ page }) => {
     const long = `${E2E_PREFIX}${'https://www.youtube.com/watch?v=aqz-KE-bpKQ'.repeat(3)}`.slice(0, 100)
     // 予定の日時は「日本時刻の数字を UTC として保存」する。今日のいちばん遅い時刻なら、ホーム・一覧・カレンダーのどれにも出る
@@ -44,7 +60,7 @@ test.describe('スマホの幅での表示', () => {
       const songs = JSON.stringify([{ title: long, sheetUrl: `https://example.com/${long}`, youtubeUrl: '', parts: [{ instrument: 'vocal', player: long.slice(0, 40) }] }])
       const event = await prisma.event.create({ data: { title: long, date, locationName: long, content: long, songs, userId, tasks: { create: [{ title: long }, { title: `${E2E_PREFIX}${'a'.repeat(90)}`, userId }] } } })
       const post = await prisma.post.create({ data: { title: long, content: long, youtubeUrls: [], videoUrls: [], images: [], status: 'published', userId } })
-      const poll = await prisma.poll.create({ data: { title: long, kind: 'activity', location: long, description: long, userId, options: { create: [{ startsAt: date }] } } })
+      const poll = await prisma.poll.create({ data: { title: long, kind: 'activity', location: long, description: long, userId, options: { create: [{ startsAt: date }] }, guests: { create: [{ name: long.slice(0, 30), comment: long }] } } })
       await prisma.comment.create({ data: { content: long, userId, postId: post.id } })
       const song = { title: long, artist: long, youtubeUrl: 'https://example.com/a', lyricsUrl: 'https://example.com/b', seconds: 245, note: long.slice(0, 200), userId }
       const songPoll = await prisma.songPoll.create({
@@ -55,7 +71,7 @@ test.describe('スマホの幅での表示', () => {
       const fee = await prisma.feeSheet.create({
         data: { title: long, direction: 'collect', note: long, deadline: date, userId, entries: { create: [{ name: long.slice(0, 40), amount: 1_000_000, userId }, { name: long.slice(1, 41), amount: 1_000_000, settledAt: new Date(), settledById: userId }] } },
       })
-      return [`/fees/${fee.id}`, `/fees/${fee.id}/edit`, `/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
+      return [`/fees/${fee.id}`, `/fees/${fee.id}/edit`, `/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, `/polls/${poll.id}?edit=new`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
     })
     await loginAsSiteAdmin(page)
     for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/fees', '/posts', `/posts?q=${encodeURIComponent(long.slice(0, 20))}`]) {

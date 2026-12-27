@@ -1,5 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import {
+  allAnswers,
+  answersFrom,
   attendanceFromAnswers,
   buildPollCopyText,
   buildReminderText,
@@ -11,9 +13,11 @@ import {
   tallyPoll,
   toPollStatus,
   unansweredMembers,
+  waitingNames,
 } from '../polls.logic'
 
 const person = (id: string) => ({ id, name: `${id}さん`, avatarUrl: null })
+const guest = (name: string, answers: Record<string, 'yes' | 'maybe' | 'no'> = {}) => ({ id: `g-${name}`, name, comment: null, answers })
 const at = (iso: string) => new Date(`${iso}:00.000Z`)
 const option = (id: string, iso: string) => ({ id, startsAt: at(iso) })
 
@@ -123,6 +127,12 @@ describe('tallyPoll', () => {
     expect(tallies.map((t) => t.best)).toEqual([false, true, false])
   })
 
+  it('登録していない人の回答も数える', () => {
+    const responses = [{ user: person('u1'), answers: { a: 'yes' as const }, comment: null, updatedAt: at('2027-01-01T00:00') }]
+    const [a, b] = tallyPoll(options, allAnswers({ responses, guests: [guest('佐藤', { a: 'yes', b: 'no' })] }))
+    expect([a.counts, b.counts]).toEqual([{ yes: 2, maybe: 0, no: 0 }, { yes: 0, maybe: 0, no: 1 }])
+  })
+
   it('○ が同数なら △ が多いほうに印を付ける', () => {
     const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes' } }, { answers: { a: 'no', b: 'maybe' } }])
     expect(tallies.map((t) => t.best)).toEqual([false, true, false])
@@ -142,7 +152,12 @@ describe('tallyPoll', () => {
 describe('unansweredMembers', () => {
   it('回答していないメンバーだけを返す', () => {
     const members = [person('u1'), person('u2'), person('u3')]
-    expect(unansweredMembers(members, [{ user: { id: 'u2' } }]).map((m) => m.id)).toEqual(['u1', 'u3'])
+    expect(unansweredMembers(members, { responses: [{ user: { id: 'u2' } }], guests: [] }).map((m) => m.id)).toEqual(['u1', 'u3'])
+  })
+
+  it('ログインせずに自分の名前で答えた人は、入れない。知らない名前の回答では、だれも減らない', () => {
+    const members = [person('u1'), person('u2')]
+    expect(unansweredMembers(members, { responses: [], guests: [guest('u2さん'), guest('登録していない人')] }).map((m) => m.id)).toEqual(['u1'])
   })
 })
 
@@ -156,6 +171,26 @@ describe('partlyAnswered', () => {
     // 空いている候補の日が過ぎたら、もう数えない（1月18日のうちは数える）
     expect(partlyAnswered(options, [some], new Date('2027-01-18T14:59:00.000Z'))).toEqual([some])
     expect(partlyAnswered(options, [some], new Date('2027-01-18T15:00:00.000Z'))).toEqual([])
+  })
+})
+
+describe('waitingNames', () => {
+  it('登録していない人は、答えていない候補が残っているときだけ入る', () => {
+    const options = [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00')]
+    const responses = [{ user: person('u1'), answers: { a: 'yes' as const }, comment: null, updatedAt: at('2027-01-01T00:00') }]
+    const guests = [guest('全部答えた人', { a: 'no', b: 'no' }), guest('途中の人', { a: 'yes' })]
+    expect(waitingNames({ options, responses, guests }, [person('u1'), person('u2')], at('2027-01-05T00:00'))).toEqual({ unanswered: ['u2さん'], partly: ['u1さん', '途中の人'] })
+  })
+})
+
+describe('answersFrom', () => {
+  it('候補ごとの値だけを取り出す', () => {
+    const data = new FormData()
+    data.append('name', '佐藤')
+    data.append('answer:a', 'yes')
+    data.append('answer:b', 'no')
+    data.append('comment', '答え')
+    expect(answersFrom(data)).toEqual({ a: 'yes', b: 'no' })
   })
 })
 
@@ -187,7 +222,7 @@ describe('attendanceFromAnswers', () => {
       { user: person('u2'), answers: { a: 'maybe' } },
       { user: person('u3'), answers: { a: 'no' } },
     ]
-    expect(attendanceFromAnswers(responses, 'a')).toEqual([
+    expect(attendanceFromAnswers({ responses, guests: [] }, [], 'a')).toEqual([
       { userId: 'u1', status: 'yes' },
       { userId: 'u2', status: 'maybe' },
       { userId: 'u3', status: 'no' },
@@ -196,7 +231,12 @@ describe('attendanceFromAnswers', () => {
 
   it('その候補に答えていない人は、出欠に入れない（未回答のままにする）', () => {
     const responses = [{ user: person('u1'), answers: { b: 'yes' as const } }]
-    expect(attendanceFromAnswers(responses, 'a')).toEqual([])
+    expect(attendanceFromAnswers({ responses, guests: [] }, [], 'a')).toEqual([])
+  })
+
+  it('ログインせずに自分の名前で答えたメンバーも入れる。登録していない人は入れない', () => {
+    const guests = [guest('u1さん', { a: 'yes' }), guest('u2さん', { b: 'yes' }), guest('登録していない人', { a: 'yes' })]
+    expect(attendanceFromAnswers({ responses: [], guests }, [person('u1'), person('u2')], 'a')).toEqual([{ userId: 'u1', status: 'yes' }])
   })
 })
 

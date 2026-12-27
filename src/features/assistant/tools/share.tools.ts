@@ -8,7 +8,8 @@ import { getFeeSheet } from '@/features/fees/fees.service'
 import { inviteText } from '@/features/members/members.logic'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { buildPollCopyText, buildReminderText, partlyAnswered, unansweredMembers } from '@/features/polls/polls.logic'
+import { answerPath } from '@/features/polls/guests.logic'
+import { buildPollCopyText, buildReminderText, waitingNames } from '@/features/polls/polls.logic'
 import { getPoll } from '@/features/polls/polls.service'
 import { buildPostCopyText } from '@/features/posts/posts.logic'
 import { getPost } from '@/features/posts/posts.service'
@@ -18,7 +19,6 @@ import { getSchedule } from '@/features/schedule/schedule.service'
 import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
 import { getSongPoll } from '@/features/songs/songs.service'
 import { feePath } from './fee.tools'
-import { pollPath } from './poll.tools'
 import { requiredKind } from './schedule.tools'
 import { songPollPath } from './song.tools'
 import { ID_SCHEMA, KIND_SCHEMA, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
@@ -30,15 +30,16 @@ const noNeed = (note: string): ShareText => ({ text: null, note })
 
 async function poll({ actor }: ToolContext, input: ToolInput): Promise<ShareText> {
   const found = await getPoll(actor, requiredText(input, 'id'))
-  return found.status === 'open' ? { text: buildPollCopyText(found, siteUrl(pollPath(found.id))) } : noNeed('受付が終わっているので、お願いは要らない')
+  return found.status === 'open' ? { text: buildPollCopyText(found, siteUrl(answerPath(found.shareKey))) } : noNeed('受付が終わっているので、お願いは要らない')
 }
 
 /** あとから足された候補だけ答えていない人も入れる（画面のボタンと同じ） */
 async function pollReminder({ actor, now }: ToolContext, input: ToolInput): Promise<ShareText> {
   const found = await getPoll(actor, requiredText(input, 'id'))
   if (found.status !== 'open') return noNeed('受付が終わっているので、催促は要らない')
-  const waiting = [...unansweredMembers(await listActiveMembers(), found.responses), ...partlyAnswered(found.options, found.responses, now).map((response) => response.user)]
-  return waiting.length === 0 ? noNeed('全員が回答済みなので、催促は要らない') : { text: buildReminderText(found, waiting.map(displayName), siteUrl(pollPath(found.id))) }
+  const { unanswered, partly } = waitingNames(found, await listActiveMembers(), now)
+  const names = [...unanswered, ...partly]
+  return names.length === 0 ? noNeed('全員が回答済みなので、催促は要らない') : { text: buildReminderText(found, names, siteUrl(answerPath(found.shareKey))) }
 }
 
 async function schedule({ actor, now }: ToolContext, input: ToolInput): Promise<ShareText> {

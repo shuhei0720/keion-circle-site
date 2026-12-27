@@ -75,6 +75,15 @@ it('締切の前日に、答えていない候補が残っている人だけへ1
   expect(await remind(ON_THE_DAY, ...everyone)).toEqual([])
 })
 
+it('ログインせずに自分の名前で答えた人には送らない。答えていない候補が残っていれば送る', async () => {
+  const [done, partly] = [await receiver(), await receiver()]
+  const poll = await create('リンクから答えた日程調整', [20, 21])
+  const guest = (name: string | null, options: string[]) => prisma.pollGuest.create({ data: { pollId: poll.id, name: name!, answers: { create: options.map((optionId) => ({ optionId, value: 'no' })) } } })
+  await guest(done.name, poll.options)
+  await guest(partly.name, poll.options.slice(0, 1))
+  expect((await remind(DAY_BEFORE, done, partly)).map((mail) => mail.to)).toEqual([partly.email])
+})
+
 it('締切なし・締切が先・中止した日程調整と、候補の日がすべて過ぎた日程調整では送らない', async () => {
   const member = await receiver()
   await create('締切なし', [20], null)

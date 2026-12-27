@@ -82,8 +82,7 @@
    * 選んだ印といいねのピックは、選んだときだけ弾む。animation で書くと、選んであるものを表示しただけでも動くので、
    * 「変わったとき」だけ動く transition で書く（linear() の途中の値で、行きすぎてから戻る）
    */
-  .slide .on .mark,
-  .slide input:checked + label .mark {
+  .slide .on .mark {
     scale: 1.12;
     transition: scale 0.36s linear(0, 3.6 40%, 0.6 75%, 1);
   }

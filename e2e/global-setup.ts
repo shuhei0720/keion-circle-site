@@ -38,6 +38,8 @@ async function createSamples(prisma: PrismaClient): Promise<void> {
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'mail-' } } })
   // 自動バックアップは1日1回なので、同じ日に繰り返しテストしても、また動くようにする
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'backup-' } } })
+  // ログインせずに日程調整へ答えられる回数にも、1時間の上限がある
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'poll-guest:' } } })
 
   await deleteByTitle(prisma, { startsWith: `${E2E_PREFIX}見本` })
 

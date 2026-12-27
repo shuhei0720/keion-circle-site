@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { formatWallClock } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
+import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { STATUS_LABEL, STATUS_MARK } from '@/features/schedule/schedule.logic'
@@ -12,15 +14,22 @@ import type { AnswerValue, PollOptionRef } from '../polls.types'
 type Props = {
   action: FormAction
   options: PollOptionRef[]
-  /** いまの自分の回答。未回答なら空 */
-  current: Record<string, AnswerValue>
-  currentComment: string
-  answered: boolean
+  /** ログインしている本人が答えるときの名前。登録していない人の分を入れるときは null（名前の欄を出す） */
+  memberName: string | null
+  /** いまの回答。まだ答えていなければ null（全部 × から始める） */
+  current: { name?: string; answers: Record<string, AnswerValue>; comment: string | null } | null
+  /** 保存したときの知らせ。null なら出さない（回答を取り消したあとに、残さない） */
+  savedNote: string | null
 }
 
-/** 候補ごとに ○ △ × を選んで回答するフォーム */
-export function AnswerForm({ action, options, current, currentComment, answered }: Props) {
+/** 名前と、候補ごとの ○ △ × を入れて回答するフォーム */
+export function AnswerForm({ action, options, memberName, current, savedNote }: Props) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  // 画面の準備が終わる前に送ってエラーになると、開き直したページになり、選んだものは残らない。
+  // 全部 × や前の回答に戻すと、気づかずに送ってしまうので、選んでいない状態で出す
+  const [lost, setLost] = useState(state.error !== null)
+  // 保存できたら、欄は保存した回答に戻る
+  if (lost && state.saved) setLost(false)
 
   /** 全部の候補を同じ答えにする。このあと、違う日だけを直せる */
   function chooseAll(value: AnswerValue) {
@@ -28,14 +37,28 @@ export function AnswerForm({ action, options, current, currentComment, answered 
   }
 
   return (
-    <form {...form}>
+    <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
-      {/* 保存したあとに取り消したら、消す */}
-      {state.saved && answered && (
+      {state.saved && savedNote && (
         <p className="note" role="status">
-          回答を保存しました。
+          {savedNote}
         </p>
       )}
+      <p className="answer-field">
+        {memberName === null ? (
+          <>
+            <label htmlFor="poll-name">名前</label>
+            <input id="poll-name" name="name" type="text" required maxLength={30} autoComplete="nickname" defaultValue={current?.name ?? ''} />
+          </>
+        ) : (
+          <>
+            <strong>名前</strong> {memberName}
+          </>
+        )}
+      </p>
+      <p className="answer-field">
+        <strong>日程</strong>
+      </p>
       {options.length > 1 && (
         <p className="choose-all" role="group" aria-label="まとめて選ぶ">
           {ATTENDANCE_STATUSES.map((value) => (
@@ -45,55 +68,41 @@ export function AnswerForm({ action, options, current, currentComment, answered 
           ))}
         </p>
       )}
-      <table className="grid-table">
-        <thead>
-          <tr>
-            <th scope="col">候補</th>
-            <th scope="col">回答</th>
-          </tr>
-        </thead>
-        <tbody>
-          {options.map((option) => {
-            const label = formatWallClock(option.startsAt, 'short')
-            return (
-              <tr key={option.id}>
-                {/* 幅の狭いスマホでは、日付と時刻の間で折り返す */}
-                <th scope="row" style={{ whiteSpace: 'normal', wordBreak: 'keep-all' }}>
-                  {label}
-                </th>
-                <td>
-                  <span className="choice slide" role="radiogroup" aria-label={`${label} の都合`}>
-                    {ATTENDANCE_STATUSES.map((value) => {
-                      const id = `answer-${option.id}-${value}`
-                      return (
-                        <span key={value} className="opt">
-                          <input type="radio" id={id} name={`answer:${option.id}`} value={value} defaultChecked={current[option.id] === value} />
-                          <label htmlFor={id} className={value} title={STATUS_LABEL[value]}>
-                            <span className="mark" aria-hidden="true">
-                              {STATUS_MARK[value]}
-                            </span>
-                            <span className="sr-only">{STATUS_LABEL[value]}</span>
-                          </label>
-                        </span>
-                      )
-                    })}
-                  </span>
-                </td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+      <ul className="answer-list">
+        {options.map((option) => {
+          const label = formatWallClock(option.startsAt, 'slash')
+          const chosen = lost ? undefined : current ? current.answers[option.id] : 'no'
+          return (
+            <li key={option.id}>
+              <span>{label}</span>
+              <span className="choice rounds" role="radiogroup" aria-label={`${label} の都合`}>
+                {ATTENDANCE_STATUSES.map((value) => {
+                  const id = `answer-${option.id}-${value}`
+                  return (
+                    <span key={value} className="opt">
+                      <input type="radio" id={id} name={`answer:${option.id}`} value={value} defaultChecked={chosen === value} />
+                      <label htmlFor={id} className={value} title={STATUS_LABEL[value]}>
+                        <span aria-hidden="true">{STATUS_MARK[value]}</span>
+                        <span className="sr-only">{STATUS_LABEL[value]}</span>
+                      </label>
+                    </span>
+                  )
+                })}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
       <p className="meta" style={{ margin: '4px 0 12px' }}>
         ○ 参加　△ 未定　× 不参加
       </p>
-      <label htmlFor="poll-comment" className="meta">
-        ひとこと（例: 20時から参加）
-      </label>
-      <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={currentComment} style={{ width: '100%', maxWidth: 480 }} />
-      <div className="button-row" style={{ marginTop: 8 }}>
+      <p className="answer-field">
+        <label htmlFor="poll-comment">コメント</label>
+        <input id="poll-comment" name="comment" type="text" maxLength={300} defaultValue={current?.comment ?? ''} />
+      </p>
+      <div className="button-row answer-send">
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
-          {answered ? '回答を更新する' : '回答する'}
+          {current ? '変更する' : '入力する'}
         </SubmitButton>
       </div>
     </form>

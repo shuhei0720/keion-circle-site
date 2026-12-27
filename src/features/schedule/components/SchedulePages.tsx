@@ -6,6 +6,7 @@ import { NotFoundError } from '@/lib/errors'
 import { requireAdminUser, requireUser } from '@/lib/session'
 import { toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
+import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { getReportDraft } from '@/features/posts/posts.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
@@ -31,8 +32,8 @@ const loadSchedule = cache(getSchedule)
 /** 個別ページ */
 export async function ScheduleDetailPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const user = await requireUser(schedulePath(kind, id))
-  const [schedule, members, tasks] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers(), listScheduleTasks(user, { kind, id })])
-  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} tasks={tasks} />
+  const [schedule, members, tasks, guests] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers(), listScheduleTasks(user, { kind, id }), listScheduleGuests({ kind, id })])
+  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} tasks={tasks} guests={guests} />
 }
 
 /** 個別ページの題名（ブラウザのタブに出る） */

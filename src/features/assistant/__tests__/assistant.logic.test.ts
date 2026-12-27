@@ -115,8 +115,8 @@ describe('isInternalPath', () => {
   })
 
   it('画面を足したら、返事のリンクにもなる（文字のまま出さない）', () => {
-    // ログインや規約のように、AI が案内しない画面と、画面の無いフォルダ
-    const others = ['api', 'auth', 'fonts', 'privacy', 'styles', 'terms']
+    // ログインや規約、登録していない人の回答のページのように、AI が案内しない画面と、画面の無いフォルダ
+    const others = ['answer', 'api', 'auth', 'fonts', 'privacy', 'styles', 'terms']
     const folders = readdirSync(join(process.cwd(), 'src/app'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
     expect(folders).toEqual(expect.arrayContaining(['polls', 'songs', 'fees']))
     expect(folders.filter((name) => !others.includes(name) && !isInternalPath(`/${name}`))).toEqual([])

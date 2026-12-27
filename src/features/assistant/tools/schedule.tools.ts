@@ -3,6 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
+import { listScheduleGuests } from '@/features/polls/guests.service'
 import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
 import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { listScheduleTasks } from '@/features/schedule/tasks.service'
@@ -69,13 +70,15 @@ export const scheduleTools: AssistantTool[] = [
     status: '予定の内容を確認中',
     read: async ({ actor, now }, input) => {
       const item = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
-      const [tasks, members] = await Promise.all([listScheduleTasks(actor, item), listActiveMembers()])
+      const [tasks, members, guests] = await Promise.all([listScheduleTasks(actor, item), listActiveMembers(), listScheduleGuests(item)])
       return {
         ...describeSchedule(item, now),
         location_url: item.locationUrl,
         content: item.content,
         songs: describeSongs(item.songs),
         attendees: item.attendees.map((a) => ({ name: displayName(a.user), status: STATUS_LABEL[a.status] })),
+        // 日程調整に、サイトへ登録せずに答えていた人。出欠はサイトで変えられないので、答えたときのまま
+        without_login: guests.map((guest) => ({ name: guest.name, status: STATUS_LABEL[guest.status] })),
         // 終わった予定では出さない。いまの名簿と比べるので、あとから入った人まで未回答になる
         not_answered: item.date && isPastDay(item.date, now) ? null : unansweredAttendance(members, item.attendees).map(displayName),
         tasks: tasks.map((task) => ({ title: task.title, assignee: task.assignee ? displayName(task.assignee) : '未定', done: Boolean(task.doneAt) })),
