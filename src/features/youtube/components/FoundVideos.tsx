@@ -6,7 +6,7 @@ import type { FoundVideo } from '../youtube.types'
 /** 曲名で見つかった動画。どれを入れたかを題名で見せて、ほかの動画に替えられるようにする */
 export function FoundVideos({ videos, onChoose }: { videos: FoundVideo[]; onChoose: (url: string) => void }) {
   const id = useId()
-  const [url, setUrl] = useState(videos[0].url)
+  const [chosen, setChosen] = useState(videos[0])
   return (
     <>
       <label className="hint" htmlFor={id}>
@@ -15,10 +15,11 @@ export function FoundVideos({ videos, onChoose }: { videos: FoundVideo[]; onChoo
       <div className="song-url">
         <select
           id={id}
-          value={url}
+          value={chosen.url}
           onChange={(event) => {
-            setUrl(event.target.value)
-            onChoose(event.target.value)
+            const video = videos[event.target.selectedIndex]
+            setChosen(video)
+            onChoose(video.url)
           }}
         >
           {videos.map((video) => (
@@ -27,7 +28,7 @@ export function FoundVideos({ videos, onChoose }: { videos: FoundVideo[]; onChoo
             </option>
           ))}
         </select>
-        <a className="btn btn-small" href={url} target="_blank" rel="noopener noreferrer">
+        <a className="btn btn-small" href={chosen.url} target="_blank" rel="noopener noreferrer">
           見る
         </a>
       </div>
