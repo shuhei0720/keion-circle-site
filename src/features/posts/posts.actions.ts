@@ -7,6 +7,7 @@ import { AppError } from '@/lib/errors'
 import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
+import { notifyPostPublished } from './post-notices.service'
 import { deleteMovedOriginals, switchMovedVideosAsAdmin } from './post-video-move.service'
 import { deleteUnusedYouTubeVideo, registerLightVideo } from './post-videos.service'
 import {
@@ -15,7 +16,6 @@ import {
   createPostAsAdmin,
   deletePostAsAdmin,
   discardUnsavedMedia,
-  notifyPostPublished,
   removePostComment,
   setLike,
   syncPostVideoTexts,
@@ -52,7 +52,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
   after(() => syncPostVideoTexts(saved.id).catch((err) => log.error('post.syncVideos', err, { postId: saved.id })))
   if (saved.newlyPublished) {
     // お知らせメールは応答を返したあとに送る。失敗しても報告の保存は成功のままにする
-    after(() => notifyPostPublished(actor.id, saved.id).catch((err) => log.error('post.notify', err, { postId: saved.id })))
+    after(() => notifyPostPublished(actor.id, saved.id, new Date()).catch((err) => log.error('post.notify', err, { postId: saved.id })))
   }
   refreshSite()
   redirect(`/posts/${saved.id}`)

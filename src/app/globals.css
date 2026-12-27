@@ -25,6 +25,7 @@
 @import "./styles/photos.css";
 @import "./styles/photo-viewer.css";
 @import "./styles/videos.css";
+@import "./styles/video-songs.css"; /* 動画に付けた曲と、演奏のページ */
 @import "./styles/schedule.css"; /* 予定の一覧と ○△× */
 @import "./styles/polls.css";
 @import "./styles/songs.css"; /* 曲の投票 */

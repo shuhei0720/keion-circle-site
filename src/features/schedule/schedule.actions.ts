@@ -6,8 +6,9 @@ import { actionError, formText, refreshSite, runButtonAction } from '@/lib/actio
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
+import { renameVideoSongs } from '@/features/posts/post-songs.service'
 import { renewCalendarUrl } from './calendar.service'
-import { ownPartKey } from './event-songs.logic'
+import { ownPartKey, renamedSongs } from './event-songs.logic'
 import { joinEventSong, leaveEventSong } from './event-songs.service'
 import { proxyResultText, type ProxyResult } from './proxy-attendance.logic'
 import { answerAttendanceForMany } from './proxy-attendance.service'
@@ -43,6 +44,7 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
     if (id) {
       const now = new Date()
       const { kind, change } = await updateScheduleAsAdmin(actor, id, raw, formText(formData, 'baseVersion'), now)
+      if (kind === 'event') await renameVideoSongs(actor, id, renamedSongs(raw.songs))
       path = schedulePath(kind, id)
       if (change) after(() => notifyScheduleChanged(actor.id, kind, id, change, now).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
     } else {

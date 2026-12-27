@@ -1,19 +1,17 @@
 // 活動報告に関するユースケース（手順と認可）。
 import { UpdatedSinceOpenedError, NotFoundError, ValidationError } from '@/lib/errors'
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
-import { sendNotice } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { cutText } from '@/lib/text'
-import { keepExistingUserIds, listNotificationRecipients } from '@/features/members/members.service'
+import { keepExistingUserIds } from '@/features/members/members.service'
 import { findExistingSchedules, getSchedule, listScheduleWords, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind, ScheduleWords } from '@/features/schedule/schedule.types'
 import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
 import { thumbnailUrl } from '@/features/youtube/youtube.logic'
 import { findMoves } from '@/features/youtube/youtube-move.service'
 import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
-import { excerpt } from './post-digest'
 import { searchPosts, type PostHit } from './post-search'
 import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
 import {
@@ -262,18 +260,4 @@ export async function removePostComment(actor: Actor, commentId: string): Promis
   assertOwnerOrAdmin(actor, comment.userId)
   await deletePostComment(commentId)
   return comment.postId
-}
-
-/** 公開のお知らせメールを送る。公開した本人には送らない */
-export async function notifyPostPublished(actorId: string, postId: string): Promise<void> {
-  const post = await findPostDetail(postId, null)
-  if (!post || post.status !== 'published') return
-  const recipients = await listNotificationRecipients(actorId)
-  const summary = excerpt(post.content, 150)
-  await sendNotice(recipients, {
-    subject: `【BOLD軽音】活動報告「${post.title}」`,
-    lines: ['活動報告を公開しました。', ...(summary ? [summary] : [])],
-    linkLabel: '活動報告を読む',
-    path: `/posts/${post.id}`,
-  })
 }

@@ -2,7 +2,8 @@
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { PersonRef } from '@/features/members/members.types'
-import type { AddedSong, EventWithSongs, PlayedSong, Song, SongRef } from './schedule.types'
+import { instrumentLabel } from './schedule.logic'
+import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const MAX_PARTS = 30
 
@@ -101,6 +102,50 @@ export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
 
 /** 担当に選べる名前。担当は名前で見分けるので、名前が未設定の人は選べない。同じ名前は1つにする */
 export const playerNames = (members: PersonRef[]): string[] => [...new Set(members.flatMap(({ name }) => (name?.trim() ? [name.trim()] : [])))]
+
+/** 同じ曲名か。書き方の違い（全角と半角、大文字と小文字、空白）は無視する */
+export const isSameSong = (a: string, b: string) => plain(a) === plain(b)
+
+/** was は、編集画面を開いたときの題名。足した行には無い */
+type EditedSong = { title: string; was?: string }
+
+/**
+ * 課題曲の題名を直したときに、動画に付いた曲も一緒に直せるか。ほかの曲と混ざるときは直せない
+ * @param videoTitles このライブの、動画に付いた曲名
+ */
+export function canRenameInVideos(song: EditedSong, songs: EditedSong[], videoTitles: string[]): boolean {
+  const [was, title] = [song.was, song.title.trim()]
+  if (!was || !title || title === was || !videoTitles.includes(was)) return false
+  const others = songs.filter((other) => other !== song)
+  return ![...videoTitles, ...others.map((other) => other.title.trim())].includes(title) && !others.some((other) => other.was === was || other.title.trim() === was)
+}
+
+/** 動画に付いた曲も直すと選んだ曲。raw は編集画面から届いた課題曲（JSON）で、選んだ行にだけ was が付く */
+export function renamedSongs(raw: string): { from: string; to: string }[] {
+  const rows: unknown = JSON.parse(raw)
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  return (Array.isArray(rows) ? rows : []).map((row) => ({ from: text(row?.was), to: text(row?.title) })).filter(({ from, to }) => from && to && from !== to)
+}
+
+/**
+ * その日の活動で演奏していた曲があるライブ。その日からあとでいちばん近いもの。無ければ、いちばん新しいもの
+ * @param events 新しい順のライブ
+ */
+export function eventForDay(events: EventWithSongs[], dayStart: Date): EventWithSongs | null {
+  const withSongs = events.filter(({ songs }) => songs.some((song) => song.title))
+  return withSongs.findLast(({ date }) => date >= dayStart) ?? withSongs[0] ?? null
+}
+
+/** この名前の人が担当に入っている曲を、ライブごとにまとめる。1曲で2つ担当していれば、楽器を並べる */
+export function ownSongs(events: EventWithSongs[], player: string): OwnSongs[] {
+  return events.flatMap(({ songs, ...event }) => {
+    const own = songs.flatMap(({ title, parts }) => {
+      const instruments = parts.filter((part) => part.player.trim() === player.trim()).map((part) => instrumentLabel(part.instrument))
+      return title && instruments.length > 0 ? [{ title, instruments }] : []
+    })
+    return own.length > 0 ? [{ event, songs: own }] : []
+  })
+}
 
 /** 曲名・担当した人・ライブの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
 export function filterPlayedSongs(songs: PlayedSong[], query: string): PlayedSong[] {

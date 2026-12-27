@@ -25,6 +25,9 @@ export type PlayedSong = {
   times: { event: Omit<EventWithSongs, 'songs'>; parts: SongPart[] }[]
 }
 
+/** ある人が担当した曲（ライブごと） */
+export type OwnSongs = { event: Omit<EventWithSongs, 'songs'>; songs: { title: string; instruments: string[] }[] }
+
 export type AttendanceCounts = Record<AttendanceStatus, number>
 
 /** 一覧に出す1件 */

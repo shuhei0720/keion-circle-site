@@ -7,6 +7,7 @@ import { generalTools } from './general.tools'
 import { pollTools } from './poll.tools'
 import { pollWriteTools } from './poll-write.tools'
 import { postTools } from './post.tools'
+import { postSongTools } from './post-song.tools'
 import { postWriteTools } from './post-write.tools'
 import { scheduleTools } from './schedule.tools'
 import { scheduleTaskTools } from './schedule-task.tools'
@@ -30,6 +31,7 @@ const ALL: AssistantTool[] = [
   ...eventSongTools,
   ...postTools,
   ...postWriteTools,
+  ...postSongTools,
   ...feeTools,
   ...siteTools,
 ]

@@ -73,6 +73,9 @@ export default async function SongsPage() {
       )}
 
       <h2 className="section-title">演奏した曲</h2>
+      <p>
+        <Link href={`/users/${user.id}/songs`}>自分の演奏 »</Link>
+      </p>
       {played.length === 0 ? <p>なし</p> : <PlayedSongs songs={played} />}
     </>
   )

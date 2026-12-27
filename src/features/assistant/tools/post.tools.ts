@@ -1,9 +1,12 @@
 // 活動報告を調べる・コメントを書く・いいねを押す道具。作る・変えるのは post-write.tools.ts。
 import { ValidationError } from '@/lib/errors'
+import { isAdminRole } from '@/lib/roles'
 import { formatInstant } from '@/lib/wallclock'
+import { formatDuration } from '@/features/media/media.logic'
 import { displayName } from '@/features/members/members.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { excerpt } from '@/features/posts/post-digest'
+import { getSongChoices, listPostSongs, listPostVideos } from '@/features/posts/post-songs.service'
 import { addPostComment, getPost, listDrafts, listPosts, searchPublishedPosts, setLike } from '@/features/posts/posts.service'
 import type { PostSummary } from '@/features/posts/posts.types'
 import { ID_SCHEMA, commentText, optionalText, readTool, requiredText, type AssistantTool } from './tool'
@@ -49,12 +52,14 @@ export const postTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_post',
-    description: '活動報告1件の全文・参加者・コメントを調べる。date は報告を書いた日で、活動した日ではない。',
+    description: '活動報告1件の全文・参加者・動画と付いている曲・コメントを調べる。song_choices は、動画に付けられる曲（管理者だけ）。date は報告を書いた日で、活動した日ではない。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '活動報告を確認中',
     read: async ({ actor }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))
+      const [videos, songs] = await Promise.all([listPostVideos(post), listPostSongs(post)])
+      const choices = isAdminRole(actor.role) && videos.length > 0 ? await getSongChoices(actor, post) : null
       return {
         ...describePost(post),
         version: post.version,
@@ -62,6 +67,8 @@ export const postTools: AssistantTool[] = [
         author: displayName(post.author),
         content: post.content,
         youtube_urls: post.youtubeUrls,
+        videos_list: videos.map(({ url, label }) => ({ label, songs: songs.filter((song) => song.videoUrl === url).map(({ title, start }) => ({ title, start: formatDuration(start) })) })),
+        ...(choices && { song_choices: choices.titles }),
         participants: post.participants.map(displayName),
         liked_by_me: post.likedByViewer,
         comments_list: post.comments.slice(-20).map((c) => ({ name: displayName(c.user), content: c.content })),

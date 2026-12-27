@@ -216,10 +216,17 @@ export async function findPostsWithAnyVideos(): Promise<{ id: string; updatedAt:
   })
 }
 
-/** 報告に付いている動画を書き換える。読み込んだあとにほかの人が更新していたら、何も変えずに false を返す */
-export async function setPostVideos(post: { id: string; updatedAt: Date }, videos: { videoUrls: string[]; youtubeUrls: string[] }): Promise<boolean> {
-  const { count } = await prisma.post.updateMany({ where: { id: post.id, updatedAt: post.updatedAt }, data: videos })
-  return count > 0
+/**
+ * 報告に付いている動画を入れ替える。読み込んだあとにほかの人が更新していたら、何も変えずに false を返す
+ * @param renamed 入れ替える動画の、前の URL → 新しい URL。付いている曲も、新しい URL に付け替える
+ */
+export async function replacePostVideos(post: { id: string; updatedAt: Date }, videos: { videoUrls: string[]; youtubeUrls: string[] }, renamed: Map<string, string>): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.post.updateMany({ where: { id: post.id, updatedAt: post.updatedAt }, data: videos })
+    if (count === 0) return false
+    for (const [videoUrl, next] of renamed) await tx.postSong.updateMany({ where: { postId: post.id, videoUrl }, data: { videoUrl: next } })
+    return true
+  })
 }
 
 /** YouTube の動画が付いた活動報告（下書きを含む）を、新しい順に返す */

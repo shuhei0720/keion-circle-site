@@ -33,11 +33,13 @@ type Props = {
   places: PastPlace[]
   /** 担当に選べるメンバーの名前 */
   members: string[]
+  /** このライブの、動画に付いた曲名。編集のときだけ */
+  videoTitles?: string[]
   cancelHref: string
 }
 
 /** 予定（活動・ライブ）の登録・編集フォーム */
-export function ScheduleForm({ defaults, places, members, cancelHref }: Props) {
+export function ScheduleForm({ defaults, places, members, videoTitles = [], cancelHref }: Props) {
   const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
   return (
@@ -93,7 +95,7 @@ export function ScheduleForm({ defaults, places, members, cancelHref }: Props) {
             <tr>
               <th scope="row">課題曲</th>
               <td>
-                <SongsEditor name="songs" defaultSongs={defaults.songs} members={members} />
+                <SongsEditor name="songs" defaultSongs={defaults.songs} members={members} videoTitles={videoTitles} />
               </td>
             </tr>
           )}

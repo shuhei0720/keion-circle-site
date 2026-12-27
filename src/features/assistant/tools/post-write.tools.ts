@@ -4,8 +4,9 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
+import { notifyPostPublished } from '@/features/posts/post-notices.service'
 import { extractYouTubeId, parsePostInput } from '@/features/posts/posts.logic'
-import { createPostAsAdmin, getPost, getReportDraft, notifyPostPublished, syncPostVideoTexts, updatePostAsAdmin } from '@/features/posts/posts.service'
+import { createPostAsAdmin, getPost, getReportDraft, syncPostVideoTexts, updatePostAsAdmin } from '@/features/posts/posts.service'
 import type { PostDetail, PostInput } from '@/features/posts/posts.types'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { pickFiles } from '../assistant.files'
@@ -125,7 +126,7 @@ export const postWriteTools: AssistantTool[] = [
         run: async () => {
           const { id, newlyPublished } = await createPostAsAdmin(actor, raw)
           ctx.defer('post.syncVideos', () => syncPostVideoTexts(id))
-          if (newlyPublished) ctx.defer('post.notify', () => notifyPostPublished(actor.id, id))
+          if (newlyPublished) ctx.defer('post.notify', () => notifyPostPublished(actor.id, id, ctx.now))
           return {
             result: { ok: true, id, path: postPath(id), edit_path: editPath(id) },
             done: newlyPublished ? { label: `活動報告「${post.title}」を公開しました`, href: postPath(id) } : { label: `下書き「${post.title}」を作りました`, href: editPath(id) },
@@ -185,7 +186,7 @@ export const postWriteTools: AssistantTool[] = [
         run: async () => {
           const saved = await updatePostAsAdmin(actor, current.id, raw, now, current.version)
           defer('post.syncVideos', () => syncPostVideoTexts(saved.id))
-          if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id))
+          if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id, now))
           return { result: { ok: true, path: postPath(saved.id) }, done: { label: `活動報告「${next.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
         },
       }
