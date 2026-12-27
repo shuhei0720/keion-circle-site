@@ -1,11 +1,15 @@
 import { ActionForm } from '@/components/ActionForm'
 import { SubmitButton } from '@/components/SubmitButton'
 import { formatInstant } from '@/lib/wallclock'
+import type { LongUploads } from '@/lib/youtube-api'
+import { longVideoProblem } from '../youtube.logic'
 import { connectYouTubeAction, disconnectYouTubeAction } from '../youtube.actions'
 import type { ConnectionInfo } from '../youtube.types'
 
 type Props = {
   connection: ConnectionInfo | null
+  /** 15分を超える動画を上げられるか */
+  longUploads: LongUploads
   /** つなぐ・切るができる人か（サイト管理者） */
   canConnect: boolean
   /** 確認用のサイトか。本番の接続を変えないよう、つなぐ・切るボタンを出さない */
@@ -34,7 +38,7 @@ function DisconnectForm() {
 }
 
 /** 動画を上げる先のチャンネルと、つなぐ・切るボタン */
-export function YouTubeConnection({ connection, canConnect, preview, redirectUri }: Props) {
+export function YouTubeConnection({ connection, longUploads, canConnect, preview, redirectUri }: Props) {
   if (preview) return <p className="note">確認用のサイトでは、つなぐ・切る操作はできません。</p>
   if (connection && !connection.expired) {
     return (
@@ -43,6 +47,20 @@ export function YouTubeConnection({ connection, canConnect, preview, redirectUri
           接続中のチャンネル: <strong>{connection.channelTitle}</strong>（{formatInstant(connection.connectedAt, 'date')}から）
         </p>
         <p className="meta">活動報告で選んだ動画は、ここに限定公開で上がります。題名の変更と削除も、報告に合わせて自動で行います。曲名から動画を探すときにも使います。</p>
+        {longUploads !== 'allowed' && (
+          <p className="note-error">
+            {longVideoProblem(longUploads)}
+            {longUploads === 'eligible' && (
+              <>
+                このチャンネルのアカウントで{' '}
+                <a href="https://www.youtube.com/verify" target="_blank" rel="noopener noreferrer">
+                  YouTube の確認の画面
+                </a>
+                を開いてください。
+              </>
+            )}
+          </p>
+        )}
         {canConnect && <DisconnectForm />}
       </>
     )

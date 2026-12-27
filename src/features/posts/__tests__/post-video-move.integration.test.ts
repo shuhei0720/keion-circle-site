@@ -91,7 +91,7 @@ beforeEach(async () => {
   jest.clearAllMocks()
   jest.mocked(exchangeCode).mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh-value', scopes: ['https://www.googleapis.com/auth/youtube.force-ssl'] })
   jest.mocked(refreshAccessToken).mockResolvedValue('access')
-  jest.mocked(getOwnChannel).mockResolvedValue({ id: CHANNEL, title: '結合テストのチャンネル', uploadsPlaylistId: null })
+  jest.mocked(getOwnChannel).mockResolvedValue({ id: CHANNEL, title: '結合テストのチャンネル', uploadsPlaylistId: null, longUploads: 'allowed' })
   jest.mocked(startUpload).mockResolvedValue(UPLOAD_URL)
   jest.mocked(findVideoObjectSize).mockResolvedValue(SIZE)
   jest.mocked(readVideoRange).mockImplementation(async (_key, start, end) => new Uint8Array(end - start))

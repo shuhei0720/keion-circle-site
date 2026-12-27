@@ -1,4 +1,5 @@
 // YouTube に置いた動画の型。
+import type { LongUploads } from '@/lib/youtube-api'
 
 /** 動画を上げる先のチャンネル */
 export type ConnectionInfo = {
@@ -37,6 +38,8 @@ export type MoveStep = { state: 'sending'; uploadUrl: string; sent: number; size
 
 export type VideoOverview = {
   connection: ConnectionInfo | null
+  /** 15分を超える動画を上げられるか。YouTube に聞けなかったときは allowed */
+  longUploads: LongUploads
   videos: ManagedVideo[]
   /** YouTube に聞けなかった理由。聞けたら null */
   problem: string | null

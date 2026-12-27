@@ -3,6 +3,7 @@
 // 元の動画を変換せずに、1回の通信でまとめて送る。途中で切れたら、YouTube に「どこまで届いたか」を
 // 聞いて（サイトのサーバー経由）、続きから送る。
 import { UploadError, isTemporary, withRetry } from '@/features/media/upload/upload-api'
+import { readVideoSeconds } from '@/features/media/upload/video-length'
 import type { VideoUploadProgress } from '@/features/media/upload/video-upload'
 import { fileProblem } from '../youtube.logic'
 
@@ -145,7 +146,7 @@ export async function uploadToYouTube(file: File, { signal, onProgress }: { sign
   const url = await runUpload(
     file.size,
     {
-      start: (s) => callUploads({ action: 'start', name: file.name, size: file.size, type: file.type }, s),
+      start: async (s) => callUploads({ action: 'start', name: file.name, size: file.size, type: file.type, seconds: await readVideoSeconds(file) }, s),
       send: (uploadUrl, from, s, onSent) => sendRest(file, uploadUrl, from, s, onSent),
       check: (uploadUrl, s) => callUploads({ action: 'check', uploadUrl, size: file.size }, s),
       // 上げた直後は、YouTube の一覧に出るまで時間がかかることがある。2分ほど待つ

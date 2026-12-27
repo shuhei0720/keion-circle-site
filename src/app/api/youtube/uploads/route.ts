@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
     switch (body?.action) {
       case 'start':
         // 開いているサイトの住所を YouTube に伝える。違っていると、ブラウザから送れない
-        return NextResponse.json(await startYouTubeUpload(user, { name: body.name, size: body.size, type: body.type }, request.headers.get('origin') ?? request.nextUrl.origin))
+        return NextResponse.json(await startYouTubeUpload(user, { name: body.name, size: body.size, type: body.type, seconds: body.seconds }, request.headers.get('origin') ?? request.nextUrl.origin))
       case 'check':
         return NextResponse.json(await checkYouTubeUpload(user, body.uploadUrl, body.size))
       case 'register':

@@ -49,7 +49,7 @@ export default async function PostVideosPage({ searchParams }: Props) {
 
       <h2 className="section-title">YouTube</h2>
       <div className="connection">
-        <YouTubeConnection connection={youtube.connection} canConnect={isSiteAdminRole(user.role)} preview={isPreviewSite()} redirectUri={youtubeRedirectUri()} />
+        <YouTubeConnection connection={youtube.connection} longUploads={youtube.longUploads} canConnect={isSiteAdminRole(user.role)} preview={isPreviewSite()} redirectUri={youtubeRedirectUri()} />
       </div>
       {youtube.problem && !youtube.connection?.expired && <p className="note-error">{youtube.problem}</p>}
       {troubles > 0 && <p className="note-error">再生できない動画が{troubles}本あります。</p>}

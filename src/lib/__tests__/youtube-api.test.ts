@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { deleteVideo, getUploadState, revokeToken, sendChunk, startUpload, uploadEndpoints } from '../youtube-api'
+import { deleteVideo, getOwnChannel, getUploadState, revokeToken, sendChunk, startUpload, uploadEndpoints } from '../youtube-api'
 
 const fetchMock = jest.fn<Promise<Response>, [string | URL, RequestInit?]>()
 const reply = (status: number, body: unknown = null, headers: Record<string, string> = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers })
@@ -28,6 +28,18 @@ describe('YouTube への通信', () => {
       if (before === undefined) delete process.env.YOUTUBE_DEV_ENDPOINT
       else process.env.YOUTUBE_DEV_ENDPOINT = before
     }
+  })
+
+  it.each([
+    ['allowed', 'allowed'],
+    ['eligible', 'eligible'],
+    ['disallowed', 'disallowed'],
+    ['longUploadsUnspecified', 'allowed'],
+    [undefined, 'allowed'],
+  ])('長い動画を上げられるか: YouTube が %s なら %s とみなす', async (longUploadsStatus, expected) => {
+    fetchMock.mockResolvedValueOnce(reply(200, { items: [{ id: 'UC1', ...(longUploadsStatus ? { status: { longUploadsStatus } } : {}) }] }))
+    await expect(getOwnChannel('t')).resolves.toMatchObject({ id: 'UC1', longUploads: expected })
+    expect(String(fetchMock.mock.calls[0][0])).toContain('status')
   })
 
   it('もう無い動画を消すのは成功にし、権限が無いときは失敗にする', async () => {

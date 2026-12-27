@@ -1,5 +1,5 @@
 // YouTube に置く動画の判定・変換（純粋関数）。
-import type { VideoText } from '@/lib/youtube-api'
+import type { LongUploads, VideoText } from '@/lib/youtube-api'
 import type { ManagedVideo, MoveStage, VideoCondition } from './youtube.types'
 
 /** このサイトから上げた動画に付ける目印（YouTube のタグ） */
@@ -48,6 +48,15 @@ export function fileProblem(size: unknown): string | null {
   return null
 }
 
+/** チャンネルによっては上げられない長さ（15分を超える）か。長さが分からなければ false */
+export const isLongVideo = (seconds: unknown): boolean => typeof seconds === 'number' && seconds > 15 * 60
+
+/** 15分を超える動画を上げられない理由。上げられるなら null */
+export function longVideoProblem(longUploads: LongUploads): string | null {
+  if (longUploads === 'allowed') return null
+  return longUploads === 'eligible' ? '15分を超える動画は、チャンネルの電話番号の確認が済むまで上げられません。' : 'このチャンネルは YouTube の制限で、15分を超える動画を上げられません。15分以内に分けてください。'
+}
+
 /** 送るときに伝える種類。分からないものは、中身で判断してもらう */
 export function uploadType(type: unknown): string {
   return typeof type === 'string' && /^video\/[\w.+-]{1,60}$/.test(type) ? type : 'application/octet-stream'
@@ -83,7 +92,7 @@ export function formatDuration(seconds: number): string {
 }
 
 const REJECTED: Record<string, string> = {
-  length: '15分を超える動画です。チャンネルの電話番号の確認が必要です。',
+  length: '15分を超える動画です。チャンネルの電話番号を確認して上げ直すか、15分以内に分けてください。',
   duplicate: '同じ動画がチャンネルにあります。',
   copyright: '音楽などの権利で止められています。',
   claim: '音楽などの権利で止められています。',

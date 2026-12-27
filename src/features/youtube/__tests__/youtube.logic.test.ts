@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isSettling, isUploadUrl, isVideoId, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isLongVideo, isSettling, isUploadUrl, isVideoId, longVideoProblem, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -31,6 +31,17 @@ describe('送るファイル', () => {
 
   it.each([undefined, '100', -1, 1.5, NaN])('大きさとして正しくない %p は断る', (size) => {
     expect(fileProblem(size)).toBe('動画の情報が正しくありません')
+  })
+
+  it('15分を超えたら長い動画。長さが分からなければ、そうみなさない', () => {
+    expect([900, 900.1, 3600].map(isLongVideo)).toEqual([false, true, true])
+    expect([null, undefined, '3600', NaN].map(isLongVideo)).toEqual([false, false, false, false])
+  })
+
+  it('長い動画を上げられない理由は、確認すれば上げられるかどうかで変わる', () => {
+    expect(longVideoProblem('allowed')).toBeNull()
+    expect(longVideoProblem('eligible')).toContain('電話番号')
+    expect(longVideoProblem('disallowed')).not.toContain('電話番号')
   })
 
   it('動画の種類だけをそのまま伝える', () => {
