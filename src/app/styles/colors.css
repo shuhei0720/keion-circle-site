@@ -69,6 +69,8 @@
   --soon-bg: #5b34b3;
   --soon-ink: #ffffff;
   --media-rule: #2a1a5e;
+  --qr-paper: #ffffff;
+  --qr-ink: #000000;
 }
 
 /* 紫の配色（元のサイトに近い、濃い紺〜紫の背景と白い文字） */
@@ -136,4 +138,6 @@
   --soon-bg: #ffffff;
   --soon-ink: #24194f;
   --media-rule: rgba(255, 255, 255, 0.28);
+  --qr-paper: #ffffff;
+  --qr-ink: #000000;
 }

@@ -6,12 +6,12 @@ import { listPushEndpoints, parsePushDevice, removePushDevice, savePushDevice, t
 import { pushPublicKey } from '@/lib/push-message'
 import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
+import type { PushSetup } from './members.types'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const TRIES_PER_DAY = 20
 
-/** マイページの設定に要るもの。endpoints は、本人が通知を入れている端末 */
-export async function getPushSettings(actor: Actor): Promise<{ publicKey: string; endpoints: string[] }> {
+export async function getPushSettings(actor: Actor): Promise<PushSetup> {
   return { publicKey: pushPublicKey(), endpoints: await listPushEndpoints(actor.id) }
 }
 

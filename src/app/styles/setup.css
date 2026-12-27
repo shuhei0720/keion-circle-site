@@ -1,0 +1,57 @@
+/* はじめの設定と、新しいメンバーの招待 */
+
+@layer components {
+  /* ホームの上の「通知: 未設定」。幅が足りなければ、ボタンを下の行に送る */
+  .setup-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+  }
+
+  .setup-note strong {
+    flex: 1 1 auto;
+  }
+
+  .device-setup {
+    margin-bottom: 16px;
+  }
+
+  .share-icon {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    margin: 0 3px;
+    vertical-align: -0.2em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .step-list .hint {
+    display: block;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  .invite {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+  }
+
+  /* どちらの配色でも、カメラで読めるように白地に黒で出す */
+  .qr-code {
+    flex: none;
+    width: 176px;
+    height: 176px;
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    background: var(--qr-paper);
+    fill: var(--qr-ink);
+  }
+}

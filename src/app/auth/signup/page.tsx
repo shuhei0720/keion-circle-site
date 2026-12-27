@@ -7,22 +7,24 @@ import { siteBaseUrl } from '@/lib/notifications'
 import { getCurrentUser } from '@/lib/session'
 import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn'
 import { SignUpForm } from '@/features/auth/components/SignUpForm'
+import { signUpUrl } from '@/features/members/members.logic'
 
 export const metadata: Metadata = { title: '新規登録' }
 
 export default async function SignUpPage() {
   if (await getCurrentUser()) redirect('/')
+  const inApp = inAppBrowserName((await headers()).get('user-agent'))
   return (
     <>
       <h1 className="page-title">新規登録</h1>
-      <SignUpForm>
+      <SignUpForm mailFirst={inApp !== null}>
         <GoogleSignIn
-          title="Google アカウントで登録"
           label="Google で登録"
-          hint="パスワードは不要です。"
-          callbackUrl="/"
-          inApp={inAppBrowserName((await headers()).get('user-agent'))}
-          externalHref={externalBrowserUrl(`${siteBaseUrl()}/auth/signup`)}
+          hint="パスワードは不要です。名前は Google のものが入ります（あとで変えられます）。"
+          className="btn btn-primary"
+          callbackUrl="/start"
+          inApp={inApp}
+          externalHref={externalBrowserUrl(signUpUrl(siteBaseUrl()))}
         />
       </SignUpForm>
       <p style={{ marginTop: 20 }}>

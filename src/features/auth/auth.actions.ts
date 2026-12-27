@@ -77,7 +77,7 @@ export async function completeSignUpAction(_prev: FormState, formData: FormData)
     return actionError('auth.completeSignUp', err)
   }
   try {
-    await signIn('credentials', { email, password: input.password, redirectTo: '/' })
+    await signIn('credentials', { email, password: input.password, redirectTo: '/start' })
   } catch (err) {
     // 登録は終わっている。続けてのログインだけができなかったときは、ログイン画面へ送る
     if (err instanceof AuthError) redirect('/auth/signin?registered=1')

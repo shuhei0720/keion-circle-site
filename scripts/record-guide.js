@@ -196,6 +196,8 @@ async function main() {
       const data = await resetData(prisma, pictures.urls)
       await scene.prepare?.(prisma, data)
       const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: SCALE, isMobile: true, hasTouch: true, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', baseURL: SITE })
+      // ホームの上の「通知: 未設定」は、設定が済んだ人には出ない
+      await context.addCookies([{ name: 'setup-later', value: '1', url: SITE }])
       const page = await context.newPage()
       page.setDefaultTimeout(8000)
       await page.addInitScript((css) => {

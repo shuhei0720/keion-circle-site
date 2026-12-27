@@ -5,7 +5,6 @@ import { AvatarPicker } from '@/features/members/components/AvatarPicker'
 import { ProfileForm } from '@/features/members/components/ProfileForm'
 import { PushSettings } from '@/features/members/components/PushSettings'
 import { getOwnProfile } from '@/features/members/members.service'
-import { addPushDeviceAction, stopPushDeviceAction } from '@/features/members/push.actions'
 import { getPushSettings } from '@/features/members/push.service'
 import { getCalendarUrl } from '@/features/schedule/calendar.service'
 import { CalendarSubscribe } from '@/features/schedule/components/CalendarSubscribe'
@@ -32,7 +31,7 @@ export default async function ProfilePage() {
       <h2 className="section-title">プロフィール</h2>
       <ProfileForm profile={profile} />
 
-      <PushSettings {...push} addAction={addPushDeviceAction} stopAction={stopPushDeviceAction} />
+      <PushSettings {...push} />
 
       <CalendarSubscribe url={calendarUrl} renewAction={renewCalendarUrlAction} />
 
