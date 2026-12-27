@@ -1,9 +1,9 @@
 // 活動報告のデータベース読み書き。
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { PERSON_SELECT } from '@/features/members/members.types'
+import { PERSON_SELECT, type PersonRef } from '@/features/members/members.types'
 import { youtubeIds } from './posts.logic'
-import type { DraftSummary, MonthCount, PostDetail, PostInput, PostNeighbors, PostStatus, PostSummary } from './posts.types'
+import type { DraftSummary, MonthCount, PostDetail, PostInput, PostNeighbors, PostSource, PostStatus, PostSummary } from './posts.types'
 
 const SUMMARY_SELECT = {
   id: true,
@@ -36,6 +36,11 @@ function toSummary(row: SummaryRow): PostSummary {
   }
 }
 
+function sourceOf(row: { activityScheduleId: string | null; eventId: string | null }): PostSource | null {
+  if (row.activityScheduleId) return { kind: 'activity', id: row.activityScheduleId }
+  return row.eventId ? { kind: 'event', id: row.eventId } : null
+}
+
 /** 公開済みの活動報告を新しい順に返す */
 export async function findPublishedPosts(options: { range?: { from: Date; before: Date } | null; skip?: number; take: number }): Promise<{ items: PostSummary[]; total: number }> {
   const where: Prisma.PostWhereInput = {
@@ -47,6 +52,16 @@ export async function findPublishedPosts(options: { range?: { from: Date; before
     prisma.post.count({ where }),
   ])
   return { items: rows.map(toSummary), total }
+}
+
+/** 公開済みの活動報告を、探すために全部返す（新しい順） */
+export async function findPostsToSearch(): Promise<{ id: string; title: string; content: string; createdAt: Date; people: PersonRef[]; source: PostSource | null }[]> {
+  const rows = await prisma.post.findMany({
+    where: { status: 'published' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { id: true, title: true, content: true, createdAt: true, eventId: true, activityScheduleId: true, participants: { where: { status: 'participating' }, select: { user: { select: PERSON_SELECT } } } },
+  })
+  return rows.map(({ participants, content, eventId, activityScheduleId, ...row }) => ({ ...row, content: content ?? '', people: participants.map((p) => p.user), source: sourceOf({ eventId, activityScheduleId }) }))
 }
 
 /** postIds のうち、この人がいいねした報告 */
@@ -113,7 +128,7 @@ export async function findPostDetail(id: string, viewerId: string | null): Promi
     participants: row.participants.map((p) => p.user),
     likedByViewer: Array.isArray(row.likes) && row.likes.length > 0,
     comments: row.comments,
-    source: row.activityScheduleId ? { kind: 'activity', id: row.activityScheduleId } : row.eventId ? { kind: 'event', id: row.eventId } : null,
+    source: sourceOf(row),
   }
 }
 

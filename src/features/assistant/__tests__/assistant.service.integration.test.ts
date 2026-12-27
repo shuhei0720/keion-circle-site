@@ -245,6 +245,14 @@ describe('権限', () => {
     const { seen } = await openChat(member).say('これ読んで', [{ tools: [{ name: 'get_post', input: { id: post.id } }] }, { text: '見つかりませんでした' }])
     expect(lastResults(seen)).toEqual([{ content: '活動報告が見つかりませんでした', isError: true }])
   })
+
+  it('活動報告を、ことばで探せる。もとの予定の課題曲でも見つかり、一致した所を返す', async () => {
+    const admin = await createTestUser('admin')
+    const event = await prisma.event.create({ data: { title: 'AI検索のライブ', content: '', userId: admin.id, songs: JSON.stringify([{ title: 'AI検索のロビンソン', sheetUrl: '', youtubeUrl: '', parts: [] }]) }, select: { id: true } })
+    const post = await prisma.post.create({ data: { title: 'AI検索の報告', content: '', youtubeUrls: [], videoUrls: [], images: [], status: 'published', userId: admin.id, eventId: event.id }, select: { id: true } })
+    const { seen } = await openChat(await createTestUser('member')).say('あの曲をやった日は？', [{ tools: [{ name: 'list_posts', input: { query: 'ai検索のろびんそん' } }] }, { text: 'この日です' }])
+    expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({ total: 1, posts: [{ id: post.id, path: `/posts/${post.id}`, title: 'AI検索の報告', matched: ['課題曲: AI検索のロビンソン'] }] })
+  })
 })
 
 describe('確認の枠', () => {

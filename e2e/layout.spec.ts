@@ -58,7 +58,7 @@ test.describe('スマホの幅での表示', () => {
       return [`/fees/${fee.id}`, `/fees/${fee.id}/edit`, `/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
     })
     await loginAsSiteAdmin(page)
-    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/fees', '/posts']) {
+    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/fees', '/posts', `/posts?q=${encodeURIComponent(long.slice(0, 20))}`]) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)

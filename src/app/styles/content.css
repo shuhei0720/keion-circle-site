@@ -169,6 +169,30 @@
     margin-bottom: 10px;
   }
 
+  /* ---------- 検索 ---------- */
+  .search-form {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .search-form input {
+    flex: 1;
+    min-width: 0;
+    max-width: 26em;
+  }
+
+  .search-form .btn {
+    white-space: nowrap;
+  }
+
+  .line-list mark {
+    border-radius: 3px;
+    background: var(--today-bg);
+    color: inherit;
+    font-weight: bold;
+  }
+
   .dot-list > li {
     padding-left: 1em;
     text-indent: -1em;

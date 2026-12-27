@@ -179,6 +179,17 @@ export async function findExistingScheduleIds(kind: ScheduleKind, ids: string[])
   return rows.map((row) => row.id)
 }
 
+/** 予定の題名・場所と、課題曲の曲名（活動報告を探すときに使う） */
+export async function findScheduleWords(kind: ScheduleKind, ids: string[]): Promise<{ id: string; title: string; location: string | null; songs: string[] }[]> {
+  if (ids.length === 0) return []
+  if (kind === 'activity') {
+    const rows = await prisma.activitySchedule.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, location: true } })
+    return rows.map((row) => ({ ...row, songs: [] }))
+  }
+  const rows = await prisma.event.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, locationName: true, songs: true } })
+  return rows.map(({ locationName, songs, ...row }) => ({ ...row, location: locationName, songs: parseSongs(songs).map((song) => song.title) }))
+}
+
 type ScheduleBeforeEdit = { title: string; date: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date }
 
 /** 編集・削除の前の内容（地図の URL を作り直すか、メンバーに知らせる変更かの判断に使う）。予定が無ければ null */
