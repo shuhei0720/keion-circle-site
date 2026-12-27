@@ -47,7 +47,7 @@ async function remind(now: Date, ...users: { email: string }[]): Promise<Mail[]>
 const create = async (kind: 'activity' | 'event', title: string, date = '2037-06-06T19:00') =>
   (await createScheduleAsAdmin(admin, { kind, title, date, location: 'スタジオ難波', locationUrl: '', content: '', songs: '[]' })).id
 
-it('2日前に、未回答の人だけへ1通ずつ送る。活動とイベントの両方で、同じ日に何度呼ばれても、次の日も増えない', async () => {
+it('2日前に、未回答の人だけへ1通ずつ送る。活動とライブの両方で、同じ日に何度呼ばれても、次の日も増えない', async () => {
   const [waiting, maybe, declined] = [await receiver(), await receiver(), await receiver()]
   const muted = await createTestUser('member', { emailNotifications: false })
   const unverified = await createTestUser('member', { emailNotifications: true, verified: false })

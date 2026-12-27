@@ -82,7 +82,7 @@ export async function restoreBackup(prisma, text, { apply, withUsers = false, on
           if (optional.length > 0) {
             const lost = optional.map((reference) => `(r.${quote(reference.column)} IS NOT NULL AND NOT ${hasParent(reference)})`).join(' OR ')
             const [{ emptied }] = await tx.$queryRawUnsafe(`SELECT count(*)::int AS emptied FROM ${rows} WHERE (${complete}) AND (${lost}) AND NOT EXISTS (SELECT 1 FROM ${target} t WHERE t.id = r.id)`, text)
-            if (emptied > 0) notes.push(`${emptied}行は、作った人や元のイベントがもう無いので、その欄を空にして戻す（あとからでは直せない。一緒に戻すなら、同じ1回で指定する）`)
+            if (emptied > 0) notes.push(`${emptied}行は、作った人や元のライブがもう無いので、その欄を空にして戻す（あとからでは直せない。一緒に戻すなら、同じ1回で指定する）`)
           }
           if (orphans > 0) notes.push(`${orphans}行は、参照先（メンバーや元の予定など）がもう無いので戻さない`)
           const restored = await tx.$executeRawUnsafe(`INSERT INTO ${target} (${shared.map(quote).join(', ')}) SELECT ${values.join(', ')} FROM ${rows} WHERE ${complete} ON CONFLICT DO NOTHING`, text)

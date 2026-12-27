@@ -1,4 +1,4 @@
-// 予定（活動スケジュール・イベント）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
+// 予定（活動スケジュール・ライブ）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
@@ -66,7 +66,7 @@ function toSummary(kind: ScheduleKind, row: Row, viewerId: string | null, report
   }
 }
 
-/** 期間内の予定を、活動とイベントを混ぜて返す（並び順は呼び出し側で決める） */
+/** 期間内の予定を、活動とライブを混ぜて返す（並び順は呼び出し側で決める） */
 export async function findSchedules(viewerId: string | null, range: DateRange = {}, limit = 300): Promise<ScheduleSummary[]> {
   const where = range.from || range.before ? { date: { gte: range.from, lt: range.before } } : {}
   const [activities, events] = await Promise.all([

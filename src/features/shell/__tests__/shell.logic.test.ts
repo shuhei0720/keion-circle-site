@@ -53,7 +53,7 @@ describe('isCurrentSection', () => {
     expect(isCurrentSection('/postscript', '/posts')).toBe(false)
   })
 
-  it('予定の個別ページ（活動・イベント）は「予定」を現在地にする', () => {
+  it('予定の個別ページ（活動・ライブ）は「予定」を現在地にする', () => {
     expect(isCurrentSection('/activity-schedules/a1', '/schedule')).toBe(true)
     expect(isCurrentSection('/events/e1/edit', '/schedule')).toBe(true)
     expect(isCurrentSection('/schedule', '/schedule')).toBe(true)

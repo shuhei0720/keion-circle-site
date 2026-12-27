@@ -1,4 +1,4 @@
-// 予定（活動・イベント）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
+// 予定（活動・ライブ）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
 import { ValidationError } from '@/lib/errors'
 import { oneLine } from '@/lib/text'
 import { isPastDay, toWallClockInput } from '@/lib/wallclock'
@@ -66,7 +66,7 @@ function toSongs(value: unknown, current: Song[] = []): unknown {
 
 const SONGS_SCHEMA = {
   type: 'array',
-  description: 'イベントの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる（並べなかった曲は外れる）。残す曲の sheet_url・youtube_url・parts は、省けば今のまま残る。題名を直す曲は、別の曲として扱うので、省かずに書く',
+  description: 'ライブの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる（並べなかった曲は外れる）。残す曲の sheet_url・youtube_url・parts は、省けば今のまま残る。題名を直す曲は、別の曲として扱うので、省かずに書く',
   items: {
     type: 'object',
     properties: {
@@ -145,7 +145,7 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
 export const scheduleWriteTools: AssistantTool[] = [
   {
     name: 'create_schedule',
-    description: '予定（活動・イベント）を登録する。登録するとメンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
+    description: '予定（活動・ライブ）を登録する。登録するとメンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
     properties: {
       kind: KIND_SCHEMA,
       title: { type: 'string', description: '100文字まで' },

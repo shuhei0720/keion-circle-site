@@ -145,6 +145,6 @@ export const KEEPS_PARTS = '前に入った担当は残り、道具では外せ�
 export const MAIL_WARNING = 'メンバー全員にお知らせメールが届きます'
 
 // ---------- 入力の形でよく使うもの ----------
-export const KIND_SCHEMA = { type: 'string', enum: ['activity', 'event'], description: 'activity = 活動（練習など）、event = イベント（ライブ・合宿など）' }
+export const KIND_SCHEMA = { type: 'string', enum: ['activity', 'event'], description: 'activity = 活動（練習・合宿など）、event = ライブ（「イベント」と言われたときも、これ）' }
 export const ID_SCHEMA = { type: 'string', description: '対象の id。調べる道具の結果にある値を使う' }
 export const DATETIME_SCHEMA = { type: 'string', description: '日本時間の日時。例: 2027-01-11T19:00' }

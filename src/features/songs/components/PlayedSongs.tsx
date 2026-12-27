@@ -7,7 +7,7 @@ import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
 import { instrumentLabel, schedulePath, songLinkLabel } from '@/features/schedule/schedule.logic'
 import type { PlayedSong } from '@/features/schedule/schedule.types'
 
-/** 演奏した曲の一覧。曲名・メンバー・イベントで絞り込める */
+/** 演奏した曲の一覧。曲名・メンバー・ライブで絞り込める */
 export function PlayedSongs({ songs }: { songs: PlayedSong[] }) {
   const [query, setQuery] = useState('')
   // 遅い回線では、画面の準備が終わる前に入力できる。React はその値を取り込まないので、最初に1度だけ読む
@@ -17,7 +17,7 @@ export function PlayedSongs({ songs }: { songs: PlayedSong[] }) {
   return (
     <>
       <p>
-        <input ref={input} type="search" aria-label="演奏した曲を絞り込む" placeholder="曲名・メンバー・イベント" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input ref={input} type="search" aria-label="演奏した曲を絞り込む" placeholder="曲名・メンバー・ライブ" value={query} onChange={(event) => setQuery(event.target.value)} />
       </p>
       <p className="meta" role="status">
         {found.length}曲

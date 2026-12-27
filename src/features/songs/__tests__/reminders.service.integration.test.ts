@@ -55,7 +55,7 @@ it('締切の前日に、1票も入れていない人だけへ1通送る。次�
   expect(await remind(ON_THE_DAY, waiting, voter, muted)).toEqual([])
 })
 
-it('締切なし・締切が先・決定済み・候補なしの投票と、イベントが終わった投票では送らない', async () => {
+it('締切なし・締切が先・決定済み・候補なしの投票と、ライブが終わった投票では送らない', async () => {
   const member = await receiver()
   const { id: eventId } = await prisma.event.create({ data: { title: '終わったライブ', content: '', userId: admin.id, date: parseWallClock('2037-08-08T18:00')! }, select: { id: true } })
   await create('締切なし', { deadline: null })

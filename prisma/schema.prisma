@@ -104,7 +104,7 @@ model Post {
   userId             String
   type               String? // 投稿タイプ（本番DBに存在）
   sourceId           String? // ソースID（本番DBに存在）
-  eventId            String? // 報告元のイベントID
+  eventId            String? // 報告元のライブID
   activityScheduleId String? // 報告元の活動スケジュールID
   status             String            @default("published") // draft（下書き）, published（公開）
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -153,7 +153,7 @@ model Message {
   createdAt DateTime @default(now())
 }
 
-// コメント機能（投稿、活動スケジュール、イベント用）
+// コメント機能（投稿、活動スケジュール、ライブ用）
 model Comment {
   id      String @id @default(cuid())
   content String
@@ -203,7 +203,7 @@ model ActivityParticipant {
   @@unique([activityScheduleId, userId])
 }
 
-// イベント機能
+// ライブ機能
 model Event {
   id           String             @id @default(cuid())
   title        String
@@ -268,14 +268,14 @@ model Poll {
   id                 String         @id @default(cuid())
   title              String
   description        String?
-  kind               String         @default("activity") // 確定時に作る予定の種類: activity（活動）, event（イベント）
+  kind               String         @default("activity") // 確定時に作る予定の種類: activity（活動）, event（ライブ）
   location           String?
   locationUrl        String?
   deadline           DateTime? // 回答の締切
   status             String         @default("open") // open（受付中）, decided（決定）, canceled（中止）
   decidedOptionId    String? // 確定した候補
   activityScheduleId String? // 確定して作った活動スケジュール
-  eventId            String? // 確定して作ったイベント
+  eventId            String? // 確定して作ったライブ
   userId             String?
   user               User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
   // 回答用のリンク（/answer/<鍵>）の鍵。知っている人は、ログインせずに見て答えられる。既定値は 122 ビットの乱数
@@ -397,14 +397,14 @@ model CalendarFeed {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
-// 曲の投票。イベントで演奏する曲を、候補への投票で決める
+// 曲の投票。ライブで演奏する曲を、候補への投票で決める
 model SongPoll {
   id          String          @id @default(cuid())
   title       String
   description String?
   deadline    DateTime? // 投票の締切
   status      String          @default("open") // open（受付中）, decided（決定）
-  eventId     String? // 決まった曲を入れるイベント
+  eventId     String? // 決まった曲を入れるライブ
   userId      String?
   event       Event?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
   user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)

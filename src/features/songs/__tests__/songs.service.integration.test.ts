@@ -82,18 +82,18 @@ describe('投票を作る・直す・消す', () => {
     expect(await prisma.songPoll.count()).toBe(before)
   })
 
-  it('直せる。開いたあとに更新されていたら断る。終わったイベントは選べない', async () => {
+  it('直せる。開いたあとに更新されていたら断る。終わったライブは選べない', async () => {
     const id = await newPoll()
     const { version } = await getSongPoll(admin, id)
     const eventId = await newEvent()
     await updateSongPollAsAdmin(admin, id, { title: '新しい題名', description: '説明', deadline: '2037-06-20', eventId }, version, NOW)
     expect(await getSongPoll(member, id)).toMatchObject({ title: '新しい題名', description: '説明', event: { id: eventId, title: '夏のライブ' } })
     await expect(updateSongPollAsAdmin(admin, id, { title: 'x', description: '', deadline: '', eventId: '' }, version, NOW)).rejects.toThrow('更新されました')
-    await expect(newPoll({ eventId: await newEvent('2037-06-03T18:00') })).rejects.toThrow('イベントを選び直してください')
+    await expect(newPoll({ eventId: await newEvent('2037-06-03T18:00') })).rejects.toThrow('ライブを選び直してください')
     await expect(newPoll({ eventId: 'nothing' })).rejects.toThrow(ValidationError)
   })
 
-  it('イベントが消されても、投票は残る', async () => {
+  it('ライブが消されても、投票は残る', async () => {
     const eventId = await newEvent()
     const id = await newPoll({ eventId })
     await prisma.event.delete({ where: { id: eventId } })
@@ -207,7 +207,7 @@ describe('担当', () => {
 })
 
 describe('決める', () => {
-  it('選んだ曲が、イベントの課題曲のうしろに、動画と担当ごと入る。同じ題名の曲はとばす', async () => {
+  it('選んだ曲が、ライブの課題曲のうしろに、動画と担当ごと入る。同じ題名の曲はとばす', async () => {
     const eventId = await newEvent('2037-07-01T18:00', JSON.stringify([{ title: 'もとからの曲', sheetUrl: '', youtubeUrl: '', parts: [] }, { title: 'b', sheetUrl: '', youtubeUrl: '', parts: [] }]))
     const { id, ids } = await pollWith(['a', 'b', 'c'], { eventId })
     await updateCandidateAsOwner(member, id, ids.a, song('a', { artist: 'バンド', youtubeUrl: 'https://youtu.be/a' }))
@@ -231,7 +231,7 @@ describe('決める', () => {
       await expect(change()).rejects.toThrow('この投票は終わりました')
   })
 
-  it('イベントを選ばなくても決められる。再開して、選び直せる', async () => {
+  it('ライブを選ばなくても決められる。再開して、選び直せる', async () => {
     const { id, ids } = await pollWith(['a', 'b'])
     await expect(decideSongPoll(admin, id, { candidateIds: [], eventId: '' }, NOW)).rejects.toThrow('曲を選んでください')
     await expect(decideSongPoll(admin, id, { candidateIds: [ids.a, 'deleted'], eventId: '' }, NOW)).rejects.toThrow('この候補は消されました')
@@ -243,7 +243,7 @@ describe('決める', () => {
     expect((await getSongPoll(admin, id)).candidates.map((c) => c.chosen)).toEqual([false, true])
   })
 
-  it('再開しても、イベントに入れた課題曲は残る。決め直したときに、同じ曲は二重に入らない', async () => {
+  it('再開しても、ライブに入れた課題曲は残る。決め直したときに、同じ曲は二重に入らない', async () => {
     const eventId = await newEvent()
     const { id, ids } = await pollWith(['a', 'b'], { eventId })
     const titles = async () => (await getSchedule(member, 'event', eventId)).songs.map((s) => s.title)

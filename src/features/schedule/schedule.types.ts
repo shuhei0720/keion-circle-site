@@ -1,4 +1,4 @@
-// 予定（活動スケジュールとイベント）の型。2つのテーブルを、画面では1つの「予定」として扱う。
+// 予定（活動スケジュールとライブ）の型。2つのテーブルを、画面では1つの「予定」として扱う。
 import type { FormState } from '@/lib/form-state'
 import type { PersonRef } from '@/features/members/members.types'
 

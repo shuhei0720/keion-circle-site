@@ -71,7 +71,7 @@ export const pollWriteTools: AssistantTool[] = [
     properties: {
       title: { type: 'string', description: '100文字まで' },
       options: OPTIONS_SCHEMA,
-      kind: { ...KIND_SCHEMA, description: '日程が決まったときに作る予定の種類。activity = 活動（練習など）、event = イベント（ライブ・合宿など）' },
+      kind: { ...KIND_SCHEMA, description: '日程が決まったときに作る予定の種類。activity = 活動（練習・合宿など）、event = ライブ' },
       deadline: DEADLINE_SCHEMA,
       location: { type: 'string' },
       location_url: { type: 'string', description: '地図やお店のページの URL を指定されたときだけ' },

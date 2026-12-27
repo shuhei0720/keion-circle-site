@@ -177,7 +177,7 @@ export function mergeVotes(current: Record<string, VoteValue>, sent: Record<stri
 
 export const songLabel = (song: Pick<CandidateInput, 'title' | 'artist'>): string => (song.artist ? `${song.title}（${song.artist}）` : song.title)
 
-/** 決まった候補を、イベントの課題曲の形にする */
+/** 決まった候補を、ライブの課題曲の形にする */
 export function toEventSong(candidate: SongCandidate): AddedSong {
   return {
     bareTitle: candidate.title,

@@ -45,7 +45,7 @@ export async function songPollTitle(id: string): Promise<string> {
 
 const eventLabel = (event: EventRef) => `${event.date ? formatWallClock(event.date, 'shortDate') : '日時未定'} ${event.title}`
 
-/** 選べるイベント。いま選んであるものは、終わっていても残す */
+/** 選べるライブ。いま選んであるものは、終わっていても残す */
 async function eventChoices(current: EventRef | null): Promise<EventChoice[]> {
   const upcoming: EventRef[] = await listUpcomingEvents(new Date())
   const events = current && !upcoming.some((event) => event.id === current.id) ? [current, ...upcoming] : upcoming
@@ -90,7 +90,7 @@ export async function SongPollDetailPage({ id }: { id: string }) {
           <p className="meta facts">
             {poll.event && (
               <span>
-                イベント: <Link href={schedulePath('event', poll.event.id)}>{eventLabel(poll.event)}</Link>
+                ライブ: <Link href={schedulePath('event', poll.event.id)}>{eventLabel(poll.event)}</Link>
               </span>
             )}
             {poll.deadline && <span>投票の締切: {formatWallClock(poll.deadline, 'shortDate')}</span>}
@@ -167,14 +167,14 @@ export async function SongPollDetailPage({ id }: { id: string }) {
               <Link href={`/songs/${poll.id}/edit`}>編集</Link>
             ) : (
               <ActionForm action={reopenSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-                <SubmitButton className="linklike" confirm={'投票の受付を再開しますか？\nイベントに入れた課題曲は、そのまま残ります。'}>
+                <SubmitButton className="linklike" confirm={'投票の受付を再開しますか？\nライブに入れた課題曲は、そのまま残ります。'}>
                   受付を再開する
                 </SubmitButton>
               </ActionForm>
             )}
             <span className="sep">|</span>
             <ActionForm action={deleteSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-              <SubmitButton className="linklike danger" confirm={'この曲の投票を削除しますか？\n候補と票も消えます。イベントに入れた課題曲は残ります。'}>
+              <SubmitButton className="linklike danger" confirm={'この曲の投票を削除しますか？\n候補と票も消えます。ライブに入れた課題曲は残ります。'}>
                 この投票を削除
               </SubmitButton>
             </ActionForm>

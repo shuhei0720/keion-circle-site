@@ -1,4 +1,4 @@
-// イベントの課題曲（Event.songs）だけを扱う、データベースの読み書き。
+// ライブの課題曲（Event.songs）だけを扱う、データベースの読み書き。
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { parseSongs } from './schedule.logic'
@@ -6,7 +6,7 @@ import type { EventWithSongs, Song } from './schedule.types'
 
 export type EventSongsTx = Prisma.TransactionClient
 
-/** この日時からあとのイベントと、日時が未定のイベント（近い順） */
+/** この日時からあとのライブと、日時が未定のライブ（近い順） */
 export function findEventsFrom(from: Date): Promise<{ id: string; title: string; date: Date | null }[]> {
   return prisma.event.findMany({
     where: { OR: [{ date: { gte: from } }, { date: null }] },
@@ -16,7 +16,7 @@ export function findEventsFrom(from: Date): Promise<{ id: string; title: string;
   })
 }
 
-/** この日時より前の、課題曲のあるイベント（新しい順） */
+/** この日時より前の、課題曲のあるライブ（新しい順） */
 export async function findEventsWithSongsBefore(before: Date): Promise<EventWithSongs[]> {
   const rows = await prisma.event.findMany({
     where: { date: { lt: before }, songs: { not: null } },
@@ -28,8 +28,8 @@ export async function findEventsWithSongsBefore(before: Date): Promise<EventWith
 
 /**
  * 課題曲を書き換える。読んでから書くまでの間、行を押さえる（同時に来た変更を、消さないため）。
- * @param change いまの課題曲（と、イベントの日時）から、新しい課題曲を作る。null を返したら、何も変えない
- * @returns イベントが無ければ false
+ * @param change いまの課題曲（と、ライブの日時）から、新しい課題曲を作る。null を返したら、何も変えない
+ * @returns ライブが無ければ false
  */
 export async function changeEventSongs(tx: EventSongsTx, eventId: string, change: (songs: Song[], date: Date | null) => Song[] | null): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ songs: string | null; date: Date | null }[]>`SELECT "songs", "date" FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`

@@ -45,7 +45,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
               <Link href="/activity-schedules/new">活動の予定を登録する</Link>
             </li>
             <li>
-              <Link href="/events/new">イベントを登録する</Link>
+              <Link href="/events/new">ライブを登録する</Link>
             </li>
             <li>
               <Link href="/posts/new">活動報告を書く</Link>

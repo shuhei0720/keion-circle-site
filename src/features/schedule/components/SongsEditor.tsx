@@ -8,7 +8,7 @@ import type { Song } from '../schedule.types'
 
 type Row = Song & { key: number }
 
-/** 課題曲の入力欄（イベント用）。内容は JSON にして hidden で送る */
+/** 課題曲の入力欄（ライブ用）。内容は JSON にして hidden で送る */
 export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs: Song[] }) {
   const [songs, setSongs] = useState<Row[]>(() => defaultSongs.map((song, index) => ({ ...song, key: index })))
   const [nextKey, setNextKey] = useState(defaultSongs.length)

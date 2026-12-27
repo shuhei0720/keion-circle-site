@@ -62,10 +62,10 @@ function candidateOf(poll: SongPollDetail, candidateId: string): SongCandidate {
   return candidate
 }
 
-/** 入れる先のイベントが、これからのもの（か、前から選んであったもの）かを確かめる */
+/** 入れる先のライブが、これからのもの（か、前から選んであったもの）かを確かめる */
 async function assertEvent(eventId: string | null, current: string | null, now: Date): Promise<void> {
   if (!eventId || eventId === current) return
-  if (!(await listUpcomingEvents(now)).some((event) => event.id === eventId)) throw new ValidationError('イベントを選び直してください')
+  if (!(await listUpcomingEvents(now)).some((event) => event.id === eventId)) throw new ValidationError('ライブを選び直してください')
 }
 
 // ---------- 投票を作る・決める（管理者） ----------
@@ -112,7 +112,7 @@ export async function deleteSongPollAsAdmin(actor: Actor, id: string): Promise<v
 }
 
 /**
- * 演奏する曲を決める。イベントを選んであれば、その課題曲に足す（動画と担当も移す）。
+ * 演奏する曲を決める。ライブを選んであれば、その課題曲に足す（動画と担当も移す）。
  * 「決定」への切り替えと課題曲の追加は、1つのトランザクションで行う（片方だけ済むことがない）。
  */
 export async function decideSongPoll(actor: Actor, id: string, raw: { candidateIds: string[]; eventId: string }, now: Date): Promise<{ eventId: string | null }> {
@@ -129,7 +129,7 @@ export async function decideSongPoll(actor: Actor, id: string, raw: { candidateI
   })
 }
 
-/** 受付を再開する。イベントに入れた課題曲は、そのまま残る */
+/** 受付を再開する。ライブに入れた課題曲は、そのまま残る */
 export async function reopenSongPoll(actor: Actor, id: string): Promise<void> {
   assertAdmin(actor)
   return withLockedSongPoll(id, async (tx, found) => {
@@ -246,7 +246,7 @@ export async function notifySongPollDecided(actorId: string, pollId: string): Pr
   await sendNotice(await listNotificationRecipients(actorId), {
     subject: `【BOLD軽音】「${poll.title}」の曲が決まりました`,
     lines: [`${poll.event ? `「${poll.event.title}」で` : ''}演奏する曲が決まりました。`, poll.candidates.filter((c) => c.chosen).map((c) => `・${songLabel(c)}`).join('\n')],
-    linkLabel: poll.event ? 'イベントを見る' : '投票の結果を見る',
+    linkLabel: poll.event ? 'ライブを見る' : '投票の結果を見る',
     path: poll.event ? schedulePath('event', poll.event.id) : `/songs/${poll.id}`,
   })
 }

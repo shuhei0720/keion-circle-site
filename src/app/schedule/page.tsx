@@ -34,7 +34,7 @@ export default async function SchedulePage({ searchParams }: Props) {
             活動の予定を登録する
           </Link>
           <Link href="/events/new" className="btn">
-            イベントを登録する
+            ライブを登録する
           </Link>
         </>
       )}

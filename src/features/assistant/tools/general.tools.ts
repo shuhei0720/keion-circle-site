@@ -72,7 +72,7 @@ export const generalTools: AssistantTool[] = [
   }),
   readTool({
     name: 'find_youtube_video',
-    description: '曲名から YouTube の動画を1つ探す。曲の候補やイベントの課題曲に、動画の URL を付けるときに使う。1人1日30回まで。',
+    description: '曲名から YouTube の動画を1つ探す。曲の候補やライブの課題曲に、動画の URL を付けるときに使う。1人1日30回まで。',
     properties: { query: { type: 'string', description: '曲名とアーティスト名' } },
     required: ['query'],
     status: 'YouTube で動画を検索中',

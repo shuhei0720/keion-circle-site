@@ -110,7 +110,7 @@ async function main() {
     data: everyone.slice(0, 9).map((u) => ({ activityScheduleId: pastSchedule.id, userId: u.id })),
   })
 
-  // イベント
+  // ライブ
   const songs = [
     {
       title: '課題曲A',

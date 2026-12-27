@@ -20,8 +20,8 @@ const save = async (page: Page) => {
 }
 
 test.describe('曲の投票', () => {
-  test('管理者が作る → メンバーが候補を出して投票し、担当に入る → 決めると、イベントの課題曲に入る', async ({ page, browser }) => {
-    const [title, eventTitle] = [uniqueTitle('曲の投票'), uniqueTitle('曲を決めるイベント')]
+  test('管理者が作る → メンバーが候補を出して投票し、担当に入る → 決めると、ライブの課題曲に入る', async ({ page, browser }) => {
+    const [title, eventTitle] = [uniqueTitle('曲の投票'), uniqueTitle('曲を決めるライブ')]
     // 投票を作るときに、ほかの試しで選ばれなかった候補も引き継がれる。同じ曲は足せないので、曲名は毎回変える
     const [songA, songB] = [uniqueTitle('曲A'), uniqueTitle('曲B')]
     await withDatabase((prisma) => prisma.event.create({ data: { title: eventTitle, content: '', date: addDays(instantToWallClock(new Date()), 40) } }))
@@ -29,8 +29,8 @@ test.describe('曲の投票', () => {
     await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: '曲', exact: true }).click()
     await page.getByRole('link', { name: '曲の投票を作る' }).click()
     await page.getByLabel('題名').fill(title)
-    const option = page.getByLabel('イベント', { exact: true }).locator('option', { hasText: eventTitle })
-    await page.getByLabel('イベント', { exact: true }).selectOption((await option.getAttribute('value'))!)
+    const option = page.getByLabel('ライブ', { exact: true }).locator('option', { hasText: eventTitle })
+    await page.getByLabel('ライブ', { exact: true }).selectOption((await option.getAttribute('value'))!)
     await page.getByLabel('投票の締切').fill(toWallClockInput(addDays(instantToWallClock(new Date()), 20)).slice(0, 10))
     await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/songs\/c[a-z0-9]{20,}$/)
@@ -282,8 +282,8 @@ test.describe('課題曲の担当と、演奏した曲', () => {
       })
     )
 
-  test('メンバーが、イベントの課題曲の担当に入り、外れる。画面の準備が終わる前に押しても入れる', async ({ page, browser }) => {
-    const { id } = await seedEvent(uniqueTitle('担当のイベント'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }])
+  test('メンバーが、ライブの課題曲の担当に入り、外れる。画面の準備が終わる前に押しても入れる', async ({ page, browser }) => {
+    const { id } = await seedEvent(uniqueTitle('担当のライブ'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }])
     await loginAsMember(page)
     await page.goto(`/events/${id}`)
     const table = page.getByRole('table').filter({ hasText: '曲名' })
@@ -324,7 +324,7 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await slow.close()
   })
 
-  test('終わったイベントの曲が、曲ごとにまとまって並び、絞り込める。終わったイベントでは担当に入れない', async ({ page }) => {
+  test('終わったライブの曲が、曲ごとにまとまって並び、絞り込める。終わったライブでは担当に入れない', async ({ page }) => {
     const [song, other, player] = [uniqueTitle('演奏した曲'), uniqueTitle('別の曲'), uniqueTitle('歌った人')]
     const [older, newer] = [uniqueTitle('古いライブ'), uniqueTitle('新しいライブ')]
     await seedEvent(older, -400, [{ title: song, parts: [{ instrument: 'vocal', player }] }, { title: other, parts: [] }])

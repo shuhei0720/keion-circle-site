@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { ScheduleNewPage } from '@/features/schedule/components/SchedulePages'
 
-export const metadata: Metadata = { title: 'イベントを登録する' }
+export const metadata: Metadata = { title: 'ライブを登録する' }
 
 type Props = { searchParams: Promise<{ from?: string | string[] }> }
 

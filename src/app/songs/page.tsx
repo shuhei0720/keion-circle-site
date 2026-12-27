@@ -41,7 +41,7 @@ export default async function SongsPage() {
   return (
     <>
       <h1 className="page-title">曲</h1>
-      <p>演奏する曲の候補を出し、◎○△ で投票します。決まった曲は、イベントの課題曲に入ります。</p>
+      <p>演奏する曲の候補を出し、◎○△ で投票します。決まった曲は、ライブの課題曲に入ります。</p>
       {isAdminRole(user.role) && (
         <p className="button-row page-actions">
           <Link href="/songs/new" className="btn btn-primary">

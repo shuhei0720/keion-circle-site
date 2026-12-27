@@ -27,7 +27,7 @@ async function globalSetup() {
 }
 
 /**
- * 一覧と個別ページを確かめるための見本（活動報告・予定・イベント・日程調整を1件ずつ）。
+ * 一覧と個別ページを確かめるための見本（活動報告・予定・ライブ・日程調整を1件ずつ）。
  * 開発用の初期データ（npm run dev:seed）に頼らず、空のデータベース（CI）でも同じ結果にする。
  * 題名を E2E_PREFIX で始めるので、後始末（global-teardown.ts）で消える。
  */
@@ -57,7 +57,7 @@ async function createSamples(prisma: PrismaClient): Promise<void> {
     data: { title: `${E2E_PREFIX}見本の練習`, content: '見本の予定です。', date: daysLater(20, 13), location: 'スタジオ（見本）', userId: admin.id },
   })
   await prisma.event.create({
-    data: { title: `${E2E_PREFIX}見本のライブ`, content: '見本のイベントです。', date: daysLater(40, 18), locationName: 'ライブハウス（見本）', userId: admin.id },
+    data: { title: `${E2E_PREFIX}見本のライブ`, content: '見本のライブです。', date: daysLater(40, 18), locationName: 'ライブハウス（見本）', userId: admin.id },
   })
   await prisma.poll.create({
     data: {

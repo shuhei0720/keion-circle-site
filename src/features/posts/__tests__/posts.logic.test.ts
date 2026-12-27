@@ -161,7 +161,7 @@ describe('buildReportDraft', () => {
     expect(title).toBe('あ'.repeat(99))
   })
 
-  it('イベントは課題曲と担当を入れる', () => {
+  it('ライブは課題曲と担当を入れる', () => {
     const draft = buildReportDraft({
       ...schedule, kind: 'event',
       songs: [{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'vocal', player: '渡辺' }, { instrument: 'drums', player: '' }] }],

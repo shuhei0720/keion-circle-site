@@ -5,7 +5,7 @@ import { dayKey, formatWallClock, isPastDay } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { findOpenSongPollVoters } from './songs.repository'
 
-/** 締切が近い曲の投票の催促を送る。候補がまだ無い投票と、演奏するイベントが終わった投票では送らない */
+/** 締切が近い曲の投票の催促を送る。候補がまだ無い投票と、演奏するライブが終わった投票では送らない */
 export function sendSongPollReminders(now: Date): Promise<void> {
   return sendDailyReminders('song-poll-reminder', now, async () => {
     const polls = await findOpenSongPollVoters(reminderRange(DEADLINE_REMINDER, now))

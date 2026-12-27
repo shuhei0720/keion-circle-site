@@ -77,7 +77,7 @@ describe('出欠', () => {
     expect(await getSchedule(member, 'activity', id)).toMatchObject({ myStatus: null, counts: { yes: 0, maybe: 1, no: 0 } })
   })
 
-  it('イベントにも同じように答えられる。一覧には自分の回答が出る', async () => {
+  it('ライブにも同じように答えられる。一覧には自分の回答が出る', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
     const { id, kind } = await createScheduleAsAdmin(admin, input({ kind: 'event', title: '結合テストのライブ' }))
@@ -248,7 +248,7 @@ describe('予定の管理', () => {
 
     const cancelled = await received(() => notifyScheduleCancelled(admin.id, 'event', before))
     expect(cancelled).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の取り消し「定期練習」' })])
-    expect(cancelled[0].text).toContain('イベントが取り消されました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波')
+    expect(cancelled[0].text).toContain('ライブの予定が取り消されました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波')
     expect(cancelled[0].text).toContain('/schedule')
   })
 

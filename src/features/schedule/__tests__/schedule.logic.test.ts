@@ -43,7 +43,7 @@ describe('toAttendanceStatus / countAttendance', () => {
 })
 
 describe('schedulePath', () => {
-  it('活動とイベントで行き先が変わる', () => {
+  it('活動とライブで行き先が変わる', () => {
     expect(schedulePath('activity', 'a1')).toBe('/activity-schedules/a1')
     expect(schedulePath('event', 'e1')).toBe('/events/e1')
   })
@@ -188,7 +188,7 @@ describe('parseScheduleInput', () => {
     expect(parseScheduleInput({ ...base, title: 'あ'.repeat(100) }).title).toHaveLength(100)
   })
 
-  it('イベントは課題曲を受け取る。活動では課題曲を捨てる', () => {
+  it('ライブは課題曲を受け取る。活動では課題曲を捨てる', () => {
     const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [] }])
     expect(parseScheduleInput({ ...base, kind: 'event', songs }).songs).toHaveLength(1)
     expect(parseScheduleInput({ ...base, kind: 'activity', songs }).songs).toEqual([])
