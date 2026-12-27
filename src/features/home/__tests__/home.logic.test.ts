@@ -1,5 +1,6 @@
 import type { PollSummary } from '@/features/polls/polls.types'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import type { SongPollSummary } from '@/features/songs/songs.types'
 import { buildHomeView, todoCount } from '../home.logic'
 
 /** 予定の日時（日本時刻の数字を、そのまま UTC として持つ値） */
@@ -165,6 +166,32 @@ describe('buildHomeView', () => {
     expect(buildHomeView([], polls, admin, now).todo.pollsToDecide.map((p) => p.id)).toEqual(['overdue'])
     expect(buildHomeView([], polls, member, now).todo.pollsToDecide).toEqual([])
     expect(buildHomeView([], polls, { id: 'someone', isAdmin: false }, now).todo.pollsToDecide.map((p) => p.id)).toEqual(['overdue'])
+  })
+
+  it('曲の投票は、1票も入れていない人に出す。締切を過ぎたら、管理者に決めるよう出す。候補が無くても出す', () => {
+    const songPoll = (over: Partial<SongPollSummary>): SongPollSummary => ({
+      id: 'song',
+      title: '春のライブの曲',
+      status: 'open',
+      deadline: null,
+      createdAt: at('2027-01-01T00:00'),
+      candidateCount: 0,
+      voterCount: 0,
+      votedByViewer: false,
+      chosenTitles: [],
+      event: null,
+      ...over,
+    })
+    const songPolls = [songPoll({ id: 'todo', deadline: at('2027-01-10T23:59') }), songPoll({ id: 'overdue', deadline: at('2027-01-09T23:59'), votedByViewer: true }), songPoll({ id: 'decided', status: 'decided', deadline: at('2027-01-09T23:59') })]
+    // 演奏するイベントが終わった投票は、決めないままでも出さない
+    const played = (date: string) => songPoll({ id: date, deadline: at('2027-01-09T23:59'), event: { id: 'event', title: 'ライブ', date: at(date) } })
+    const { todo: afterEvent } = buildHomeView([], [], admin, now, [played('2027-01-09T18:00'), played('2027-01-10T00:00')])
+    expect([afterEvent.songPollsToVote, afterEvent.songPollsToDecide].map((polls) => polls.map((p) => p.id))).toEqual([['2027-01-10T00:00'], ['2027-01-10T00:00']])
+    const { todo } = buildHomeView([], [], admin, now, songPolls)
+    expect(todo.songPollsToVote.map((p) => p.id)).toEqual(['todo'])
+    expect(todo.songPollsToDecide.map((p) => p.id)).toEqual(['overdue'])
+    expect(todoCount(todo)).toBe(2)
+    expect(buildHomeView([], [], member, now, songPolls).todo.songPollsToDecide).toEqual([])
   })
 
   it('やることの件数を数える', () => {

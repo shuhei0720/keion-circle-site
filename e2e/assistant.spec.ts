@@ -226,7 +226,8 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
 
     await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
     await more()
-    await expect(box).toBeInViewport({ ratio: 1 })
+    // 欄の上端を画面の端に合わせるので、1画素に満たないはみ出しは許す
+    await expect(box).toBeInViewport({ ratio: 0.99 })
     await stop.click()
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
   })

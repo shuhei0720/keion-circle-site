@@ -10,6 +10,9 @@ export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
 export type SongPart = { instrument: string; player: string }
 export type Song = { title: string; sheetUrl: string; youtubeUrl: string; parts: SongPart[] }
 
+/** 課題曲に足す曲。bareTitle は、アーティストを付ける前の題名 */
+export type AddedSong = Song & { bareTitle: string }
+
 export type AttendanceCounts = Record<AttendanceStatus, number>
 
 /** 一覧に出す1件 */

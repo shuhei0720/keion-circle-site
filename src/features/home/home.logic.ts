@@ -4,6 +4,7 @@ import type { PollSummary } from '@/features/polls/polls.types'
 import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import type { SongPollSummary } from '@/features/songs/songs.types'
 
 type HomeTodo = {
   /** 出欠をまだ答えていない、これからの予定（近い順）。ほかに未回答が残っている間は、いま答えたばかりの予定も同じ場所に残す */
@@ -12,6 +13,10 @@ type HomeTodo = {
   pollsToAnswer: PollSummary[]
   /** 締切を過ぎたのに、まだ決めていない日程調整（決められる人＝作成者と管理者だけ） */
   pollsToDecide: PollSummary[]
+  /** まだ1票も入れていない、受付中の曲の投票 */
+  songPollsToVote: SongPollSummary[]
+  /** 締切を過ぎたのに、まだ決めていない曲の投票（管理者だけ） */
+  songPollsToDecide: SongPollSummary[]
   /** 活動報告がまだの、終わった予定（管理者だけ） */
   reportsToWrite: ScheduleSummary[]
 }
@@ -35,8 +40,10 @@ const isJustAnswered = (item: ScheduleSummary, now: Date) =>
 /**
  * @param now 現在の本来の時刻（`new Date()`）。壁時計時刻に直したものを渡さない
  */
-export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date): HomeView {
+export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = []): HomeView {
   const { isAdmin } = viewer
+  // 演奏するイベントが終わっていれば、もう決めなくてよい
+  const openSongPolls = songPolls.filter((poll) => poll.status === 'open' && !(poll.event?.date && isPastDay(poll.event.date, now)))
   const { upcoming } = splitUpcomingPast(schedules, now)
   // 今日の予定でも、始まる時刻を過ぎていれば報告を書ける（その日のうちに書きたいことが多いため）
   const finished = schedules
@@ -51,6 +58,8 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
       schedulesToAnswer,
       pollsToAnswer: polls.filter((poll) => poll.status === 'open' && !poll.answeredByViewer && !(poll.lastOptionAt && isPastDay(poll.lastOptionAt, now))),
       pollsToDecide: polls.filter((poll) => poll.status === 'open' && (isAdmin || poll.createdBy?.id === viewer.id) && isPastDeadline(poll.deadline, now)),
+      songPollsToVote: openSongPolls.filter((poll) => !poll.votedByViewer),
+      songPollsToDecide: isAdmin ? openSongPolls.filter((poll) => isPastDeadline(poll.deadline, now)) : [],
       reportsToWrite: isAdmin ? finished : [],
     },
     next: upcoming.filter((item) => !asked.has(item)).slice(0, UPCOMING_LIMIT),
@@ -58,5 +67,6 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
 }
 
 export function todoCount(todo: HomeTodo): number {
-  return todo.schedulesToAnswer.filter(isUnanswered).length + todo.pollsToAnswer.length + todo.pollsToDecide.length + todo.reportsToWrite.length
+  const { pollsToAnswer, pollsToDecide, songPollsToVote, songPollsToDecide, reportsToWrite } = todo
+  return todo.schedulesToAnswer.filter(isUnanswered).length + [pollsToAnswer, pollsToDecide, songPollsToVote, songPollsToDecide, reportsToWrite].flat().length
 }

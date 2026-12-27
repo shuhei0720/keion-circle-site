@@ -13,24 +13,29 @@ import { getPost, listDrafts } from '@/features/posts/posts.service'
 import { buildScheduleCopyText, schedulePath } from '@/features/schedule/schedule.logic'
 import { getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { searchSongVideo } from '@/features/schedule/song-search.service'
+import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
+import { getSongPoll, listSongPolls } from '@/features/songs/songs.service'
 import { describePoll } from './poll.tools'
 import { describeSchedule, requiredKind } from './schedule.tools'
+import { describeSongPoll, songPollPath } from './song.tools'
 import { ID_SCHEMA, KIND_SCHEMA, changedRows, optionalText, readTool, requiredText, textList, type AssistantTool } from './tool'
 
 export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_overview',
-    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、決める時期の日程調整、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
+    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
     status: 'サイトを確認中',
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
-      const [schedules, polls, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
-      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now)
+      const [schedules, polls, songPolls, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
+      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls)
       return {
         attendance_to_answer: todo.schedulesToAnswer.map((item) => describeSchedule(item, now)),
         polls_to_answer: todo.pollsToAnswer.map((poll) => describePoll(poll, now)),
         polls_to_decide: todo.pollsToDecide.map((poll) => describePoll(poll, now)),
+        song_polls_to_vote: todo.songPollsToVote.map(describeSongPoll),
+        song_polls_to_decide: todo.songPollsToDecide.map(describeSongPoll),
         reports_to_write: todo.reportsToWrite.map((item) => describeSchedule(item, now)),
         report_drafts: drafts.map((post) => ({ id: post.id, title: post.title, edit_path: `/posts/${post.id}/edit` })),
         next_schedules: next.map((item) => describeSchedule(item, now)),
@@ -50,8 +55,8 @@ export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_share_text',
     description:
-      'LINE などに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
-    properties: { target: { type: 'string', enum: ['poll', 'poll_reminder', 'schedule', 'post'] }, id: ID_SCHEMA, kind: { ...KIND_SCHEMA, description: 'target が schedule のときだけ指定する。activity か event' } },
+      'LINE などに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内、song_poll = 曲の投票のお願い、song_poll_reminder = まだ投票していない人への催促。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
+    properties: { target: { type: 'string', enum: ['poll', 'poll_reminder', 'schedule', 'post', 'song_poll', 'song_poll_reminder'] }, id: ID_SCHEMA, kind: { ...KIND_SCHEMA, description: 'target が schedule のときだけ指定する。activity か event' } },
     required: ['target', 'id'],
     status: '文面を作成中',
     read: async ({ actor }, input) => {
@@ -66,6 +71,13 @@ export const generalTools: AssistantTool[] = [
         if (post.status === 'draft') throw new ValidationError('下書きの活動報告は、公開するまでほかの人には見えません')
         return { text: buildPostCopyText(post, url(`/posts/${id}`)) }
       }
+      if (input.target === 'song_poll' || input.target === 'song_poll_reminder') {
+        const songPoll = await getSongPoll(actor, id)
+        if (songPoll.status !== 'open') return { text: null, note: '受付が終わっているので、お願いは要らない' }
+        if (input.target === 'song_poll') return { text: buildSongPollText(songPoll, url(songPollPath(id))) }
+        const waiting = notVoted(await listActiveMembers(), songPoll.candidates)
+        return waiting.length === 0 ? { text: null, note: '全員が投票済みなので、催促は要らない' } : { text: buildSongReminderText(songPoll, waiting.map(displayName), url(songPollPath(id))) }
+      }
       const poll = await getPoll(actor, id)
       if (input.target === 'poll') return { text: buildPollCopyText(poll, url(`/polls/${id}`)) }
       if (input.target === 'poll_reminder') {
@@ -78,15 +90,14 @@ export const generalTools: AssistantTool[] = [
   }),
   readTool({
     name: 'find_youtube_video',
-    description: '曲名から YouTube の動画を1つ探す。イベントの課題曲に動画の URL を付けるときに使う。',
+    description: '曲名から YouTube の動画を1つ探す。曲の候補やイベントの課題曲に、動画の URL を付けるときに使う。1人1日30回まで。',
     properties: { query: { type: 'string', description: '曲名とアーティスト名' } },
     required: ['query'],
-    adminOnly: true,
     status: 'YouTube で動画を検索中',
-    read: async ({ actor }, input) => {
-      const found = await searchSongVideo(actor, input.query)
+    read: async ({ actor, now }, input) => {
+      const found = await searchSongVideo(actor, input.query, now)
       if (!found) return { found: false }
-      return found.isSearchUrl ? { found: false, note: '動画を1つに決められない。search_url は検索結果のページなので、課題曲の動画としては使わない', search_url: found.url } : { found: true, url: found.url }
+      return found.isSearchUrl ? { found: false, note: '動画を1つに決められない。search_url は検索結果のページなので、曲の動画としては使わない', search_url: found.url } : { found: true, url: found.url }
     },
   }),
   {

@@ -387,6 +387,6 @@ test.describe('日程調整', () => {
   test('上のメニューは、使う順に並ぶ', async ({ page }) => {
     await loginAsNewMember(page)
     const labels = await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link').allTextContents()
-    expect(labels.slice(0, 4)).toEqual(['ホーム', '日程調整', '予定', '活動報告'])
+    expect(labels.slice(0, 5)).toEqual(['ホーム', '日程調整', '予定', '曲', '活動報告'])
   })
 })

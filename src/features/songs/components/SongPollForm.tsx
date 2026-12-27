@@ -1,0 +1,102 @@
+'use client'
+
+import Link from 'next/link'
+import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { FormError } from '@/components/FormError'
+import { ignoreEnter } from '@/components/ignore-enter'
+import { SubmitButton } from '@/components/SubmitButton'
+import { useFormAction } from '@/components/useFormAction'
+import { saveSongPollAction } from '../songs.actions'
+import { EventSelect, type EventChoice } from './EventSelect'
+
+type Props = {
+  defaults: {
+    /** 編集のときだけ入る。version は、画面を開いた時点の版（ほかの人の更新に気づくため） */
+    editing: { id: string; version: string } | null
+    title: string
+    description: string
+    /** `2027-01-05` 形式。なければ空文字 */
+    deadline: string
+    eventId: string
+  }
+  events: EventChoice[]
+  /** 引き継げる、前回選ばれなかった候補。作るときだけ */
+  carryOver?: { title: string; count: number } | null
+  cancelHref: string
+}
+
+/** 曲の投票の作成・編集フォーム */
+export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props) {
+  const [state, form] = useFormAction(saveSongPollAction, EMPTY_FORM_STATE)
+  const { editing } = defaults
+  return (
+    <form {...form} onKeyDown={ignoreEnter}>
+      <FormError message={state.error} />
+      {editing && (
+        <>
+          <input type="hidden" name="targetId" value={editing.id} />
+          <input type="hidden" name="baseVersion" value={editing.version} />
+        </>
+      )}
+      <table className="form-table">
+        <tbody>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-title">題名</label>
+              <span className="required">必須</span>
+            </th>
+            <td>
+              <input id="poll-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 春のライブの曲" />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="song-event">イベント</label>
+            </th>
+            <td>
+              <EventSelect events={events} defaultValue={defaults.eventId} emptyLabel="あとで選ぶ" />
+              <span className="hint">曲が決まると、このイベントの課題曲に入ります。</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-deadline">投票の締切</label>
+            </th>
+            <td>
+              <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
+              <span className="hint">任意。締切を過ぎても、曲が決まるまでは投票できます。</span>
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">
+              <label htmlFor="poll-description">説明</label>
+            </th>
+            <td>
+              <textarea id="poll-description" name="description" rows={4} maxLength={2000} defaultValue={defaults.description} />
+            </td>
+          </tr>
+          {carryOver && (
+            <tr>
+              <th scope="row">前回の候補</th>
+              <td>
+                <label className="check">
+                  <input type="checkbox" name="carryOver" defaultChecked />
+                  <span>
+                    「{carryOver.title}」で選ばれなかった{carryOver.count}曲を、候補に入れておく
+                  </span>
+                </label>
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      <div className="button-row">
+        <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+          {editing ? '更新する' : '作成する'}
+        </SubmitButton>
+        <Link href={cancelHref}>キャンセル</Link>
+      </div>
+      {!editing && <p className="meta">作成するとメンバーにお知らせメールが届きます。</p>}
+    </form>
+  )
+}

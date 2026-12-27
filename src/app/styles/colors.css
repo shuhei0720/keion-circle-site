@@ -16,6 +16,7 @@
   --card: #ffffff;
   --card-rule: #e2dcf0;
   --card-shadow: 0 1px 2px rgb(42 26 94 / 5%), 0 10px 24px -18px rgb(42 26 94 / 35%);
+  --bar-shadow: 0 -8px 20px -14px rgb(42 26 94 / 45%);
   --field: #ffffff;
   --field-rule: #a9a1c6;
   --link: #3a3fb5;
@@ -85,6 +86,7 @@
   --card: rgba(255, 255, 255, 0.09);
   --card-rule: rgba(255, 255, 255, 0.16);
   --card-shadow: none;
+  --bar-shadow: none;
   --field: rgba(10, 6, 30, 0.55);
   --field-rule: rgba(255, 255, 255, 0.38);
   --link: #a9c8ff;

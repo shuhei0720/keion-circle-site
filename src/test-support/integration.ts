@@ -37,12 +37,13 @@ export function trackUser(id: string): void {
 
 /**
  * テストで作ったユーザーと、その人が作ったデータを消す。afterAll で呼ぶ。
- * 予定と日程調整は「作った人が消えても残る」設定なので、先に消す。
+ * 予定・日程調整・曲の投票は「作った人が消えても残る」設定なので、先に消す。
  */
 export async function cleanUpTestData(): Promise<void> {
   const ids = createdUserIds.splice(0)
   if (ids.length === 0) return
   await prisma.poll.deleteMany({ where: { userId: { in: ids } } })
+  await prisma.songPoll.deleteMany({ where: { userId: { in: ids } } })
   await prisma.post.deleteMany({ where: { userId: { in: ids } } })
   await prisma.activitySchedule.deleteMany({ where: { userId: { in: ids } } })
   await prisma.event.deleteMany({ where: { userId: { in: ids } } })

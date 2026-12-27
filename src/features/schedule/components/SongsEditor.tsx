@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { instrumentLabel } from '../schedule.logic'
+import { VideoSearchNotice } from '@/features/youtube/components/VideoSearchNotice'
+import { searchVideo, type VideoSearchResult } from '@/features/youtube/search.client'
+import { SONG_INSTRUMENTS, instrumentLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
-
-const INSTRUMENT_KEYS = ['vocal', 'electric_guitar', 'acoustic_guitar', 'bass', 'drums', 'keyboard', 'other']
 
 type Row = Song & { key: number }
 
@@ -14,7 +14,7 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
   const [nextKey, setNextKey] = useState(defaultSongs.length)
   const [searching, setSearching] = useState<number | null>(null)
   // 曲が並ぶと画面に収まらないので、知らせは押した曲のところに出す
-  const [notice, setNotice] = useState<{ key: number; text: React.ReactNode } | null>(null)
+  const [notice, setNotice] = useState<{ key: number; result: VideoSearchResult } | null>(null)
   const noticeLine = useRef<HTMLParagraphElement>(null)
   useEffect(() => noticeLine.current?.scrollIntoView({ block: 'nearest' }), [notice])
 
@@ -27,35 +27,12 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
 
   // 曲名から YouTube の動画を探して、URL 欄に入れる
   async function searchYouTube(song: Row) {
-    const setMessage = (text: React.ReactNode) => setNotice({ key: song.key, text })
-    if (!song.title.trim()) {
-      setMessage('先に曲名を入力してください。')
-      return
-    }
     setSearching(song.key)
     setNotice(null)
-    try {
-      const response = await fetch(`/api/youtube/search?q=${encodeURIComponent(song.title)}`)
-      const data = (await response.json().catch(() => null)) as { url?: string; isSearchUrl?: boolean; error?: string } | null
-      if (!response.ok || !data?.url) setMessage(data?.error ?? '動画が見つかりませんでした。')
-      else if (data.isSearchUrl) {
-        // ここで検索のページを開こうとすると、押してから時間がたっているので、iPhone に止められる。押してもらう
-        setMessage(
-          <>
-            自動では探せませんでした。
-            <a href={data.url} target="_blank" rel="noopener noreferrer">
-              YouTube の検索結果
-            </a>
-            から URL を貼ってください。
-          </>
-        )
-      }
-      else change(song.key, { youtubeUrl: data.url })
-    } catch {
-      setMessage('検索できませんでした。通信状態を確認してください。')
-    } finally {
-      setSearching(null)
-    }
+    const result = await searchVideo(song.title)
+    if ('url' in result) change(song.key, { youtubeUrl: result.url })
+    else setNotice({ key: song.key, result })
+    setSearching(null)
   }
 
   return (
@@ -79,7 +56,7 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
           </div>
           {notice?.key === song.key && (
             <p ref={noticeLine} className="note-error" role="alert">
-              {notice.text}
+              <VideoSearchNotice result={notice.result} />
             </p>
           )}
           <label className="hint" htmlFor={`song-sheet-${song.key}`} style={{ marginTop: 6 }}>
@@ -99,7 +76,7 @@ export function SongsEditor({ name, defaultSongs }: { name: string; defaultSongs
                 style={{ width: 'auto' }}
               >
                 {/* 以前のデータに残っている値（「ギター」など）は、選択肢に足して、そのまま保てるようにする */}
-                {(INSTRUMENT_KEYS.includes(part.instrument) ? INSTRUMENT_KEYS : [part.instrument, ...INSTRUMENT_KEYS]).map((key) => (
+                {(SONG_INSTRUMENTS.includes(part.instrument) ? SONG_INSTRUMENTS : [part.instrument, ...SONG_INSTRUMENTS]).map((key) => (
                   <option key={key} value={key}>
                     {instrumentLabel(key)}
                   </option>

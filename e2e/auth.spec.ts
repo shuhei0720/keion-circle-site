@@ -19,7 +19,7 @@ test.describe('未ログインの閲覧', () => {
     await expect(page.getByRole('heading', { level: 1, name: '活動報告' })).toBeVisible()
   })
 
-  for (const path of ['/schedule', '/polls', '/users', '/profile', '/polls/new']) {
+  for (const path of ['/schedule', '/polls', '/songs', '/users', '/profile', '/polls/new', '/songs/new']) {
     test(`${path} は、ログイン画面へ送られる`, async ({ page }) => {
       await page.goto(path)
       await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=/)

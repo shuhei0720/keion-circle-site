@@ -34,11 +34,11 @@ function redirectPath(err: unknown): string | null {
  *   const [state, form] = useFormAction(saveAction, EMPTY_FORM_STATE)
  *   return <form {...form}> ... </form>
  */
-export function useFormAction<S extends FormState>(action: Action<S>, initial: S, onRedirect?: (path: string) => void): [S, FormProps] {
+export function useFormAction<S extends FormState>(action: Action<S>, initial: S, onRedirect?: (path: string) => void): [state: S, form: FormProps, pending: boolean] {
   // 画面の準備が終わる前に押されたときの分。ブラウザの標準の送信で動き、結果はここに入る
   // 型の都合（Awaited<S>）で initial を言い換えている。S は Promise ではないので、中身は同じ
   const [first, plainAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
-  const [current, send] = useActionState<S, FormData>(async (prev, data) => {
+  const [current, send, pending] = useActionState<S, FormData>(async (prev, data) => {
     try {
       return await action(prev, data)
     } catch (err) {
@@ -70,5 +70,5 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
     startTransition(() => send(data))
   }
 
-  return [state, { ref, action: plainAction, onSubmit }]
+  return [state, { ref, action: plainAction, onSubmit }, pending]
 }
