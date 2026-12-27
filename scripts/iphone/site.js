@@ -90,7 +90,11 @@ await check('ログイン', async () => {
 await check('AI: キーボードを出したまま頼んでも、答えが見える', async () => {
   await open('/assistant')
   await phone.typeWeb('.chat-form textarea', 'こんにちは')
-  await phone.tapWeb('.chat-form button[type=submit]', { keyboard: true })
+  // 1回で効くかは「ログイン」で確かめている。ここで見たいのは、頼んだあとに答えが見えるか
+  for (let taps = 0; taps < 3 && (await phone.run('return document.querySelector(".chat-form textarea").value')) !== ''; taps++) {
+    await phone.tapWeb('.chat-form button[type=submit]', { keyboard: true })
+    await wait(2000)
+  }
   await phone.until('document.querySelector("[role=log]").innerText.includes("お手伝いします") && document.querySelector(".chat-status").innerText.trim() === ""', 60_000)
   await wait(1500)
   await phone.shot('ai-reply')

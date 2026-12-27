@@ -10,7 +10,7 @@ import { listNotificationRecipients } from '@/features/members/members.service'
 import { addSongsToEvent, listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
 import { parseSongLines } from './song-lines.logic'
-import { MAX_CANDIDATES, isSameSong, mergeVotes, parseCandidateInput, parseSongPollInput, songLabel, toEventSong, withoutKnownSongs } from './songs.logic'
+import { assertCandidateCount, isSameSong, mergeVotes, parseCandidateInput, parseSongPollInput, songLabel, toEventSong, withoutKnownSongs } from './songs.logic'
 import {
   createCandidates,
   createPart,
@@ -26,7 +26,7 @@ import {
   updateSongPoll,
   withLockedSongPoll,
 } from './songs.repository'
-import type { CandidateInput, SongCandidate, SongPollDetail, SongPollInput, SongPollSummary } from './songs.types'
+import type { CandidateInput, CreatedCandidate, SongCandidate, SongPollDetail, SongPollInput, SongPollSummary } from './songs.types'
 
 type RawSongPoll = Parameters<typeof parseSongPollInput>[0]
 type RawCandidate = Parameters<typeof parseCandidateInput>[0]
@@ -78,17 +78,20 @@ export async function getCarryOver(actor: Actor): Promise<{ title: string; candi
   return detail && candidates.length > 0 ? { title: detail.title, candidates } : null
 }
 
-/** @param carryOver 前回選ばれなかった候補を引き継ぐ（票と担当は引き継がない） */
-export async function createSongPollAsAdmin(actor: Actor, raw: RawSongPoll, carryOver: boolean, now: Date): Promise<string> {
+/**
+ * @param first 最初から入れておく候補。carryOver は、前回選ばれなかった候補を引き継ぐ（票と担当は引き継がない）。songs は、parseCandidateInput で確かめた曲
+ */
+export async function createSongPollAsAdmin(actor: Actor, raw: RawSongPoll, first: { carryOver: boolean; songs?: CandidateInput[] }, now: Date): Promise<string> {
   assertAdmin(actor)
   const input = parseSongPollInput(raw)
   await assertEvent(input.eventId, null, now)
-  const carried = carryOver ? ((await getCarryOver(actor))?.candidates ?? []) : []
-  return createSongPoll(
-    input,
-    actor.id,
-    carried.map(({ title, artist, youtubeUrl, lyricsUrl, seconds, note, createdBy }) => ({ title, artist, youtubeUrl, lyricsUrl, seconds, note, userId: createdBy?.id ?? null }))
-  )
+  const carried = first.carryOver ? ((await getCarryOver(actor))?.candidates ?? []) : []
+  const candidates = [
+    ...carried.map(({ title, artist, youtubeUrl, lyricsUrl, seconds, note, createdBy }) => ({ title, artist, youtubeUrl, lyricsUrl, seconds, note, userId: createdBy?.id ?? null })),
+    ...withoutKnownSongs(first.songs ?? [], carried).map((song) => ({ ...song, userId: actor.id })),
+  ]
+  assertCandidateCount(candidates.length)
+  return createSongPoll(input, actor.id, candidates)
 }
 
 /** @param baseVersion 編集画面を開いたときの version。その後にほかの人が更新していたら、保存しない */
@@ -138,15 +141,11 @@ export async function reopenSongPoll(actor: Actor, id: string): Promise<void> {
 
 // ---------- 候補（メンバー） ----------
 
-function assertRoom(poll: SongPollDetail, adding: number): void {
-  if (poll.candidates.length + adding > MAX_CANDIDATES) throw new ValidationError(`候補は${MAX_CANDIDATES}曲までです`)
-}
-
 export async function addCandidate(actor: Actor, pollId: string, raw: RawCandidate): Promise<CandidateInput> {
   const input = parseCandidateInput(raw)
   await changeOpenPoll(pollId, async (tx, poll) => {
     if (poll.candidates.some((candidate) => isSameSong(candidate, input))) throw new ValidationError(`「${songLabel(input)}」はもう候補にあります`)
-    assertRoom(poll, 1)
+    assertCandidateCount(poll.candidates.length + 1)
     await createCandidates(tx, pollId, [input], actor.id)
   })
   return input
@@ -160,12 +159,13 @@ export async function addCandidatesFromText(actor: Actor, pollId: string, text: 
   return addCandidates(actor, pollId, songs)
 }
 
-export function addCandidates(actor: Actor, pollId: string, songs: CandidateInput[]): Promise<{ added: number; skipped: number }> {
+/** @returns created は、足した候補 */
+export function addCandidates(actor: Actor, pollId: string, songs: CandidateInput[]): Promise<{ added: number; skipped: number; created: CreatedCandidate[] }> {
   return changeOpenPoll(pollId, async (tx, poll) => {
     const fresh = withoutKnownSongs(songs, poll.candidates)
-    assertRoom(poll, fresh.length)
-    if (fresh.length > 0) await createCandidates(tx, pollId, fresh, actor.id)
-    return { added: fresh.length, skipped: songs.length - fresh.length }
+    assertCandidateCount(poll.candidates.length + fresh.length)
+    const created = fresh.length > 0 ? await createCandidates(tx, pollId, fresh, actor.id) : []
+    return { added: fresh.length, skipped: songs.length - fresh.length, created }
   })
 }
 

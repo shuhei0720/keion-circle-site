@@ -3,9 +3,9 @@ import { ValidationError } from '@/lib/errors'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { SONG_INSTRUMENTS, instrumentLabel, isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
-import { SONG_POLL_STATUS_LABEL, VOTE_MARK, VOTE_RULE, formatLength, isVoteValue, mergeVotes, notVoted, parseCandidateInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
+import { SONG_POLL_STATUS_LABEL, VOTE_MARK, VOTE_RULE, assertCandidateCount, formatLength, isSameSong, isVoteValue, mergeVotes, notVoted, parseCandidateInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
 import { addCandidates, addSongPart, getSongPoll, listSongPolls, voteSongs } from '@/features/songs/songs.service'
-import type { SongPollDetail, SongPollSummary } from '@/features/songs/songs.types'
+import type { CandidateInput, SongPollDetail, SongPollSummary } from '@/features/songs/songs.types'
 import { deadlineLabel } from './poll.tools'
 import { ID_SCHEMA, KEEPS_PARTS, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
@@ -25,6 +25,36 @@ export function describeSongPoll(poll: SongPollSummary) {
     event: poll.event && { title: poll.event.title, path: schedulePath('event', poll.event.id) },
   }
 }
+
+/** 候補の曲の一覧の形 */
+export const CANDIDATES_SCHEMA = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      artist: { type: 'string', description: '分かるときだけ' },
+      video_url: { type: 'string' },
+      lyrics_url: { type: 'string', description: '利用者が言ったときだけ' },
+      length: { type: 'string', description: '曲の長さ。例: 4:30。分かるときだけ' },
+      note: { type: 'string', description: 'ひとこと（200文字まで）。利用者が書いてほしいと言ったときだけ' },
+    },
+    required: ['title'],
+  },
+}
+
+/** 道具に渡された候補の曲を読む */
+export function parseCandidates(songs: unknown): CandidateInput[] {
+  if (!Array.isArray(songs) || songs.length === 0) throw new ValidationError('songs は、曲の一覧で指定してください')
+  assertCandidateCount(songs.length)
+  return (songs as ToolInput[]).map((song) =>
+    parseCandidateInput({ title: song?.title, artist: song?.artist, youtubeUrl: song?.video_url, lyricsUrl: song?.lyrics_url, length: song?.length, note: song?.note })
+  )
+}
+
+/** 確認の枠に出す、候補の曲 */
+export const candidateRows = (songs: CandidateInput[]) =>
+  songs.map((song, i) => ({ label: `${i + 1}曲目`, value: [songLabel(song), song.youtubeUrl, song.lyricsUrl, song.seconds && formatLength(song.seconds), song.note].filter(Boolean).join('\n') }))
 
 async function openSongPoll({ actor }: ToolContext, input: ToolInput): Promise<SongPollDetail> {
   const poll = await getSongPoll(actor, requiredText(input, 'id'))
@@ -97,52 +127,34 @@ export const songTools: AssistantTool[] = [
       '曲の投票に、候補の曲を出す。何曲かまとめて出せる。もう出ている曲はとばす。動画の URL を利用者が言っていなければ、find_youtube_video で探してから出す（見つからなければ、無しで出せる）。実行の前に、画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
-      songs: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            artist: { type: 'string', description: '分かるときだけ' },
-            video_url: { type: 'string' },
-            lyrics_url: { type: 'string', description: '利用者が言ったときだけ' },
-            length: { type: 'string', description: '曲の長さ。例: 4:30。分かるときだけ' },
-            note: { type: 'string', description: 'ひとこと（200文字まで）。利用者が書いてほしいと言ったときだけ' },
-          },
-          required: ['title'],
-        },
-      },
+      songs: CANDIDATES_SCHEMA,
     },
     required: ['id', 'songs'],
     status: '曲の候補を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const poll = await openSongPoll(ctx, input)
-      if (!Array.isArray(input.songs) || input.songs.length === 0) throw new ValidationError('songs は、曲の一覧で指定してください')
-      const songs = (input.songs as ToolInput[]).map((song) =>
-        parseCandidateInput({ title: song?.title, artist: song?.artist, youtubeUrl: song?.video_url, lyricsUrl: song?.lyrics_url, length: song?.length, note: song?.note })
-      )
+      const songs = parseCandidates(input.songs)
       const fresh = withoutKnownSongs(songs, poll.candidates)
       if (fresh.length === 0) throw new ValidationError('どの曲も、もう候補に出ています')
       return {
         confirm: {
           title: `「${poll.title}」に候補を出す`,
-          rows: fresh.map((song, i) => ({
-            label: `${i + 1}曲目`,
-            value: [songLabel(song), song.youtubeUrl, song.lyricsUrl, song.seconds && formatLength(song.seconds), song.note].filter(Boolean).join('\n'),
-          })),
+          rows: candidateRows(fresh),
           warnings: fresh.length < songs.length ? [`もう出ている${songs.length - fresh.length}曲は、とばします`] : [],
         },
         run: async () => {
-          const { added } = await addCandidates(ctx.actor, poll.id, fresh)
-          return { result: { ok: true, added, already_there: songs.map(songLabel).filter((label) => !fresh.map(songLabel).includes(label)), path: songPollPath(poll.id) }, done: { label: `「${poll.title}」に候補を${added}曲出しました`, href: songPollPath(poll.id) } }
+          const { added, created } = await addCandidates(ctx.actor, poll.id, fresh)
+          // 続けて投票を頼まれたときに、もう一度調べなくて済むようにする
+          const listed = [...poll.candidates.filter((candidate) => songs.some((song) => isSameSong(candidate, song))), ...created].map((candidate) => ({ candidate_id: candidate.id, song: songLabel(candidate) }))
+          return { result: { ok: true, added, candidates: listed, already_there: songs.map(songLabel).filter((label) => !fresh.map(songLabel).includes(label)), path: songPollPath(poll.id) }, done: { label: `「${poll.title}」に候補を${added}曲出しました`, href: songPollPath(poll.id) } }
         },
       }
     },
   },
   {
     name: 'vote_songs',
-    description: `曲の投票に、頼んだ人自身の票を入れる。1人の持ち票は ${VOTE_RULE}。best = ◎、good = ○、fair = △、none = 入れない（取り消す）。指定しなかった候補の票は、前のまま残る。`,
+    description: `曲の投票に、頼んだ人自身の票を入れる。1人の持ち票は ${VOTE_RULE}。best = ◎、good = ○、fair = △、none = 入れない（取り消す）。指定しなかった候補の票は、前のまま残る。持ち票は、使い切らなくてよい。`,
     properties: {
       id: ID_SCHEMA,
       votes: {

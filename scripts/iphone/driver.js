@@ -77,6 +77,18 @@ export async function openSafari(udid, out) {
       await post(url, body)
     }
   }
+  /** 指を置いてから離すまで */
+  const finger = (x, y, moves) =>
+    post('/actions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'finger',
+          parameters: { pointerType: 'touch' },
+          actions: [{ type: 'pointerMove', duration: 0, x, y }, { type: 'pointerDown', button: 0 }, ...moves, { type: 'pointerUp', button: 0 }],
+        },
+      ],
+    })
   let shots = 0
 
   const phone = {
@@ -124,22 +136,13 @@ export async function openSafari(udid, out) {
     rect: (id) => get(`/element/${id}/rect`),
     tap: (id) => post(`/element/${id}/click`),
     /** native の画面の座標に、指を置いて離す */
-    press: (x, y, duration) =>
-      post('/actions', {
-        actions: [
-          {
-            type: 'pointer',
-            id: 'finger',
-            parameters: { pointerType: 'touch' },
-            actions: [
-              { type: 'pointerMove', duration: 0, x, y },
-              { type: 'pointerDown', button: 0 },
-              { type: 'pause', duration },
-              { type: 'pointerUp', button: 0 },
-            ],
-          },
-        ],
-      }),
+    press: (x, y, duration) => finger(x, y, [{ type: 'pause', duration }]),
+    /** native の画面で、指を上下に動かす。離す前に止めて、はずみで流れないようにする */
+    drag: (x, from, to) =>
+      finger(x, from, [
+        { type: 'pointerMove', duration: 600, x, y: to },
+        { type: 'pause', duration: 300 },
+      ]),
     /** native の画面の座標を、軽く押す */
     tapAt: (x, y) => post('/execute/sync', { script: 'mobile: tap', args: [{ x, y }] }),
     /** 画面の中の部品。出てくるまで待つ */
@@ -172,13 +175,8 @@ export async function openSafari(udid, out) {
       await wait(1000)
       return true
     },
-    /**
-     * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
-     * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す
-     */
-    async tapWeb(css, { keyboard = false } = {}) {
-      const element = await phone.element(css)
-      if (!keyboard && (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))'))) await phone.closeKeyboard()
+    /** 部品を、上下のバーに隠れない所まで動かす。ページの端なら、動かせる所まで */
+    async reveal(css) {
       const moved = await phone.run(`
         const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
         const middle = top + height / 2 - visualViewport.offsetTop
@@ -186,6 +184,42 @@ export async function openSafari(udid, out) {
         scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
         return true`)
       if (moved) await wait(1000)
+    },
+    /**
+     * ボタンを、キーボードの上のバーと住所の印に隠れない所まで、指で動かす。
+     * キーボードが出ている間は、画面の中から測った位置が本当の位置とずれることがあるので、iPhone 側の位置で測る
+     */
+    async revealAboveKeyboard(css) {
+      const label = await phone.run(`return document.querySelector(${JSON.stringify(css)}).innerText.trim()`)
+      await phone.native()
+      let last = null
+      for (let i = 0; i < 20; i++) {
+        const [button] = await phone.find(`type == 'XCUIElementTypeButton' AND label == '${label}'`)
+        if (!button) throw new Error(`「${label}」が見えない`)
+        const { y, height } = await phone.rect(button)
+        const [done] = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 0 })
+        // キーボードが出て、続けて2回同じ場所になるまで、画面はまだ動いている
+        if (done && y === last) {
+          const [address] = await phone.find("name == 'TabBarItemTitle'", { timeout: 0 })
+          const tops = await Promise.all([done, address].filter(Boolean).map(async (id) => (await phone.rect(id)).y))
+          const edge = Math.min(...tops) - 20
+          if (y + height < edge) return phone.web()
+          await phone.drag(200, 400, 400 - Math.min(y + height - edge + 40, 300))
+        }
+        last = y
+        await wait(500)
+      }
+      throw new Error(`「${label}」が、キーボードの上に出てこない（最後は ${last}）`)
+    },
+    /**
+     * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
+     * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す
+     */
+    async tapWeb(css, { keyboard = false } = {}) {
+      const element = await phone.element(css)
+      const typing = await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))')
+      if (typing && !keyboard) await phone.closeKeyboard()
+      await (typing && keyboard ? phone.revealAboveKeyboard(css) : phone.reveal(css))
       await pressWeb(`/element/${element}/click`)
     },
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */

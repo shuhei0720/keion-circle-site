@@ -169,7 +169,7 @@
     min-height: 38px;
   }
 
-  /* 日程の表。候補が30個あっても、1行を低くして縦に送りやすくする */
+  /* 日程の表。候補が50個あっても、1行を低くして縦に送りやすくする */
   .board-table th,
   .board-table td {
     padding: 5px 6px;

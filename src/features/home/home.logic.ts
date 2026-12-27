@@ -9,7 +9,7 @@ import type { SongPollSummary } from '@/features/songs/songs.types'
 import { isOverdue, ownUnsettled } from '@/features/fees/fees.logic'
 import type { FeeSheetSummary } from '@/features/fees/fees.types'
 
-type HomeTodo = {
+export type HomeTodo = {
   /** 出欠をまだ答えていない、これからの予定（近い順）。ほかに未回答が残っている間は、いま答えたばかりの予定も同じ場所に残す */
   schedulesToAnswer: ScheduleSummary[]
   /** まだ答えていない、受付中の日程調整（候補の日がすべて過ぎたものは除く） */

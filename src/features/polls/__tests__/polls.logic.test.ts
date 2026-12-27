@@ -32,6 +32,8 @@ const rawInput = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
+const manyOptions = (count: number) => Array.from({ length: count }, (_, i) => `2027-01-${String((i % 28) + 1).padStart(2, '0')}T${String(10 + Math.floor(i / 28)).padStart(2, '0')}:00`)
+
 describe('parsePollInput', () => {
   it('前後の空白を取り、候補を日時の順に並べる', () => {
     const input = parsePollInput(rawInput({ options: ['2027-01-18T19:00', '2027-01-11T19:00'] }))
@@ -69,6 +71,10 @@ describe('parsePollInput', () => {
     expect(input.locationUrl).toContain(encodeURIComponent('スタジオ梅田'))
   })
 
+  it('候補は50個まで入れられる', () => {
+    expect(parsePollInput(rawInput({ options: manyOptions(50) })).options).toHaveLength(50)
+  })
+
   it.each([
     ['題名が空', { title: '  ' }, '題名を入力してください'],
     ['題名が長すぎる', { title: 'あ'.repeat(101) }, '100文字以内'],
@@ -76,7 +82,7 @@ describe('parsePollInput', () => {
     ['候補が無い', { options: [] }, '候補の日時を1つ以上'],
     ['候補が配列でない', { options: '2027-01-11T19:00' }, '候補の日時を1つ以上'],
     ['候補の日時が読めない', { options: ['来週の月曜'] }, '候補の日時が正しくありません'],
-    ['候補が多すぎる', { options: Array.from({ length: 31 }, (_, i) => `2027-01-${String((i % 28) + 1).padStart(2, '0')}T${String(10 + Math.floor(i / 28)).padStart(2, '0')}:00`) }, '30個まで'],
+    ['候補が多すぎる', { options: manyOptions(51) }, '50個まで'],
     ['地図の URL が http でない', { locationUrl: 'javascript:alert(1)' }, 'http://'],
     ['締切が読めない', { deadline: 'あした' }, '締切の日付'],
   ])('%s ときはエラー', (_name, over, message) => {

@@ -23,7 +23,7 @@ import { changedRows, listRow, optionalText, readTool, textList, type AssistantT
 export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_overview',
-    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、担当の準備と担当の決まっていない準備、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
+    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、担当の準備と担当の決まっていない準備、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。fees_to_pay は頼んだ人がこれから払うお金、fees_to_receive は頼んだ人がまだ受け取っていない補助など、fees_overdue は期限を過ぎてもほかの人が払っていない集金（管理者だけ）、next_schedules は近い3件だけ。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
     status: 'サイトを確認中',
     read: async ({ actor, now }) => {
@@ -79,7 +79,7 @@ export const generalTools: AssistantTool[] = [
     read: async ({ actor, now }, input) => {
       const found = await searchSongVideo(actor, input.query, now)
       if (!found) return { found: false }
-      return found.isSearchUrl ? { found: false, note: 'このサイトでは、動画を探す設定がまだ済んでいない。ほかの曲でも探さず、動画なしで進める。動画を付けたいときは、利用者に URL を貼ってもらう' } : { found: true, url: found.url }
+      return found.isSearchUrl ? { found: false, note: 'このサイトでは、動画を探す設定がまだ済んでいない。ほかの曲でも探さず、動画なしで進める。候補に出したあとの曲には、曲の投票の画面で動画を付けられる' } : { found: true, url: found.url }
     },
   }),
   {

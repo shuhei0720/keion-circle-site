@@ -9,7 +9,8 @@ import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import { guestsAsMembers, type NamedMember } from './guests.logic'
 import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
 
-export const MAX_OPTIONS = 30
+/** 土日祝が13日ある月に、1日3つの時刻を入れても収まる数 */
+export const MAX_OPTIONS = 50
 export const OPTIONS_CHANGED = '候補の日時が変更されました。ページを読み込み直して回答してください。'
 export const POLL_STATUS_LABEL: Record<PollStatus, string> = { open: '回答受付中', decided: '決定', canceled: '中止' }
 

@@ -48,12 +48,18 @@ export const pollTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_poll',
-    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login の人は、サイトにログインせずに、回答用のリンクから答えた人。',
+    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数と名前（names）、いちばん都合のよい候補（best。同点なら2つ以上）、頼んだ人の回答（my_answers）、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login は、サイトにログインせずに、回答用のリンクから答えた人。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '日程調整の回答を確認中',
     read: async ({ actor, now }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
+      const answered = [
+        ...poll.responses.map(({ user, answers }) => ({ name: displayName(user), answers })),
+        ...poll.guests.map(({ name, answers }) => ({ name, answers })),
+      ]
+      const namesOf = (optionId: string, value: AnswerValue) => answered.filter(({ answers }) => answers[optionId] === value).map(({ name }) => name)
+      const mine = poll.responses.find(({ user }) => user.id === actor.id)
       const waiting = waitingNames(poll, await listActiveMembers(), now)
       return {
         id: poll.id,
@@ -74,19 +80,20 @@ export const pollTools: AssistantTool[] = [
           best,
           decided: option.id === poll.decidedOptionId,
         })),
-        responses: [
-          ...poll.responses.map((response) => ({ name: displayName(response.user), is_me: response.user.id === actor.id, answers: marks(poll, response.answers), comment: response.comment })),
-          ...poll.guests.map((guest) => ({ name: guest.name, without_login: true, answers: marks(poll, guest.answers), comment: guest.comment })),
-        ],
         not_answered: waiting.unanswered,
         partly_answered: poll.status !== 'open' ? null : waiting.partly,
         schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
+        my_answers: mine ? marks(poll, mine.answers) : null,
+        without_login: poll.guests.map(({ name }) => name),
+        // 候補と人が多いと、長さの上限でうしろが切れる。名前とコメントは最後に置く
+        names: poll.options.map(({ id, startsAt }) => ({ date: optionLabel(startsAt), yes: namesOf(id, 'yes'), maybe: namesOf(id, 'maybe'), no: namesOf(id, 'no') })),
+        comments: [...poll.responses.map(({ user, comment }) => ({ name: displayName(user), comment })), ...poll.guests.map(({ name, comment }) => ({ name, comment }))].filter(({ comment }) => comment),
       }
     },
   }),
   {
     name: 'answer_poll',
-    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。コメント（comment）を書くときと、ログインせずに入れてあった回答を引き継ぐときだけ、実行の前に画面で利用者の確認が入る。',
+    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。利用者が言っていない候補が残るときは、その候補をどうするか聞いてから、まとめて答える。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。コメント（comment）を書くときと、ログインせずに入れてあった回答を引き継ぐときだけ、実行の前に画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
       answers: {

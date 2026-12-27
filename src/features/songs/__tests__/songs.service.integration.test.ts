@@ -2,6 +2,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { createScheduleAsAdmin, getSchedule } from '@/features/schedule/schedule.service'
+import { parseCandidateInput } from '../songs.logic'
 import {
   addCandidate,
   addCandidatesFromText,
@@ -43,7 +44,7 @@ afterAll(async () => {
   await prisma.$disconnect()
 })
 
-const newPoll = (patch = {}, carryOver = false) => createSongPollAsAdmin(admin, { title: '曲の投票', description: '', deadline: '', eventId: '', ...patch }, carryOver, NOW)
+const newPoll = (patch = {}, carryOver = false) => createSongPollAsAdmin(admin, { title: '曲の投票', description: '', deadline: '', eventId: '', ...patch }, { carryOver }, NOW)
 const newEvent = async (date = '2037-07-01T18:00', songs = '[]') => (await createScheduleAsAdmin(admin, { kind: 'event', title: '夏のライブ', date, location: '', locationUrl: '', content: '', songs })).id
 const pollWith = async (titles: string[], patch = {}) => {
   const id = await newPoll(patch)
@@ -58,13 +59,27 @@ describe('投票を作る・直す・消す', () => {
     const id = await newPoll()
     const raw = { title: 'x', description: '', deadline: '', eventId: '' }
     await expect(decideSongPoll(member, id, { candidateIds: [], eventId: '' }, NOW)).rejects.toThrow(ForbiddenError)
-    await expect(createSongPollAsAdmin(member, raw, false, NOW)).rejects.toThrow(ForbiddenError)
+    await expect(createSongPollAsAdmin(member, raw, { carryOver: false }, NOW)).rejects.toThrow(ForbiddenError)
     await expect(updateSongPollAsAdmin(member, id, raw, '', NOW)).rejects.toThrow(ForbiddenError)
     await expect(deleteSongPollAsAdmin(member, id)).rejects.toThrow(ForbiddenError)
     await expect(reopenSongPoll(member, id)).rejects.toThrow(ForbiddenError)
     // 2人が同時に消しても、エラーにならない
     await Promise.all([deleteSongPollAsAdmin(admin, id), deleteSongPollAsAdmin(admin, id)])
     await expect(getSongPoll(member, id)).rejects.toThrow(NotFoundError)
+  })
+
+  it('最初から候補を入れられる。上限を超えたら、投票も作らない', async () => {
+    const make = (count: number) =>
+      createSongPollAsAdmin(
+        admin,
+        { title: '候補つき', description: '', deadline: '', eventId: '' },
+        { carryOver: false, songs: Array.from({ length: count }, (_, i) => parseCandidateInput({ title: `はじめの曲${i}番`, artist: '', youtubeUrl: '', lyricsUrl: '', length: '', note: '' })) },
+        NOW
+      )
+    expect((await getSongPoll(admin, await make(200))).candidates).toHaveLength(200)
+    const before = await prisma.songPoll.count()
+    await expect(make(201)).rejects.toThrow('候補は200曲までです')
+    expect(await prisma.songPoll.count()).toBe(before)
   })
 
   it('直せる。開いたあとに更新されていたら断る。終わったイベントは選べない', async () => {
@@ -101,7 +116,7 @@ describe('候補', () => {
 
   it('まとめて出すと、もうある曲をとばし、書いた順に並ぶ', async () => {
     const { id } = await pollWith(['BURN'])
-    expect(await addCandidatesFromText(other, id, 'ロビンソン\tスピッツ\nburn\nHANABI\nロビンソン\nSubtitle')).toEqual({ added: 3, skipped: 2 })
+    expect(await addCandidatesFromText(other, id, 'ロビンソン\tスピッツ\nburn\nHANABI\nロビンソン\nSubtitle')).toMatchObject({ added: 3, skipped: 2 })
     expect((await getSongPoll(member, id)).candidates.map((c) => c.title)).toEqual(['BURN', 'ロビンソン', 'HANABI', 'Subtitle'])
     await expect(addCandidatesFromText(other, id, '\n\n')).rejects.toThrow('曲名が見つかりません')
     await expect(addCandidatesFromText(other, id, Array.from({ length: 198 }, (_, i) => `曲${i}番`).join('\n'))).rejects.toThrow('候補は200曲までです')

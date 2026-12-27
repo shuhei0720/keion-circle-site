@@ -35,18 +35,18 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
-  test('ログインせずに開く日程調整のページは、候補が30個、人が15人でも、横にはみ出さない', async ({ page }) => {
+  test('ログインせずに開く日程調整のページは、候補が50個、人が15人でも、横にはみ出さない', async ({ page }) => {
     const shareKey = await withDatabase(async (prisma) => {
       const title = `${E2E_PREFIX}${'長い題名'.repeat(20)}`
       const guests = Array.from({ length: 15 }, (_, i) => ({ name: `${i}${'name'.repeat(7)}`, comment: 'https://example.com/'.repeat(10) }))
-      const options = Array.from({ length: 30 }, (_, i) => ({ startsAt: new Date(Date.UTC(2037, 0, 1 + i, 19)) }))
+      const options = Array.from({ length: 50 }, (_, i) => ({ startsAt: new Date(Date.UTC(2037, 0, 1 + i, 19)) }))
       const poll = await prisma.poll.create({ data: { title, kind: 'activity', location: 'a'.repeat(100), options: { create: options }, guests: { create: guests } }, select: { shareKey: true } })
       return poll.shareKey
     })
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 700 })
       await page.goto(`/answer/${shareKey}`)
-      await expect(page.locator('.board-table tbody tr')).toHaveCount(30)
+      await expect(page.locator('.board-table tbody tr')).toHaveCount(50)
       await expectNoSideScroll(page, `/answer（幅 ${width}）`)
     }
   })

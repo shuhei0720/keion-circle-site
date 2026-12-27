@@ -5,7 +5,7 @@ import { isPastDeadline } from '@/features/polls/polls.logic'
 import { listActiveMembers } from '@/features/members/members.service'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { instrumentLabel, schedulePath } from '@/features/schedule/schedule.logic'
-import { formatLength, notVoted, parseSongPollInput, rankCandidates, songLabel } from '@/features/songs/songs.logic'
+import { assertCandidateCount, formatLength, notVoted, parseSongPollInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
 import {
   createSongPollAsAdmin,
   decideSongPoll,
@@ -18,7 +18,7 @@ import {
 } from '@/features/songs/songs.service'
 import type { EventRef } from '@/features/songs/songs.types'
 import { deadlineLabel } from './poll.tools'
-import { songPollPath } from './song.tools'
+import { CANDIDATES_SCHEMA, candidateRows, parseCandidates, songPollPath } from './song.tools'
 import { ID_SCHEMA, MAIL_WARNING, WHOLE_TEXT_SCHEMA, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
 const eventLabel = (event: EventRef | null) => (event ? `${event.date ? `${formatWallClock(event.date, 'shortDate')} ` : ''}${event.title}` : '')
@@ -40,12 +40,13 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'create_song_poll',
     description:
-      'イベントで演奏する曲を決める「曲の投票」を作る。作るとメンバー全員にお知らせメールが届く。候補は、作ったあとに add_song_candidates で出せる（メンバーも出せる）。実行の前に、画面で利用者の確認が入る。',
+      'イベントで演奏する曲を決める「曲の投票」を作る。作るとメンバー全員にお知らせメールが届く。候補の曲を言われていれば、songs で一緒に入れる。動画の URL を利用者が言っていなければ、find_youtube_video で探して付ける（見つからなければ、無しで入れる）。作ったあとは add_song_candidates で出せる（メンバーも出せる）。実行の前に、画面で利用者の確認が入る。',
     properties: {
-      title: { type: 'string', description: '100文字まで。例: 春のライブの曲' },
+      title: { type: 'string', description: '100文字まで。例: 春のライブの曲。受付中のほかの投票と、同じ題名にしない' },
       event_id: EVENT_ID_SCHEMA,
       deadline: DEADLINE_SCHEMA,
       description: { type: 'string' },
+      songs: { ...CANDIDATES_SCHEMA, description: '最初から候補に入れておく曲' },
       carry_over: { type: 'boolean', description: 'true なら、前回の投票で選ばれなかった曲を、候補に入れておく。省略すると入れない' },
     },
     required: ['title'],
@@ -57,6 +58,9 @@ export const songWriteTools: AssistantTool[] = [
       const raw = { title: input.title, description: input.description, deadline: input.deadline, eventId: event?.id ?? '' }
       const parsed = parseSongPollInput(raw)
       const carried = input.carry_over === true ? await getCarryOver(ctx.actor) : null
+      const asked = input.songs === undefined ? [] : parseCandidates(input.songs)
+      const songs = withoutKnownSongs(asked, carried?.candidates ?? [])
+      assertCandidateCount((carried?.candidates.length ?? 0) + songs.length)
       return {
         confirm: {
           title: '曲の投票を作る',
@@ -66,11 +70,12 @@ export const songWriteTools: AssistantTool[] = [
             { label: '締切', value: deadlineLabel(parsed.deadline) || '（なし）' },
             ...(parsed.description ? [{ label: '説明', value: parsed.description }] : []),
             ...(carried ? [{ label: '引き継ぐ候補', value: `「${carried.title}」で選ばれなかった${carried.candidates.length}曲` }] : []),
+            ...candidateRows(songs),
           ],
-          warnings: [...(isPastDeadline(parsed.deadline, ctx.now) ? ['締切が過ぎた日付です'] : []), MAIL_WARNING],
+          warnings: [...(isPastDeadline(parsed.deadline, ctx.now) ? ['締切が過ぎた日付です'] : []), ...(songs.length < asked.length ? [`同じ曲が重なっていた${asked.length - songs.length}曲は、とばします`] : []), MAIL_WARNING],
         },
         run: async () => {
-          const id = await createSongPollAsAdmin(ctx.actor, raw, Boolean(carried), ctx.now)
+          const id = await createSongPollAsAdmin(ctx.actor, raw, { carryOver: Boolean(carried), songs }, ctx.now)
           ctx.defer('song.notifyCreated', () => notifySongPollCreated(ctx.actor.id, id))
           return { result: { ok: true, id, path: songPollPath(id) }, done: { label: `曲の投票「${parsed.title}」を作りました`, href: songPollPath(id) } }
         },
@@ -115,7 +120,7 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'decide_songs',
     description:
-      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。曲を言われていなければ、5位までの曲にする（点の入っていない曲は入れない）。実行の前に、画面で利用者の確認が入る。',
+      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。何曲にするかも曲名も言われていなければ、決める前に何曲か聞く。点の入っていない曲は、曲名を言われたときだけ入れる。決めたあとに変えるときは、reopen_song_poll で受付を再開してから、もう一度決める。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, candidate_ids: { type: 'array', items: { type: 'string' }, description: '決める曲' }, event_id: { ...EVENT_ID_SCHEMA, description: `${EVENT_ID_SCHEMA.description}。省略すると、投票に選んであるイベントのまま` } },
     required: ['id', 'candidate_ids'],
     adminOnly: true,

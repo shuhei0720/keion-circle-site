@@ -2,12 +2,14 @@ import Link from 'next/link'
 import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
-import { exampleRequests } from '@/features/assistant/assistant.logic'
 import { AskBox } from '@/features/assistant/components/AskBox'
+import { AskButton } from '@/features/assistant/components/AskButton'
 import { FeeLinks } from '@/features/fees/components/FeeLinks'
 import { feeTotals, formatYen, ownUnsettled } from '@/features/fees/fees.logic'
 import { listFeeSheets } from '@/features/fees/fees.service'
-import { buildHomeView, todoCount } from '@/features/home/home.logic'
+import { TodoNote } from '@/features/home/components/TodoNote'
+import { buildHomeView, todoCount, type HomeTodo } from '@/features/home/home.logic'
+import { HOME_REQUESTS } from '@/features/home/home.requests'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
 import { listPostEntries } from '@/features/posts/posts.service'
@@ -47,6 +49,7 @@ export default async function HomePage() {
   const admin = isAdminRole(user.role)
   const now = new Date()
   const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls, fees, openTasks)
+  const ask = (kind: keyof HomeTodo) => (isAiConfigured() ? <AskButton userId={user.id} request={HOME_REQUESTS[kind]} /> : null)
 
   return (
     <>
@@ -59,9 +62,7 @@ export default async function HomePage() {
 
       {todo.pollsToAnswer.length > 0 && (
         <>
-          <p className="note">
-            <strong>日程調整に回答してください</strong>
-          </p>
+          <TodoNote title="日程調整に回答してください" ask={ask('pollsToAnswer')} />
           <ul className="line-list">
             {todo.pollsToAnswer.map((poll) => (
               <li key={poll.id}>
@@ -77,9 +78,7 @@ export default async function HomePage() {
 
       {todo.schedulesToAnswer.length > 0 && (
         <>
-          <p className="note">
-            <strong>出欠を回答してください</strong>
-          </p>
+          <TodoNote title="出欠を回答してください" ask={ask('schedulesToAnswer')} />
           <ul className="line-list">
             {todo.schedulesToAnswer.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
@@ -90,9 +89,7 @@ export default async function HomePage() {
 
       {todo.songPollsToVote.length > 0 && (
         <>
-          <p className="note">
-            <strong>演奏する曲の候補を出して、投票してください</strong>
-          </p>
+          <TodoNote title="曲の投票をしてください" ask={ask('songPollsToVote')} />
           <ul className="line-list">
             {todo.songPollsToVote.map((poll) => (
               <li key={poll.id}>
@@ -108,36 +105,28 @@ export default async function HomePage() {
 
       {todo.tasksToDo.length > 0 && (
         <>
-          <p className="note">
-            <strong>担当の準備が残っています</strong>
-          </p>
+          <TodoNote title="担当の準備が残っています" ask={ask('tasksToDo')} />
           <TaskLinks items={todo.tasksToDo.map(({ id, title, schedule }) => ({ key: id, schedule, label: title, detail: schedule.title }))} />
         </>
       )}
 
       {todo.feesToPay.length > 0 && (
         <>
-          <p className="note">
-            <strong>支払いが残っています</strong>
-          </p>
+          <TodoNote title="支払いが残っています" ask={ask('feesToPay')} />
           <FeeLinks sheets={todo.feesToPay} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
         </>
       )}
 
       {todo.feesToReceive.length > 0 && (
         <>
-          <p className="note">
-            <strong>受け取っていないお金があります</strong>（受け取ったら、ページで「受け取った」を押してください）
-          </p>
+          <TodoNote title="受け取っていないお金があります" ask={ask('feesToReceive')} />
           <FeeLinks sheets={todo.feesToReceive} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
         </>
       )}
 
       {todo.pollsToDecide.length > 0 && (
         <>
-          <p className="note">
-            <strong>日程を決めてください</strong>（回答の締切を過ぎています）
-          </p>
+          <TodoNote title="日程を決めてください" ask={ask('pollsToDecide')} />
           <ul className="line-list">
             {todo.pollsToDecide.map((poll) => (
               <li key={poll.id}>
@@ -151,9 +140,7 @@ export default async function HomePage() {
 
       {todo.songPollsToDecide.length > 0 && (
         <>
-          <p className="note">
-            <strong>演奏する曲を決めてください</strong>（投票の締切を過ぎています）
-          </p>
+          <TodoNote title="演奏する曲を決めてください" ask={ask('songPollsToDecide')} />
           <ul className="line-list">
             {todo.songPollsToDecide.map((poll) => (
               <li key={poll.id}>
@@ -167,27 +154,21 @@ export default async function HomePage() {
 
       {todo.tasksToAssign.length > 0 && (
         <>
-          <p className="note">
-            <strong>準備の担当を決めてください</strong>
-          </p>
+          <TodoNote title="準備の担当を決めてください" ask={ask('tasksToAssign')} />
           <TaskLinks items={todo.tasksToAssign.map(({ schedule, titles }) => ({ key: `${schedule.kind}:${schedule.id}`, schedule, label: schedule.title, detail: titles.join('、') }))} />
         </>
       )}
 
       {todo.feesOverdue.length > 0 && (
         <>
-          <p className="note">
-            <strong>未払いの人がいます</strong>（集金の期限を過ぎています）
-          </p>
+          <TodoNote title="未払いの人がいます" ask={ask('feesOverdue')} />
           <FeeLinks sheets={todo.feesOverdue} detail={(sheet) => `残り ${feeTotals(sheet.entries).restCount}名・${formatYen(feeTotals(sheet.entries).rest)}`} />
         </>
       )}
 
       {todo.reportsToWrite.length > 0 && (
         <>
-          <p className="note">
-            <strong>活動報告を書いてください</strong>（日時・場所・参加した人は入力済み）
-          </p>
+          <TodoNote title="活動報告を書いてください" ask={ask('reportsToWrite')} />
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />
@@ -196,7 +177,7 @@ export default async function HomePage() {
         </>
       )}
 
-      {isAiConfigured() && <AskBox userId={user.id} example={exampleRequests(admin)[1]} />}
+      {isAiConfigured() && <AskBox userId={user.id} />}
 
       {next.length > 0 && (
         <>

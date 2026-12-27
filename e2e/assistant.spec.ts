@@ -30,7 +30,7 @@ async function open(page: Page): Promise<void> {
 test('ホームの入力欄から頼むと、そのまま答えが返る。答えの中のリンクで移動できる', async ({ page }) => {
   await loginAsNewMember(page)
   await page.getByRole('textbox', { name: 'AIに頼みたいこと' }).fill('こんにちは')
-  await page.getByRole('button', { name: 'AIに頼む' }).click()
+  await page.getByRole('button', { name: 'AIに頼む', exact: true }).click()
   await page.waitForURL('/assistant')
   await expect(log(page)).toContainText('お手伝いします')
   await log(page).getByRole('link', { name: '予定' }).click()
@@ -38,6 +38,110 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   // 戻っても、会話は残っている。頼んだことが、もう一度送られることはない
   await page.goBack()
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
+})
+
+test('ホームの「やること」の帯から頼むと、その頼みがそのまま始まる', async ({ page }) => {
+  await withDatabase((prisma) => prisma.poll.create({ data: { title: uniqueTitle('ホームから頼む'), kind: 'activity', options: { create: [{ startsAt: new Date('2037-01-11T13:00:00Z') }] } } }))
+  await loginAsNewMember(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない日程調整に答えたい', exact: true }).click()
+  await page.waitForURL('/assistant')
+  await expect(log(page)).toContainText('あなた: まだ答えていない日程調整に答えたい')
+  await expect(log(page)).toContainText('お手伝いします')
+  // 開き直しても、もう一度は送らない
+  await page.reload()
+  await expect(log(page).getByText('あなた: ')).toHaveCount(1)
+})
+
+test('前の頼みの確認が残っているときは、ホームから頼んでも送らず、入力欄に入れて知らせる', async ({ page }) => {
+  const title = uniqueTitle('残っている確認')
+  await withDatabase((prisma) => prisma.poll.create({ data: { title: uniqueTitle('ホームから頼む'), kind: 'activity', options: { create: [{ startsAt: new Date('2037-01-11T13:00:00Z') }] } } }))
+  await loginAsNewMember(page)
+  await open(page)
+  await ask(page, `日程調整を作って「${title}」`)
+  await expect(confirmBox(page)).toContainText(title)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない日程調整に答えたい', exact: true }).click()
+  await page.waitForURL('/assistant')
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('まだ答えていない日程調整に答えたい')
+  const notice = page.getByText('前の頼みが途中です。')
+  await expect(notice).toBeInViewport({ ratio: 1 })
+  // 待っていた確認は、そのまま実行できる
+  await confirmBox(page).getByRole('button', { name: '実行する' }).click()
+  await expect(log(page)).toContainText('作りました。')
+  await expect(notice).toBeHidden()
+  await page.getByRole('button', { name: '頼む', exact: true }).click()
+  await expect(log(page)).toContainText('あなた: まだ答えていない日程調整に答えたい')
+})
+
+test('返事の途中でホームから頼んでも、送らずに入力欄に入れて、見える所で知らせる', async ({ page }) => {
+  await withDatabase((prisma) => prisma.poll.create({ data: { title: uniqueTitle('ホームから頼む'), kind: 'activity', options: { create: [{ startsAt: new Date('2037-01-11T13:00:00Z') }] } } }))
+  await loginAsNewMember(page)
+  await open(page)
+  await ask(page, '長く話して')
+  await expect(log(page)).toContainText('長く話します。')
+  // 会話はこのタブの中で続くので、読み込み直さずに移る
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ホーム' }).click()
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない日程調整に答えたい', exact: true }).click()
+  await page.waitForURL('/assistant')
+  await expect(page.getByText('前の頼みが途中です。')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('まだ答えていない日程調整に答えたい')
+  await expect(log(page).getByText('あなた: ')).toHaveCount(1)
+})
+
+test('「再試行」が残っているときにホームから頼んでも、途中の頼みを打ち切らず、見える所で知らせる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 })
+  await withDatabase((prisma) => prisma.poll.create({ data: { title: uniqueTitle('ホームから頼む'), kind: 'activity', options: { create: [{ startsAt: new Date('2037-01-11T13:00:00Z') }] } } }))
+  await loginAsNewMember(page)
+  await open(page)
+  // 会話を画面より長くしておく
+  await ask(page, '来週の練習のことで相談です。'.repeat(60))
+  await expect(log(page)).toContainText('お手伝いします')
+  await ask(page, '長く話して')
+  await expect(log(page)).toContainText('長く話します。')
+  await page.getByRole('button', { name: '中止' }).click()
+  await expect(page.getByRole('button', { name: '再試行' })).toBeVisible()
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ホーム' }).click()
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない日程調整に答えたい', exact: true }).click()
+  await page.waitForURL('/assistant')
+  await expect(page.getByText('前の頼みが途中です。')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('まだ答えていない日程調整に答えたい')
+  await expect(page.getByRole('button', { name: '再試行' })).toBeVisible()
+})
+
+test('例文を押すと、書き換えるところが順に選ばれる。会話の途中では畳み、開けばまた使える', async ({ page }) => {
+  await loginAsNewMember(page)
+  await open(page)
+  const box = page.getByRole('textbox', { name: '頼みたいこと' })
+  // 例文が並んでいても、入力欄は開いてすぐの画面に見える
+  await expect(box).toBeInViewport({ ratio: 1 })
+  const example = page.getByRole('button', { name: '〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って' })
+  const next = page.getByRole('button', { name: '次の〇〇へ' })
+  await expect(next).toHaveCount(0)
+  await example.click()
+  await expect(box).toBeFocused()
+  await expect(box).toBeInViewport({ ratio: 1 })
+  // 選ばれているので、打つだけで置き換わる
+  await page.keyboard.type('1月9日')
+  await expect(box).toHaveValue('1月9日から〇月〇日の土日の〇時で、練習の日程調整を作って')
+  await next.click()
+  await expect(box).toBeFocused()
+  await page.keyboard.type('1月31日')
+  await next.click()
+  await page.keyboard.type('13')
+  await expect(box).toHaveValue('1月9日から1月31日の土日の13時で、練習の日程調整を作って')
+  await expect(next).toHaveCount(0)
+  // 管理者だけができる頼みは出ない
+  await expect(page.getByRole('button', { name: '〇〇の活動報告を作って' })).toHaveCount(0)
+
+  await ask(page, 'こんにちは')
+  await expect(log(page)).toContainText('お手伝いします')
+  await expect(example).toBeHidden()
+  await page.getByText('例文', { exact: true }).click()
+  await example.click()
+  await expect(box).toHaveValue('〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って')
+  await page.getByRole('button', { name: '新しい会話' }).click()
+  await expect(example).toBeVisible()
 })
 
 test('作る前に内容を見せる。「キャンセル」なら作らず、「実行する」なら作る', async ({ page }) => {
@@ -311,7 +415,11 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
     await ask(page, '前の会話の頼み')
     await expect(page.getByText('送信が終わったら頼みます')).toBeVisible()
+    // 待っている頼みの文章を、例文で書き換えてしまわない
+    await page.getByText('例文', { exact: true }).click()
+    await expect(page.getByRole('button', { name: '日程調整から予定を作って' })).toBeDisabled()
     await page.getByRole('button', { name: '新しい会話' }).click()
+    await expect(page.getByRole('button', { name: '日程調整から予定を作って' })).toBeEnabled()
     release()
     await expect(page.getByText('送信が終わったら頼みます')).toBeHidden()
     await ask(page, 'こんばんは')
