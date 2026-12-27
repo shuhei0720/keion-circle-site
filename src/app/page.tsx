@@ -10,6 +10,9 @@ import { listFeeSheets } from '@/features/fees/fees.service'
 import { TodoNote } from '@/features/home/components/TodoNote'
 import { buildHomeView, todoCount, type HomeTodo } from '@/features/home/home.logic'
 import { HOME_REQUESTS } from '@/features/home/home.requests'
+import { SetupNote } from '@/features/members/components/SetupNote'
+import { getPushSettings } from '@/features/members/push.service'
+import { isSetupLeft } from '@/features/members/setup-later'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
 import { listPostEntries } from '@/features/posts/posts.service'
@@ -45,7 +48,15 @@ export default async function HomePage() {
       </>
     )
 
-  const [schedules, polls, songPolls, fees, openTasks] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user), listFeeSheets(user), listOpenTasks(user)])
+  const [schedules, polls, songPolls, fees, openTasks, push] = await Promise.all([
+    listSchedules(user),
+    listPolls(user),
+    listSongPolls(user),
+    listFeeSheets(user),
+    listOpenTasks(user),
+    getPushSettings(user),
+  ])
+  const setupLeft = await isSetupLeft(push)
   const admin = isAdminRole(user.role)
   const now = new Date()
   const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls, fees, openTasks)
@@ -57,6 +68,7 @@ export default async function HomePage() {
         <h1 className="page-title">ホーム</h1>
         <Link href="/guide">使い方 »</Link>
       </div>
+      {setupLeft && <SetupNote {...push} />}
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>
       {todoCount(todo) === 0 && <p>特になし</p>}
 

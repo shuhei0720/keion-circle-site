@@ -19,7 +19,7 @@ test.describe('未ログインの閲覧', () => {
     await expect(page.getByRole('heading', { level: 1, name: '活動報告' })).toBeVisible()
   })
 
-  for (const path of ['/schedule', '/polls', '/songs', '/users', '/profile', '/polls/new', '/songs/new', '/fees', '/fees/new']) {
+  for (const path of ['/schedule', '/polls', '/songs', '/users', '/profile', '/start', '/polls/new', '/songs/new', '/fees', '/fees/new']) {
     test(`${path} は、ログイン画面へ送られる`, async ({ page }) => {
       await page.goto(path)
       await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=/)
@@ -88,6 +88,8 @@ test.describe('ログイン', () => {
     await page.goto('/auth/signup')
     await expect(page.getByRole('button', { name: 'Google で登録' })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'ブラウザで開く' })).toBeVisible()
+    // Google を使えないので、メールの欄は開いておく
+    await expect(page.getByRole('textbox', { name: 'メールアドレス' })).toBeVisible()
     await context.close()
   })
 
@@ -118,6 +120,7 @@ test.describe('新規登録', () => {
   test('名前とメールアドレスで登録すると、確認メールの案内が出る。リンクを開くまではログインできない', async ({ page }) => {
     const email = `e2e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}${E2E_SIGNUP_DOMAIN}`
     await page.goto('/auth/signup')
+    await page.getByText('メールアドレスで登録').click()
     await page.getByLabel('名前').fill('E2E 登録テスト')
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
     await page.getByRole('button', { name: '確認メールを送る' }).click()
@@ -145,10 +148,11 @@ test.describe('新規登録', () => {
     await expect(password).toHaveAttribute('type', 'text')
     await expect(password).toHaveValue('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
-    await expect(page).toHaveURL('/')
-    await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
+    await expect(page).toHaveURL('/start')
+    await expect(page.getByRole('heading', { level: 1, name: 'はじめの設定' })).toBeVisible()
     // 登録した本人としてログインしている（メニューの名前は、スマホの幅では出さない）
-    await page.goto('/profile')
+    await expect(page.getByText(`サイトに出る名前: ${user.name}`)).toBeVisible()
+    await page.getByRole('main').getByRole('link', { name: '変える' }).click()
     await expect(page.getByLabel('名前', { exact: true })).toHaveValue(user.name)
 
     // リンクは1回しか使えない
@@ -171,7 +175,7 @@ test.describe('新規登録', () => {
     await page.goto(`/auth/verify-email?token=${newcomer.token}`)
     await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'はじめの設定' })).toBeVisible()
     await context.clearCookies()
 
     const member = await createLinkUser('reset')
@@ -187,7 +191,7 @@ test.describe('新規登録', () => {
     await page.goto(`/auth/verify-email?token=${user.token}`)
     await page.getByLabel('パスワード', { exact: true }).fill('my-first-pass')
     await page.getByRole('button', { name: '登録を完了する' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'はじめの設定' })).toBeVisible()
     // 読み込み直していない画面から、外のサイトを開く
     await page.route('https://www.youtube-nocookie.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '' }))
     const [request] = await Promise.all([
@@ -215,6 +219,7 @@ test.describe('新規登録', () => {
 
   test('すでに登録されているメールアドレスでは、登録できない', async ({ page }) => {
     await page.goto('/auth/signup')
+    await page.getByText('メールアドレスで登録').click()
     await page.getByLabel('名前').fill('E2E 登録テスト')
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.member.email)
     await page.getByRole('button', { name: '確認メールを送る' }).click()

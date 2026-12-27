@@ -6,6 +6,7 @@ import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { removeAvatarImages } from '@/features/media/media.service'
+import { hideSetup } from './setup-later'
 import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile, unusedAvatars } from './members.service'
 
 export async function saveProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -54,6 +55,12 @@ export async function removeAvatarAction(): Promise<void> {
     const { previousUrl } = await removeOwnAvatar(user)
     if (previousUrl) after(() => removeAvatarImages([previousUrl]))
   })
+}
+
+/** ホームの「通知: 未設定」を、この端末でしばらく出さない */
+export async function hideSetupAction(): Promise<void> {
+  await requireUser('/')
+  await runButtonAction('members.hideSetup', hideSetup)
 }
 
 export async function changeRoleAction(userId: string, _prev: FormState, formData: FormData): Promise<FormState> {

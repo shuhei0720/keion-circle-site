@@ -164,9 +164,7 @@ test.describe('使い方のページ', () => {
 
   test('途中で読めなくなった動画は「再生」の印に戻り、手順の時刻を押すと読み直して、その場面から動く', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    let asked = 0
     await page.route(ATTENDANCE_VIDEO, async (route) => {
-      asked += 1
       const path = `public${new URL(route.request().url()).pathname}`
       const file = readFileSync(path)
       // 0 で埋めると、Firefox は読めた所だけをくり返し流して、エラーにしない
@@ -175,8 +173,10 @@ test.describe('使い方のページ', () => {
     await page.goto('/guide')
     const { clip, play } = attendanceClip(page)
     const video = clip.locator('video')
+    // 「再生」の印は動かす前にも出ているので、読めなくなって止まったことは、合図で待つ
+    const stopped = video.evaluate((element) => new Promise<void>((resolve) => element.addEventListener('pause', () => resolve(), { once: true })))
     await play.click()
-    await expect.poll(() => asked).toBeGreaterThan(0)
+    await stopped
     await expect(play).toBeVisible()
     await page.unroute(ATTENDANCE_VIDEO)
     await page.locator('#attendance').getByRole('button', { name: /の手順3を動画で見る/ }).click()

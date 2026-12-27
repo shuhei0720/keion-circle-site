@@ -167,6 +167,7 @@ test.describe('メンバーの管理（サイト管理者）', () => {
     const email = `e2e-remove-${Date.now().toString(36)}${E2E_SIGNUP_DOMAIN}`
     const visitor = await (await browser.newContext()).newPage()
     await visitor.goto('/auth/signup')
+    await visitor.getByText('メールアドレスで登録').click()
     await visitor.getByLabel('名前').fill('E2E 削除される人')
     await visitor.getByRole('textbox', { name: 'メールアドレス' }).fill(email)
     await visitor.getByRole('button', { name: '確認メールを送る' }).click()
@@ -230,4 +231,5 @@ test('メンバーの一覧から、新しいメンバーを招待する文面�
   await expect(copy).toBeVisible()
   const text = await copiedText(page, copy, browserName)
   expect(text).toMatch(/登録はこちら\nhttps?:\/\/[^/]+\/auth\/signup$/)
+  await expect(page.getByRole('img', { name: '登録の画面の QR コード' })).toBeVisible()
 })

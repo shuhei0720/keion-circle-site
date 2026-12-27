@@ -14,6 +14,9 @@ export function displayName(person: { name: string | null } | null | undefined):
   return person?.name?.trim() || '名前未設定'
 }
 
+/** この端末の通知を設定するのに要るもの。endpoints は、本人が通知を入れている端末 */
+export type PushSetup = { publicKey: string; endpoints: string[] }
+
 export type MemberProfile = PersonRef & {
   bio: string | null
   instruments: string[]

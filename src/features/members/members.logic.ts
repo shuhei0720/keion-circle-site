@@ -34,9 +34,12 @@ export function isOwnAvatarUrl(url: unknown, userId: string, imageBase: string):
   return /^\d{10,}\.(jpg|jpeg|png|webp|gif)$/.test(url.slice(prefix.length))
 }
 
+/** 登録の画面の URL */
+export const signUpUrl = (baseUrl: string) => `${baseUrl}/auth/signup`
+
 /** 新しいメンバーを招待する文面 */
 export function inviteText(baseUrl: string): string {
-  return `BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\n${baseUrl}/auth/signup`
+  return `BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\n${signUpUrl(baseUrl)}`
 }
 
 /** 名簿の並び順: 管理者を先に、あとは登録の古い順 */

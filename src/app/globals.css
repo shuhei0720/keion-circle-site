@@ -31,6 +31,7 @@
 @import "./styles/fees.css"; /* 集金の表 */
 @import "./styles/top.css"; /* ログイン前のトップの帯 */
 @import "./styles/guide.css"; /* 使い方 */
+@import "./styles/setup.css"; /* はじめの設定と招待 */
 
 /* 動き（操作への返事としてだけ使う） */
 @import "./styles/motion.css";

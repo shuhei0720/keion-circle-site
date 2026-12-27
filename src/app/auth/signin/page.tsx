@@ -35,8 +35,8 @@ export default async function SignInPage({ searchParams }: Props) {
         </p>
       )}
       <SignInForm callbackUrl={callbackUrl} />
+      <h2 className="section-title">Google アカウントでログイン</h2>
       <GoogleSignIn
-        title="Google アカウントでログイン"
         label="Google でログイン"
         hint="初回は自動で登録されます。"
         callbackUrl={callbackUrl}

@@ -1,48 +1,10 @@
-import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
-import { createTestDevice } from '@/test-support/push-device'
+import { IPHONE, fakePush } from './fake-push'
 import { cutActions, loginAsMember, loginAsNewMember, logOut } from './helpers'
 
 // Playwright がふだん使う「画面なし専用」の Chromium は、通知の許可を必ず断る。ふつうの Chromium で動かす
 test.use({ channel: [({ browserName }, use) => use(browserName === 'chromium' ? 'chromium' : undefined), { scope: 'worker' }] })
 
-const DEV_PUSH = 'http://localhost:3901/push'
-
-/**
- * ブラウザの通知の部品を、代役にする。テスト用のブラウザは、本物の配信元（Google など）につながらない。
- * 送り先は、ページを開き直しても残る
- */
-async function fakePush(page: Page, answer: NotificationPermission | 'never' = 'granted') {
-  const device = createTestDevice(`${DEV_PUSH}/${randomUUID()}`)
-  await page.addInitScript(
-    ({ subscription, answer }) => {
-      const KEY = 'fake-push'
-      // 覚えるのは、送り主の鍵。本物と同じく、作ったときの鍵を持ち続ける
-      const current = () => {
-        const key = sessionStorage.getItem(KEY)
-        const options = { applicationServerKey: key && Uint8Array.from(key.split(',').map(Number)).buffer }
-        return key ? { endpoint: subscription.endpoint, options, toJSON: () => subscription, unsubscribe: async () => sessionStorage.removeItem(KEY) } : null
-      }
-      const pushManager = {
-        getSubscription: async () => current(),
-        subscribe: async ({ userVisibleOnly, applicationServerKey }: { userVisibleOnly: boolean; applicationServerKey: Uint8Array }) => {
-          // 本物と同じく、鍵の形が違えば断る
-          if (!userVisibleOnly || applicationServerKey.length !== 65 || applicationServerKey[0] !== 4) throw new DOMException('bad key', 'InvalidAccessError')
-          sessionStorage.setItem(KEY, String(applicationServerKey))
-          return current()
-        },
-      }
-      const registration = { pushManager, getNotifications: async () => [] }
-      const define = (target: object, name: string, value: unknown) => Object.defineProperty(target, name, { configurable: true, value })
-      define(window, 'PushManager', class {})
-      define(window, 'Notification', { permission: 'default', requestPermission: () => (answer === 'never' ? new Promise(() => {}) : Promise.resolve(answer)) })
-      define(navigator, 'serviceWorker', { register: async () => registration, ready: Promise.resolve(registration), getRegistration: async () => registration })
-    },
-    { subscription: device.subscription, answer }
-  )
-  const inbox = async () => ((await (await page.request.get(device.subscription.endpoint)).json()) as string[]).map((body) => device.open(Buffer.from(body, 'base64url')))
-  return { inbox, isOn: () => page.evaluate(() => sessionStorage.getItem('fake-push') !== null) }
-}
 const section = (page: Page) => page.locator('#push')
 
 test('マイページで通知をオンにすると、その場で1通届く。止める・ログアウトすると、オフに戻る', async ({ page }) => {
@@ -119,8 +81,6 @@ test('通知を断ったとき・返事が届かなかったときは、オン�
   // サーバーが覚えていない送り先を、端末に残さない
   expect(await isOn()).toBe(false)
 })
-
-const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)'
 
 for (const { where, userAgent, text } of [
   { where: 'Safari では、ホーム画面に追加する手順を出す', userAgent: `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`, text: 'Safari の共有ボタンから「ホーム画面に追加」を選ぶ' },
