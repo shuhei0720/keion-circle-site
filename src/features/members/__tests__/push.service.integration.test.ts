@@ -104,6 +104,20 @@ it('何台でも届く。使えなくなった端末は消し、一時の失敗�
   expect(await notify(member.id)).toEqual({ sent: 0, failed: [member.id] })
 })
 
+it('配信元ではない URL が保存されていても、そこへは送らない', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  const member = await createTestUser('member')
+  const phone = device()
+  await addPushDevice(member, phone.subscription, NOW)
+  // 代役の決まった場所の外。送ってしまうと、届いた記録が残る
+  const outside = phone.subscription.endpoint.replace('/push/', '/other/')
+  await prisma.pushDevice.updateMany({ where: { userId: member.id }, data: { endpoint: outside } })
+  const requested = jest.spyOn(globalThis, 'fetch')
+  expect(await notify(member.id)).toEqual({ sent: 0, failed: [member.id] })
+  expect(requested).not.toHaveBeenCalled()
+  requested.mockRestore()
+})
+
 it('同じ端末をほかの人が使い始めたら、その人にだけ届く。ほかの人の端末は止められない', async () => {
   const [first, second] = [await createTestUser('member'), await createTestUser('member')]
   const shared = device()

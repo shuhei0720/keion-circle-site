@@ -19,24 +19,22 @@ const SEND_TIMEOUT_MS = 5_000
 /** 端末の電源が切れているときに、配信元が預かる長さ（秒） */
 const KEEP_SECONDS = 24 * 60 * 60
 
-/** 通知の配信元。端末から届いた URL をそのまま信じると、サーバーに好きな場所へ送らせることができてしまう */
-const PUSH_HOSTS = /^(fcm\.googleapis\.com|jmt17\.google\.com|[\w-]+\.push\.apple\.com|[\w-]+\.push\.services\.mozilla\.com|[\w-]+\.notify\.windows\.com)$/
+/** 通知の配信元の URL。端末から届いた URL をそのまま信じると、サーバーに好きな場所へ送らせることができてしまう */
+const PUSH_URL = /^https:\/\/(?:fcm\.googleapis\.com|jmt17\.google\.com|[\w-]+\.push\.apple\.com|[\w-]+\.push\.services\.mozilla\.com|[\w-]+\.notify\.windows\.com)\/[\w\-.~:/?&=%+,;@!$*]*$/
 
-/** 開発・テストの代役（scripts/dev-storage.js）への送り先か。間違って本番に設定しても、この端末以外は指せない */
-function isDevEndpoint(url: URL): boolean {
+/** 開発・テストの代役（scripts/dev-storage.js）の URL。間違って本番に設定しても、この端末以外は指せない */
+const DEV_URL = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/[\w\-/]*$/
+
+/** 送ってよい URL なら、そのまま返す。受け取るときと、送る直前の両方で確かめる */
+function allowedEndpoint(endpoint: string): string | null {
+  if (PUSH_URL.test(endpoint)) return endpoint
   const dev = process.env.PUSH_DEV_ENDPOINT
-  return Boolean(dev) && ['localhost', '127.0.0.1'].includes(url.hostname) && url.href.startsWith(`${dev}/`)
+  if (dev && endpoint.startsWith(`${dev}/`) && DEV_URL.test(endpoint)) return endpoint
+  return null
 }
 
-function isPushEndpoint(value: string): boolean {
-  if (value.length > 1000 || !URL.canParse(value)) return false
-  const url = new URL(value)
-  // 書き方だけが違う URL を断る（同じ端末が、別の端末として何台も登録されないように）
-  if (url.href !== value || value.includes('#')) return false
-  if (isDevEndpoint(url)) return true
-  const { protocol, hostname, port, username, password } = url
-  return protocol === 'https:' && !port && !username && !password && PUSH_HOSTS.test(hostname)
-}
+/** 書き方だけが違う URL は断る（同じ端末が、別の端末として何台も登録されないように） */
+const isPushEndpoint = (value: string): boolean => value.length <= 1000 && allowedEndpoint(value) !== null && URL.canParse(value) && new URL(value).href === value
 
 const REFUSED = 'このブラウザの通知には送れません'
 
@@ -78,9 +76,11 @@ export async function listPushEndpoints(userId: string): Promise<string[]> {
 /** 1台に送る。gone は、もう使えない送り先（通知を止めた・サイトを消した） */
 async function sendToDevice({ endpoint, p256dh, auth }: PushDeviceInput, message: PushMessage, contact: string, now: Date): Promise<'sent' | 'gone' | 'failed'> {
   try {
-    const response = await fetch(endpoint, {
+    const url = allowedEndpoint(endpoint)
+    if (!url) throw new Error('通知の配信元ではない URL です')
+    const response = await fetch(url, {
       method: 'POST',
-      headers: { Authorization: vapidHeader(endpoint, contact, now), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(KEEP_SECONDS), Urgency: 'high' },
+      headers: { Authorization: vapidHeader(url, contact, now), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(KEEP_SECONDS), Urgency: 'high' },
       body: new Uint8Array(encryptPush(JSON.stringify(message), { p256dh, auth })),
       redirect: 'error',
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
