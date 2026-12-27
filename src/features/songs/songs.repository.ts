@@ -37,6 +37,22 @@ export async function findSongPolls(viewerId: string, limit = 100): Promise<Song
   })
 }
 
+/** 締切が期間内の、受付中の曲の投票と、投票した人（before は含まない） */
+export async function findOpenSongPollVoters({ from, before }: { from: Date; before: Date }) {
+  const rows = await prisma.songPoll.findMany({
+    where: { status: 'open', deadline: { gte: from, lt: before } },
+    orderBy: { deadline: 'asc' },
+    select: { id: true, title: true, deadline: true, createdAt: true, event: { select: { date: true } }, candidates: { select: { votes: { select: { userId: true } } } } },
+  })
+  return rows.map(({ event, candidates, ...row }) => ({
+    ...row,
+    deadline: row.deadline!,
+    eventDate: event?.date ?? null,
+    candidateCount: candidates.length,
+    voterIds: new Set(candidates.flatMap((candidate) => candidate.votes.map((vote) => vote.userId))),
+  }))
+}
+
 const DETAIL_SELECT = {
   id: true,
   title: true,

@@ -35,6 +35,7 @@ test.describe('曲の投票', () => {
     await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/songs\/c[a-z0-9]{20,}$/)
     const pollUrl = page.url()
+    await expect(page.getByText('締切の前日の18時台にメールが届きます')).toBeVisible()
 
     // メンバーのホームの「やること」から開いて、候補を2曲出す
     const member = await newPageAs(browser, 'member')

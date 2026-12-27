@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
+import { remindsBeforeDeadline } from '@/lib/reminder-time'
 import { isAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
@@ -144,6 +145,7 @@ export async function SongPollDetailPage({ id }: { id: string }) {
               <ShareButtons text={buildSongPollText(poll, url)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
             )}
           </div>
+          {waiting.length > 0 && remindsBeforeDeadline(poll.deadline, new Date()) && <p className="meta">未投票の人には、締切の前日の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>}
         </section>
       )}
 
