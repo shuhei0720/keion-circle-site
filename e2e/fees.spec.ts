@@ -58,7 +58,7 @@ test('管理者が予定から集金の表を作る → 本人のホームに出
   await expect(member.getByRole('heading', { level: 1, name: title })).toBeVisible()
   // 払う本人には、押すボタンも編集も出ない
   await expect(member.getByRole('button', { name: /受け取った/ })).toHaveCount(0)
-  await expect(member.getByRole('link', { name: '編集' })).toHaveCount(0)
+  await expect(member.getByRole('link', { name: '編集', exact: true })).toHaveCount(0)
 
   await page.getByRole('button', { name: `${me} の2,000円を受け取った` }).click()
   await expect(row(page, me)).toContainText('支払い済み')
@@ -77,7 +77,7 @@ test('直すときは、済んだ人がそのまま残る。割った金額は�
   await page.goto(path)
   await page.getByRole('button', { name: `${me} の1,000円を受け取った` }).click()
   await expect(row(page, me)).toContainText('支払い済み')
-  await page.getByRole('link', { name: '編集' }).click()
+  await page.getByRole('link', { name: '編集', exact: true }).click()
   await expect(page.getByLabel('登録していない人')).toHaveValue('山田\n鈴木 1500')
   // 済んだ人は、選ぶ欄に出さない
   await expect(page.getByRole('listitem').filter({ hasText: `${me} 1,000円` })).toBeVisible()
