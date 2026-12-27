@@ -122,6 +122,7 @@ test('例文を押すと、書き換えるところが順に選ばれる。会�
   await example.click()
   await expect(box).toBeFocused()
   await expect(box).toBeInViewport({ ratio: 1 })
+  await expect(page.getByText('頼みたいこと', { exact: true })).toBeInViewport({ ratio: 1 })
   // 選ばれているので、打つだけで置き換わる
   await page.keyboard.type('1月9日')
   await expect(box).toHaveValue('1月9日から〇月〇日の土日の〇時で、練習の日程調整を作って')

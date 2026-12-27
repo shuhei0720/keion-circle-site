@@ -128,28 +128,61 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
-  test('題名の帯の写真は、ログインしている人にだけ出る', async ({ page }) => {
+  test('題名の帯の音の波は、ログインしている人にだけ出る', async ({ page }) => {
     await page.goto('/auth/signin')
     await expect(page.locator('.site-header')).toBeVisible()
-    await expect(page.locator('.header-photo')).toHaveCount(0)
+    await expect(page.locator('.header-wave')).toHaveCount(0)
     await loginAsSiteAdmin(page)
-    await expect(page.locator('.header-photo img')).toBeVisible()
+    await expect(page.locator('.header-wave')).toBeVisible()
   })
 
-  test('題名の帯の写真は、どの幅でも、演奏している全員が入る', async ({ page }) => {
+  test('題名の帯は、どの幅でも、題名・サブタイトル・音の波が重ならず、画面に収まる', async ({ page }) => {
+    // 動いている途中だと、測るたびに棒の高さが変わる
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await loginAsSiteAdmin(page)
-    for (const width of [320, 390, 600, 761, 820, 1024, 1280, 1359, 1360, 1920, 2560, 3440]) {
+    for (const width of [320, 390, 480, 481, 760, 761, 1024, 1280, 1920, 3440]) {
       await page.setViewportSize({ width, height: 800 })
       await page.goto('/')
-      const photo = page.locator('.header-photo img')
-      await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
-      // 左から・上から何割まで見えているか。寄りの写真は端まで、PC の写真は右端の人まで（84%）入っていればよい
-      const { across, down, needed } = await photo.evaluate((img: HTMLImageElement) => {
-        const scale = Math.max(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight)
-        return { across: img.clientWidth / (img.naturalWidth * scale), down: img.clientHeight / (img.naturalHeight * scale), needed: img.currentSrc.includes('narrow') ? 0.98 : 0.84 }
+      await expect(page.locator('.header-wave')).toBeVisible()
+      await expectNoSideScroll(page, `${width}px`)
+      const { head, title, desc, bars, below } = await page.locator('.site-header').evaluate((header) => {
+        const box = (element: Element) => {
+          const range = document.createRange()
+          range.selectNodeContents(element)
+          const { left, right, top, bottom } = range.getBoundingClientRect()
+          return { left, right, top, bottom }
+        }
+        return {
+          head: header.getBoundingClientRect().toJSON() as DOMRect,
+          title: box(header.querySelector('.site-title')!),
+          desc: box(header.querySelector('.site-desc')!),
+          below: header.querySelector('.site-desc')!.getBoundingClientRect().top - header.querySelector('.site-title')!.getBoundingClientRect().bottom,
+          // 入らない棒は、次の行へ送られて隠れている
+          bars: [...header.querySelectorAll('.header-wave i')].map((bar) => bar.getBoundingClientRect().toJSON() as DOMRect).filter((bar) => bar.top < header.getBoundingClientRect().bottom),
+        }
       })
-      expect(across, `幅 ${width}px の横`).toBeGreaterThanOrEqual(needed)
-      expect(down, `幅 ${width}px の縦`).toBeGreaterThanOrEqual(0.98)
+      const wave = { left: Math.min(...bars.map((bar) => bar.left)), right: Math.max(...bars.map((bar) => bar.right)), top: Math.min(...bars.map((bar) => bar.top)), bottom: Math.max(...bars.map((bar) => bar.bottom)) }
+      const box = (await page.locator('.header-wave').boundingBox())!
+      for (const bar of bars) expect(Math.abs((bar.top + bar.bottom) / 2 - (box.y + box.height / 2)), `幅 ${width}px で、棒の中心が波の真ん中からずれる`).toBeLessThan(1)
+      expect(bars.length, `幅 ${width}px の棒の本数`).toBeGreaterThanOrEqual(15)
+      expect(wave.left - Math.max(title.right, desc.right), `幅 ${width}px で、文字と波の間`).toBeGreaterThanOrEqual(8)
+      expect(below, `幅 ${width}px で、題名とサブタイトルが重なる`).toBeGreaterThanOrEqual(-0.5)
+      for (const [name, part] of Object.entries({ title, desc, wave })) {
+        expect(part.left, `幅 ${width}px の ${name} の左`).toBeGreaterThanOrEqual(0)
+        expect(part.right, `幅 ${width}px の ${name} の右`).toBeLessThanOrEqual(width)
+        expect(part.top, `幅 ${width}px の ${name} の上`).toBeGreaterThanOrEqual(head.top)
+        expect(part.bottom, `幅 ${width}px の ${name} の下`).toBeLessThanOrEqual(head.bottom)
+      }
+    }
+  })
+
+  test('窓の幅を変えても、メニューの印は、いまいる場所の下に付いてくる', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'メニューが1列に並ぶ幅で試す')
+    await loginAsSiteAdmin(page)
+    const gap = () => page.locator('.site-nav').evaluate((nav) => Math.abs(nav.querySelector('.nav-mark')!.getBoundingClientRect().left - nav.querySelector('[data-marked]')!.getBoundingClientRect().left - 10))
+    for (const width of [1280, 1920, 1100]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect.poll(gap, { message: `幅 ${width}px` }).toBeLessThan(1)
     }
   })
 

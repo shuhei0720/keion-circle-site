@@ -23,7 +23,7 @@
     align-items: center;
     align-content: center;
     position: relative;
-    /* 最後の値は、とても幅の広い画面で、写真の下側が切れない高さ */
+    /* 幅の広い画面では、帯も高くする */
     min-height: clamp(120px, 7.8vw, max(150px, 6.05vw + 23px));
     background: var(--header-bg);
   }
@@ -48,25 +48,42 @@
     color: var(--header-soft);
   }
 
-  /* 題名の右から画面の端までの、演奏の写真。境目は、ライブのフライヤーのように斜めに切る */
-  .header-photo {
-    position: absolute;
-    inset: 0 0 0 max(228px, calc(50% - 190px));
-    clip-path: polygon(44px 0, 100% 0, 100% 100%, 0 100%);
+  /* ログインしている人の帯。題名の右に、音の波を置く */
+  .wave-header {
+    grid-template-columns: auto minmax(0, 554px);
+    justify-content: space-between;
+    min-height: 104px;
   }
 
-  .header-photo img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: left top;
+  .wave-header .site-title {
+    font-size: 46px;
+    line-height: 1.1;
   }
 
-  /* 幅が足りないと、写真の右の人が切れる。寄りの写真（HeaderPhoto.tsx）に替え、全員が入る高さにする */
-  @media (min-width: 761px) and (max-width: 1359px) {
-    .site-header:has(.header-photo) {
-      min-height: calc((100vw - max(228px, 50vw - 190px)) * 0.1736);
-    }
+  .wave-header .site-desc {
+    font-size: 14px;
+  }
+
+  /*
+   * 入る本数だけを並べ、あふれた棒は次の行へ送って隠す（どの幅でも棒の太さが変わらず、途中で切れた棒も出ない）。
+   * display: none で隠さない。隠した棒の動きが描画の側に任されず、眺めている間ずっと計算が動く
+   */
+  .header-wave {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 5px);
+    grid-auto-rows: 100%;
+    justify-content: end;
+    align-items: center;
+    gap: 80px 4px;
+    height: 80px;
+    overflow: hidden;
+  }
+
+  .header-wave i {
+    border-radius: 3px;
+    background: var(--header-string);
   }
 
   /* 題名の右から画面の端まで張った弦 */
@@ -215,26 +232,28 @@
       min-height: 60px;
     }
 
-    /* 横に並べると、写真の人が切れる。題名の下に、写真を画面の幅いっぱいに置いて全員を見せる */
-    .site-header:has(.header-photo) {
-      display: block;
-      padding-top: 9px;
-    }
-
-    .header-photo {
-      position: static;
-      display: block;
-      margin: 7px -16px 0;
-      clip-path: polygon(0 12px, 100% 0, 100% 100%, 0 100%);
-    }
-
-    .header-photo img {
-      display: block;
-      height: auto;
-    }
-
     .site-title {
       font-size: 27px;
+    }
+
+    .wave-header {
+      min-height: 72px;
+      column-gap: 18px;
+    }
+
+    .wave-header .site-title {
+      font-size: 29px;
+    }
+
+    .wave-header .site-desc {
+      grid-column: 1;
+      font-size: 12px;
+    }
+
+    .header-wave {
+      grid-template-columns: repeat(auto-fill, 3px);
+      column-gap: 2px;
+      height: 46px;
     }
 
     .site-desc {

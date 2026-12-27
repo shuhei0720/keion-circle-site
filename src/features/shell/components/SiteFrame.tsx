@@ -3,7 +3,7 @@ import { isAiConfigured } from '@/lib/ai'
 import { getCurrentUser, hasLoginCookie } from '@/lib/session'
 import { SITE_DESC } from '../shell.logic'
 import { GuestHeader } from './GuestHeader'
-import { HeaderPhoto } from './HeaderPhoto'
+import { HeaderWave } from './HeaderWave'
 import { PageMotion } from './PageMotion'
 import { ReloadButton } from './ReloadButton'
 import { Sidebar } from './Sidebar'
@@ -27,10 +27,10 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className="site">
       {user ? (
-        <header className="site-header">
+        <header className="site-header wave-header">
           {title}
-          <p className="site-desc pc-only">{SITE_DESC}</p>
-          <HeaderPhoto />
+          <p className="site-desc">{SITE_DESC}</p>
+          <HeaderWave />
         </header>
       ) : (
         <GuestHeader

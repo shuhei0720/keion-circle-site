@@ -60,6 +60,8 @@ export async function openSafari(udid, out) {
         'appium:nativeWebTap': true,
         // 「パスワードを保存しますか」「推測されやすいパスワードです」の窓を出さない。遅れて出て、試しの途中の画面をふさぐ
         'appium:autoFillPasswords': false,
+        // 題名の波が動いていると、GitHub の Mac のシミュレータでは1回の操作が平均3.7秒から9〜13秒に延び、1分を超えて失敗することがあった
+        'appium:reduceMotion': true,
       },
     },
   })

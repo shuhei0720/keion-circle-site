@@ -33,10 +33,10 @@ const HOLD_MS = 2200
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-/** 指で押した場所に付ける印と、題名の帯の写真の場所を詰める指定 */
+/** 指で押した場所に付ける印と、題名の帯の波を隠して低くする指定 */
 const OVERLAY = `
-  .header-photo { display: none !important; }
-  .site-header { min-height: 0 !important; padding-bottom: 8px !important; }
+  .header-wave { display: none !important; }
+  .site-header { min-height: 0 !important; padding-block: 8px !important; }
   #guide-tap { position: fixed; z-index: 99999; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
     background: rgba(226, 84, 60, 0.35); border: 3px solid #e2543c; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
   #guide-tap.on { opacity: 1; }`
@@ -169,8 +169,6 @@ async function main() {
         if (document.head) add()
         else document.addEventListener('DOMContentLoaded', add)
       }, OVERLAY)
-      // 題名の帯の写真には部員が写っている。このページはだれでも見られるので、読み込ませない
-      await page.route('**/band-*', (route) => route.abort())
       page.on('dialog', (dialog) => dialog.accept())
       await login(page, scene.as)
       await page.goto(scene.from(data))
