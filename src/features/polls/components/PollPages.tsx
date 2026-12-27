@@ -8,7 +8,7 @@ import { remindsBeforeDeadline } from '@/lib/reminder-time'
 import { requireUser, type Actor } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock, instantToWallClock, startOfDay, toWallClockInput } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
-import { ShareButtons } from '@/components/ShareButtons'
+import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
@@ -21,7 +21,6 @@ import {
   POLL_STATUS_LABEL,
   blankOptions,
   buildPollCopyText,
-  buildPollLineText,
   buildReminderText,
   canManagePoll,
   isPastDeadline,
@@ -66,7 +65,9 @@ export async function PollDetailPage({ id }: { id: string }) {
   const decided = poll.options.find((o) => o.id === poll.decidedOptionId)
   const invite = poll.status === 'open' && (
     <div className="button-row">
-      <ShareButtons text={buildPollCopyText(poll, url)} lineText={buildPollLineText(poll, url)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
+      <CopyButton text={buildPollCopyText(poll, url)} className="btn">
+        案内文をコピー
+      </CopyButton>
     </div>
   )
   // 作った直後は、まずメンバーに知らせる。だれかが答えたら、集計の下へ移す
@@ -151,7 +152,9 @@ export async function PollDetailPage({ id }: { id: string }) {
         {poll.status === 'open' && waiting.length + partly.length > 0 && (
           <>
             <div className="button-row">
-              <ShareButtons text={buildReminderText(poll, [...waiting, ...partly], url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
+              <CopyButton text={buildReminderText(poll, [...waiting, ...partly], url)} className="btn">
+                催促の文面をコピー
+              </CopyButton>
             </div>
             {remindsBeforeDeadline(poll.deadline, now) && <p className="meta">未回答の人には、締切の前日の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>}
           </>

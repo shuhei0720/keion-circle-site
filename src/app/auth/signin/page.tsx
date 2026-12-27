@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { inAppBrowserName, shareUrl } from '@/lib/in-app-browser'
+import { inAppBrowserName, externalBrowserUrl } from '@/lib/in-app-browser'
 import { siteBaseUrl } from '@/lib/notifications'
 import { getCurrentUser } from '@/lib/session'
 import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn'
@@ -41,7 +41,7 @@ export default async function SignInPage({ searchParams }: Props) {
         hint="初回は自動で登録されます。"
         callbackUrl={callbackUrl}
         inApp={inAppBrowserName((await headers()).get('user-agent'))}
-        externalHref={shareUrl(`${siteBaseUrl()}/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`)}
+        externalHref={externalBrowserUrl(`${siteBaseUrl()}/auth/signin?callbackUrl=${encodeURIComponent(callbackUrl)}`)}
       />
       <p style={{ marginTop: 20 }}>
         登録していない場合は <Link href="/auth/signup">新規登録</Link>

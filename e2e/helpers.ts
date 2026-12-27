@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Locator, type Page } from '@playwright/test'
 import { createTempMember, type TempUser } from './temp-users'
 import { E2E_PASSWORD, E2E_PREFIX, E2E_USERS, type E2eUserKey } from './users'
 
@@ -58,4 +58,28 @@ export function acceptDialogs(page: Page): void {
 /** サーバーへの操作（POST）だけを、届く前に切る。戻すときは page.unroute(path) */
 export async function cutActions(page: Page, path: string): Promise<void> {
   await page.route(path, (route) => (route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback()))
+}
+
+/**
+ * 文面をコピーするボタンを押し、コピーされた文面を返す。
+ * クリップボードの許可を出して中身を読めるのは Chromium だけなので、ほかのブラウザでは、書き込む所だけを差し替えて受け取る
+ */
+export async function copiedText(page: Page, button: Locator, browserName: string): Promise<string> {
+  const real = browserName === 'chromium'
+  if (real) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  else await replaceClipboard(page, 'record')
+  await button.click()
+  await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+  return page.evaluate((read) => (read ? navigator.clipboard.readText() : (document.body.dataset.copied ?? '')), real)
+}
+
+/** クリップボードへの書き込みを差し替える。record = 受け取った文面を残す、refuse = 断る */
+export async function replaceClipboard(page: Page, mode: 'record' | 'refuse') {
+  await page.evaluate((refuse) => {
+    const writeText = async (text: string) => {
+      if (refuse) throw new DOMException('断る', 'NotAllowedError')
+      document.body.dataset.copied = text
+    }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  }, mode === 'refuse')
 }

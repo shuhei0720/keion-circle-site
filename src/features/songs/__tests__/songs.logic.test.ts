@@ -155,7 +155,7 @@ it('決まった曲は、アーティスト名を題名に添えて、動画と�
   expect(toEventSong(chosen)).toEqual({ bareTitle: '怪獣の花唄', title: '怪獣の花唄（Vaundy）', sheetUrl: '', youtubeUrl: 'https://youtu.be/v', parts: [{ instrument: 'bass', player: '太郎' }] })
 })
 
-it('LINE の文面には、題名・URL・締切が入る', () => {
+it('投票のお願いには、題名・URL・締切が入る', () => {
   const text = buildSongPollText({ title: '春のライブの曲', deadline: new Date('2027-02-10T23:59:00.000Z') }, 'https://example.com/songs/a')
-  expect(text).toBe('【曲の投票】春のライブの曲\nhttps://example.com/songs/a?openExternalBrowser=1\n候補を出して、投票をお願いします。\n締切: 2月10日(水)')
+  expect(text).toBe('【曲の投票】春のライブの曲\nhttps://example.com/songs/a\n候補を出して、投票をお願いします。\n締切: 2月10日(水)')
 })

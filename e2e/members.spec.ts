@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, request, test } from '@playwright/test'
-import { acceptDialogs, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin } from './helpers'
+import { acceptDialogs, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -38,13 +38,7 @@ test.describe('マイページ', () => {
     const first = await address()
     expect(first).toMatch(/^webcal:\/\/[^/]+\/api\/schedule\/calendar\/[\w-]{43}\.ics$/)
 
-    // クリップボードの許可を出して中身を読めるのは、Chromium だけ
-    if (browserName === 'chromium') {
-      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-      await page.getByRole('button', { name: 'URL をコピー' }).click()
-      await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
-      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.replace(/^webcal:/, 'http:'))
-    }
+    expect(await copiedText(page, page.getByRole('button', { name: 'URL をコピー' }), browserName)).toBe(first.replace(/^webcal:/, 'http:'))
 
     // カレンダーアプリと同じように、ログインしていない状態で読む
     const anonymous = await request.newContext()
@@ -226,14 +220,11 @@ test('iPhone でアイコンの写真が届かなかったら、やり直し方�
   await context.close()
 })
 
-test('メンバーの一覧から、新しいメンバーへ登録の画面の URL を送れる', async ({ page, isMobile }) => {
+test('メンバーの一覧から、新しいメンバーを招待する文面をコピーできる', async ({ page, browserName }) => {
   await loginAsMember(page)
   await page.goto('/users')
-  const invite = page.getByRole('link', { name: 'LINE で招待', includeHidden: true })
-  const text = new URL((await invite.getAttribute('href'))!).searchParams.get('text')!
-  expect(text).toContain('/auth/signup?openExternalBrowser=1')
-  // パソコン版の LINE では送る相手を選べないので、コピーだけを出す
-  if (isMobile) await expect(invite).toBeVisible()
-  else await expect(invite).toBeHidden()
-  await expect(page.getByRole('button', { name: '招待の文面をコピー' })).toBeVisible()
+  const copy = page.getByRole('button', { name: '招待の文面をコピー' })
+  await expect(copy).toBeVisible()
+  const text = await copiedText(page, copy, browserName)
+  expect(text).toMatch(/登録はこちら\nhttps?:\/\/[^/]+\/auth\/signup$/)
 })

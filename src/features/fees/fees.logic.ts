@@ -1,6 +1,5 @@
 // 集金の表の純粋関数（金額の読み方・割り方・直すときの差分・合計・文面）。
 import { ValidationError } from '@/lib/errors'
-import { shareUrl } from '@/lib/in-app-browser'
 import { cutText, oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
@@ -225,7 +224,7 @@ export function feeRecipients<T extends { id: string }>(members: T[], entries: P
   })
 }
 
-/** まだ済んでいない人への、LINE の文面 */
+/** まだ済んでいない人への、催促の文面 */
 export function buildFeeReminderText(sheet: FeeHeadline & Pick<FeeSheetSummary, 'direction' | 'entries'>, url: string): string {
   return [
     `【${sheet.direction === 'collect' ? '集金' : 'お金の受け取り'}】${sheet.title}`,
@@ -234,6 +233,6 @@ export function buildFeeReminderText(sheet: FeeHeadline & Pick<FeeSheetSummary, 
     ...unsettled(sheet.entries).map((entry) => `${entry.name}さん ${formatYen(entry.amount)}`),
     ...deadlineLines(sheet),
     '',
-    shareUrl(url),
+    url,
   ].join('\n')
 }

@@ -1,13 +1,13 @@
-import { clipForLine, inAppBrowserName, lineShareUrl, shareUrl } from '@/lib/in-app-browser'
+import { inAppBrowserName, externalBrowserUrl } from '@/lib/in-app-browser'
 
-describe('shareUrl', () => {
+describe('externalBrowserUrl', () => {
   it('LINE でいつものブラウザを開かせる印を付ける。元の URL の値は残す', () => {
-    expect(shareUrl('https://example.com/polls/p1')).toBe('https://example.com/polls/p1?openExternalBrowser=1')
-    expect(shareUrl('https://example.com/auth/signin?callbackUrl=%2Fpolls%2Fp1')).toBe('https://example.com/auth/signin?callbackUrl=%2Fpolls%2Fp1&openExternalBrowser=1')
+    expect(externalBrowserUrl('https://example.com/polls/p1')).toBe('https://example.com/polls/p1?openExternalBrowser=1')
+    expect(externalBrowserUrl('https://example.com/auth/signin?callbackUrl=%2Fpolls%2Fp1')).toBe('https://example.com/auth/signin?callbackUrl=%2Fpolls%2Fp1&openExternalBrowser=1')
   })
 
   it('もう付いているときは、重ねて付けない', () => {
-    expect(shareUrl(shareUrl('https://example.com/posts/a'))).toBe('https://example.com/posts/a?openExternalBrowser=1')
+    expect(externalBrowserUrl(externalBrowserUrl('https://example.com/posts/a'))).toBe('https://example.com/posts/a?openExternalBrowser=1')
   })
 })
 
@@ -28,30 +28,5 @@ describe('inAppBrowserName', () => {
     null,
   ])('ふつうのブラウザでは null: %s', (userAgent) => {
     expect(inAppBrowserName(userAgent)).toBeNull()
-  })
-})
-
-describe('lineShareUrl', () => {
-  it('改行・記号・絵文字を、そのまま渡せる形にする', () => {
-    const text = '【日程調整】練習 & 🎸\n1/11(月) 19:00\nhttps://example.com/polls/1?a=1#b'
-    expect(new URL(lineShareUrl(text)).searchParams.get('text')).toBe(text)
-  })
-
-  it('壊れた文字（絵文字の片割れ）が混ざっても、止まらない', () => {
-    expect(() => lineShareUrl('練習\ud83d')).not.toThrow()
-  })
-})
-
-describe('clipForLine', () => {
-  it('200文字までは、そのまま。超えたら途中までにする', () => {
-    expect(clipForLine('あ'.repeat(200))).toBe('あ'.repeat(200))
-    expect(clipForLine('あ'.repeat(201))).toBe(`${'あ'.repeat(200)}…`)
-  })
-
-  it('URL の途中で切れるときは、その URL を外す（開けないリンクを送らない）', () => {
-    const url = 'https://maps.example.com/abcdefghij'
-    expect(clipForLine(`${'あ'.repeat(190)} ${url}`)).toBe(`${'あ'.repeat(190)} …`)
-    // ちょうど URL の終わりで切れるときは、残す
-    expect(clipForLine(`${'あ'.repeat(200 - url.length)}${url}\nつづき`)).toBe(`${'あ'.repeat(200 - url.length)}${url}…`)
   })
 })

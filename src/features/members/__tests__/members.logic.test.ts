@@ -79,6 +79,6 @@ describe('sortMembers', () => {
   })
 })
 
-it('招待の文面には、登録の画面の URL が入る（LINE で押しても、いつものブラウザで開く）', () => {
-  expect(inviteText('https://example.com')).toBe('BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\nhttps://example.com/auth/signup?openExternalBrowser=1')
+it('招待の文面には、登録の画面の URL が入る', () => {
+  expect(inviteText('https://example.com')).toBe('BOLD 軽音のメンバーサイトです。日程調整・出欠・活動報告に使います。\n登録はこちら\nhttps://example.com/auth/signup')
 })

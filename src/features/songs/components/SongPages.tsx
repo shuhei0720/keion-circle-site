@@ -10,7 +10,7 @@ import { requireUser } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { RichText } from '@/components/RichText'
-import { ShareButtons } from '@/components/ShareButtons'
+import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
@@ -140,9 +140,13 @@ export async function SongPollDetailPage({ id }: { id: string }) {
           )}
           <div className="button-row">
             {voted && waiting.length > 0 ? (
-              <ShareButtons text={buildSongReminderText(poll, waiting, url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
+              <CopyButton text={buildSongReminderText(poll, waiting, url)} className="btn">
+                催促の文面をコピー
+              </CopyButton>
             ) : (
-              <ShareButtons text={buildSongPollText(poll, url)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
+              <CopyButton text={buildSongPollText(poll, url)} className="btn">
+                案内文をコピー
+              </CopyButton>
             )}
           </div>
           {waiting.length > 0 && remindsBeforeDeadline(poll.deadline, new Date()) && <p className="meta">未投票の人には、締切の前日の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>}

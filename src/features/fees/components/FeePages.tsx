@@ -10,7 +10,7 @@ import { cutText } from '@/lib/text'
 import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { RichText } from '@/components/RichText'
-import { ShareButtons } from '@/components/ShareButtons'
+import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName, type PersonRef } from '@/features/members/members.types'
@@ -132,7 +132,9 @@ export async function FeeSheetDetailPage({ id }: { id: string }) {
         <p className="meta">{collect ? '「受け取った」は、お金を受け取った管理者が押します。' : '「受け取った」は、受け取った本人か管理者が押します。'}</p>
         {viewer.isAdmin && totals.restCount > 0 && (
           <div className="button-row">
-            <ShareButtons text={buildFeeReminderText(sheet, `${siteBaseUrl()}/fees/${sheet.id}`)} lineLabel="LINE で送る" copyLabel="文面をコピー" />
+            <CopyButton text={buildFeeReminderText(sheet, `${siteBaseUrl()}/fees/${sheet.id}`)} className="btn">
+              文面をコピー
+            </CopyButton>
           </div>
         )}
       </section>

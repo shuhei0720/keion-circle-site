@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { inAppBrowserName, shareUrl } from '@/lib/in-app-browser'
+import { inAppBrowserName, externalBrowserUrl } from '@/lib/in-app-browser'
 import { siteBaseUrl } from '@/lib/notifications'
 import { getCurrentUser } from '@/lib/session'
 import { GoogleSignIn } from '@/features/auth/components/GoogleSignIn'
@@ -22,7 +22,7 @@ export default async function SignUpPage() {
           hint="パスワードは不要です。"
           callbackUrl="/"
           inApp={inAppBrowserName((await headers()).get('user-agent'))}
-          externalHref={shareUrl(`${siteBaseUrl()}/auth/signup`)}
+          externalHref={externalBrowserUrl(`${siteBaseUrl()}/auth/signup`)}
         />
       </SignUpForm>
       <p style={{ marginTop: 20 }}>

@@ -101,7 +101,7 @@ export const scheduleTools: AssistantTool[] = [
   },
   {
     name: 'set_member_attendance',
-    description: '管理者が、ほかのメンバーの出欠を代わりに入れる（LINE などで返事を聞いたとき）。1回に1人。未回答に戻すことはできない。実行の前に、画面で利用者の確認が入る。',
+    description: '管理者が、ほかのメンバーの出欠を代わりに入れる（部のチャットなどで返事を聞いたとき）。1回に1人。未回答に戻すことはできない。実行の前に、画面で利用者の確認が入る。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, member: { type: 'string', description: 'メンバーの名前' }, status: { type: 'string', enum: [...ATTENDANCE_STATUSES], description: 'yes = 参加、maybe = 未定、no = 不参加' } },
     required: ['kind', 'id', 'member', 'status'],
     adminOnly: true,

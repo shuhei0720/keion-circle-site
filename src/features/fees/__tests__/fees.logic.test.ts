@@ -198,10 +198,10 @@ it('期限を過ぎたのは、期限の次の日から。集めるときだけ�
   expect(isOverdue({ ...sheet, deadline: null }, DONE)).toBe(false)
 })
 
-it('LINE の文面には、まだ済んでいない人の名前と金額だけを書く', () => {
+it('催促の文面には、まだ済んでいない人の名前と金額だけを書く', () => {
   const sheet = { title: '1月のスタジオ代', direction: 'collect' as const, deadline: parseWallClock('2027-01-31T23:59'), entries: [row(member('a', '太郎'), 3000, DONE), row(member('b', '花子'), 1500)] }
   expect(buildFeeReminderText(sheet, 'https://example.com/fees/f1')).toBe(
-    '【集金】1月のスタジオ代\n\n未払いの方は支払いをお願いします。\n花子さん 1,500円\n期限: 1月31日(日)\n\nhttps://example.com/fees/f1?openExternalBrowser=1'
+    '【集金】1月のスタジオ代\n\n未払いの方は支払いをお願いします。\n花子さん 1,500円\n期限: 1月31日(日)\n\nhttps://example.com/fees/f1'
   )
 })
 

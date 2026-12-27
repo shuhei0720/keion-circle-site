@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { acceptDialogs, loginAsAdminRole, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, copiedText, loginAsAdminRole, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
 import { createTempMember } from './temp-users'
 import { E2E_USERS } from './users'
 
@@ -127,27 +127,17 @@ test.describe('予定と出欠', () => {
     await member.context().close()
   })
 
-  test('未回答の人がいると、LINE で送る催促の文面ができ、コピーもできる', async ({ page, isMobile, browserName }) => {
+  test('未回答の人がいると、催促の文面をコピーできる', async ({ page, browserName }) => {
     const title = uniqueTitle('催促')
     await loginAsAdminRole(page)
     const url = await createActivity(page, title, '2031-06-14T19:00')
-    const remind = page.getByRole('main').getByRole('link', { name: 'LINE で催促する', includeHidden: true })
-    const text = new URL((await remind.getAttribute('href'))!).searchParams.get('text')!
-    expect(text).toContain(`【出欠のお願い】\n${title}\n日時: 2031年6月14日(土) 19:00`)
-    expect(text).toContain(E2E_USERS.member.name)
-    expect(text).toContain(`${new URL(url).pathname}?openExternalBrowser=1`)
-    // パソコン版の LINE では送る相手を選べないので、コピーだけを出す
-    if (isMobile) await expect(remind).toBeVisible()
-    else await expect(remind).toBeHidden()
     await expect(page.getByText('未回答の人には、2日前の18時台にメールが届きます（お知らせメールを止めている人を除く）。')).toBeVisible()
     const copy = page.getByRole('button', { name: '催促の文面をコピー' })
     await expect(copy).toBeVisible()
-    // クリップボードの許可を出して中身を読めるのは、Chromium だけ
-    if (browserName !== 'chromium') return
-    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
-    await copy.click()
-    await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(text)
+    const text = await copiedText(page, copy, browserName)
+    expect(text).toContain(`【出欠のお願い】\n${title}\n日時: 2031年6月14日(土) 19:00`)
+    expect(text).toContain(E2E_USERS.member.name)
+    expect(text.endsWith(new URL(url).pathname)).toBe(true)
   })
 
   test('管理者は、ほかの人の出欠を代わりに入れられる。メンバーには出ない', async ({ page, browser }) => {

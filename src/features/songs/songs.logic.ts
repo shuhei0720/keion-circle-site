@@ -1,6 +1,5 @@
 // 曲の投票の純粋関数（入力の検証・持ち票・点と順位・文面づくり）。
 import { ValidationError } from '@/lib/errors'
-import { clipForLine, shareUrl } from '@/lib/in-app-browser'
 import { oneLine } from '@/lib/text'
 import { formatWallClock, parseWallClock } from '@/lib/wallclock'
 import type { AddedSong } from '@/features/schedule/schedule.types'
@@ -185,11 +184,9 @@ export function toEventSong(candidate: SongCandidate): AddedSong {
   }
 }
 
-/** LINE で送る文面（投票のお願い）。途中で切れても URL が残るように、URL を先に置く */
+/** 投票のお願いの文面 */
 export function buildSongPollText(poll: { title: string; deadline: Date | null }, url: string): string {
-  return clipForLine(
-    [`【曲の投票】${poll.title}`, shareUrl(url), '候補を出して、投票をお願いします。', ...(poll.deadline ? [`締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : [])].join('\n')
-  )
+  return [`【曲の投票】${poll.title}`, url, '候補を出して、投票をお願いします。', ...(poll.deadline ? [`締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : [])].join('\n')
 }
 
 /** まだ投票していない人への、催促の文面 */
@@ -201,6 +198,6 @@ export function buildSongReminderText(poll: { title: string; deadline: Date | nu
     names.map((name) => `${name}さん`).join('、'),
     ...(poll.deadline ? ['', `締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : []),
     '',
-    shareUrl(url),
+    url,
   ].join('\n')
 }
