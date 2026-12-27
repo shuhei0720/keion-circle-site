@@ -2,6 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole, roleLabel } from '@/lib/roles'
+import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView } from '@/features/home/home.logic'
 import { getOwnProfile, listActiveMembers, listMemberProfiles, saveOwnProfile } from '@/features/members/members.service'
 import { parseProfileInput } from '@/features/members/members.logic'
@@ -15,6 +16,7 @@ import { getSchedule, listSchedules } from '@/features/schedule/schedule.service
 import { searchSongVideo } from '@/features/schedule/song-search.service'
 import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
 import { getSongPoll, listSongPolls } from '@/features/songs/songs.service'
+import { describeFeeSheet } from './fee.tools'
 import { describePoll } from './poll.tools'
 import { describeSchedule, requiredKind } from './schedule.tools'
 import { describeSongPoll, songPollPath } from './song.tools'
@@ -23,19 +25,23 @@ import { ID_SCHEMA, KIND_SCHEMA, changedRows, optionalText, readTool, requiredTe
 export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_overview',
-    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
+    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
     status: 'サイトを確認中',
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
-      const [schedules, polls, songPolls, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
-      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls)
+      const [schedules, polls, songPolls, fees, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), listFeeSheets(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
+      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls, fees)
+      const describeFees = (sheets: typeof fees) => sheets.map((sheet) => describeFeeSheet(sheet, actor.id, now))
       return {
         attendance_to_answer: todo.schedulesToAnswer.map((item) => describeSchedule(item, now)),
         polls_to_answer: todo.pollsToAnswer.map((poll) => describePoll(poll, now)),
         polls_to_decide: todo.pollsToDecide.map((poll) => describePoll(poll, now)),
         song_polls_to_vote: todo.songPollsToVote.map(describeSongPoll),
         song_polls_to_decide: todo.songPollsToDecide.map(describeSongPoll),
+        fees_to_pay: describeFees(todo.feesToPay),
+        fees_to_receive: describeFees(todo.feesToReceive),
+        fees_overdue: describeFees(todo.feesOverdue),
         reports_to_write: todo.reportsToWrite.map((item) => describeSchedule(item, now)),
         report_drafts: drafts.map((post) => ({ id: post.id, title: post.title, edit_path: `/posts/${post.id}/edit` })),
         next_schedules: next.map((item) => describeSchedule(item, now)),

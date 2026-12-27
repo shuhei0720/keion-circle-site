@@ -248,15 +248,19 @@
       mask-image: linear-gradient(to right, transparent, #000 60px);
     }
 
-    /* メニューは4つずつ、同じ幅で並べる */
+    /* メニューは5つずつ、同じ幅で並べる。いちばん幅の狭いスマホでも、5文字が1行に入る大きさにする */
     .site-nav {
       position: relative;
       height: auto;
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
+      grid-template-columns: repeat(5, 1fr);
       padding-inline: 0;
       font-size: 14px;
       text-align: center;
+    }
+
+    .site-nav-guest {
+      grid-template-columns: repeat(4, 1fr);
     }
 
     .site-nav a {
@@ -264,7 +268,8 @@
       width: 100%;
       min-height: 44px;
       padding: 0;
-      font-size: 14px;
+      font-size: clamp(12px, 3.6vw, 14px);
+      white-space: nowrap;
     }
 
     .site-nav a:first-child {
@@ -272,7 +277,7 @@
     }
 
     .nav-mark::before {
-      inset-inline: 10px;
+      inset-inline: 6px;
       height: 4px;
     }
 

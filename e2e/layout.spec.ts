@@ -52,10 +52,13 @@ test.describe('スマホの幅での表示', () => {
         select: { id: true, candidates: { select: { id: true } } },
       })
       const songPath = `/songs/${songPoll.id}`
-      return [`/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
+      const fee = await prisma.feeSheet.create({
+        data: { title: long, direction: 'collect', note: long, deadline: date, userId, entries: { create: [{ name: long.slice(0, 40), amount: 1_000_000, userId }, { name: long.slice(1, 41), amount: 1_000_000, settledAt: new Date(), settledById: userId }] } },
+      })
+      return [`/fees/${fee.id}`, `/fees/${fee.id}/edit`, `/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
     })
     await loginAsSiteAdmin(page)
-    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/posts']) {
+    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/fees', '/posts']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)
@@ -72,7 +75,7 @@ test.describe('スマホの幅での表示', () => {
   test('いちばん幅の狭いスマホでも、よく見る画面は横にはみ出さない', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await loginAsSiteAdmin(page)
-    for (const path of ['/', '/schedule', '/posts', '/polls', '/songs']) {
+    for (const path of ['/', '/schedule', '/posts', '/polls', '/songs', '/fees', '/fees/new']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)

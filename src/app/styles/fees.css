@@ -1,0 +1,66 @@
+/* 集金の表 */
+
+@layer components {
+  .fee-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+  }
+
+  .fee-amount {
+    white-space: nowrap;
+  }
+
+  .form-table .fee-amount input {
+    width: 7em;
+    text-align: right;
+  }
+
+  .fee-people {
+    margin-top: 4px;
+  }
+
+  .fee-people li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 4px 0;
+  }
+
+  .fee-people li:last-child {
+    border-bottom: 0;
+  }
+
+  .fee-people .check {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* 金額の欄は、選んだ人にだけ出す */
+  .fee-people li:has(input[type="checkbox"]:not(:checked)) .fee-amount {
+    visibility: hidden;
+  }
+
+  .fee-table {
+    width: 100%;
+  }
+
+  .fee-table tbody th {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .fee-table tfoot > tr > * {
+    border-bottom: 0;
+    font-weight: bold;
+  }
+
+  .fee-number {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

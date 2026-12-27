@@ -182,6 +182,7 @@ const WRITE_TOOLS = [
   'change_poll_status',
   'comment_on_post',
   'comment_on_schedule',
+  'create_fee_sheet',
   'create_poll',
   'create_report',
   'create_schedule',
@@ -195,6 +196,7 @@ const WRITE_TOOLS = [
   'send_password_mail',
   'set_member_attendance',
   'set_my_avatar',
+  'settle_fee',
   'take_backup',
   'update_my_profile',
   'update_poll',
@@ -210,7 +212,7 @@ describe('権限', () => {
     const chat = openChat(member)
     const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
-    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll']) expect(seen[0].tools).not.toContain(name)
+    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll', 'create_fee_sheet']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)).toEqual([{ content: 'この操作は使えません', isError: true }])
     expect(await prisma.activitySchedule.count({ where: { title: 'AI権限なし' } })).toBe(0)
@@ -546,6 +548,47 @@ it('課題曲の担当に、頼んだ人を入れる。演奏した曲を調べ�
   await prisma.event.update({ where: { id }, data: { songs: JSON.stringify([1, 2].map(() => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [] }))) } })
   const unsure = await chat.say('同じ曲のドラムも', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI同じ曲', instrument: 'drums' } }] }, { text: 'どちらの曲ですか' }])
   expect(lastResults(unsure.seen)[0].content).toContain('同じ題名の課題曲が2つあり')
+})
+
+describe('集金', () => {
+  const entries = async (title: string) => (await prisma.feeSheet.findFirstOrThrow({ where: { title }, include: { entries: { orderBy: { createdAt: 'asc' } } } })).entries
+
+  it('作る前に、人ごとの金額を見せる → 受け取った人に印を付ける。残りを答える', async () => {
+    const [admin, member] = [await createTestUser('admin'), await createTestUser('member')]
+    const chat = openChat(admin)
+    const input = { title: 'AIのスタジオ代', direction: 'collect', amount: 5000, amount_is_total: true, members: [{ name: member.name }, { name: admin.name }], guests: [{ name: 'AIの登録なし', amount: 1000 }], deadline: '2099-01-31' }
+    const asked = await chat.say('5000円を割って集めたい', [{ tools: [{ name: 'create_fee_sheet', input }] }])
+    expect(asked.confirm).toMatchObject({
+      items: [
+        {
+          rows: expect.arrayContaining([
+            { label: '種類', value: 'メンバーから集める' },
+            { label: '人と金額', value: `${member.name} 2,000円\n${admin.name} 2,000円\nAIの登録なし（登録なし） 1,000円` },
+            { label: '合計', value: '5,000円' },
+          ]),
+          warnings: ['表に入れたメンバーにお知らせメールが届きます'],
+        },
+      ],
+    })
+    expect(await prisma.feeSheet.count({ where: { title: 'AIのスタジオ代' } })).toBe(0)
+    await chat.approve(asked.confirm, [{ text: '作りました' }])
+    expect(chat.deferred).toEqual(['fee.notifyCreated'])
+    expect((await entries('AIのスタジオ代')).map((entry) => [entry.name, entry.amount])).toEqual([[member.name, 2000], [admin.name, 2000], ['AIの登録なし', 1000]])
+
+    const { id } = await prisma.feeSheet.findFirstOrThrow({ where: { title: 'AIのスタジオ代' } })
+    const settle = await chat.say('登録なしの人から受け取った', [{ tools: [{ name: 'settle_fee', input: { id, names: ['AIの登録なし'] } }] }])
+    expect(settle.confirm).toMatchObject({ items: [{ rows: [{ label: '人と金額', value: 'AIの登録なし 1,000円' }] }] })
+    await chat.approve(settle.confirm, [{ text: '付けました' }])
+    expect((await entries('AIのスタジオ代')).map((entry) => [entry.name, entry.settledById])).toEqual([[member.name, null], [admin.name, null], ['AIの登録なし', admin.id]])
+
+    // 払う本人は、自分の分に印を付けられない
+    const forMember = openChat(member)
+    const refused = await forMember.say('払ったから付けて', [{ tools: [{ name: 'settle_fee', input: { id, names: [member.name] } }] }, { text: '管理者が付けます' }])
+    expect(refused.confirm).toBeUndefined()
+    expect(lastResults(refused.seen)[0]).toEqual({ content: '集めるお金の印は、受け取った管理者だけが付けられます', isError: true })
+    const { seen } = await forMember.say('いくら払えばいい？', [{ tools: [{ name: 'get_overview', input: {} }] }, { text: '2,000円です' }])
+    expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({ fees_to_pay: [{ title: 'AIのスタジオ代', mine: '未払い 2,000円', rest: '2名・4,000円' }] })
+  })
 })
 
 describe('曲の投票', () => {

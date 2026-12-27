@@ -1,5 +1,6 @@
 import type { PollSummary } from '@/features/polls/polls.types'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import type { FeeSheetSummary } from '@/features/fees/fees.types'
 import type { SongPollSummary } from '@/features/songs/songs.types'
 import { buildHomeView, todoCount } from '../home.logic'
 
@@ -198,5 +199,30 @@ describe('buildHomeView', () => {
     const view = buildHomeView([schedule(), schedule({ id: 'done', date: at('2027-01-08T19:00'), myStatus: 'yes' })], [poll()], admin, now)
     expect(todoCount(view.todo)).toBe(3)
     expect(todoCount(buildHomeView([], [], admin, now).todo)).toBe(0)
+  })
+
+  it('集金は、自分がまだ払っていない分・受け取っていない分を出す。期限を過ぎたら、管理者に残りを出す', () => {
+    const sheet = (id: string, over: Partial<FeeSheetSummary>, userId = 'viewer', settledAt: Date | null = null): FeeSheetSummary => ({
+      id,
+      title: id,
+      direction: 'collect',
+      deadline: null,
+      createdAt: at('2027-01-01T00:00'),
+      entries: [{ id: `${id}-entry`, userId, name: '名前', amount: 1000, settledAt }],
+      ...over,
+    })
+    const fees = [
+      sheet('pay', {}),
+      sheet('paid', { deadline: at('2027-01-09T23:59') }, 'viewer', now),
+      sheet('receive', { direction: 'pay' }),
+      sheet('others', { deadline: at('2027-01-10T23:59') }, 'other'),
+      sheet('overdue', { deadline: at('2027-01-09T23:59') }, 'other'),
+    ]
+    const ids = (viewer: typeof member) => {
+      const { todo } = buildHomeView([], [], viewer, now, [], fees)
+      return { count: todoCount(todo), pay: todo.feesToPay.map((f) => f.id), receive: todo.feesToReceive.map((f) => f.id), overdue: todo.feesOverdue.map((f) => f.id) }
+    }
+    expect(ids(member)).toEqual({ count: 2, pay: ['pay'], receive: ['receive'], overdue: [] })
+    expect(ids(admin)).toEqual({ count: 3, pay: ['pay'], receive: ['receive'], overdue: ['overdue'] })
   })
 })

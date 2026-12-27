@@ -13,7 +13,12 @@ export type Notice = {
   path: string
 }
 
-export type Recipient = { email: string; name: string | null }
+export type Recipient = {
+  email: string
+  name: string | null
+  /** この人だけの本文。みんなと同じ行の前に入る */
+  lines?: string[]
+}
 
 export function siteBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000').replace(/\/$/, '')
@@ -57,7 +62,7 @@ export async function sendNotice(recipients: Recipient[], notice: Notice): Promi
     const batch = recipients.slice(i, i + BATCH_SIZE)
     try {
       const { error } = await sender.resend.batch.send(
-        batch.map((recipient) => ({ from: sender.from, to: recipient.email, ...buildNoticeEmail(notice, recipient.name, baseUrl) }))
+        batch.map(({ email, name, lines = [] }) => ({ from: sender.from, to: email, ...buildNoticeEmail({ ...notice, lines: [...lines, ...notice.lines] }, name, baseUrl) }))
       )
       if (error) throw new Error(error.message)
       sent += batch.length

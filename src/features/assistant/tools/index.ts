@@ -2,6 +2,7 @@
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import { eventSongTools } from './event-song.tools'
+import { feeTools } from './fee.tools'
 import { generalTools } from './general.tools'
 import { pollTools } from './poll.tools'
 import { pollWriteTools } from './poll-write.tools'
@@ -25,6 +26,7 @@ const ALL: AssistantTool[] = [
   ...eventSongTools,
   ...postTools,
   ...postWriteTools,
+  ...feeTools,
   ...siteTools,
 ]
 

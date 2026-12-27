@@ -4,6 +4,9 @@ import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
 import { exampleRequests } from '@/features/assistant/assistant.logic'
 import { AskBox } from '@/features/assistant/components/AskBox'
+import { FeeLinks } from '@/features/fees/components/FeeLinks'
+import { feeTotals, formatYen, ownUnsettled } from '@/features/fees/fees.logic'
+import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView, todoCount } from '@/features/home/home.logic'
 import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
@@ -38,10 +41,10 @@ export default async function HomePage() {
       </>
     )
 
-  const [schedules, polls, songPolls] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user)])
+  const [schedules, polls, songPolls, fees] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user), listFeeSheets(user)])
   const admin = isAdminRole(user.role)
   const now = new Date()
-  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls)
+  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls, fees)
 
   return (
     <>
@@ -101,6 +104,24 @@ export default async function HomePage() {
         </>
       )}
 
+      {todo.feesToPay.length > 0 && (
+        <>
+          <p className="note">
+            <strong>支払いが残っています</strong>
+          </p>
+          <FeeLinks sheets={todo.feesToPay} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
+        </>
+      )}
+
+      {todo.feesToReceive.length > 0 && (
+        <>
+          <p className="note">
+            <strong>受け取っていないお金があります</strong>（受け取ったら、ページで「受け取った」を押してください）
+          </p>
+          <FeeLinks sheets={todo.feesToReceive} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
+        </>
+      )}
+
       {todo.pollsToDecide.length > 0 && (
         <>
           <p className="note">
@@ -130,6 +151,15 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
+        </>
+      )}
+
+      {todo.feesOverdue.length > 0 && (
+        <>
+          <p className="note">
+            <strong>未払いの人がいます</strong>（集金の期限を過ぎています）
+          </p>
+          <FeeLinks sheets={todo.feesOverdue} detail={(sheet) => `残り ${feeTotals(sheet.entries).restCount}名・${formatYen(feeTotals(sheet.entries).rest)}`} />
         </>
       )}
 
