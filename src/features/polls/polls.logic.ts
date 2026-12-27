@@ -4,7 +4,7 @@ import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
-import { isAttendanceStatus, isScheduleKind, mapSearchUrl, parseLocation } from '@/features/schedule/schedule.logic'
+import { isAttendanceStatus, isScheduleKind, parseLocation, parseMapUrl } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import { guestsAsMembers, type NamedMember } from './guests.logic'
 import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
@@ -16,15 +16,6 @@ export const POLL_STATUS_LABEL: Record<PollStatus, string> = { open: '回答受�
 
 export function toPollStatus(value: string | null | undefined): PollStatus {
   return value === 'decided' || value === 'canceled' ? value : 'open'
-}
-
-function httpUrlOrNull(value: string): string | null {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
-  } catch {
-    return null
-  }
 }
 
 /** 作成・編集フォームの値を検証して、保存する形にする */
@@ -39,8 +30,7 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
 
   const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
-  const locationUrl = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
-  if (rawUrl && !locationUrl) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
+  const locationUrl = parseMapUrl(rawUrl, location)
 
   const rawDeadline = text(raw.deadline)
   // 締切は日付だけで受け取り、その日の終わりまで有効にする

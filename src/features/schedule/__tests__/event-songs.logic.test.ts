@@ -1,4 +1,4 @@
-import { filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs } from '../event-songs.logic'
+import { filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument } from '../event-songs.logic'
 import type { Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
@@ -101,5 +101,14 @@ describe('演奏した曲', () => {
 
   it('ひらがなとカタカナの題名は、別の曲として残す', () => {
     expect(groupPlayedSongs([event('春のライブ', '2036-04-01T18:00:00Z', [song('さくら'), song('サクラ')])]).map(({ title }) => title)).toEqual(['さくら', 'サクラ'])
+  })
+})
+
+describe('nextInstrument', () => {
+  it('まだ無い楽器を、バンドの編成の順に選ぶ。全部あれば「その他」', () => {
+    const parts = (...instruments: string[]) => instruments.map((instrument) => ({ instrument }))
+    expect(nextInstrument([])).toBe('vocal')
+    expect(nextInstrument(parts('vocal', 'bass'))).toBe('lead_guitar')
+    expect(nextInstrument(parts('vocal', 'lead_guitar', 'backing_guitar', 'bass', 'drums', 'keyboard'))).toBe('other')
   })
 })

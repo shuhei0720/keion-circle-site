@@ -8,7 +8,8 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { saveScheduleAction } from '../schedule.actions'
 import { KIND_LABEL } from '../schedule.logic'
-import type { ScheduleKind, Song } from '../schedule.types'
+import type { PastPlace, ScheduleKind, Song } from '../schedule.types'
+import { PlaceInput } from './PlaceInput'
 import { SongsEditor } from './SongsEditor'
 
 type ScheduleFormDefaults = {
@@ -26,8 +27,17 @@ type ScheduleFormDefaults = {
   songs: Song[]
 }
 
+type Props = {
+  defaults: ScheduleFormDefaults
+  /** 前に使った場所 */
+  places: PastPlace[]
+  /** 担当に選べるメンバーの名前 */
+  members: string[]
+  cancelHref: string
+}
+
 /** 予定（活動・ライブ）の登録・編集フォーム */
-export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormDefaults; cancelHref: string }) {
+export function ScheduleForm({ defaults, places, members, cancelHref }: Props) {
   const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
   return (
@@ -67,11 +77,7 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
               <label htmlFor="schedule-location">場所</label>
             </th>
             <td>
-              <input id="schedule-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店" />
-              <label htmlFor="schedule-location-url" className="hint" style={{ marginTop: 6 }}>
-                地図の URL（空欄なら場所の名前で Google マップにリンクします）
-              </label>
-              <input id="schedule-location-url" name="locationUrl" type="url" defaultValue={defaults.locationUrl} />
+              <PlaceInput id="schedule-location" defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店" places={places} map={{ defaultUrl: defaults.locationUrl, shown: true }} />
             </td>
           </tr>
           <tr>
@@ -87,7 +93,7 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
             <tr>
               <th scope="row">課題曲</th>
               <td>
-                <SongsEditor name="songs" defaultSongs={defaults.songs} />
+                <SongsEditor name="songs" defaultSongs={defaults.songs} members={members} />
               </td>
             </tr>
           )}

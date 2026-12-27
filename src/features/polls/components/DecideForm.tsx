@@ -6,7 +6,8 @@ import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { PlaceInput } from '@/features/schedule/components/PlaceInput'
+import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types'
 
 type Props = {
   action: FormAction
@@ -18,10 +19,13 @@ type Props = {
   defaultKind: ScheduleKind
   defaultTitle: string
   defaultLocation: string
+  defaultLocationUrl: string
+  /** 前に使った場所 */
+  places: PastPlace[]
 }
 
 /** 日程を確定するフォーム。日時を選び、題名と場所を確かめてから作る */
-export function DecideForm({ action, pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation }: Props) {
+export function DecideForm({ action, pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation, defaultLocationUrl, places }: Props) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
     <form {...form} onKeyDown={ignoreEnter}>
@@ -66,7 +70,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
               <label htmlFor="decide-location">場所</label>
             </th>
             <td>
-              <input id="decide-location" name="location" type="text" maxLength={100} defaultValue={defaultLocation} />
+              <PlaceInput id="decide-location" defaultValue={defaultLocation} places={places} map={{ defaultUrl: defaultLocationUrl, shown: false }} />
               <span className="hint">あとで変更できます。</span>
             </td>
           </tr>

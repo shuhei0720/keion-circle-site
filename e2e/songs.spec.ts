@@ -85,6 +85,26 @@ test.describe('曲の投票', () => {
     await expect(member.getByRole('button', { name: '投票を保存' })).toHaveCount(0)
   })
 
+  test('ライブを選ぶと題名が入る。自分で打った題名は変わらない', async ({ page }) => {
+    const [first, second] = [uniqueTitle('題名のライブ1'), uniqueTitle('題名のライブ2')]
+    await withDatabase(async (prisma) => {
+      for (const title of [first, second]) await prisma.event.create({ data: { title, content: '', date: addDays(instantToWallClock(new Date()), 41) } })
+    })
+    await loginAsAdminRole(page)
+    await page.goto('/songs/new')
+    const pick = async (title: string) => {
+      const value = await page.getByLabel('ライブ', { exact: true }).locator('option', { hasText: title }).getAttribute('value')
+      await page.getByLabel('ライブ', { exact: true }).selectOption(value!)
+    }
+    await pick(first)
+    await expect(page.getByLabel('題名')).toHaveValue(`${first}の曲`)
+    await pick(second)
+    await expect(page.getByLabel('題名')).toHaveValue(`${second}の曲`)
+    await page.getByLabel('題名').fill('自分で付けた題名')
+    await pick(first)
+    await expect(page.getByLabel('題名')).toHaveValue('自分で付けた題名')
+  })
+
   test('持ち票を超えると、何票多いかが出て保存されない。減らすと保存できる', async ({ page }) => {
     const path = await seedPoll(uniqueTitle('持ち票'), ['曲ア', '曲イ', '曲ウ'])
     await loginAsMember(page)
@@ -104,7 +124,8 @@ test.describe('曲の投票', () => {
       await route.continue()
     })
     await page.getByRole('button', { name: '投票を保存' }).click()
-    await page.getByLabel('担当する人の名前').fill('ゲスト')
+    await page.getByLabel('担当する人', { exact: true }).selectOption('そのほか（名前を入れる）')
+    await page.getByLabel('担当する人（登録していない人）').fill('ゲスト')
     await page.getByLabel('楽器').selectOption('drums')
     await expect(bar.getByText('◎は2票まで（いま3票）です', { exact: true })).toBeVisible()
     answer()
@@ -431,6 +452,8 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await expect(page.getByRole('status').filter({ hasText: '「曲イ」のベースに入りました。' })).toBeVisible()
     await expect(table.getByRole('row').filter({ hasText: '曲イ' })).toContainText(`ベース: ${me}`)
     await expect(table.getByRole('row').filter({ hasText: '曲ア' })).toContainText('未定')
+    // 次に入るときも、同じ楽器が選ばれている
+    await expect(page.getByLabel('楽器')).toHaveValue('bass')
     // ほかの人の担当には、外すボタンが出ない
     await expect(table.getByRole('button')).toHaveCount(1)
 

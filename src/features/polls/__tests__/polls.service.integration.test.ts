@@ -175,7 +175,13 @@ describe('日程調整の編集', () => {
     expect(before.locationUrl).toBe(mapSearchUrl('スタジオ梅田'))
     // 編集フォームは、地図の URL を前の値のまま送ってくる
     await updatePollAsManager(owner, id, pollInput({ location: 'スタジオ難波', locationUrl: before.locationUrl }), before.version)
-    expect((await getPoll(owner, id)).locationUrl).toBe(mapSearchUrl('スタジオ難波'))
+    const moved = await getPoll(owner, id)
+    expect(moved.locationUrl).toBe(mapSearchUrl('スタジオ難波'))
+    // 選んだ場所の地図は、前の場所と同じ URL でも（同じ建物の別の部屋など）残す
+    const map = 'https://maps.app.goo.gl/umeda'
+    await updatePollAsManager(owner, id, pollInput({ location: 'スタジオ梅田 A室', locationUrl: map }), moved.version)
+    await updatePollAsManager(owner, id, pollInput({ location: 'スタジオ梅田 B室', locationUrl: map }), (await getPoll(owner, id)).version)
+    expect(await getPoll(owner, id)).toMatchObject({ location: 'スタジオ梅田 B室', locationUrl: map })
   })
 })
 

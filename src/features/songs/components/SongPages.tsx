@@ -14,6 +14,7 @@ import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
+import { playerNames } from '@/features/schedule/event-songs.logic'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { addCandidateAction, addSongPartAction, decideSongPollAction, deleteSongPollAction, pasteCandidatesAction, reopenSongPollAction, updateCandidateAction, voteSongsAction } from '../songs.actions'
@@ -49,7 +50,7 @@ const eventLabel = (event: EventRef) => `${event.date ? formatWallClock(event.da
 async function eventChoices(current: EventRef | null): Promise<EventChoice[]> {
   const upcoming: EventRef[] = await listUpcomingEvents(new Date())
   const events = current && !upcoming.some((event) => event.id === current.id) ? [current, ...upcoming] : upcoming
-  return events.map((event) => ({ id: event.id, label: eventLabel(event) }))
+  return events.map((event) => ({ id: event.id, title: event.title, label: eventLabel(event) }))
 }
 
 /** 個別ページ（候補と投票） */
@@ -118,6 +119,7 @@ export async function SongPollDetailPage({ id }: { id: string }) {
             songs={songs}
             addedOrder={poll.candidates.map((candidate) => candidate.id)}
             viewer={{ id: user.id, name: displayName(user), manage }}
+            members={playerNames(members)}
           />
         )}
       </section>

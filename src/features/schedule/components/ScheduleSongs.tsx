@@ -74,6 +74,7 @@ export function ScheduleSongs({ songs, joining }: Props) {
         <JoinSongForm
           action={joinEventSongAction.bind(null, joining.eventId)}
           titles={songs.map((song) => song.title)}
+          usual={songs.flatMap(({ parts }) => parts).findLast((p) => isOwn(p.player))?.instrument ?? ''}
           own={songs.flatMap(({ title, parts }, index) => parts.filter((p) => isOwn(p.player)).map((p) => ownPartKey({ index, title }, p.instrument)))}
         />
       )}

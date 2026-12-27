@@ -80,6 +80,14 @@ export async function findSchedules(viewerId: string | null, range: DateRange = 
   ]
 }
 
+/** 最近使った場所。新しく登録した順 */
+export async function findUsedPlaces(limit = 60): Promise<{ location: string | null; locationUrl: string | null }[]> {
+  const orderBy = { createdAt: 'desc' } as const
+  const activities = await prisma.activitySchedule.findMany({ where: { location: { not: null } }, orderBy, take: limit, select: { location: true, locationUrl: true, createdAt: true } })
+  const events = await prisma.event.findMany({ where: { locationName: { not: null } }, orderBy, take: limit, select: { locationName: true, locationUrl: true, createdAt: true } })
+  return [...activities, ...events.map(({ locationName, ...event }) => ({ ...event, location: locationName }))].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+}
+
 const DETAIL_SELECT = {
   ...LIST_SELECT,
   updatedAt: true,

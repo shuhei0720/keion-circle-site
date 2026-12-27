@@ -18,6 +18,12 @@ export async function findFeeSheets(limit = 200): Promise<FeeSheetSummary[]> {
   return rows.map((row) => ({ ...row, direction: toFeeDirection(row.direction) }))
 }
 
+/** 登録していない人がいる、いちばん新しい表の、その人たちの名前 */
+export async function findLastGuests(): Promise<string[]> {
+  const sheet = await prisma.feeSheet.findFirst({ where: { entries: { some: { userId: null } } }, orderBy: { createdAt: 'desc' }, select: { entries: { where: { userId: null }, orderBy: ENTRY_ORDER, select: { name: true } } } })
+  return sheet?.entries.map((entry) => entry.name) ?? []
+}
+
 /** 期限が期間内の、集める表（before は含まない） */
 export async function findCollectionsDue({ from, before }: { from: Date; before: Date }) {
   const rows = await prisma.feeSheet.findMany({ where: { direction: 'collect', deadline: { gte: from, lt: before } }, orderBy: { deadline: 'asc' }, select: SUMMARY_SELECT })

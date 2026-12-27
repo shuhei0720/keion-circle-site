@@ -11,12 +11,14 @@ type Props = {
   action: (prev: JoinSongState, formData: FormData) => Promise<JoinSongState>
   /** 課題曲の題名（並び順のまま） */
   titles: string[]
+  /** はじめから選んでおく楽器（前に入ったもの）。まだ無ければ空文字 */
+  usual: string
   /** いま入っている自分の担当（ownPartKey の値） */
   own: string[]
 }
 
 /** 課題曲の担当に、自分が入るフォーム */
-export function JoinSongForm({ action, titles, own }: Props) {
+export function JoinSongForm({ action, titles, usual, own }: Props) {
   const [state, form] = useFormAction<JoinSongState>(action, { error: null })
   return (
     <form {...form} className="join-song">
@@ -35,7 +37,7 @@ export function JoinSongForm({ action, titles, own }: Props) {
             </option>
           ))}
         </select>
-        <select name="instrument" aria-label="楽器" required defaultValue="">
+        <select key={usual} name="instrument" aria-label="楽器" required defaultValue={SONG_INSTRUMENTS.includes(usual) ? usual : ''}>
           <option value="">楽器を選ぶ</option>
           {SONG_INSTRUMENTS.map((key) => (
             <option key={key} value={key}>

@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useRef } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { cutText } from '@/lib/text'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -29,6 +31,16 @@ type Props = {
 export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props) {
   const [state, form] = useFormAction(saveSongPollAction, EMPTY_FORM_STATE)
   const { editing } = defaults
+  const title = useRef<HTMLInputElement>(null)
+  // ライブから入れた題名。自分で打ち直した題名は、変えない
+  const filled = useRef('')
+
+  function fillTitle(event: EventChoice | undefined) {
+    if (!title.current || (title.current.value !== '' && title.current.value !== filled.current)) return
+    filled.current = event ? cutText(`${event.title}の曲`, 100) : ''
+    title.current.value = filled.current
+  }
+
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
@@ -42,20 +54,20 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
         <tbody>
           <tr>
             <th scope="row">
-              <label htmlFor="poll-title">題名</label>
-              <span className="required">必須</span>
+              <label htmlFor="song-event">ライブ</label>
             </th>
             <td>
-              <input id="poll-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 春のライブの曲" />
+              <EventSelect events={events} defaultValue={defaults.eventId} emptyLabel="あとで選ぶ" onPick={fillTitle} />
+              <span className="hint">曲が決まると、このライブの課題曲に入ります。</span>
             </td>
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="song-event">ライブ</label>
+              <label htmlFor="poll-title">題名</label>
+              <span className="required">必須</span>
             </th>
             <td>
-              <EventSelect events={events} defaultValue={defaults.eventId} emptyLabel="あとで選ぶ" />
-              <span className="hint">曲が決まると、このライブの課題曲に入ります。</span>
+              <input ref={title} id="poll-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 春のライブの曲" />
             </td>
           </tr>
           <tr>

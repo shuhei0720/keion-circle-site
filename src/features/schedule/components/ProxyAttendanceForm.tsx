@@ -4,7 +4,7 @@ import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { displayName, type PersonRef } from '@/features/members/members.types'
-import { STATUS_LABEL, STATUS_MARK, attendanceLabel } from '../schedule.logic'
+import { STATUS_MARK, attendanceLabel } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type AttendanceStatus, type ProxyAttendanceState } from '../schedule.types'
 
 type Props = {
@@ -14,41 +14,49 @@ type Props = {
   members: { user: PersonRef; status: AttendanceStatus | null }[]
 }
 
-/** 管理者が、ほかの人の出欠を代わりに入れるフォーム */
+/** 管理者が、ほかの人の出欠をまとめて代わりに入れるフォーム */
 export function ProxyAttendanceForm({ action, members }: Props) {
   const [state, form] = useFormAction<ProxyAttendanceState>(action, { error: null })
   return (
     // 画面の準備が終わる前に押すと、ページが作り直される。そのときも結果が見えるように、開いておく
     <details className="fold proxy-attendance" open={Boolean(state.error || state.message)}>
       <summary>ほかの人の出欠を入れる</summary>
-      <form {...form}>
+      {/* 読み込み直したときに、ブラウザが前の選択を戻さないようにする（もとの答えと合わなくなる） */}
+      <form {...form} autoComplete="off">
         <FormError message={state.error} />
         {!state.error && state.message && (
           <p className="note" role="status">
             {state.message}
           </p>
         )}
-        <p>
-          <label htmlFor="proxy-member">メンバー: </label>
-          <select id="proxy-member" name="userId" required defaultValue="" style={{ width: 'auto', maxWidth: '100%' }}>
-            {/* disabled にすると、選んでいた人がいなくなったときに、次の人が選ばれてしまう */}
-            <option value="">選んでください</option>
-            {members.map(({ user, status }) => (
-              <option key={user.id} value={user.id}>
-                {displayName(user)}（{attendanceLabel(status)}）
-              </option>
-            ))}
-          </select>
-        </p>
-        <div className="button-row">
-          {ATTENDANCE_STATUSES.map((status) => (
-            <SubmitButton key={status} name="status" value={status}>
-              {STATUS_MARK[status]} {STATUS_LABEL[status]}
-            </SubmitButton>
+        <ul className="answer-list">
+          {members.map(({ user, status: current }) => (
+            // 答えが変わったら、欄を作り直して、いまの答えを選んだ状態にする
+            <li key={`${user.id}:${current}`}>
+              <span>{displayName(user)}</span>
+              <input type="hidden" name="member" value={user.id} />
+              <input type="hidden" name={`from:${user.id}`} value={current ?? 'clear'} />
+              <span className="choice rounds" role="radiogroup" aria-label={`${displayName(user)} の出欠`}>
+                {[...ATTENDANCE_STATUSES, null].map((status) => {
+                  const value = status ?? 'clear'
+                  const id = `proxy-${user.id}-${value}`
+                  return (
+                    <span key={value} className="opt">
+                      <input type="radio" id={id} name={`to:${user.id}`} value={value} defaultChecked={status === current} />
+                      <label htmlFor={id} className={value} title={attendanceLabel(status)}>
+                        <span aria-hidden="true">{status ? STATUS_MARK[status] : '−'}</span>
+                        <span className="sr-only">{attendanceLabel(status)}</span>
+                      </label>
+                    </span>
+                  )
+                })}
+              </span>
+            </li>
           ))}
-          <SubmitButton name="status" value="clear" className="linklike">
-            未回答に戻す
-          </SubmitButton>
+        </ul>
+        <p className="meta">○ 参加　△ 未定　× 不参加　− 未回答</p>
+        <div className="button-row">
+          <SubmitButton pendingLabel="保存中…">出欠を保存する</SubmitButton>
         </div>
       </form>
     </details>

@@ -8,6 +8,7 @@ import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { backupKey } from '@/features/backup/backup.logic'
 import { takeBackupNow } from '@/features/backup/backup.service'
 import { createPollAsMember } from '@/features/polls/polls.service'
+import { mapSearchUrl } from '@/features/schedule/schedule.logic'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { runAssistant } from '../assistant.service'
 import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from '../assistant.types'
@@ -500,6 +501,21 @@ describe('確認の枠に出る内容', () => {
     expect(poll.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([row]) }] })
     const schedule = await openChat(admin).say('予定を入れて', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI地図', date: '2027-05-01T19:00', location: 'スタジオ', location_url: url } }] }])
     expect(schedule.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([row]) }] })
+  })
+
+  it('日程調整の場所だけを変えると地図も変わる。地図の URL も渡せば、前と同じ URL でも残す', async () => {
+    const admin = await createTestUser('admin')
+    const map = 'https://maps.example/building'
+    const { id } = await prisma.poll.create({ data: { title: 'AI部屋', kind: 'activity', location: 'A室', locationUrl: map, userId: admin.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } }, select: { id: true } })
+    const update = async (input: object) => {
+      const chat = openChat(admin)
+      const { confirm } = await chat.say('場所を変えて', [{ tools: [{ name: 'update_poll', input: { id, ...input } }] }])
+      await chat.approve(confirm, [{ text: '変えました' }])
+      return prisma.poll.findUniqueOrThrow({ where: { id }, select: { location: true, locationUrl: true } })
+    }
+    expect(await update({ location: 'B室', location_url: map })).toEqual({ location: 'B室', locationUrl: map })
+    expect(await update({ title: 'AI部屋2' })).toEqual({ location: 'B室', locationUrl: map })
+    expect(await update({ location: 'C室' })).toEqual({ location: 'C室', locationUrl: mapSearchUrl('C室') })
   })
 
   it('課題曲を並べ替えたり足したりしても、省いた担当と URL は残る。並べなかった曲だけが外れる', async () => {

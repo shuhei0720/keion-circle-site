@@ -115,12 +115,15 @@ export const pollWriteTools: AssistantTool[] = [
       if (poll.status !== 'open') throw new ValidationError('受付中の日程調整だけ編集できます')
       const before = poll.options.map((option) => option.startsAt)
       if (input.options !== undefined) assertDateTimes(textList(input, 'options') ?? [null])
+      const location = optionalText(input, 'location') ?? poll.location ?? ''
+      // 場所だけを変えたら、前の場所の地図は残さない
+      const keptMap = location === (poll.location ?? '') ? (poll.locationUrl ?? '') : ''
       const raw = {
         title: optionalText(input, 'title') ?? poll.title,
         description: optionalText(input, 'description') ?? poll.description ?? '',
         kind: input.kind ?? poll.kind,
-        location: optionalText(input, 'location') ?? poll.location ?? '',
-        locationUrl: optionalText(input, 'location_url') ?? poll.locationUrl ?? '',
+        location,
+        locationUrl: optionalText(input, 'location_url') ?? keptMap,
         deadline: optionalText(input, 'deadline') ?? (poll.deadline ? dayKey(poll.deadline) : ''),
         options: textList(input, 'options') ?? before.map(toWallClockInput),
       }

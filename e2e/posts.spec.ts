@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { acceptDialogs, cutActions, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
@@ -94,6 +95,16 @@ test.describe('活動報告', () => {
     await page.getByRole('button', { name: 'この報告を削除' }).click()
     await page.waitForURL('/posts')
     expect((await page.goto(postUrl))?.status()).toBe(404)
+  })
+
+  test('報告を書く画面で、報告がまだの予定を選べる', async ({ page }) => {
+    const title = uniqueTitle('報告を選ぶ練習')
+    await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title, content: '', date: instantToWallClock(new Date()) } }))
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByRole('navigation', { name: '予定から書く' }).getByRole('link', { name: title }).click()
+    await expect(page).toHaveURL(/\/activity-schedules\/c[a-z0-9]+\/report$/)
+    await expect(page.getByLabel('題名')).toHaveValue(new RegExp(title))
   })
 
   test('書いている途中で画面を閉じても、続きから書ける。公開したら、新しい報告は空で始まる', async ({ page }) => {

@@ -32,7 +32,7 @@
     ]
   },
   "poll-new": {
-    "version": "373e74f5",
+    "version": "1a34bf53",
     "seconds": 19.3,
     "steps": [
       {
@@ -41,7 +41,7 @@
       },
       {
         "step": 2,
-        "at": 4.4
+        "at": 4.3
       },
       {
         "step": 3,
@@ -53,13 +53,13 @@
       },
       {
         "step": 5,
-        "at": 16.2
+        "at": 16.1
       }
     ]
   },
   "songs": {
-    "version": "f9fedaf0",
-    "seconds": 25.7,
+    "version": "eca8f5c0",
+    "seconds": 25.8,
     "steps": [
       {
         "step": 1,
@@ -71,7 +71,7 @@
       },
       {
         "step": 3,
-        "at": 10
+        "at": 10.1
       },
       {
         "step": 4,
@@ -140,8 +140,8 @@
     ]
   },
   "poll-decide": {
-    "version": "1e146740",
-    "seconds": 10.8,
+    "version": "1aaf4ac8",
+    "seconds": 10.9,
     "steps": [
       {
         "step": 1,
@@ -154,8 +154,8 @@
     ]
   },
   "schedule-new": {
-    "version": "72aad5f7",
-    "seconds": 13,
+    "version": "c95def05",
+    "seconds": 12.8,
     "steps": [
       {
         "step": 1,
@@ -167,7 +167,7 @@
       },
       {
         "step": 3,
-        "at": 8.7
+        "at": 8.5
       }
     ]
   },
@@ -190,8 +190,8 @@
     ]
   },
   "fees-new": {
-    "version": "7f761fe4",
-    "seconds": 17.9,
+    "version": "4bd2b50a",
+    "seconds": 18.8,
     "steps": [
       {
         "step": 1,
@@ -199,19 +199,19 @@
       },
       {
         "step": 2,
-        "at": 3.9
+        "at": 4
       },
       {
         "step": 4,
-        "at": 7.9
+        "at": 8.9
       },
       {
         "step": 5,
-        "at": 11.3
+        "at": 12.3
       },
       {
         "step": 7,
-        "at": 13.6
+        "at": 14.5
       }
     ]
   },

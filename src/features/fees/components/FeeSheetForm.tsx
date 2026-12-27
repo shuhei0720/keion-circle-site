@@ -1,13 +1,14 @@
 'use client'
 
 import Link from 'next/link'
+import { useRef } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { saveFeeSheetAction } from '../fees.actions'
-import { SPLIT_UNIT } from '../fees.logic'
+import { SPLIT_UNIT, addGuestNames } from '../fees.logic'
 import type { FeeDirection } from '../fees.types'
 
 export type FeeFormMember = {
@@ -34,13 +35,19 @@ type Props = {
   members: FeeFormMember[]
   /** 直すときの、もう済んだ人。ここでは変えられない */
   settled?: { id: string; label: string }[]
+  /** 前回の表に入れた、登録していない人。作るときだけ */
+  lastGuests?: string[]
+  /** もとにした予定。選び直すと、題名と人だけを入れ直す（ほかの欄に書いた内容は残す） */
+  chosenFrom?: string
   cancelHref: string
 }
 
 /** 集金の表の作成・編集フォーム */
-export function FeeSheetForm({ defaults, members, settled = [], cancelHref }: Props) {
+export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [], chosenFrom, cancelHref }: Props) {
   const [state, form] = useFormAction(saveFeeSheetAction, EMPTY_FORM_STATE)
   const { editing } = defaults
+  const guests = useRef<HTMLTextAreaElement>(null)
+
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
@@ -73,7 +80,7 @@ export function FeeSheetForm({ defaults, members, settled = [], cancelHref }: Pr
               <span className="required">必須</span>
             </th>
             <td>
-              <input id="fee-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 1月のスタジオ代" />
+              <input key={chosenFrom} id="fee-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder="例: 1月のスタジオ代" />
             </td>
           </tr>
           <tr>
@@ -103,7 +110,7 @@ export function FeeSheetForm({ defaults, members, settled = [], cancelHref }: Pr
             </th>
             <td>
               <span className="hint">金額が違う人だけ、選んでから右の欄に入れます。</span>
-              <ul className="fee-people">
+              <ul key={chosenFrom} className="fee-people">
                 {members.map((member) => (
                   <li key={member.id}>
                     <label className="check">
@@ -137,7 +144,14 @@ export function FeeSheetForm({ defaults, members, settled = [], cancelHref }: Pr
               <label htmlFor="fee-guests">登録していない人</label>
             </th>
             <td>
-              <textarea id="fee-guests" name="guests" rows={3} maxLength={4000} defaultValue={defaults.guests} placeholder={'山田\n鈴木 1500'} />
+              {lastGuests.length > 0 && (
+                <p className="past-choices">
+                  <button type="button" className="btn btn-small" onClick={() => guests.current && (guests.current.value = addGuestNames(guests.current.value, lastGuests))}>
+                    前回の人を入れる（{lastGuests.join('、')}）
+                  </button>
+                </p>
+              )}
+              <textarea ref={guests} id="fee-guests" name="guests" rows={3} maxLength={4000} defaultValue={defaults.guests} placeholder={'山田\n鈴木 1500'} />
               <span className="hint">1行に1人。金額が違う人は、名前のあとに空白と金額を書きます。</span>
             </td>
           </tr>

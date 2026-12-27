@@ -1,6 +1,9 @@
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
+import { changeAttendance } from '../proxy-attendance.repository'
+import { answerAttendanceForMany } from '../proxy-attendance.service'
+import { listAttendedSchedules, listAwaitingReports, listRecentPlaces } from '../schedule-choices.service'
 import {
   addScheduleComment,
   answerAttendance,
@@ -15,7 +18,7 @@ import {
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from '../schedule.service'
-import type { ScheduleKind } from '../schedule.types'
+import type { AttendanceStatus, ScheduleKind } from '../schedule.types'
 
 // メールの送信だけを代役にして、送られる内容を確かめる（外部への通信はしない）
 const send = jest.fn().mockResolvedValue({ data: [{ id: 'mail_1' }], error: null })
@@ -140,12 +143,97 @@ describe('出欠', () => {
     expect((await getSchedule(admin, 'activity', id)).attendees).toHaveLength(1)
   })
 
+  it('まとめて入れると、変えた人だけを保存する。開いたあとに答えが変わった人は上書きせず、名前を返す', async () => {
+    const admin = await createTestUser('admin')
+    const [first, second, third] = [await createTestUser('member'), await createTestUser('member'), await createTestUser('member')]
+    const { id } = await createScheduleAsAdmin(admin, input())
+    await answerAttendance(second, 'activity', id, 'maybe', BEFORE)
+    await answerAttendance(third, 'activity', id, 'yes', BEFORE)
+    const save = (changes: { userId: string; from: string; to: string }[], actor: Actor = admin, now = BEFORE) => answerAttendanceForMany(actor, { kind: 'activity', id, changes }, now)
+    const statuses = async () => Object.fromEntries((await getSchedule(admin, 'activity', id)).attendees.map(({ user, status }) => [user.id, status]))
+
+    // third は、画面では未回答だったあとに、本人が「参加」と答えた
+    const result = await save([
+      { userId: first.id, from: 'clear', to: 'no' },
+      { userId: second.id, from: 'maybe', to: 'maybe' },
+      { userId: third.id, from: 'clear', to: 'no' },
+    ])
+    expect([result.saved.map((user) => user.id), result.skipped.map((user) => user.id)]).toEqual([[first.id], [third.id]])
+    expect(await statuses()).toEqual({ [first.id]: 'no', [second.id]: 'maybe', [third.id]: 'yes' })
+    expect((await save([{ userId: first.id, from: 'no', to: 'clear' }])).saved).toHaveLength(1)
+    expect(await statuses()).toEqual({ [second.id]: 'maybe', [third.id]: 'yes' })
+
+    const change = { userId: second.id, from: 'maybe', to: 'yes' }
+    await expect(save([change], first)).rejects.toThrow(ForbiddenError)
+    await expect(save([change], admin, new Date('2027-06-05T15:00:00Z'))).rejects.toThrow(ValidationError)
+    await expect(save([change, { userId: first.id, from: 'clear', to: 'perhaps' }])).rejects.toThrow(ValidationError)
+    await expect(save([{ ...change, to: 'maybe' }])).rejects.toThrow(ValidationError)
+    expect(await statuses()).toEqual({ [second.id]: 'maybe', [third.id]: 'yes' })
+    // いなくなった人がいても、ほかの人の分は保存する
+    expect(await save([{ ...change, userId: 'nobody' }, change])).toMatchObject({ saved: [{ id: second.id }], skipped: [], gone: 1 })
+  })
+
+  it.each<ScheduleKind>(['activity', 'event'])('もとの答えのままの人だけを変える（%s）。保存している途中に本人が答えても、消えない', async (kind) => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createScheduleAsAdmin(admin, input({ kind }))
+    const status = async () => (await getSchedule(member, kind, id)).myStatus
+    const change = (from: AttendanceStatus | null, to: AttendanceStatus | null) => changeAttendance({ kind, scheduleId: id, userId: member.id }, { from, to })
+    expect(await change(null, 'yes')).toBe(true)
+    // 画面では未回答のまま → もう答えている
+    expect(await change(null, 'no')).toBe(false)
+    expect(await change('maybe', 'no')).toBe(false)
+    expect(await change('maybe', null)).toBe(false)
+    expect(await status()).toBe('yes')
+    expect(await change('maybe', 'yes')).toBe(true)
+    expect(await change('yes', 'no')).toBe(true)
+    expect(await status()).toBe('no')
+    expect(await change('no', null)).toBe(true)
+    expect(await change('yes', null)).toBe(true)
+    expect(await status()).toBeNull()
+  })
+
   it('正しくない値・存在しない予定には答えられない', async () => {
     const admin = await createTestUser('admin')
     const { id } = await createScheduleAsAdmin(admin, input())
     await expect(answerAttendance(admin, 'activity', id, 'perhaps', BEFORE)).rejects.toThrow(ValidationError)
     await expect(answerAttendance(admin, 'meeting', id, 'yes', BEFORE)).rejects.toThrow(ValidationError)
     await expect(answerAttendance(admin, 'event', id, 'yes', BEFORE)).rejects.toThrow(NotFoundError)
+  })
+})
+
+describe('予定から始める', () => {
+  // ほかの試しの予定と重ならない月に置く
+  const NOW = new Date('2041-03-15T03:00:00Z')
+
+  it('報告がまだの予定と、参加する人がいる予定を選べる', async () => {
+    const admin = await createTestUser('admin')
+    const create = async (title: string, date: string, attended: boolean) => {
+      const { id } = await createScheduleAsAdmin(admin, input({ title, date }))
+      if (attended) await answerAttendance(admin, 'activity', id, 'yes', BEFORE)
+      return id
+    }
+    const old = await create('古い練習', '2041-01-05T19:00', true)
+    const february = await create('2月の練習', '2041-02-20T19:00', true)
+    const march = await create('3月の練習', '2041-03-14T19:00', false)
+    const coming = await create('これからの練習', '2041-03-20T19:00', true)
+    const ids = [old, february, march, coming]
+    const own = (items: { id: string }[]) => items.map((item) => item.id).filter((id) => ids.includes(id))
+    expect(own(await listAwaitingReports(admin, NOW))).toEqual([march, february])
+    expect(own(await listAttendedSchedules(admin, NOW))).toEqual([coming, february])
+  })
+
+  it('前に使った場所を、新しく登録した順に出す', async () => {
+    const admin = await createTestUser('admin')
+    const studio = await createScheduleAsAdmin(admin, input({ location: '結合テストのスタジオA', locationUrl: 'https://maps.app.goo.gl/a' }))
+    const hall = await createScheduleAsAdmin(admin, input({ kind: 'event', location: '結合テストのホールB' }))
+    // 続けて作ると、作った時刻が同じになることがある。ほかのテストの予定よりも新しくして、順番を決める
+    await prisma.activitySchedule.update({ where: { id: studio.id }, data: { createdAt: new Date(Date.now() + 1000) } })
+    await prisma.event.update({ where: { id: hall.id }, data: { createdAt: new Date(Date.now() + 2000) } })
+    expect((await listRecentPlaces()).slice(0, 2)).toEqual([
+      { name: '結合テストのホールB', url: '' },
+      { name: '結合テストのスタジオA', url: 'https://maps.app.goo.gl/a' },
+    ])
   })
 })
 

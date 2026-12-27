@@ -7,7 +7,7 @@ import type { Actor } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
-import { KIND_LABEL, isScheduleKind, mapSearchUrl, parseLocation, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
+import { KIND_LABEL, isScheduleKind, parseLocation, parseMapUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { guestsAsMembers, nameKey, onlyMemberNamed } from './guests.logic'
@@ -84,7 +84,6 @@ export async function updatePollAsManager(actor: Actor, id: string, raw: RawPoll
   // 重ねて保存すると、ほかの人が足した候補と、そこへの回答が消える
   if (poll.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
   const input = parsePollInput(raw)
-  // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
   const saved = await updatePoll(id, { ...input, locationUrl: refreshMapUrl(input, poll) }, new Date(poll.version))
   // 確かめてから書き込むまでの間に、更新・確定・中止された場合
   if (!saved) throw new UpdatedSinceOpenedError('日程調整')
@@ -116,12 +115,13 @@ export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
 /**
  * 日程を確定する。確定した日時で予定を作り、その候補への回答を出欠として入れる。
  * 予定の作成と「決定」への切り替えは、1つのトランザクションで行う（片方だけ成功することがない）。
+ * @param raw locationUrl を省略すると、場所が同じなら日程調整の地図、変わっていれば新しい場所の地図になる
  * @param baseVersion 決める画面を開いたときの version。その後に編集されていたら、古い題名・場所では作らない
  */
 export async function decidePoll(
   actor: Actor,
   id: string,
-  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown },
+  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown; locationUrl?: string },
   baseVersion: string
 ): Promise<{ kind: ScheduleKind; id: string }> {
   const poll = await getManagedPoll(actor, id)
@@ -133,7 +133,7 @@ export async function decidePoll(
   const title = oneLine(raw.title) || poll.title
   if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
   const location = typeof raw.location === 'string' ? parseLocation(raw.location) : poll.location
-  const locationUrl = location === poll.location ? poll.locationUrl : location ? mapSearchUrl(location) : null
+  const locationUrl = raw.locationUrl === undefined && location === poll.location ? poll.locationUrl : parseMapUrl(raw.locationUrl ?? '', location)
 
   const members = await listActiveMembers()
   return runInTransaction(async (tx) => {

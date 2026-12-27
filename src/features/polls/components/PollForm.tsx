@@ -7,7 +7,8 @@ import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { PlaceInput } from '@/features/schedule/components/PlaceInput'
+import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types'
 import { savePollAction } from '../polls.actions'
 import { CandidatePicker } from './CandidatePicker'
 
@@ -31,11 +32,13 @@ type Props = {
   defaults: PollFormDefaults
   /** 候補を選ぶカレンダーに出すもの */
   picker: Pick<ComponentProps<typeof CandidatePicker>, 'today' | 'busy' | 'answered'>
+  /** 前に使った場所 */
+  places: PastPlace[]
   cancelHref: string
 }
 
 /** 日程調整の作成・編集フォーム */
-export function PollForm({ defaults, picker, cancelHref }: Props) {
+export function PollForm({ defaults, picker, places, cancelHref }: Props) {
   const [state, form] = useFormAction(savePollAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
 
@@ -70,8 +73,7 @@ export function PollForm({ defaults, picker, cancelHref }: Props) {
               <label htmlFor="poll-location">場所</label>
             </th>
             <td>
-              <input id="poll-location" name="location" type="text" maxLength={100} defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空欄）" />
-              <input type="hidden" name="locationUrl" value={defaults.locationUrl} />
+              <PlaceInput id="poll-location" defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空欄）" places={places} map={{ defaultUrl: defaults.locationUrl, shown: false }} />
             </td>
           </tr>
           <tr>

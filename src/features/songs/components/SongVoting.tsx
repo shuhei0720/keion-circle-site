@@ -23,12 +23,14 @@ type Props = {
   /** 候補の ID を、出した順に並べたもの */
   addedOrder: string[]
   viewer: SongViewer
+  /** 担当に選べるメンバーの名前 */
+  members: string[]
 }
 
 const FORM_ID = 'song-vote'
 
 /** 候補の一覧。受付中は ◎○△ を選び、下に付いてくる棒のボタンでまとめて保存する */
-export function SongVoting({ pollId, voteAction, partAction, open, songs, addedOrder, viewer }: Props) {
+export function SongVoting({ pollId, voteAction, partAction, open, songs, addedOrder, viewer, members }: Props) {
   const [state, form, saving] = useFormAction(voteAction, EMPTY_FORM_STATE)
   const savedVote = ({ candidate }: RankedCandidate): VoteValue | 'none' => candidate.votes.find((vote) => vote.user.id === viewer.id)?.value ?? 'none'
   const { values, readValues, forgetValues } = useFormValues(form.ref, saving, songs.map((song) => `${song.candidate.id}:${savedVote(song)}`).join())
@@ -46,6 +48,8 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
     const touched = chosenVote(song) !== opened && chosenVote(song) !== savedVote(song)
     return touched ? String(opened) : savedVote(song)
   }
+  // 前に自分を入れた楽器を、次の曲でも選んでおく
+  const usual = songs.flatMap(({ candidate }) => candidate.parts).findLast((part) => part.player === viewer.name)?.instrument ?? ''
   const counts = countVotes(songs.map(chosenVote).filter(isVoteValue))
   const over = overLimitMessage(counts)
   const unsaved = songs.some((song) => chosenVote(song) !== savedVote(song))
@@ -102,7 +106,7 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
                   担当{candidate.parts.length}・票{candidate.votes.length}
                 </button>
               </div>
-              {shown === id && <SongPanel pollId={pollId} open={open} candidate={candidate} viewer={viewer} partAction={partAction} />}
+              {shown === id && <SongPanel pollId={pollId} open={open} candidate={candidate} viewer={viewer} members={members} usual={usual} partAction={partAction} />}
             </li>
           )
         })}
