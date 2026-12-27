@@ -66,7 +66,7 @@ export const feeTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_fee_sheet',
-    description: '集金の表1件の中身（だれがいくらで、済んでいるか）を調べる。',
+    description: '集金の表1件の中身（だれがいくらで、済んでいるかと、払い方などのメモ）を調べる。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '集金の表を確認中',

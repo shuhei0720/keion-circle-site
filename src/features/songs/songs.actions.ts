@@ -38,7 +38,7 @@ export async function saveSongPollAction(_prev: FormState, formData: FormData): 
     if (id) {
       await updateSongPollAsAdmin(actor, id, raw, formText(formData, 'baseVersion'), new Date())
     } else {
-      pollId = await createSongPollAsAdmin(actor, raw, formText(formData, 'carryOver') === 'on', new Date())
+      pollId = await createSongPollAsAdmin(actor, raw, { carryOver: formText(formData, 'carryOver') === 'on' }, new Date())
       const created = pollId
       // お知らせメールは応答を返したあとに送る。失敗しても、作成は成功のままにする
       after(() => notifySongPollCreated(actor.id, created).catch((err) => log.error('song.notifyCreated', err, { songPollId: created })))

@@ -3,7 +3,7 @@ import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { dayKey, isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { earlyAnswerNote } from '@/features/polls/guests.logic'
-import { POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, tallyPoll } from '@/features/polls/polls.logic'
+import { MAX_OPTIONS, POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, tallyPoll } from '@/features/polls/polls.logic'
 import {
   cancelPoll,
   createPollAsMember,
@@ -60,7 +60,7 @@ async function managedPoll({ actor }: ToolContext, input: ToolInput): Promise<Po
   return poll
 }
 
-const OPTIONS_SCHEMA = { type: 'array', items: { type: 'string' }, description: '候補の日時（日本時間）。例: ["2027-01-11T19:00", "2027-01-12T13:00"]。30個まで' }
+const OPTIONS_SCHEMA = { type: 'array', items: { type: 'string' }, description: `候補の日時（日本時間）。例: ["2027-01-11T19:00", "2027-01-12T13:00"]。${MAX_OPTIONS}個まで` }
 const DEADLINE_SCHEMA = { type: 'string', description: '回答の締切の日。例: 2027-01-05' }
 
 export const pollWriteTools: AssistantTool[] = [
@@ -155,7 +155,7 @@ export const pollWriteTools: AssistantTool[] = [
   {
     name: 'decide_poll',
     description:
-      '日程調整の日程を決める（作った人と管理者だけ）。選んだ候補の日時で予定ができ、みんなの回答が出欠として入り、全員にお知らせメールが届く。option_id は get_poll で調べる。実行の前に、画面で利用者の確認が入る。',
+      '日程調整の日程を決める（作った人と管理者だけ）。選んだ候補の日時で予定ができ、メンバーの回答が出欠として入り（登録していない人は、予定のページに名前だけ出る）、全員にお知らせメールが届く。option_id は get_poll で調べる。日を言われていなければ、いちばん都合のよい候補（best）にする（同点なら、どの日か聞く）。実行の前に、画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
       option_id: { type: 'string', description: '決める候補' },

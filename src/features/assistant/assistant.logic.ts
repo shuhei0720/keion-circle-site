@@ -87,12 +87,53 @@ export function buildContext(actor: { name: string | null; role: string }, now: 
   return `<context>\n現在の日時: ${formatInstant(now, 'full')}（日本時間）\n頼んでいる人: ${name}\n役割: ${roleLabel(actor.role)}\n</context>`
 }
 
-/** 画面に出す、頼み方の例。その人の権限でできることだけを並べる */
-export function exampleRequests(isAdmin: boolean): string[] {
-  const common = ['今やることある？', '次の予定、参加で答えて', '来月の土日の昼で新曲合わせの日程調整を作って']
-  return isAdmin
-    ? [...common, 'まだ回答していない人への催促の文面を作って', 'この前の練習の報告を書いて', '来週の土曜19時にスタジオ梅田で練習の予定を入れて']
-    : [...common, '受付中の日程調整に全部△で答えて']
+// ---------- 頼み方の例 ----------
+
+type Example = string | { admin: string }
+
+/**
+ * 頼み方の例。新しく作るときと、まとめて直すときの入り口にする。
+ * 回答や出欠のような、画面で1回押せば済むものは置かない。
+ * 毎回変わるところは 〇〇（日付は 〇月〇日）にして、書き換えて使ってもらう。admin は、管理者だけができる頼み
+ */
+const EXAMPLES: { topic: string; requests: Example[] }[] = [
+  {
+    topic: '日程調整',
+    requests: ['〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って', '来月の土日祝の10時・13時・16時で、練習の日程調整を作って', { admin: '日程調整から予定を作って' }],
+  },
+  {
+    topic: '予定',
+    requests: [{ admin: '〇月〇日の〇時から、〇〇で練習の予定を作って' }, { admin: '〇月〇日の〇時から、〇〇でライブの予定を作って' }, { admin: '〇月〇日の予定の準備に、〇〇と〇〇を足して' }],
+  },
+  {
+    topic: '曲',
+    requests: [{ admin: '〇〇と〇〇と〇〇で、曲の投票を作って' }, '曲の投票に、〇〇と〇〇を出して', { admin: '曲の投票を、上から〇曲で決めて' }, { admin: '〇月〇日のライブの曲に、〇〇と〇〇を足して' }],
+  },
+  {
+    topic: '活動報告',
+    requests: [{ admin: '〇〇の活動報告を作って' }, { admin: '〇月〇日の活動報告を作って。やったことは、〇〇' }, { admin: '〇月〇日の活動報告に、写真を足して' }],
+  },
+  {
+    topic: '集金',
+    requests: [{ admin: '〇月〇日のスタジオ代〇円を、来た人で割って集める表を作って' }, { admin: '〇〇を1人〇円で、全員から集める表を作って' }],
+  },
+]
+
+/** その人の権限でできる頼み方の例 */
+export function exampleTopics(isAdmin: boolean): { topic: string; requests: string[] }[] {
+  return EXAMPLES.map(({ topic, requests }) => ({
+    topic,
+    requests: requests.flatMap((request) => (typeof request === 'string' ? [request] : isAdmin ? [request.admin] : [])),
+  })).filter(({ requests }) => requests.length > 0)
+}
+
+/** 書き換えるところ。月と日は、片方だけ残っていても当てる。「土曜は〇」「土〇日×」のような、回答の丸には当てない */
+const BLANK = /〇月〇日|〇〇|〇(?=[時円曲])|〇(?=月[\d０-９])|[\d０-９]月〇(?=日)/g
+
+/** from より後ろの、次に書き換えるところ。後ろに無ければ先頭から探す */
+export function nextBlank(text: string, from = 0): { start: number; end: number } | null {
+  const blanks = [...text.matchAll(BLANK)].map(({ index, 0: found }) => ({ start: index + found.indexOf('〇'), end: index + found.length }))
+  return blanks.find(({ start }) => start >= from) ?? blanks[0] ?? null
 }
 
 // ---------- 返事の文章 ----------

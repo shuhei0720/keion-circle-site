@@ -152,7 +152,7 @@ export const scheduleWriteTools: AssistantTool[] = [
       date: DATETIME_SCHEMA,
       location: { type: 'string', description: '場所の名前。地図のリンクは自動で付く' },
       location_url: { type: 'string', description: '地図やお店のページの URL を指定されたときだけ' },
-      content: { type: 'string', description: '内容・持ち物など' },
+      content: { type: 'string', description: '内容・持ち物など。終わりの時刻を言われたら、ここに「13:00〜16:00」の形で書く' },
       songs: SONGS_SCHEMA,
     },
     required: ['kind', 'title', 'date'],
@@ -176,7 +176,7 @@ export const scheduleWriteTools: AssistantTool[] = [
   },
   {
     name: 'update_schedule',
-    description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。これからの予定の日時か場所を変えると、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
+    description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。これからの予定の日時か場所を変えると、メンバー全員にお知らせメールが届く。日時を変えても、集まっている出欠はそのまま残る（日程調整で決めた予定なら、決めた日の回答のまま）ので、変えたあとに利用者へ伝える。実行の前に、画面で利用者の確認が入る。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: WHOLE_TEXT_SCHEMA, songs: SONGS_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,

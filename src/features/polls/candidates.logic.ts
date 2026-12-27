@@ -132,7 +132,7 @@ export function lostAnswers(answered: AnsweredOption[], list: Candidate[]): Answ
   return answered.filter((option) => option.count > 0 && !left.has(option.value))
 }
 
-/** 戻せるか。外した候補は、30件あると戻せない */
+/** 戻せるか。外した候補は、上限まであると戻せない */
 export function canRestore(list: Candidate[], value: string): boolean {
   return list.length < MAX_OPTIONS || list.some((c) => c.origin === value)
 }

@@ -1,13 +1,21 @@
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Photo } from '@/features/media/components/Photo'
 import type { PendingConfirm } from '../assistant.client'
 
-type Props = { ref: Ref<HTMLElement>; confirm: PendingConfirm; busy: boolean; onDecide: (approved: boolean) => void }
+type Props = {
+  ref: Ref<HTMLElement>
+  confirm: PendingConfirm
+  busy: boolean
+  /** 枠の先頭に出す知らせ */
+  notice: ReactNode
+  onDecide: (approved: boolean) => void
+}
 
 /** 実行する前の確認の枠。内容は、AI の文章ではなくサーバーが実際の操作から作ったもの */
-export function ConfirmBox({ ref, confirm, busy, onDecide }: Props) {
+export function ConfirmBox({ ref, confirm, busy, notice, onDecide }: Props) {
   return (
     <section ref={ref} className="note confirm-box" aria-label="実行する前の確認">
+      {notice}
       <p>
         <strong>{confirm.changed ? '内容が変わりました。もう一度確認してください。' : 'この内容で実行しますか？'}</strong>
       </p>

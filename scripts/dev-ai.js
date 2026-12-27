@@ -4,8 +4,10 @@
 // 「題名」は、頼みごとの文の 「」 の中から取る。無ければ、前の頼みごとの題名を使う。
 //   日程調整を作って「題名」        → create_poll
 //   出欠を参加にして「題名」        → list_schedules → answer_attendance
+//   出欠を答えたい                  → 参加・未定・不参加のどれかを聞く
+//   参加で                          → list_schedules → answer_attendance（まだ答えていない予定）
 //   下書き「題名」                  → list_schedules → create_report
-//   報告を書いて「題名」            → 当日の様子と写真・動画を聞く
+//   〈題名〉の活動報告を作って      → 当日の様子と写真・動画を聞く（報告を書いて「題名」も同じ）
 //   公開して「題名」                → list_schedules → create_report（一緒に選んだ写真と動画を付けて公開）
 //   アイコンにして                  → set_my_avatar（一緒に選んだ写真）
 //   やることある？                  → get_overview
@@ -67,7 +69,7 @@ function decide(messages) {
     const texts = message.content.filter((b) => b.type === 'text').map((b) => b.text)
     if (texts.length > 0) {
       ask = texts.filter((text) => !/^<(context|files)>/.test(text)).at(-1) ?? ''
-      title = ask.match(/「(.+?)」/)?.[1] ?? title
+      title = (ask.match(/「(.+?)」/) ?? ask.match(/^(.+)の活動報告を作って/))?.[1] ?? title
       files = texts.find((text) => text.startsWith('<files>'))?.match(/(写真|動画)\d+(〜(写真|動画)\d+)?/g) ?? []
       results = []
     } else {
@@ -80,17 +82,20 @@ function decide(messages) {
 
   const findSchedule = () => {
     const { schedules = [] } = JSON.parse(results[0].content)
-    return schedules.find((s) => s.title === title)
+    // 題名の無い頼み（ホームの「AIに頼む」）は、まだ答えていない予定のことにする
+    return schedules.find((s) => (title ? s.title === title : s.my_attendance === '未回答'))
   }
 
   if (ask.includes('日程調整を作って')) {
     if (last) return { text: '作りました。' }
     return { tool: ['create_poll', { title, kind: 'activity', options: [daysLater(30, '13:00'), daysLater(31, '13:00')], location: 'スタジオ（AI）' }] }
   }
-  if (ask.includes('報告を書いて')) return { text: '当日の様子と、写真・動画をください。無ければ「なし」で。' }
+  if (/報告を(書いて|作って)/.test(ask)) return { text: '当日の様子と、写真・動画をください。無ければ「なし」で。' }
+  // ホームの「AIに頼む」から来た頼み。返事は「参加で」
+  if (ask.includes('出欠を答えたい')) return { text: '参加・未定・不参加の、どれにしますか。' }
   if (ask.includes('アイコンにして')) return last ? { text: '変えました。' } : { tool: ['set_my_avatar', { photo: files[0] ?? '写真1' }] }
   const reporting = ask.includes('下書き') || ask.includes('公開して')
-  if (ask.includes('出欠を参加にして') || reporting) {
+  if (ask.includes('出欠を参加にして') || ask === '参加で' || reporting) {
     if (results.length === 0) return { tool: ['list_schedules', reporting ? { period: 'past' } : {}] }
     if (results.length > 1) return { text: '終わりました。' }
     const schedule = findSchedule()

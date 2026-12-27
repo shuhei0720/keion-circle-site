@@ -24,6 +24,10 @@ export const TOP_RANK = 5
 /** 1つの投票に出せる候補の数 */
 export const MAX_CANDIDATES = 200
 
+export function assertCandidateCount(count: number): void {
+  if (count > MAX_CANDIDATES) throw new ValidationError(`候補は${MAX_CANDIDATES}曲までです`)
+}
+
 /** 持ち票の説明（◎ 3点・2票 …） */
 export const VOTE_RULE = VOTE_VALUES.map((value) => `${VOTE_MARK[value]} ${VOTE_POINTS[value]}点・${VOTE_LIMITS[value]}票`).join('、')
 

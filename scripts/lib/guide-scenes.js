@@ -97,8 +97,11 @@ export const SCENES = {
     as: MEMBER,
     from: () => '/',
     play: async ({ page, type, tap, wait }) => {
-      await type(page.locator('#ask-text'), '「定期練習」の出欠を参加にして')
-      await tap(page.locator('.ask-box').getByRole('button'), { after: 300 })
+      await tap(page.getByRole('button', { name: 'AIに頼む: まだ答えていない予定の出欠を答えたい' }).first(), { after: 300 })
+      await page.getByText('どれにしますか。').waitFor()
+      await wait(900)
+      await type(page.getByLabel('頼みたいこと'), '参加で')
+      await tap(page.getByRole('button', { name: '頼む', exact: true }), { after: 300 })
       await page.getByText('終わりました。').waitFor()
       await wait(1500)
     },
@@ -109,7 +112,10 @@ export const SCENES = {
     play: async ({ page, type, tap, show, wait }, { files, past }) => {
       const text = page.getByLabel('頼みたいこと')
       const ask = page.getByRole('button', { name: '頼む', exact: true })
-      await type(text, `「${past.title}」の報告を書いて`)
+      await tap(page.getByRole('button', { name: '〇〇の活動報告を作って' }), { after: 900 })
+      // 〇〇 が選ばれているので、打つと置き換わる
+      await page.keyboard.type(past.title, { delay: 90 })
+      await wait(500)
       await tap(ask, { after: 300 })
       await page.getByText('当日の様子と、写真・動画をください。').waitFor()
       await wait(900)

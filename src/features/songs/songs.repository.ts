@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { isVoteValue, songLabel, toSongPollStatus } from './songs.logic'
-import type { CandidateInput, SongPollDetail, SongPollInput, SongPollSummary, VoteValue } from './songs.types'
+import type { CandidateInput, CreatedCandidate, SongPollDetail, SongPollInput, SongPollSummary, VoteValue } from './songs.types'
 
 /** トランザクションの中でも外でも使えるようにする */
 type SongTx = Prisma.TransactionClient
@@ -100,10 +100,10 @@ export async function findSongPollDetail(id: string, tx: SongTx = prisma): Promi
   }
 }
 
-export async function createSongPoll(input: SongPollInput, userId: string, carried: (CandidateInput & { userId: string | null })[]): Promise<string> {
+export async function createSongPoll(input: SongPollInput, userId: string, candidates: (CandidateInput & { userId: string | null })[]): Promise<string> {
   const start = Date.now()
   const { id } = await prisma.songPoll.create({
-    data: { ...input, userId, candidates: { create: carried.map((song, i) => ({ ...song, createdAt: new Date(start + i) })) } },
+    data: { ...input, userId, candidates: { create: candidates.map((song, i) => ({ ...song, createdAt: new Date(start + i) })) } },
     select: { id: true },
   })
   return id
@@ -136,10 +136,10 @@ export async function setSongPollStatus(tx: SongTx, id: string, status: 'open' |
   await tx.songCandidate.updateMany({ where: { songPollId: id, id: { in: chosenIds } }, data: { chosen: true } })
 }
 
-export async function createCandidates(tx: SongTx, songPollId: string, songs: CandidateInput[], userId: string): Promise<void> {
+export async function createCandidates(tx: SongTx, songPollId: string, songs: CandidateInput[], userId: string): Promise<CreatedCandidate[]> {
   // 出した順に並ぶように、1ミリ秒ずつずらす
   const start = Date.now()
-  await tx.songCandidate.createMany({ data: songs.map((song, i) => ({ ...song, songPollId, userId, createdAt: new Date(start + i) })) })
+  return tx.songCandidate.createManyAndReturn({ data: songs.map((song, i) => ({ ...song, songPollId, userId, createdAt: new Date(start + i) })), select: { id: true, title: true, artist: true } })
 }
 
 export async function updateCandidate(tx: SongTx, id: string, input: CandidateInput): Promise<void> {

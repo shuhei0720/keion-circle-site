@@ -86,3 +86,6 @@ export type RankedCandidate = {
 
 /** 候補を出す・担当に入るフォームへ返す結果。message は、できたことの知らせ */
 export type SongFormState = FormState & { message?: string }
+
+/** 出したばかりの候補 */
+export type CreatedCandidate = Pick<SongCandidate, 'id' | 'title' | 'artist'>

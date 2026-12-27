@@ -742,8 +742,9 @@ describe('曲の投票', () => {
     // もう出ている曲は、何をとばしたかを返す
     const more = await forMember.say('この2曲も', [{ tools: [{ name: 'add_song_candidates', input: { id, songs: [{ title: 'AI曲B' }, { title: 'AI曲C' }] } }] }])
     const skipped = await forMember.approve(more.confirm, [{ text: '1曲はもう出ていました' }])
-    expect(JSON.parse(lastResults(skipped.seen)[0].content)).toMatchObject({ added: 1, already_there: ['AI曲B'] })
-    const [a, b] = [await song('AI曲A'), await song('AI曲B')]
+    const [a, b, c] = [await song('AI曲A'), await song('AI曲B'), await song('AI曲C')]
+    // 続けて投票できるように、頼まれた曲の候補の番号も返す（とばした曲も含めて）
+    expect(JSON.parse(lastResults(skipped.seen)[0].content)).toMatchObject({ added: 1, already_there: ['AI曲B'], candidates: [{ candidate_id: b.id, song: 'AI曲B' }, { candidate_id: c.id, song: 'AI曲C' }] })
 
     // 投票と、自分の担当は、自分だけのことなので確認を挟まない
     const voted = await forMember.say('Aに◎、Bに△。Aはベースで入る', [
@@ -762,6 +763,16 @@ describe('曲の投票', () => {
     const { songs: saved } = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { songs: true } })
     expect(JSON.stringify(saved)).toContain('AI曲A')
     expect(JSON.stringify(saved)).not.toContain('AI曲B')
+  })
+
+  it('曲名を並べて頼まれたら、投票と候補を1回の確認で作る。重なった曲は1つにする', async () => {
+    const admin = await createTestUser('admin')
+    const chat = openChat(admin)
+    const asked = await chat.say('A と B で曲の投票を作って', [{ tools: [{ name: 'create_song_poll', input: { title: 'AI候補つき', songs: [{ title: 'AI初A', artist: 'バンドA' }, { title: 'AI初B' }, { title: 'AI初B' }] } }] }])
+    expect(asked.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '1曲目', value: 'AI初A（バンドA）' }, { label: '2曲目', value: 'AI初B' }]), warnings: expect.arrayContaining(['同じ曲が重なっていた1曲は、とばします']) }] })
+    await chat.approve(asked.confirm, [{ text: '作りました' }])
+    const { candidates } = await prisma.songPoll.findFirstOrThrow({ where: { title: 'AI候補つき' }, select: { candidates: { orderBy: { createdAt: 'asc' }, select: { title: true, userId: true } } } })
+    expect(candidates).toEqual([{ title: 'AI初A', userId: admin.id }, { title: 'AI初B', userId: admin.id }])
   })
 
   it('持ち票を超える投票・もう出ている曲・ほかの投票の候補は、理由を返して断る。何も変えない', async () => {
@@ -848,6 +859,25 @@ describe('貼り付け用の文面', () => {
     expect(await prisma.pollGuest.count({ where: { pollId: poll.id } })).toBe(0)
   })
 
+  it('日程調整の詳しい内容には、候補ごとの名前と、頼んだ人の回答が分けて入る', async () => {
+    const [me, other] = [await createTestUser('member'), await createTestUser('member')]
+    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const poll = await prisma.poll.create({ data: { title: 'AI回答の内訳', kind: 'activity', userId: me.id, options: { create: dates } }, select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } } })
+    const [first, second] = poll.options.map((option) => option.id)
+    await prisma.pollResponse.create({ data: { pollId: poll.id, userId: other.id, comment: '遅れるかも', answers: { create: [{ optionId: first, value: 'yes' }, { optionId: second, value: 'no' }] } } })
+    await prisma.pollResponse.create({ data: { pollId: poll.id, userId: me.id, answers: { create: [{ optionId: first, value: 'maybe' }, { optionId: second, value: 'no' }] } } })
+    const { seen } = await openChat(me).say('2日に来られない人は？', [{ tools: [{ name: 'get_poll', input: { id: poll.id } }] }, { text: 'お答えします' }])
+    expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({
+      options: [{ yes: 1, maybe: 1, no: 0 }, { yes: 0, maybe: 0, no: 2 }],
+      names: [
+        { yes: [other.name], maybe: [me.name], no: [] },
+        { yes: [], maybe: [], no: expect.arrayContaining([me.name, other.name]) },
+      ],
+      my_answers: ['5月1日(土) 13:00 △', '5月2日(日) 13:00 ×'],
+      comments: [{ name: other.name, comment: '遅れるかも' }],
+    })
+  })
+
   it('ログインせずに答えた人も、集計と名前に入る。文面の URL は、ログインせずに開けるもの。決めたあとの予定にも名前が出る', async () => {
     const [admin, member] = [await createTestUser('admin'), await createTestUser('member')]
     const poll = await prisma.poll.create({
@@ -859,7 +889,8 @@ describe('貼り付け用の文面', () => {
 
     const { seen } = await openChat(admin).say('だれが答えた？', [{ tools: [{ name: 'get_poll', input: { id: poll.id } }] }, { text: 'お答えします' }])
     const answered = JSON.parse(lastResults(seen)[0].content)
-    expect(answered.responses).toContainEqual({ name: 'AI登録していない人', without_login: true, answers: ['5月1日(土) 13:00 ○'], comment: null })
+    expect(answered.names[0].yes).toEqual(expect.arrayContaining([member.name, 'AI登録していない人']))
+    expect(answered.without_login).toContain('AI登録していない人')
     expect(answered.not_answered).toContain(admin.name)
     expect(answered.not_answered).not.toContain(member.name)
     for (const target of ['poll', 'poll_reminder']) {

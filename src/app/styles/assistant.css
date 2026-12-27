@@ -15,6 +15,19 @@
     flex: none;
   }
 
+  /* 「やること」の帯。右に「AIに頼む」を置く。ボタンの分だけ帯が高くならないようにする */
+  .todo-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .todo-note > .btn {
+    flex: none;
+    margin: -3px -4px -3px 0;
+  }
+
   .ask-box input,
   .chat-form textarea {
     border: 1px solid var(--field-rule);
@@ -43,14 +56,31 @@
     margin-bottom: 4px;
   }
 
-  .chat-examples {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
+  /* 「次の〇〇へ」。入力欄にくっつけない */
+  .chat-form textarea + .btn {
+    margin-top: 8px;
   }
 
-  .chat-examples .btn {
+  .chat-examples summary {
+    cursor: pointer;
+    font-weight: bold;
+  }
+
+  .chat-examples h2 {
+    margin: 16px 0 4px;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+
+  .chat-examples li {
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .chat-examples .linklike {
+    width: 100%;
+    padding: 9px 0;
     text-align: left;
+    text-decoration: none;
   }
 
   .chat-log > * {
@@ -112,11 +142,20 @@
 
   .confirm-item dd {
     min-width: 0;
-    /* 長い本文は、枠の中で動かして読む（「実行する」が画面の外へ行かないように） */
-    max-height: 14em;
-    overflow-y: auto;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* 長い本文は、枠の中で動かして読む（「実行する」が画面の外へ行かないように） */
+  .confirm-item dd,
+  .confirm-item li {
+    max-height: 14em;
+    overflow-y: auto;
+  }
+
+  /* 一緒に実行する操作は、どれも見える所に出るように、1つずつ低くする */
+  .confirm-item li {
+    max-height: 5em;
   }
 
   .photo-grid.confirm-photos {

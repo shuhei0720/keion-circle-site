@@ -1,7 +1,10 @@
 import { addTime, adoptTimes, alignTimes, busyDays, canRestore, countUnaligned, daysOfWeekday, lostAnswers, restore, setTime, toCandidates, toValues, toggleDays, visibleMonths, type Candidate } from '../candidates.logic'
+import { MAX_OPTIONS } from '../polls.logic'
 
 const show = (list: Candidate[]) => list.map((c) => `${c.day} ${c.time}`)
 const picked = (...values: string[]) => toCandidates(values)
+/** 2027-01-01 から続く日 */
+const daysFrom = (count: number) => Array.from({ length: count }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10))
 
 describe('toggleDays', () => {
   it('押した日が、その時刻で、日付の順に入る', () => {
@@ -29,11 +32,11 @@ describe('toggleDays', () => {
     expect(toggleDays(list, [], '13:00')).toEqual(list)
   })
 
-  it('30件を超える分は足さない', () => {
-    const days = Array.from({ length: 31 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}`)
+  it('上限を超える分は足さない', () => {
+    const days = daysFrom(MAX_OPTIONS + 1)
     const list = toggleDays([], days, '19:00')
-    expect(list).toHaveLength(30)
-    expect(list.at(-1)?.day).toBe('2027-01-30')
+    expect(list).toHaveLength(MAX_OPTIONS)
+    expect(list.at(-1)?.day).toBe(days[MAX_OPTIONS - 1])
   })
 
   it('どの候補にも、別の番号が付く', () => {
@@ -67,9 +70,9 @@ describe('時刻', () => {
     expect(addTime(list, 1)[1].time).toBe('')
   })
 
-  it('30件あるときは足さない', () => {
-    const list = toggleDays([], Array.from({ length: 30 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}`), '19:00')
-    expect(addTime(list, list[0].key)).toHaveLength(30)
+  it('上限まであるときは足さない', () => {
+    const list = toggleDays([], daysFrom(MAX_OPTIONS), '19:00')
+    expect(addTime(list, list[0].key)).toHaveLength(MAX_OPTIONS)
   })
 
   it('時刻を変えるのは、その候補だけ。並びは変えない', () => {
@@ -177,18 +180,18 @@ describe('restore', () => {
     expect(toValues(restore(list, '2027-01-11T19:00'))).toEqual(['2027-01-09T20:00', '2027-01-11T19:00', '2027-01-16T20:00'])
   })
 
-  it('30件あるときも、時刻を変えた候補は戻せる', () => {
-    const values = Array.from({ length: 30 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}T19:00`)
+  it('上限まであるときも、時刻を変えた候補は戻せる', () => {
+    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00`)
     const list = setTime(picked(...values), 5, '20:00')
     expect(canRestore(list, values[4])).toBe(true)
     expect(toValues(restore(list, values[4]))).toEqual(values)
   })
 
-  it('外した候補は、ほかの日を足して30件になっていると戻せない', () => {
-    const values = Array.from({ length: 30 }, (_, i) => `2027-01-${String(i + 1).padStart(2, '0')}T19:00`)
+  it('外した候補は、ほかの日を足して上限になっていると戻せない', () => {
+    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00`)
     const removed = toggleDays(picked(...values), ['2027-01-05'], '19:00')
     expect(canRestore(removed, values[4])).toBe(true)
-    expect(canRestore(toggleDays(removed, ['2027-02-05'], '19:00'), values[4])).toBe(false)
+    expect(canRestore(toggleDays(removed, ['2027-04-05'], '19:00'), values[4])).toBe(false)
   })
 
   it('同じ日に足した時刻は、戻すときに巻き込まない', () => {

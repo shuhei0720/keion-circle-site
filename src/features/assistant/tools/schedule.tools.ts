@@ -45,9 +45,9 @@ const describeSongs = (songs: Song[]) =>
 export const scheduleTools: AssistantTool[] = [
   readTool({
     name: 'list_schedules',
-    description: '予定（活動・イベント）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。',
+    description: '予定（活動・イベント）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。from か to を指定して period を省略すると、終わった予定も、日付の順に入る。',
     properties: {
-      period: { type: 'string', enum: ['upcoming', 'past'], description: '省略すると upcoming' },
+      period: { type: 'string', enum: ['upcoming', 'past'], description: '省略すると upcoming（from か to を指定したときは両方）' },
       from: { type: 'string', description: 'この日以降（例: 2027-01-01）' },
       to: { type: 'string', description: 'この日まで（その日を含む）' },
     },

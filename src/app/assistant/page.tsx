@@ -3,7 +3,7 @@ import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { AssistantChat } from '@/features/assistant/components/AssistantChat'
-import { exampleRequests } from '@/features/assistant/assistant.logic'
+import { exampleTopics } from '@/features/assistant/assistant.logic'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 
 export const metadata: Metadata = { title: 'AIに頼む' }
@@ -39,11 +39,12 @@ export default async function AssistantPage() {
   return (
     <>
       <h1 className="page-title">AIに頼む</h1>
-      <AssistantChat userId={user.id} examples={exampleRequests(isAdmin)} attachable={isAdmin ? { photos: 'post', videos: await youtubeState() } : { photos: 'avatar' }} />
-      <p className="meta">
-        入力した内容と、サイト内の予定・回答・名前などは AI の提供元（Anthropic）に送られます。写真と動画は送られません。パスワードなどは書かないでください。
-        答えは間違うことがあります。会話はタブを閉じると消えます。
-      </p>
+      <AssistantChat userId={user.id} examples={exampleTopics(isAdmin)} attachable={isAdmin ? { photos: 'post', videos: await youtubeState() } : { photos: 'avatar' }}>
+        <p className="meta">
+          入力した内容と、サイト内の予定・回答・名前などは AI の提供元（Anthropic）に送られます。写真と動画は送られません。パスワードなどは書かないでください。
+          答えは間違うことがあります。会話はタブを閉じると消えます。
+        </p>
+      </AssistantChat>
     </>
   )
 }
