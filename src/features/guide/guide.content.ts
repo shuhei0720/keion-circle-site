@@ -1,44 +1,9 @@
 // 使い方のページに載せる手順。動画は scripts/record-guide.js で撮り直せる。
-import type { StaticImageData } from 'next/image'
-import assistantGif from './images/assistant.gif'
-import assistantStill from './images/assistant.webp'
-import assistantReportGif from './images/assistant-report.gif'
-import assistantReportStill from './images/assistant-report.webp'
-import attendanceGif from './images/attendance.gif'
-import attendanceStill from './images/attendance.webp'
-import feesNewGif from './images/fees-new.gif'
-import feesNewStill from './images/fees-new.webp'
-import pollAnswerGif from './images/poll-answer.gif'
-import pollAnswerStill from './images/poll-answer.webp'
-import pollDecideGif from './images/poll-decide.gif'
-import pollDecideStill from './images/poll-decide.webp'
-import pollNewGif from './images/poll-new.gif'
-import pollNewStill from './images/poll-new.webp'
-import postsGif from './images/posts.gif'
-import postsStill from './images/posts.webp'
-import profileGif from './images/profile.gif'
-import profileStill from './images/profile.webp'
-import reportGif from './images/report.gif'
-import reportStill from './images/report.webp'
-import scheduleNewGif from './images/schedule-new.gif'
-import scheduleNewStill from './images/schedule-new.webp'
-import songsGif from './images/songs.gif'
-import songsStill from './images/songs.webp'
-import tasksGif from './images/tasks.gif'
-import tasksStill from './images/tasks.webp'
-
-export type Clip = {
-  gif: StaticImageData
-  /** 動かす前に見せる絵 */
-  still: StaticImageData
-}
-
 export type GuideTopic = {
-  /** ページの中のリンク先（`#attendance`） */
+  /** ページの中のリンク先（`#attendance`）。同じ名前の動画が clips.json にあれば、横に出る */
   id: string
   title: string
   steps: string[]
-  clip?: Clip
 }
 
 export const MEMBER_TOPICS: GuideTopic[] = [
@@ -65,7 +30,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '「案内文をコピー」を押し、部のチャットに貼る。URL を開けば、サイトに登録していない人も答えられる。',
       '締切を入れると、前日の18時台に未回答の人へメールが届く（お知らせメールを止めている人を除く）。前日に作った日程調整では締切の日に届き、締切の日に作った日程調整では届かない。',
     ],
-    clip: { gif: pollNewGif, still: pollNewStill },
   },
   {
     id: 'poll-answer',
@@ -76,7 +40,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '直すときは、表の自分の名前を押す。日程が決まるまで変えられる。',
       '登録していない人は、案内文の URL を開く。名前を書けば、ログインせずに答えられる。URL を知っている人は、だれでもその回答を直せる。',
     ],
-    clip: { gif: pollAnswerGif, still: pollAnswerStill },
   },
   {
     id: 'poll-decide',
@@ -86,7 +49,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '「この日程に決める」を押すと予定ができる。回答は出欠として登録される。登録していない人の名前も、予定の出欠に出る。',
       'メンバーにお知らせメールが届く。',
     ],
-    clip: { gif: pollDecideGif, still: pollDecideStill },
   },
   {
     id: 'attendance',
@@ -96,7 +58,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '○ △ × のどれかを押すと保存される。予定の日までは変えられる。',
       '題名を押すと、参加する人や持ち物が見られる。遅れるときなどは、コメントに書く。',
     ],
-    clip: { gif: attendanceGif, still: attendanceStill },
   },
   {
     id: 'songs',
@@ -107,7 +68,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '曲ごとに ◎ ○ △ を選ぶ。◎ は2票、○ は3票、△ は4票まで。「投票を保存」を押す。決まるまでは変えられる。',
       '「担当」を押すと、楽器を選んで担当に入れる。だれがどれに投票したかも見られる。',
     ],
-    clip: { gif: songsGif, still: songsStill },
   },
   {
     id: 'song-parts',
@@ -155,7 +115,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '「いいね！」は一覧からも押せる。コメントは報告を開いて書く。自分のコメントは消せる。',
       '前の報告は、「活動報告」の上の欄で探せる。演奏した曲・場所・参加した人の名前でも見つかる。',
     ],
-    clip: { gif: postsGif, still: postsStill },
   },
   {
     id: 'profile',
@@ -165,7 +124,6 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '名前・楽器・自己紹介を変えたら「保存する」を押す。',
       'お知らせメールを止めるときは、「お知らせメール」のチェックを外して「保存する」を押す。',
     ],
-    clip: { gif: profileGif, still: profileStill },
   },
   {
     id: 'push',
@@ -198,7 +156,6 @@ export const ASSISTANT_TOPIC: GuideTopic = {
     '使える量には、5時間と1週間の上限がある。使った割合と戻る時刻は、入力欄の下に出る。',
     '削除はできない。それぞれの画面で消す。',
   ],
-  clip: { gif: assistantGif, still: assistantStill },
 }
 
 export const ASSISTANT_ADMIN_TOPIC: GuideTopic = {
@@ -210,7 +167,6 @@ export const ASSISTANT_ADMIN_TOPIC: GuideTopic = {
     '「頼む」を押すと、できた報告が出る。直したいところは書いて頼む。',
     '「実行する」で公開される。メンバーにお知らせメールが届く。',
   ],
-  clip: { gif: assistantReportGif, still: assistantReportStill },
 }
 
 export const ADMIN_TOPICS: GuideTopic[] = [
@@ -227,7 +183,6 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '早く知らせたいときは、予定のページの「催促の文面をコピー」を押し、部のチャットに貼る。',
       '部のチャットなどで聞いた出欠は、予定のページの「ほかの人の出欠を入れる」から入れる。',
     ],
-    clip: { gif: scheduleNewGif, still: scheduleNewStill },
   },
   {
     id: 'tasks',
@@ -239,7 +194,6 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '終わったら「済みにする」を押す。押せるのは担当の人と管理者。',
       '残っている準備は、担当の人のホームの「やること」に出る。担当の決まっていない準備は、管理者のホームに出る。',
     ],
-    clip: { gif: tasksGif, still: tasksStill },
   },
   {
     id: 'songs-decide',
@@ -264,7 +218,6 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '期限を入れると、前日の18時台に未払いの人へメールが届く（お知らせメールを止めている人を除く）。前日に作った表では期限の日に届き、期限の日に作った表では届かない。',
       '残っている人には、表のページの「文面をコピー」を押し、部のチャットに貼る。',
     ],
-    clip: { gif: feesNewGif, still: feesNewStill },
   },
   {
     id: 'report',
@@ -276,7 +229,6 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '「公開する」を押す。メンバーにお知らせメールが届く。',
       '途中で画面を閉じても、同じ端末で開けば続きから書ける。別の端末で続きを書くときは「下書き保存」を押す。',
     ],
-    clip: { gif: reportGif, still: reportStill },
   },
   {
     id: 'video',
