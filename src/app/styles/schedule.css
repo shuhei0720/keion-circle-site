@@ -206,16 +206,47 @@
     margin: 14px 0;
   }
 
-  .proxy-attendance {
+  /* 押すと開く、管理者用のフォーム（ほかの人の出欠・準備） */
+  .fold {
     margin-top: 14px;
   }
 
-  .proxy-attendance summary {
+  .fold summary {
     cursor: pointer;
   }
 
-  .proxy-attendance form {
+  .fold form {
     margin-top: 10px;
+  }
+
+  /* 準備の名前と人の名前が長くても、表が画面からはみ出さないように、幅を決めておく */
+  .fold .form-table {
+    table-layout: fixed;
+  }
+
+  .fold .form-table th {
+    overflow-wrap: anywhere;
+  }
+
+  .fold .form-table select {
+    width: 100%;
+  }
+
+  .fold .form-table + .meta {
+    margin-top: 8px;
+  }
+
+  /* 準備の1行。左に名前と担当、右にボタン。入りきらなければ、ボタンが下の行に回る */
+  .task-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 16px;
+  }
+
+  .task-row .button-row {
+    margin-top: 0;
   }
 
   .att button {

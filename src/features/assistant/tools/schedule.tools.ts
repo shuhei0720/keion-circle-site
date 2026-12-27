@@ -4,6 +4,7 @@ import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock
 import { displayName } from '@/features/members/members.types'
 import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, schedulePath, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import { listScheduleTasks } from '@/features/schedule/tasks.service'
 import { ATTENDANCE_STATUSES, type ScheduleKind, type ScheduleSummary, type Song } from '@/features/schedule/schedule.types'
 import { findMembersByName } from './member-names'
 import { ID_SCHEMA, KIND_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
@@ -61,18 +62,20 @@ export const scheduleTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_schedule',
-    description: '予定1件の詳しい内容（説明・課題曲・だれが参加するか・コメント）を調べる。',
+    description: '予定1件の詳しい内容（説明・課題曲・だれが参加するか・準備と担当・コメント）を調べる。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA },
     required: ['kind', 'id'],
     status: '予定の内容を確認中',
     read: async ({ actor, now }, input) => {
       const item = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
+      const tasks = await listScheduleTasks(actor, item)
       return {
         ...describeSchedule(item, now),
         location_url: item.locationUrl,
         content: item.content,
         songs: describeSongs(item.songs),
         attendees: item.attendees.map((a) => ({ name: displayName(a.user), status: STATUS_LABEL[a.status] })),
+        tasks: tasks.map((task) => ({ title: task.title, assignee: task.assignee ? displayName(task.assignee) : '未定', done: Boolean(task.doneAt) })),
         comments: item.comments.slice(-20).map((c) => ({ name: displayName(c.user), content: c.content })),
       }
     },

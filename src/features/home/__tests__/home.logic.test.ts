@@ -1,5 +1,6 @@
 import type { PollSummary } from '@/features/polls/polls.types'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import type { OpenTask } from '@/features/schedule/tasks.types'
 import type { FeeSheetSummary } from '@/features/fees/fees.types'
 import type { SongPollSummary } from '@/features/songs/songs.types'
 import { buildHomeView, todoCount } from '../home.logic'
@@ -224,5 +225,26 @@ describe('buildHomeView', () => {
     }
     expect(ids(member)).toEqual({ count: 2, pay: ['pay'], receive: ['receive'], overdue: [] })
     expect(ids(admin)).toEqual({ count: 3, pay: ['pay'], receive: ['receive'], overdue: ['overdue'] })
+  })
+
+  it('準備は、自分が担当の残りを日時の近い順に出す。担当のいないものは、これからの予定ごとにまとめて管理者に出す', () => {
+    const task = (id: string, assigneeId: string | null, date: Date | null, scheduleId = id): OpenTask => ({ id, title: id, assigneeId, schedule: { kind: 'activity', id: scheduleId, title: '練習', date } })
+    const tasks = [
+      task('日時未定', 'viewer', null),
+      task('来週', 'viewer', at('2027-01-17T19:00')),
+      task('60日前', 'viewer', at('2026-11-11T12:00')),
+      task('61日前', 'viewer', at('2026-11-11T11:59')),
+      task('ほかの人の分', 'other', at('2027-01-17T19:00')),
+      task('空き2', null, at('2027-01-17T19:00'), 's2'),
+      task('空き1', null, at('2027-01-10T09:00'), 's1'),
+      task('空き3', null, at('2027-01-17T19:00'), 's2'),
+      task('終わった予定の空き', null, at('2027-01-09T19:00')),
+    ]
+    const view = (viewer: typeof member) => {
+      const { todo } = buildHomeView([], [], viewer, now, [], [], tasks)
+      return { count: todoCount(todo), mine: todo.tasksToDo.map((t) => t.id), free: todo.tasksToAssign.map(({ schedule, titles }) => [schedule.id, ...titles]) }
+    }
+    expect(view(member)).toEqual({ count: 3, mine: ['60日前', '来週', '日時未定'], free: [] })
+    expect(view(admin)).toEqual({ count: 5, mine: ['60日前', '来週', '日時未定'], free: [['s1', '空き1'], ['s2', '空き2', '空き3']] })
   })
 })

@@ -196,6 +196,88 @@ test.describe('予定と出欠', () => {
     await other.context().close()
   })
 
+  test('管理者が準備を足して担当を決めると、担当の人のホームに出て、済みにすると消える', async ({ page, browser }) => {
+    const title = uniqueTitle('準備のある練習')
+    acceptDialogs(page)
+    await loginAsAdminRole(page)
+    const url = await createActivity(page, title, '2031-08-09T19:00')
+    const member = await (await browser.newContext()).newPage()
+    const { name } = await loginAsNewMember(member)
+    await page.reload()
+
+    await page.getByText('準備を足す').click()
+    const titles = page.getByLabel('準備（1行に1つ）')
+    // いつもの準備が入っている。1つを書き換えて足す
+    await expect(titles).toHaveValue('スタジオの予約\n写真の撮影\n活動報告')
+    await titles.fill('スタジオの予約\n写真の撮影\nアンプを運ぶ')
+    await page.getByRole('button', { name: '足す', exact: true }).click()
+    const row = (on: Page, task: string) => on.locator('#tasks').getByRole('listitem').filter({ hasText: task })
+    await expect(row(page, 'アンプを運ぶ')).toContainText('担当: 未定')
+    await expect(titles).toHaveValue('')
+
+    await page.getByText('担当を決める', { exact: true }).click()
+    await page.getByRole('combobox', { name: '写真の撮影' }).selectOption({ label: name })
+    await page.getByRole('button', { name: '担当を保存する' }).click()
+    await expect(page.getByText('担当を保存しました。')).toBeVisible()
+    await expect(row(page, '写真の撮影')).toContainText(`担当: ${name}`)
+    await expect(page.getByRole('combobox', { name: '写真の撮影' }).locator('option:checked')).toHaveText(name)
+    await page.getByRole('button', { name: '「アンプを運ぶ」を削除' }).click()
+    await expect(row(page, 'アンプを運ぶ')).toHaveCount(0)
+    // 担当の決まっていない準備は、管理者のホームに出る
+    await page.goto('/')
+    await expect(page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'スタジオの予約' })).toBeVisible()
+
+    // 担当の人は、ホームから開いて済みにする
+    await member.goto('/')
+    const todo = member.getByRole('listitem').filter({ hasText: title }).filter({ hasText: '写真の撮影' })
+    await todo.getByRole('link').click()
+    await member.waitForURL(`${url}#tasks`)
+    await expect(member.getByText('準備を足す')).toHaveCount(0)
+    await expect(member.getByRole('button', { name: '「スタジオの予約」を済みにする' })).toHaveCount(0)
+    await member.getByRole('button', { name: '「写真の撮影」を済みにする' }).click()
+    await expect(row(member, '写真の撮影')).toContainText('済み')
+    // 空いている準備には、自分で入れて、外れられる
+    await member.getByRole('button', { name: '「スタジオの予約」の担当に入る' }).click()
+    await expect(row(member, 'スタジオの予約')).toContainText(`担当: ${name}`)
+    await member.getByRole('button', { name: '「スタジオの予約」の担当から外れる' }).click()
+    await expect(row(member, 'スタジオの予約')).toContainText('担当: 未定')
+    await member.goto('/')
+    await expect(member.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+    await expect(todo).toHaveCount(0)
+    await member.context().close()
+    // 担当の決まっていない準備は、ほかの試しの管理者のホームにも出るので消す
+    await page.goto(url)
+    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await page.waitForURL(/\/schedule/)
+  })
+
+  test('担当を選ぶ間にほかの人が入ったら、そこだけがいまの担当に変わり、ほかの選択は残る', async ({ page }) => {
+    acceptDialogs(page)
+    await loginAsAdminRole(page)
+    const url = await createActivity(page, uniqueTitle('担当のぶつかり'), '2031-08-10T19:00')
+    const [first, second] = [await createTempMember(), await createTempMember()]
+    await withDatabase((prisma) => prisma.scheduleTask.createMany({ data: ['スタジオの予約', '写真の撮影'].map((title) => ({ title, activityScheduleId: url.split('/').pop()! })) }))
+    await page.reload()
+    await page.getByText('担当を決める', { exact: true }).click()
+    const [studio, photo] = ['スタジオの予約', '写真の撮影'].map((name) => page.getByRole('combobox', { name }))
+    await studio.selectOption({ label: first.name })
+    await photo.selectOption({ label: first.name })
+    await withDatabase(async (prisma) => {
+      const { id } = await prisma.user.findUniqueOrThrow({ where: { email: second.email }, select: { id: true } })
+      await prisma.scheduleTask.updateMany({ where: { title: '写真の撮影', activityScheduleId: url.split('/').pop()! }, data: { userId: id } })
+    })
+    const save = page.getByRole('button', { name: '担当を保存する' })
+    await save.click()
+    await expect(page.getByText('ほかの人が先に変更した準備があります。')).toBeVisible()
+    await expect(photo.locator('option:checked')).toHaveText(second.name)
+    await expect(studio.locator('option:checked')).toHaveText(first.name)
+    await save.click()
+    await expect(page.getByText('担当を保存しました。')).toBeVisible()
+    await expect(page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(`担当: ${first.name}`)
+    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await page.waitForURL(/\/schedule/)
+  })
+
   test('選んでいた人が消されたら、次の人が選ばれずに、欄が空に戻る', async ({ page }) => {
     await loginAsAdminRole(page)
     await createActivity(page, uniqueTitle('消えた人の出欠'), '2031-06-21T19:00')

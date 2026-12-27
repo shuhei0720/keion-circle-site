@@ -14,25 +14,28 @@ import { getPost, listDrafts } from '@/features/posts/posts.service'
 import { buildScheduleCopyText, schedulePath } from '@/features/schedule/schedule.logic'
 import { getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { searchSongVideo } from '@/features/schedule/song-search.service'
+import { listOpenTasks } from '@/features/schedule/tasks.service'
+import type { OpenTask } from '@/features/schedule/tasks.types'
 import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
 import { getSongPoll, listSongPolls } from '@/features/songs/songs.service'
 import { describeFeeSheet } from './fee.tools'
 import { describePoll } from './poll.tools'
-import { describeSchedule, requiredKind } from './schedule.tools'
+import { dateLabel, describeSchedule, requiredKind } from './schedule.tools'
 import { describeSongPoll, songPollPath } from './song.tools'
 import { ID_SCHEMA, KIND_SCHEMA, changedRows, optionalText, readTool, requiredText, textList, type AssistantTool } from './tool'
 
 export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_overview',
-    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
+    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、担当の準備と担当の決まっていない準備、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
     status: 'サイトを確認中',
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
-      const [schedules, polls, songPolls, fees, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), listFeeSheets(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
-      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls, fees)
+      const [schedules, polls, songPolls, fees, openTasks, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), listFeeSheets(actor), listOpenTasks(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
+      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
       const describeFees = (sheets: typeof fees) => sheets.map((sheet) => describeFeeSheet(sheet, actor.id, now))
+      const describeTarget = ({ kind, id, title, date }: OpenTask['schedule']) => ({ kind, id, path: schedulePath(kind, id), schedule: title, date: dateLabel(date) })
       return {
         attendance_to_answer: todo.schedulesToAnswer.map((item) => describeSchedule(item, now)),
         polls_to_answer: todo.pollsToAnswer.map((poll) => describePoll(poll, now)),
@@ -42,6 +45,8 @@ export const generalTools: AssistantTool[] = [
         fees_to_pay: describeFees(todo.feesToPay),
         fees_to_receive: describeFees(todo.feesToReceive),
         fees_overdue: describeFees(todo.feesOverdue),
+        tasks_to_do: todo.tasksToDo.map(({ title, schedule }) => ({ task: title, ...describeTarget(schedule) })),
+        tasks_without_assignee: todo.tasksToAssign.map(({ titles, schedule }) => ({ tasks: titles, ...describeTarget(schedule) })),
         reports_to_write: todo.reportsToWrite.map((item) => describeSchedule(item, now)),
         report_drafts: drafts.map((post) => ({ id: post.id, title: post.title, edit_path: `/posts/${post.id}/edit` })),
         next_schedules: next.map((item) => describeSchedule(item, now)),

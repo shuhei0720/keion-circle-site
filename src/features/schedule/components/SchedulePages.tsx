@@ -12,6 +12,7 @@ import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, carriedMapUrl, schedulePath } from '../schedule.logic'
 import { getSchedule } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
+import { listScheduleTasks } from '../tasks.service'
 import { ScheduleDetailView } from './ScheduleDetailView'
 import { ScheduleForm } from './ScheduleForm'
 
@@ -30,8 +31,8 @@ const loadSchedule = cache(getSchedule)
 /** 個別ページ */
 export async function ScheduleDetailPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const user = await requireUser(schedulePath(kind, id))
-  const [schedule, members] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers()])
-  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} />
+  const [schedule, members, tasks] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers(), listScheduleTasks(user, { kind, id })])
+  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} tasks={tasks} />
 }
 
 /** 個別ページの題名（ブラウザのタブに出る） */

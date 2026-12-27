@@ -46,6 +46,7 @@ paths:
 | 予定（活動とイベントをまとめて） | `schedule` |
 | 活動 / イベント | `activity`（テーブルは `ActivitySchedule`） / `event` |
 | 出欠 | `attendance` |
+| 予定の準備 / その担当 | `task` / `assignee` |
 | 活動報告 | `post` |
 | メンバー / 参加者 | `member` / `participant` |
 

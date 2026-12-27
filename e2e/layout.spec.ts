@@ -42,7 +42,7 @@ test.describe('スマホの幅での表示', () => {
     const paths = await withDatabase(async (prisma) => {
       const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
       const songs = JSON.stringify([{ title: long, sheetUrl: `https://example.com/${long}`, youtubeUrl: '', parts: [{ instrument: 'vocal', player: long.slice(0, 40) }] }])
-      const event = await prisma.event.create({ data: { title: long, date, locationName: long, content: long, songs, userId } })
+      const event = await prisma.event.create({ data: { title: long, date, locationName: long, content: long, songs, userId, tasks: { create: [{ title: long }, { title: `${E2E_PREFIX}${'a'.repeat(90)}`, userId }] } } })
       const post = await prisma.post.create({ data: { title: long, content: long, youtubeUrls: [], videoUrls: [], images: [], status: 'published', userId } })
       const poll = await prisma.poll.create({ data: { title: long, kind: 'activity', location: long, description: long, userId, options: { create: [{ startsAt: date }] } } })
       await prisma.comment.create({ data: { content: long, userId, postId: post.id } })
@@ -69,6 +69,18 @@ test.describe('スマホの幅での表示', () => {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)
+    }
+    // 押すと開くフォームにも、準備の名前と人の名前が出る
+    const event = paths.find((path) => /^\/events\/[^/]+$/.test(path))!
+    for (const width of [700, 320]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto(event)
+      await page.getByText('担当を決める', { exact: true }).click()
+      await expect(page.getByRole('button', { name: '担当を保存する' })).toBeVisible()
+      await expectNoSideScroll(page, `${event}（幅 ${width}）`)
+      // 表の角を丸くするために、はみ出した文字は切れる。切れずに、折り返して全部読めること
+      const cut = await page.locator('#tasks th').evaluateAll((cells) => cells.filter((cell) => cell.scrollWidth > cell.clientWidth).length)
+      expect(cut, `名前が切れている準備の数（幅 ${width}）`).toBe(0)
     }
   })
 

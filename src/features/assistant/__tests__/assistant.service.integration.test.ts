@@ -135,6 +135,59 @@ describe('自分の出欠', () => {
   })
 })
 
+describe('予定の準備', () => {
+  it('管理者が、足して、担当を決める。担当の人が、済みにする', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const { id } = await createActivity(admin, 'AI準備の練習')
+    const target = { kind: 'activity', id }
+    const chat = openChat(admin)
+    const added = await chat.say('スタジオの予約と写真を足して', [{ tools: [{ name: 'add_schedule_tasks', input: { ...target, titles: ['スタジオの予約', '写真の撮影'] } }] }])
+    expect(added.confirm).toMatchObject({ items: [{ rows: [{ label: '予定' }, { label: '準備', value: 'スタジオの予約\n写真の撮影' }] }] })
+    const { confirm } = await chat.approve(added.confirm, [{ tools: [{ name: 'assign_schedule_task', input: { ...target, task: '写真の撮影', member: member.name } }] }])
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '予定' }, { label: '準備' }, { label: '担当', value: `未定 → ${member.name}` }], warnings: ['担当になった人にお知らせメールが届きます'] }] })
+    expect((await chat.approve(confirm, [{ text: '決めました' }])).done).toEqual([`「写真の撮影」の担当を ${member.name} さんにしました`])
+    expect(chat.deferred).toEqual(['schedule.task.notify'])
+
+    // 「何が残ってる？」に、自分の担当の準備と、管理者には担当の決まっていない準備が入る
+    const overview = async (user: typeof admin) => JSON.parse(lastResults((await openChat(user).say('何が残ってる？', [{ tools: [{ name: 'get_overview', input: {} }] }, { text: 'これです' }])).seen)[0].content)
+    expect(JSON.stringify((await overview(member)).tasks_to_do)).toContain('写真の撮影')
+    expect(JSON.stringify((await overview(member)).tasks_without_assignee ?? [])).not.toContain('スタジオの予約')
+    expect(JSON.stringify((await overview(admin)).tasks_without_assignee)).toContain('スタジオの予約')
+
+    const own = openChat(member)
+    const finish = await own.say('写真終わった', [{ tools: [{ name: 'get_schedule', input: target }] }, { tools: [{ name: 'finish_schedule_task', input: { ...target, task: '写真の撮影' } }] }])
+    expect(JSON.stringify(finish.seen[1].messages)).toContain('スタジオの予約')
+    await own.approve(finish.confirm, [{ text: '済みにしました' }])
+    expect(await prisma.scheduleTask.findMany({ where: { activityScheduleId: id }, orderBy: { createdAt: 'asc' }, select: { title: true, userId: true, doneAt: true } })).toEqual([
+      { title: 'スタジオの予約', userId: null, doneAt: null },
+      { title: '写真の撮影', userId: member.id, doneAt: expect.any(Date) },
+    ])
+  })
+
+  it('メンバーは、空いている準備に自分だけが入れる。できないことは、確認の枠を出さずに断る', async () => {
+    const admin = await createTestUser('admin')
+    const [member, other] = [await createTestUser('member'), await createTestUser('member')]
+    const { id } = await createActivity(admin, 'AI準備の断り')
+    await prisma.scheduleTask.createMany({ data: [{ activityScheduleId: id, title: '予約' }, { activityScheduleId: id, title: '写真', userId: other.id }] })
+    const ask = async (name: string, input: object) => {
+      const { seen, confirm } = await openChat(member).say('お願い', [{ tools: [{ name, input: { kind: 'activity', id, ...input } }] }, { text: 'できませんでした' }])
+      expect(confirm).toBeUndefined()
+      return lastResults(seen)[0]
+    }
+    expect(await ask('add_schedule_tasks', { titles: ['片付け'] })).toEqual({ content: 'この操作は使えません', isError: true })
+    expect(await ask('assign_schedule_task', { task: '予約', member: other.name })).toEqual({ content: 'ほかの人を担当にできるのは管理者だけです', isError: true })
+    expect(await ask('assign_schedule_task', { task: '写真' })).toEqual({ content: 'もう担当がいます。担当を替えるのは管理者だけです', isError: true })
+    expect(await ask('finish_schedule_task', { task: '写真' })).toEqual({ content: '済みにできるのは、担当の人と管理者だけです', isError: true })
+    expect(await ask('finish_schedule_task', { task: '無い準備' })).toMatchObject({ isError: true })
+    const chat = openChat(member)
+    const { confirm } = await chat.say('予約は俺がやる', [{ tools: [{ name: 'assign_schedule_task', input: { kind: 'activity', id, task: '予約' } }] }])
+    expect(confirm).toMatchObject({ items: [{ warnings: [] }] })
+    await chat.approve(confirm, [{ text: '担当にしました' }])
+    expect((await prisma.scheduleTask.findFirstOrThrow({ where: { activityScheduleId: id, title: '予約' } })).userId).toBe(member.id)
+  })
+})
+
 describe('ほかの人の出欠', () => {
   it('管理者が頼むと、確認の枠に「前 → 後」が出て、実行すると入る。未回答に戻すことはできない', async () => {
     const admin = await createTestUser('admin')
@@ -176,9 +229,11 @@ describe('ほかの人の出欠', () => {
 })
 
 const WRITE_TOOLS = [
+  'add_schedule_tasks',
   'add_song_candidates',
   'answer_attendance',
   'answer_poll',
+  'assign_schedule_task',
   'change_poll_status',
   'comment_on_post',
   'comment_on_schedule',
@@ -189,6 +244,7 @@ const WRITE_TOOLS = [
   'create_song_poll',
   'decide_poll',
   'decide_songs',
+  'finish_schedule_task',
   'join_event_song',
   'join_song_part',
   'like_post',

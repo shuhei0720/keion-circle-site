@@ -74,6 +74,7 @@ model User {
   feeEntries           FeeEntry[]            @relation("FeeEntryPerson")
   settledFeeEntries    FeeEntry[]            @relation("FeeEntrySettler")
   pushDevices          PushDevice[]
+  scheduleTasks        ScheduleTask[]
 }
 
 // identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
@@ -185,6 +186,7 @@ model ActivitySchedule {
   user         User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   participants ActivityParticipant[]
   comments     Comment[]
+  tasks        ScheduleTask[]
   createdAt    DateTime              @default(now())
   updatedAt    DateTime              @updatedAt
 }
@@ -217,6 +219,7 @@ model Event {
   comments     Comment[]
   posts        Post[]             @relation("EventPosts")
   songPolls    SongPoll[]
+  tasks        ScheduleTask[]
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
 }
@@ -231,6 +234,23 @@ model EventParticipant {
   createdAt DateTime @default(now())
 
   @@unique([eventId, userId])
+}
+
+// 予定の準備（スタジオの予約・写真など）と、その担当
+model ScheduleTask {
+  id                 String            @id @default(cuid())
+  activityScheduleId String?
+  eventId            String?
+  title              String
+  userId             String? // 担当。決まっていなければ空
+  doneAt             DateTime?
+  createdAt          DateTime          @default(now())
+  activitySchedule   ActivitySchedule? @relation(fields: [activityScheduleId], references: [id], onDelete: Cascade)
+  event              Event?            @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user               User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([activityScheduleId, title])
+  @@unique([eventId, title])
 }
 
 // テンプレート機能
