@@ -1,6 +1,5 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
-import { clipForLine, shareUrl } from '@/lib/in-app-browser'
 import { cutText } from '@/lib/text'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
@@ -139,20 +138,15 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; con
   }
 }
 
-/** LINE などに貼る文面 */
+/** 部のチャットなどに貼る文面 */
 export function buildPostCopyText(post: { title: string; content: string; youtubeUrls: string[] }, postUrl: string): string {
   const lines = [`【${post.title}】`]
   if (post.content) lines.push('', post.content)
   if (post.youtubeUrls.length > 0) {
     lines.push('', '【軽音動画】', ...post.youtubeUrls.map((url, i) => `${i + 1}. ${url}`))
   }
-  lines.push('', '【大阪軽音部Webサイト】', shareUrl(postUrl))
+  lines.push('', '【大阪軽音部Webサイト】', postUrl)
   return lines.join('\n')
-}
-
-/** 「LINE で送る」に入れる文面。動画の URL が並ぶと長くなるので、ページで見てもらう */
-export function buildPostLineText(post: { title: string; content: string }, postUrl: string): string {
-  return buildPostCopyText({ title: post.title, content: clipForLine(post.content), youtubeUrls: [] }, postUrl)
 }
 
 /**

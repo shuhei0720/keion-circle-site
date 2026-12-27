@@ -266,7 +266,7 @@ describe('buildScheduleCopyText', () => {
     )
     expect(text).toContain('■ 日時: 2027年1月11日(月) 19:00')
     expect(text).toContain('■ 場所: スタジオ梅田')
-    expect(text).toContain('https://example.com/activity-schedules/s1')
+    expect(text.endsWith('出欠はこちらから\nhttps://example.com/activity-schedules/s1')).toBe(true)
   })
 
   it('課題曲は、楽譜の URL と日本語の楽器名を入れる。担当者が空のパートは省く', () => {

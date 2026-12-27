@@ -1,24 +1,34 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
-/** 文面をクリップボードにコピーするボタン（LINE などに貼る用） */
+/** 文面をクリップボードにコピーするボタン（部のチャットなどに貼る用）。コピーできないときは、手で選べるように文面を出す */
 export function CopyButton({ text, children, className = 'btn btn-small' }: { text: string; children: React.ReactNode; className?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
+  const timer = useRef<number>(undefined)
 
   async function copy() {
+    window.clearTimeout(timer.current)
     try {
       await navigator.clipboard.writeText(text)
       setState('done')
+      timer.current = window.setTimeout(() => setState('idle'), 2500)
     } catch {
       setState('failed')
     }
-    window.setTimeout(() => setState('idle'), 2500)
   }
 
   return (
-    <button type="button" className={className} onClick={copy} aria-live="polite">
-      {state === 'done' ? 'コピーしました' : state === 'failed' ? 'コピーできませんでした' : children}
-    </button>
+    <>
+      <button type="button" className={className} onClick={copy} aria-live="polite">
+        {state === 'done' ? 'コピーしました' : children}
+      </button>
+      {state === 'failed' && (
+        <label className="copy-by-hand">
+          <span role="alert">コピーできませんでした。下の文を選んでコピーしてください。</span>
+          <textarea rows={6} readOnly value={text} onFocus={(event) => event.target.select()} />
+        </label>
+      )}
+    </>
   )
 }

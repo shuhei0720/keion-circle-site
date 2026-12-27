@@ -4,7 +4,7 @@ import { isAdminRole, isSiteAdminRole, roleLabel } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { siteBaseUrl } from '@/lib/notifications'
 import { Avatar } from '@/components/Avatar'
-import { ShareButtons } from '@/components/ShareButtons'
+import { CopyButton } from '@/components/CopyButton'
 import { inviteText } from '@/features/members/members.logic'
 import { listMemberProfiles } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
@@ -54,9 +54,10 @@ export default async function MembersPage() {
       </p>
 
       <h2 className="section-title">新しいメンバーを招待する</h2>
-      <p>登録の画面の URL を送ります。</p>
       <div className="button-row">
-        <ShareButtons text={inviteText(siteBaseUrl())} lineLabel="LINE で招待" copyLabel="招待の文面をコピー" />
+        <CopyButton text={inviteText(siteBaseUrl())} className="btn">
+          招待の文面をコピー
+        </CopyButton>
       </div>
     </>
   )

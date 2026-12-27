@@ -3,7 +3,6 @@ import {
   announcedCancellation,
   announcedChange,
   buildAttendanceReminderText,
-  buildScheduleLineText,
   changeText,
   headlineText,
   type ScheduleHeadline,
@@ -70,18 +69,10 @@ describe('文面', () => {
     expect(headlineText(headline('2027-01-16T13:00', null))).toBe('定期練習\n日時: 2027年1月16日(土) 13:00')
   })
 
-  it('LINE で送る文面は、長い内容を途中までにする。出欠の URL は必ず入る', () => {
-    const text = buildScheduleLineText({ ...headline('2027-01-16T13:00'), content: 'あ'.repeat(9000) }, 'https://example.com/activity-schedules/s1')
-    expect(text.startsWith('【定期練習】\n日時: 2027年1月16日(土) 13:00\n場所: スタジオ梅田\n\nああ')).toBe(true)
-    expect(text).toContain('あ…\n')
-    expect(text.length).toBeLessThan(400)
-    expect(text).toContain('https://example.com/activity-schedules/s1?openExternalBrowser=1')
-  })
-
-  it('催促には、未回答の人の名前と、いつものブラウザで開く URL が入る', () => {
+  it('催促には、未回答の人の名前と、予定の URL が入る', () => {
     const text = buildAttendanceReminderText(headline('2027-01-16T13:00'), ['さくら', 'けんた'], 'https://example.com/activity-schedules/s1')
     expect(text).toContain('さくらさん、けんたさん')
     expect(text).toContain('日時: 2027年1月16日(土) 13:00')
-    expect(text).toContain('https://example.com/activity-schedules/s1?openExternalBrowser=1')
+    expect(text.endsWith('\nhttps://example.com/activity-schedules/s1')).toBe(true)
   })
 })

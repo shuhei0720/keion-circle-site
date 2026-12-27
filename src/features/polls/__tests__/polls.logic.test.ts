@@ -1,9 +1,7 @@
-import { lineShareUrl } from '@/lib/in-app-browser'
 import { ValidationError } from '@/lib/errors'
 import {
   attendanceFromAnswers,
   buildPollCopyText,
-  buildPollLineText,
   buildReminderText,
   canManagePoll,
   isPastDeadline,
@@ -247,7 +245,7 @@ describe('文面', () => {
     expect(text).toContain('・1月18日(月) 19:00')
     expect(text).toContain('■ 締切: 1月5日(火)')
     expect(text).toContain('■ 場所: スタジオ梅田')
-    expect(text.endsWith('https://example.com/polls/p1?openExternalBrowser=1')).toBe(true)
+    expect(text.endsWith('https://example.com/polls/p1')).toBe(true)
   })
 
   it('締切・場所・説明が無ければ、その行を出さない', () => {
@@ -260,27 +258,6 @@ describe('文面', () => {
     const text = buildReminderText(poll, ['佐藤', '鈴木'], 'https://example.com/polls/p1')
     expect(text).toContain('佐藤さん、鈴木さん')
     expect(text).toContain('締切: 1月5日(火)')
-  })
-})
-
-describe('buildPollLineText', () => {
-  const poll = { title: '練習', location: null, deadline: null, options: [option('a', '2027-01-11T19:00')] }
-
-  it('長い説明は途中までにする。回答の URL は必ず入る', () => {
-    const text = buildPollLineText({ ...poll, description: 'あ'.repeat(5000) }, 'https://example.com/polls/1')
-    expect(text).toContain(`${'あ'.repeat(200)}…\n`)
-    expect(text).toContain('https://example.com/polls/1')
-    expect(encodeURIComponent(text).length).toBeLessThan(4000)
-  })
-
-  it('絵文字の途中で切らない（切ると URL を作れず、ページが開けなくなる）', () => {
-    const text = buildPollLineText({ ...poll, description: `${'あ'.repeat(199)}🎸いい` }, 'https://example.com/polls/1')
-    expect(text).toContain(`${'あ'.repeat(199)}…\n`)
-    expect(() => lineShareUrl(text)).not.toThrow()
-  })
-
-  it('短い説明は、コピーの文面と同じ', () => {
-    const short = { ...poll, description: '新曲を合わせます' }
-    expect(buildPollLineText(short, 'https://example.com/polls/1')).toBe(buildPollCopyText(short, 'https://example.com/polls/1'))
+    expect(text.endsWith('\nhttps://example.com/polls/p1')).toBe(true)
   })
 })

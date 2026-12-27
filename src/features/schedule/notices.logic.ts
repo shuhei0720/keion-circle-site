@@ -1,5 +1,4 @@
-// 予定のお知らせ（メールと LINE の文面、自動の催促を送る日）。送る処理は schedule.service.ts・reminders.service.ts と src/lib/notifications.ts。
-import { clipForLine, shareUrl } from '@/lib/in-app-browser'
+// 予定のお知らせ（メールと、コピーして貼る催促の文面、自動の催促を送る日）。送る処理は schedule.service.ts・reminders.service.ts と src/lib/notifications.ts。
 import type { ReminderDays } from '@/lib/reminder-time'
 import { formatWallClock, isPastDay } from '@/lib/wallclock'
 
@@ -41,14 +40,9 @@ export function changeText({ before, after }: ScheduleChange): string {
   return [after.title, row('日時', dateText(before.date), dateText(after.date)), ...(places.every((place) => place === '未定') ? [] : [row('場所', ...places)])].join('\n')
 }
 
-/** 「LINE で送る」に入れる文面。課題曲は URL が並んで長くなるので、個別ページで見てもらう */
-export function buildScheduleLineText(schedule: ScheduleHeadline & { content: string | null }, url: string): string {
-  return [headlineText({ ...schedule, title: `【${schedule.title}】` }), ...(schedule.content ? ['', clipForLine(schedule.content)] : []), '', '出欠はこちらから', shareUrl(url)].join('\n')
-}
-
 /** まだ出欠を答えていない人への、催促の文面 */
 export function buildAttendanceReminderText(schedule: ScheduleHeadline, names: string[], url: string): string {
-  return ['【出欠のお願い】', headlineText(schedule), '', '未回答の方は回答をお願いします。', ...(names.length > 0 ? [names.map((name) => `${name}さん`).join('、')] : []), '', shareUrl(url)].join('\n')
+  return ['【出欠のお願い】', headlineText(schedule), '', '未回答の方は回答をお願いします。', ...(names.length > 0 ? [names.map((name) => `${name}さん`).join('、')] : []), '', url].join('\n')
 }
 
 /** 出欠の催促を送る日。2日前に送る。送り直すのは、前日まで */

@@ -153,7 +153,7 @@ export function answerAttendance(actor: Actor, kind: unknown, id: string, status
 }
 
 /**
- * ほかの人の出欠を、管理者が代わりに入れる（LINE などで返事を聞いたとき）。締め切りと、入れられる値は、本人の回答と同じ
+ * ほかの人の出欠を、管理者が代わりに入れる（部のチャットなどで返事を聞いたとき）。締め切りと、入れられる値は、本人の回答と同じ
  * @returns 入れた人と、その人の前の答え
  */
 export async function answerAttendanceFor(

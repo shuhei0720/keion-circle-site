@@ -1,7 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildPostLineText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
+import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -176,19 +176,14 @@ describe('buildReportDraft', () => {
   })
 })
 
-it('LINE で送る文面は、長い本文を途中までにして、動画の URL を入れない', () => {
-  const text = buildPostLineText({ title: '定期練習', content: 'あ'.repeat(9000) }, 'https://example.com/posts/p1')
-  expect(text).toBe(`【定期練習】\n\n${'あ'.repeat(200)}…\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1`)
-})
-
 describe('buildPostCopyText', () => {
   it('YouTube があれば一覧にし、最後に報告のページを付ける', () => {
     const text = buildPostCopyText({ title: '定期練習', content: '本文', youtubeUrls: ['https://youtu.be/a', 'https://youtu.be/b'] }, 'https://example.com/posts/p1')
-    expect(text).toBe('【定期練習】\n\n本文\n\n【軽音動画】\n1. https://youtu.be/a\n2. https://youtu.be/b\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1')
+    expect(text).toBe('【定期練習】\n\n本文\n\n【軽音動画】\n1. https://youtu.be/a\n2. https://youtu.be/b\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
   })
 
   it('YouTube が無ければその節を出さない', () => {
-    expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1?openExternalBrowser=1')
+    expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
   })
 })
 

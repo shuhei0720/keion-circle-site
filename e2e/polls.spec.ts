@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { acceptDialogs, loginAsNewMember, newPageAs, uniqueTitle } from './helpers'
+import { acceptDialogs, copiedText, loginAsNewMember, newPageAs, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -369,19 +369,32 @@ test.describe('日程調整', () => {
     await expect(candidateRows(page).first()).toContainText(`13:00 ${title}`)
   })
 
-  test('作った直後は、メンバーに知らせるボタンが上に出る。LINE には、回答のページの URL が入った文面を渡す', async ({ page, isMobile }) => {
+  test('作った直後は、メンバーに知らせるボタンが上に出る。コピーした文面には、回答のページの URL が入る', async ({ page, browserName }) => {
     const title = uniqueTitle('知らせる')
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
-    await expect(page.getByRole('button', { name: '案内文をコピー' })).toBeInViewport()
-    // パソコン版の LINE では動かないので、スマホにだけ出す
-    const line = page.getByRole('link', { name: 'LINE で送る' })
-    if (!isMobile) return expect(line).toBeHidden()
-    await expect(line).toBeInViewport()
-    const href = new URL((await line.getAttribute('href'))!)
-    expect(href.origin + href.pathname).toBe('https://line.me/R/share')
-    expect(href.searchParams.get('text')).toContain(title)
-    expect(href.searchParams.get('text')).toContain(new URL(pollUrl).pathname)
+    const copy = page.getByRole('button', { name: '案内文をコピー' })
+    await expect(copy).toBeInViewport()
+    const text = await copiedText(page, copy, browserName)
+    expect(text).toContain(`【日程調整】${title}`)
+    expect(text.endsWith(`回答はこちらから\n${pollUrl.split('?')[0]}`)).toBe(true)
+  })
+
+  test('コピーできないときは、文面が画面に出て、手で選べる', async ({ page }) => {
+    const title = uniqueTitle('コピーできない')
+    await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, title)
+    await replaceClipboard(page, 'refuse')
+    await page.getByRole('button', { name: '案内文をコピー' }).click()
+    const byHand = page.getByLabel('コピーできませんでした')
+    await expect(byHand).toHaveValue(new RegExp(`${title}[\\s\\S]*${new URL(pollUrl).pathname}$`))
+    await byHand.focus()
+    expect(await byHand.evaluate((area: HTMLTextAreaElement) => area.selectionEnd - area.selectionStart === area.value.length)).toBe(true)
+    // もう一度押して成功したら、文面は消える
+    await replaceClipboard(page, 'record')
+    await page.getByRole('button', { name: '案内文をコピー' }).click()
+    await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+    await expect(byHand).toHaveCount(0)
   })
 
   test('締切を入れると、前日に催促のメールが届くことが画面に出る。前日になったら出さない', async ({ page }) => {

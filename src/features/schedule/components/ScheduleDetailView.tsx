@@ -6,12 +6,12 @@ import { daysUntil, formatWallClock, hasPassed, isPastDay } from '@/lib/wallcloc
 import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
+import { CopyButton } from '@/components/CopyButton'
 import { RichText } from '@/components/RichText'
-import { ShareButtons } from '@/components/ShareButtons'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
-import { ATTENDANCE_REMINDER, buildAttendanceReminderText, buildScheduleLineText } from '../notices.logic'
+import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
 import { AttendanceButtons } from './AttendanceButtons'
@@ -160,11 +160,9 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         </table>
         {!closed && unanswered.length > 0 && (
           <div className="button-row">
-            <ShareButtons
-              text={buildAttendanceReminderText(schedule, unanswered.map((member) => displayName(member)), detailUrl)}
-              lineLabel="LINE で催促する"
-              copyLabel="催促の文面をコピー"
-            />
+            <CopyButton text={buildAttendanceReminderText(schedule, unanswered.map((member) => displayName(member)), detailUrl)} className="btn">
+              催促の文面をコピー
+            </CopyButton>
           </div>
         )}
         {unanswered.length > 0 && schedule.date && daysUntil(schedule.date, now) > ATTENDANCE_REMINDER.first && (
@@ -188,7 +186,9 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         <section>
           <h2 className="section-title">メンバーに知らせる</h2>
           <div className="button-row">
-            <ShareButtons text={buildScheduleCopyText(schedule, detailUrl)} lineText={buildScheduleLineText(schedule, detailUrl)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
+            <CopyButton text={buildScheduleCopyText(schedule, detailUrl)} className="btn">
+              案内文をコピー
+            </CopyButton>
           </div>
         </section>
       )}

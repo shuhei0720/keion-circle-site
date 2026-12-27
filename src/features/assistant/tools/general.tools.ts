@@ -61,7 +61,7 @@ export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_share_text',
     description:
-      'LINE などに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内、song_poll = 曲の投票のお願い、song_poll_reminder = まだ投票していない人への催促。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
+      '部のチャットなどに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内、song_poll = 曲の投票のお願い、song_poll_reminder = まだ投票していない人への催促。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
     properties: { target: { type: 'string', enum: ['poll', 'poll_reminder', 'schedule', 'post', 'song_poll', 'song_poll_reminder'] }, id: ID_SCHEMA, kind: { ...KIND_SCHEMA, description: 'target が schedule のときだけ指定する。activity か event' } },
     required: ['target', 'id'],
     status: '文面を作成中',

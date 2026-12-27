@@ -1,6 +1,5 @@
 // 日程調整の純粋関数（入力の検証・集計・文面づくり）。
 import { ValidationError } from '@/lib/errors'
-import { clipForLine, shareUrl } from '@/lib/in-app-browser'
 import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
@@ -138,12 +137,7 @@ export function isPastDeadline(deadline: Date | null, now: Date): boolean {
   return deadline !== null && isPastDay(deadline, now)
 }
 
-/** 「LINE で送る」に入れる文面 */
-export function buildPollLineText(poll: Parameters<typeof buildPollCopyText>[0], url: string): string {
-  return buildPollCopyText({ ...poll, description: poll.description && clipForLine(poll.description) }, url)
-}
-
-/** LINE などに貼る、回答のお願いの文面 */
+/** 部のチャットなどに貼る、回答のお願いの文面 */
 export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description' | 'location' | 'deadline' | 'options'>, url: string): string {
   const lines = [`【日程調整】${poll.title}`, '']
   if (poll.description) lines.push(poll.description, '')
@@ -151,7 +145,7 @@ export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description'
   lines.push('■ 候補')
   for (const option of poll.options) lines.push(`・${formatWallClock(option.startsAt, 'short')}`)
   if (poll.deadline) lines.push('', `■ 締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
-  lines.push('', '回答はこちらから', shareUrl(url))
+  lines.push('', '回答はこちらから', url)
   return lines.join('\n')
 }
 
@@ -160,6 +154,6 @@ export function buildReminderText(poll: Pick<PollDetail, 'title' | 'deadline'>, 
   const lines = [`【日程調整】${poll.title}`, '', '未回答の方は回答をお願いします。']
   if (names.length > 0) lines.push(names.map((name) => `${name}さん`).join('、'))
   if (poll.deadline) lines.push('', `締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
-  lines.push('', shareUrl(url))
+  lines.push('', url)
   return lines.join('\n')
 }

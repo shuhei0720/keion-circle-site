@@ -127,15 +127,15 @@
     margin-top: 12px;
   }
 
-  .button-row + .meta {
-    margin-top: 8px;
+  /* コピーできなかったときに出す文面。ボタンの下に、幅いっぱいで置く */
+  .copy-by-hand {
+    flex: 1 1 100%;
+    display: grid;
+    gap: 4px;
   }
 
-  /* パソコン版の LINE では「送る相手を選ぶ」画面が開かないので、指で触る端末にだけ出す */
-  @media not all and (pointer: coarse) {
-    .send-line {
-      display: none;
-    }
+  .button-row + .meta {
+    margin-top: 8px;
   }
 
   /* ページの題名の下に置く、そのページで始められること */

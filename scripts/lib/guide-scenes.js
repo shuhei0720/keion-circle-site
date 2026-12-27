@@ -47,7 +47,7 @@ export const SCENES = {
       await show(page.locator('.candidates-list'), 0.2)
       await wait(1200)
       await tap(page.getByRole('button', { name: '作成する' }), { after: 1200 })
-      await show(page.getByRole('link', { name: 'LINE で送る' }))
+      await show(page.getByRole('button', { name: '案内文をコピー' }))
       await wait(1200)
     },
   },
