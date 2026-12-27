@@ -5,6 +5,7 @@
 //   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / ListObjectsV2 / マルチパートアップロード一式。/s3/<バケット> への CreateBucket
 //   R2（公開 URL）    GET /r2/<キー>
 //   YouTube           /youtube/...（scripts/lib/dev-youtube.js）
+//   通知の配信元      POST /push/<端末> で届いた通知を覚え、GET /push/<端末> で返す（中身は暗号のまま）
 //
 // 本番の R2 と同じく「マルチパートは最後以外すべて同じ大きさ・5MiB 以上」を検査する。
 import http from 'node:http'
@@ -242,6 +243,19 @@ async function handleS3(req, res, rest, query) {
 
 const handleYouTube = createDevYouTube(`http://localhost:${PORT}/youtube`)
 
+/** 端末ごとの、届いた通知（動いている間だけ覚える） */
+const pushes = new Map()
+
+async function handlePush(req, res, device) {
+  const received = pushes.get(device) ?? []
+  if (req.method === 'GET') return send(res, 200, JSON.stringify(received), { 'Content-Type': 'application/json' })
+  // 本物と同じく、送り主の証明が無いものは断る
+  if (!/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=[\w-]+$/.test(req.headers.authorization ?? '')) return send(res, 401, 'no vapid')
+  const body = await readBody(req)
+  pushes.set(device, [...received, body.toString('base64url')])
+  send(res, 201)
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`)
@@ -250,6 +264,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204)
     const segments = url.pathname.split('/').filter(Boolean).map(decodeURIComponent)
     if (segments[0] === 'storage' && segments[1] === 'v1' && segments[2] === 'object') return await handleSupabase(req, res, segments.slice(3))
+    if (segments[0] === 'push' && segments[1]) return await handlePush(req, res, segments[1])
     if (segments[0] === 's3') return await handleS3(req, res, segments.slice(1), url.searchParams)
     if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return await serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))
     send(res, 404, 'not found')

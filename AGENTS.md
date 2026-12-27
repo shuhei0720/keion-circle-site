@@ -17,7 +17,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 - `src/app/` — ルーティング。`page.tsx`（画面）と `api/**/route.ts`（API の受け口）
 - `src/features/` — 機能ごとのコード。新規コードの置き場所（既存コードは段階的に移す）
 - `src/components/` — 機能横断の UI 部品
-- `src/lib/` — 機能横断の基盤（auth / session / authorize / roles / prisma / wallclock / notifications / reminders / image-storage / video-storage / logging）
+- `src/lib/` — 機能横断の基盤（auth / session / authorize / roles / prisma / wallclock / notifications / push / reminders / image-storage / video-storage / logging）
 - `prisma/` — スキーマとマイグレーション
 - `e2e/` — Playwright の E2E テスト。単体・結合テストは対象ファイルの隣の `__tests__/`
 - `docs/rules/` — 開発ルール。作業前に下表の該当ファイルを読むこと
@@ -29,7 +29,7 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 
 - `npm run dev` — 開発サーバー
 - `npm run lint` / `npx tsc --noEmit` — リント / 型チェック
-- `npm run dev:storage` / `npm run dev:ai` / `npm run dev:seed` — 写真・動画の保存先と YouTube の代役 / AI の代役 / 初期データの投入（どれもローカル専用）
+- `npm run dev:storage` / `npm run dev:ai` / `npm run dev:seed` — 写真・動画の保存先と YouTube と通知の配信元の代役 / AI の代役 / 初期データの投入（どれもローカル専用）
 - `npm run test:unit` — Jest を1回実行（カバレッジ付き）。`npm test` は watch モードなので使わない
 - `npm run test:integration` — 結合テスト（ローカル DB 必須）
 - `npx jest <テストファイルのパス>` — 対象テストだけを実行

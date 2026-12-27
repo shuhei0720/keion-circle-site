@@ -73,6 +73,7 @@ model User {
   feeSheets            FeeSheet[]
   feeEntries           FeeEntry[]            @relation("FeeEntryPerson")
   settledFeeEntries    FeeEntry[]            @relation("FeeEntrySettler")
+  pushDevices          PushDevice[]
 }
 
 // identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
@@ -435,4 +436,17 @@ model FeeEntry {
   createdAt   DateTime  @default(now())
 
   @@unique([sheetId, userId])
+}
+
+/// 通知を受け取る端末（.claude/plans/029-push.md）
+model PushDevice {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique // 通知の配信元（Apple・Google など）が決めた、この端末への送り先
+  p256dh    String // 中身を暗号にするときに使う、端末の鍵
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

@@ -46,7 +46,7 @@ export async function getOwnProfile(actor: Actor) {
   return profile
 }
 
-/** お知らせメールの宛先。操作した本人は除く */
+/** お知らせの宛先（メールを受け取る人と、通知を入れた人）。操作した本人は除く */
 export function listNotificationRecipients(excludeUserId?: string) {
   return findNotificationRecipients(excludeUserId)
 }

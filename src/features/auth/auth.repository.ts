@@ -61,12 +61,12 @@ export async function deleteTokensFor(identifier: string): Promise<void> {
 /**
  * パスワードを決める（登録の完了・再設定の両方）。
  * メールのリンクを開けた＝メールアドレスの持ち主なので、未確認なら確認済みにする。
- * 変えた日時を残し、それより前のログインを無効にする。
+ * 変えた日時を残し、それより前のログインを無効にする。通知を受け取る端末も外す（ログインできなくなった端末に届かないように）。
  * @returns 利用者のメールアドレス。利用者がいなければ null
  */
 export async function setPassword(userId: string, passwordHash: string, now: Date): Promise<string | null> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerified: true } })
   if (!user?.email) return null
-  await prisma.user.update({ where: { id: userId }, data: { password: passwordHash, emailVerified: user.emailVerified ?? now, passwordChangedAt: now } })
+  await prisma.user.update({ where: { id: userId }, data: { password: passwordHash, emailVerified: user.emailVerified ?? now, passwordChangedAt: now, pushDevices: { deleteMany: {} } } })
   return user.email
 }
