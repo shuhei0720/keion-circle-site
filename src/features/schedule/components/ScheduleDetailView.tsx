@@ -14,15 +14,18 @@ import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAc
 import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
+import type { ScheduleTask } from '../tasks.types'
 import { AttendanceButtons } from './AttendanceButtons'
 import { ProxyAttendanceForm } from './ProxyAttendanceForm'
 import { ScheduleSongs } from './ScheduleSongs'
+import { ScheduleTasks } from './ScheduleTasks'
 
 type Props = {
   schedule: ScheduleDetail
   viewer: Actor
   /** 出欠を答える対象のメンバー全員（未回答者を出すため） */
   members: PersonRef[]
+  tasks: ScheduleTask[]
 }
 
 function Names({ people }: { people: PersonRef[] }) {
@@ -40,7 +43,7 @@ function Names({ people }: { people: PersonRef[] }) {
 }
 
 /** 予定の個別ページの中身（活動・イベント共通） */
-export function ScheduleDetailView({ schedule, viewer, members }: Props) {
+export function ScheduleDetailView({ schedule, viewer, members, tasks }: Props) {
   const admin = isAdminRole(viewer.role)
   const path = schedulePath(schedule.kind, schedule.id)
   const detailUrl = `${siteBaseUrl()}${path}`
@@ -176,6 +179,8 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         {admin && !closed && others.length > 0 && <ProxyAttendanceForm action={answerAttendanceForAction.bind(null, schedule.kind, schedule.id)} members={others} />}
       </section>
 
+      <ScheduleTasks target={{ kind: schedule.kind, id: schedule.id }} tasks={tasks} viewer={viewer} members={members} />
+
       <section id="comments">
         <h2 className="section-title">コメント ({schedule.comments.length})</h2>
         <CommentList comments={schedule.comments} viewer={viewer} deleteAction={deleteScheduleCommentAction} />
@@ -202,7 +207,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
           <Link href={`${schedulePath(schedule.kind, 'new')}?from=${schedule.id}`}>この予定をもとに登録</Link>
           <span className="sep">|</span>
           <ActionForm action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={`この予定を削除しますか？\n出欠とコメントも消えます。${closed ? '' : '\nメンバーに取り消しのメールが届きます。'}`}>
+            <SubmitButton className="linklike danger" confirm={`この予定を削除しますか？\n出欠・準備・コメントも消えます。${closed ? '' : '\nメンバーに取り消しのメールが届きます。'}`}>
               この予定を削除
             </SubmitButton>
           </ActionForm>

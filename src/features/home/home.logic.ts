@@ -4,6 +4,7 @@ import type { PollSummary } from '@/features/polls/polls.types'
 import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import type { OpenTask } from '@/features/schedule/tasks.types'
 import type { SongPollSummary } from '@/features/songs/songs.types'
 import { isOverdue, ownUnsettled } from '@/features/fees/fees.logic'
 import type { FeeSheetSummary } from '@/features/fees/fees.types'
@@ -24,6 +25,10 @@ type HomeTodo = {
   feesToReceive: FeeSheetSummary[]
   /** 期限を過ぎても、払っていない人がいる集金（管理者だけ） */
   feesOverdue: FeeSheetSummary[]
+  /** 自分が担当の、残っている準備 */
+  tasksToDo: OpenTask[]
+  /** 担当が決まっていない準備のある、これからの予定（管理者だけ） */
+  tasksToAssign: { schedule: OpenTask['schedule']; titles: string[] }[]
   /** 活動報告がまだの、終わった予定（管理者だけ） */
   reportsToWrite: ScheduleSummary[]
 }
@@ -34,7 +39,7 @@ type HomeView = {
   next: ScheduleSummary[]
 }
 
-/** 報告を催促する期間（日）。これより前に終わった予定は、ホームには出さない */
+/** 報告と準備を催促する期間（日）。これより前に終わった予定は、ホームには出さない */
 const REPORT_REMINDER_DAYS = 60
 const UPCOMING_LIMIT = 3
 /** 答えたばかりの予定を、その場に残す時間（分）。消すと下の行がせり上がり、続けて押したときに次の予定に答えてしまう */
@@ -44,10 +49,25 @@ const isUnanswered = (item: ScheduleSummary) => item.myStatus === null
 const isJustAnswered = (item: ScheduleSummary, now: Date) =>
   item.myAnsweredAt !== null && now.getTime() - item.myAnsweredAt.getTime() < KEEP_ANSWERED_MINUTES * 60 * 1000
 
+/** 日時の近い順。日時が未定のものは最後 */
+const byScheduleDate = (a: OpenTask, b: OpenTask) => (a.schedule.date?.getTime() ?? Infinity) - (b.schedule.date?.getTime() ?? Infinity) || 0
+
+/** 担当のいない準備を、予定ごとにまとめる。終わった予定の分は、もう決めなくてよい */
+function unassignedTasks(tasks: OpenTask[], now: Date): HomeTodo['tasksToAssign'] {
+  const groups = new Map<string, HomeTodo['tasksToAssign'][number]>()
+  for (const { assigneeId, schedule, title } of tasks) {
+    if (assigneeId !== null || (schedule.date && isPastDay(schedule.date, now))) continue
+    const key = `${schedule.kind}:${schedule.id}`
+    const group = groups.get(key) ?? { schedule, titles: [] }
+    groups.set(key, { ...group, titles: [...group.titles, title] })
+  }
+  return [...groups.values()]
+}
+
 /**
  * @param now 現在の本来の時刻（`new Date()`）。壁時計時刻に直したものを渡さない
  */
-export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = [], fees: FeeSheetSummary[] = []): HomeView {
+export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = [], fees: FeeSheetSummary[] = [], openTasks: OpenTask[] = []): HomeView {
   const { isAdmin } = viewer
   // 演奏するイベントが終わっていれば、もう決めなくてよい
   const openSongPolls = songPolls.filter((poll) => poll.status === 'open' && !(poll.event?.date && isPastDay(poll.event.date, now)))
@@ -60,6 +80,7 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
   const answerable = upcoming.filter((item) => item.date === null || !hasPassed(item.date, now))
   const schedulesToAnswer = answerable.some(isUnanswered) ? answerable.filter((item) => isUnanswered(item) || isJustAnswered(item, now)) : []
   const asked = new Set(schedulesToAnswer)
+  const tasks = [...openTasks].sort(byScheduleDate)
   const ownFees = fees.filter((sheet) => ownUnsettled(sheet, viewer.id))
   return {
     todo: {
@@ -71,6 +92,8 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
       feesToPay: ownFees.filter((sheet) => sheet.direction === 'collect'),
       feesToReceive: ownFees.filter((sheet) => sheet.direction === 'pay'),
       feesOverdue: isAdmin ? fees.filter((sheet) => isOverdue(sheet, now)) : [],
+      tasksToDo: tasks.filter((task) => task.assigneeId === viewer.id && (!task.schedule.date || happenedWithinDays(task.schedule.date, now, REPORT_REMINDER_DAYS))),
+      tasksToAssign: isAdmin ? unassignedTasks(tasks, now) : [],
       reportsToWrite: isAdmin ? finished : [],
     },
     next: upcoming.filter((item) => !asked.has(item)).slice(0, UPCOMING_LIMIT),

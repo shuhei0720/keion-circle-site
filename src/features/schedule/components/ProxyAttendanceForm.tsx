@@ -19,7 +19,7 @@ export function ProxyAttendanceForm({ action, members }: Props) {
   const [state, form] = useFormAction<ProxyAttendanceState>(action, { error: null })
   return (
     // 画面の準備が終わる前に押すと、ページが作り直される。そのときも結果が見えるように、開いておく
-    <details className="proxy-attendance" open={Boolean(state.error || state.message)}>
+    <details className="fold proxy-attendance" open={Boolean(state.error || state.message)}>
       <summary>ほかの人の出欠を入れる</summary>
       <form {...form}>
         <FormError message={state.error} />

@@ -12,7 +12,9 @@ import { listPolls } from '@/features/polls/polls.service'
 import { PostEntry } from '@/features/posts/components/PostEntry'
 import { listPostEntries } from '@/features/posts/posts.service'
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
+import { TaskLinks } from '@/features/schedule/components/TaskLinks'
 import { listSchedules } from '@/features/schedule/schedule.service'
+import { listOpenTasks } from '@/features/schedule/tasks.service'
 import { listSongPolls } from '@/features/songs/songs.service'
 
 const HOME_POSTS = 3
@@ -41,10 +43,10 @@ export default async function HomePage() {
       </>
     )
 
-  const [schedules, polls, songPolls, fees] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user), listFeeSheets(user)])
+  const [schedules, polls, songPolls, fees, openTasks] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user), listFeeSheets(user), listOpenTasks(user)])
   const admin = isAdminRole(user.role)
   const now = new Date()
-  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls, fees)
+  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls, fees, openTasks)
 
   return (
     <>
@@ -104,6 +106,15 @@ export default async function HomePage() {
         </>
       )}
 
+      {todo.tasksToDo.length > 0 && (
+        <>
+          <p className="note">
+            <strong>担当の準備が残っています</strong>
+          </p>
+          <TaskLinks items={todo.tasksToDo.map(({ id, title, schedule }) => ({ key: id, schedule, label: title, detail: schedule.title }))} />
+        </>
+      )}
+
       {todo.feesToPay.length > 0 && (
         <>
           <p className="note">
@@ -151,6 +162,15 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
+        </>
+      )}
+
+      {todo.tasksToAssign.length > 0 && (
+        <>
+          <p className="note">
+            <strong>準備の担当を決めてください</strong>
+          </p>
+          <TaskLinks items={todo.tasksToAssign.map(({ schedule, titles }) => ({ key: `${schedule.kind}:${schedule.id}`, schedule, label: schedule.title, detail: titles.join('、') }))} />
         </>
       )}
 
