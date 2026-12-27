@@ -29,6 +29,8 @@ jobs:
             script: probe
           - name: Site (iPhone simulator)
             script: site
+          - name: Calendar probe (iPhone simulator)
+            script: calendar
     runs-on: macos-26
     timeout-minutes: 60
     env:
