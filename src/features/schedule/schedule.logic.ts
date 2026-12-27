@@ -92,6 +92,12 @@ export function splitUpcomingPast<T extends { date: Date | null }>(items: T[], n
   return { upcoming, past }
 }
 
+/** 出欠をまだ答えていないメンバー */
+export function unansweredAttendance<T extends { id: string }>(members: T[], attendees: { user: { id: string } }[]): T[] {
+  const answered = new Set(attendees.map((attendee) => attendee.user.id))
+  return members.filter((member) => !answered.has(member.id))
+}
+
 /** 開催時刻を過ぎていて、まだ報告（下書きを含まない）が無い予定か */
 export function isAwaitingReport(item: Pick<ScheduleSummary, 'date' | 'reportPostId'>, now: Date): boolean {
   return Boolean(item.date) && hasPassed(item.date!, now) && !item.reportPostId

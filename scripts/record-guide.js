@@ -120,7 +120,18 @@ function hands(page) {
     await target.pressSequentially(text, { delay: 70 })
     await wait(400)
   }
-  return { page, show, tap, type, wait }
+  /** 選ぶ欄。一覧はスマホの部品で写らないので、印を出してから、選んだ状態にする */
+  async function choose(target, label) {
+    await target.waitFor()
+    await show(target)
+    const box = await target.boundingBox()
+    await mark(box.x + box.width / 2, box.y + box.height / 2)
+    await wait(550)
+    await unmark()
+    await target.selectOption({ label })
+    await wait(800)
+  }
+  return { page, show, tap, type, choose, wait }
 }
 
 async function login(page, email) {
@@ -149,6 +160,7 @@ async function main() {
     for (const name of chosen.length > 0 ? chosen : Object.keys(SCENES)) {
       const scene = SCENES[name]
       const data = await resetData(prisma, pictures.urls)
+      await scene.prepare?.(prisma, data)
       const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: SCALE, isMobile: true, hasTouch: true, locale: 'ja-JP', timezoneId: 'Asia/Tokyo', baseURL: SITE })
       const page = await context.newPage()
       page.setDefaultTimeout(8000)

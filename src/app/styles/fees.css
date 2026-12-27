@@ -49,6 +49,8 @@
   }
 
   .fee-table tbody th {
+    /* 狭い画面で、短い名前が途中で折れないようにする */
+    min-width: 6em;
     white-space: normal;
     overflow-wrap: anywhere;
   }

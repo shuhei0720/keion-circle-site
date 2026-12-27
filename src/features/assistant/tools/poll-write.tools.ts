@@ -19,8 +19,10 @@ import {
   ID_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
+  WHOLE_TEXT_SCHEMA,
   assertDateTimes,
   changedRows,
+  listRow,
   optionalText,
   requiredText,
   textList,
@@ -101,8 +103,8 @@ export const pollWriteTools: AssistantTool[] = [
   {
     name: 'update_poll',
     description:
-      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる。回答が集まっているときは、候補を足せるが、外せない。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, description: { type: 'string' } },
+      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる。回答が集まっているときは、候補を足せるが、外せない。お知らせメールは届かないので、候補を足したら、答えてもらうように利用者から知らせる必要がある。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     status: '日程調整の変更を準備中',
     writes: true,
@@ -121,15 +123,18 @@ export const pollWriteTools: AssistantTool[] = [
         options: textList(input, 'options') ?? before.map(toWallClockInput),
       }
       const next = parsePollInput(raw)
-      const rows = changedRows([
-        { label: '題名', before: poll.title, after: next.title },
-        { label: '候補', before: optionsText(before), after: optionsText(next.options) },
-        { label: '締切', before: deadlineLabel(poll.deadline), after: deadlineLabel(next.deadline) },
-        { label: '予定の種類', before: KIND_LABEL[poll.kind], after: KIND_LABEL[next.kind] },
-        { label: '場所', before: poll.location ?? '', after: next.location ?? '' },
-        { label: '地図の URL', before: input.location_url === undefined ? '' : (poll.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
-        { label: '説明', before: poll.description ?? '', after: next.description ?? '' },
-      ])
+      const optionItems = (options: Date[]) => options.map((date) => ({ text: optionLabel(date) }))
+      const rows = [
+        ...listRow('候補', optionItems(before), optionItems(next.options)),
+        ...changedRows([
+          { label: '題名', before: poll.title, after: next.title },
+          { label: '締切', before: deadlineLabel(poll.deadline), after: deadlineLabel(next.deadline) },
+          { label: '予定の種類', before: KIND_LABEL[poll.kind], after: KIND_LABEL[next.kind] },
+          { label: '場所', before: poll.location ?? '', after: next.location ?? '' },
+          { label: '地図の URL', before: input.location_url === undefined ? '' : (poll.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
+          { label: '説明', before: poll.description ?? '', after: next.description ?? '' },
+        ]),
+      ]
       if (rows.length === 0) throw new ValidationError('変わるところがありません')
       const kept = new Set(next.options.map((date) => date.getTime()))
       // 外した候補への回答は消えて戻せない。AI には行わせず、編集画面に任せる
@@ -191,7 +196,7 @@ export const pollWriteTools: AssistantTool[] = [
   },
   {
     name: 'change_poll_status',
-    description: '日程調整を中止する（cancel）、中止したものの受付を再開する（reopen）。作った人と管理者だけ。実行の前に、画面で利用者の確認が入る。',
+    description: '日程調整を中止する（cancel）、中止したものの受付を再開する（reopen）。作った人と管理者だけ。お知らせメールは届かない。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, action: { type: 'string', enum: ['cancel', 'reopen'] } },
     required: ['id', 'action'],
     status: '日程調整の操作を準備中',
@@ -199,14 +204,14 @@ export const pollWriteTools: AssistantTool[] = [
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)
       const action = {
-        cancel: { label: '中止', run: cancelPoll, from: 'open' },
-        reopen: { label: '受付を再開', run: reopenPoll, from: 'canceled' },
+        cancel: { title: '日程調整を中止する', did: 'を中止しました', refusal: '中止できません', run: cancelPoll, from: 'open' },
+        reopen: { title: '日程調整の受付を再開する', did: 'の受付を再開しました', refusal: '受付を再開できません', run: reopenPoll, from: 'canceled' },
       }[String(input.action)]
       if (!action) throw new ValidationError('action は cancel か reopen で指定してください')
-      if (poll.status !== action.from) throw new ValidationError(`この日程調整は「${POLL_STATUS_LABEL[poll.status]}」なので、${action.label}できません`)
+      if (poll.status !== action.from) throw new ValidationError(`この日程調整は「${POLL_STATUS_LABEL[poll.status]}」なので、${action.refusal}`)
       return {
         confirm: {
-          title: `日程調整を${action.label}する`,
+          title: action.title,
           rows: [
             { label: '題名', value: poll.title },
             { label: '回答', value: `${poll.responses.length}名` },
@@ -215,7 +220,7 @@ export const pollWriteTools: AssistantTool[] = [
         },
         run: async () => {
           await action.run(ctx.actor, poll.id)
-          return { result: { ok: true }, done: { label: `日程調整「${poll.title}」を${action.label}しました`, href: pollPath(poll.id) } }
+          return { result: { ok: true }, done: { label: `日程調整「${poll.title}」${action.did}`, href: pollPath(poll.id) } }
         },
       }
     },

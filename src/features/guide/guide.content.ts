@@ -6,6 +6,8 @@ import assistantReportGif from './images/assistant-report.gif'
 import assistantReportStill from './images/assistant-report.webp'
 import attendanceGif from './images/attendance.gif'
 import attendanceStill from './images/attendance.webp'
+import feesNewGif from './images/fees-new.gif'
+import feesNewStill from './images/fees-new.webp'
 import pollAnswerGif from './images/poll-answer.gif'
 import pollAnswerStill from './images/poll-answer.webp'
 import pollDecideGif from './images/poll-decide.gif'
@@ -20,6 +22,10 @@ import reportGif from './images/report.gif'
 import reportStill from './images/report.webp'
 import scheduleNewGif from './images/schedule-new.gif'
 import scheduleNewStill from './images/schedule-new.webp'
+import songsGif from './images/songs.gif'
+import songsStill from './images/songs.webp'
+import tasksGif from './images/tasks.gif'
+import tasksStill from './images/tasks.webp'
 
 export type Clip = {
   gif: StaticImageData
@@ -96,6 +102,7 @@ export const MEMBER_TOPICS: GuideTopic[] = [
       '曲ごとに ◎ ○ △ を選ぶ。◎ は2票、○ は3票、△ は4票まで。「投票を保存」を押す。決まるまでは変えられる。',
       '「担当」を押すと、楽器を選んで担当に入れる。だれがどれに投票したかも見られる。',
     ],
+    clip: { gif: songsGif, still: songsStill },
   },
   {
     id: 'song-parts',
@@ -180,6 +187,7 @@ export const ASSISTANT_TOPIC: GuideTopic = {
     'ホームの欄に、頼みたいことを書く（例: 次の予定、参加で答えて）。',
     '予定の登録など、ほかの人にも見える操作は先に内容が出る。「実行する」を押すまで保存されない。',
     '自分のアイコンも変えられる。欄の下で写真を選んで頼む。',
+    '部のチャットに貼る文も作れる（例: まだ答えていない人への催促の文を作って）。',
     '削除はできない。それぞれの画面で消す。',
   ],
   clip: { gif: assistantGif, still: assistantStill },
@@ -223,6 +231,7 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '終わったら「済みにする」を押す。押せるのは担当の人と管理者。',
       '残っている準備は、担当の人のホームの「やること」に出る。担当の決まっていない準備は、管理者のホームに出る。',
     ],
+    clip: { gif: tasksGif, still: tasksStill },
   },
   {
     id: 'songs-decide',
@@ -247,6 +256,7 @@ export const ADMIN_TOPICS: GuideTopic[] = [
       '期限を入れると、前日の18時台に未払いの人へメールが届く（お知らせメールを止めている人を除く）。前日に作った表では期限の日に届き、期限の日に作った表では届かない。',
       '残っている人には、表のページの「文面をコピー」を押し、部のチャットに貼る。',
     ],
+    clip: { gif: feesNewGif, still: feesNewStill },
   },
   {
     id: 'report',

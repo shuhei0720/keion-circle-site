@@ -73,9 +73,53 @@ export function textList(input: ToolInput, name: string): string[] | undefined {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : undefined
 }
 
-/** 変わる項目だけを「前 → 後」で並べる */
+/** 変わる項目だけを「前 → 後」で並べる。何行もある文章は、境目が読み取れないので、前と後を分ける */
 export function changedRows(rows: { label: string; before: string; after: string }[]): { label: string; value: string }[] {
-  return rows.filter((row) => row.before !== row.after).map((row) => ({ label: row.label, value: `${row.before || '（なし）'} → ${row.after || '（なし）'}` }))
+  return rows
+    .filter((row) => row.before !== row.after)
+    .flatMap((row) => {
+      const [before, after] = [row.before || '（なし）', row.after || '（なし）']
+      if (!`${before}${after}`.includes('\n')) return [{ label: row.label, value: `${before} → ${after}` }]
+      return [{ label: `前の${row.label}`, value: before }, { label: `新しい${row.label}`, value: after }]
+    })
+}
+
+/** 何行もあるもの（URL の付いた曲）は、→ でつなぐと境目が読み取れない */
+const changedText = (before: string, after: string) => (`${before}${after}`.includes('\n') ? `変える前: ${before}\n変えた後: ${after}` : `変える: ${before} → ${after}`)
+
+type ListItem = {
+  /** 前と後で同じものかを見分けるもの（曲なら題名）。省略すると、文字の全部 */
+  key?: string
+  text: string
+}
+
+/**
+ * 一覧の項目の変更を、足すもの・外すものだけで書く。前と後の全部を並べると、どれが変わるのか読み取れない。
+ * 変わらなければ空（枠に出さない）
+ * @param ordered 並び順に意味があるか（課題曲）。並びが変わるときは、後の並びも書く
+ */
+export function listRow(label: string, before: ListItem[], after: ListItem[], ordered = false): { label: string; value: string }[] {
+  const keyOf = (item: ListItem) => item.key ?? item.text
+  const [old, next] = [before, after].map((items) => new Map(items.map((item) => [keyOf(item), item.text])))
+  // 見分けられないものが2つあるときは、書き分けられないので全部を並べる
+  if (old.size < before.length || next.size < after.length) {
+    const all = (items: ListItem[]) => items.map((item) => item.text).join('\n')
+    return changedRows([{ label, before: all(before), after: all(after) }])
+  }
+  const added = after.filter((item) => !old.has(keyOf(item)))
+  const removed = before.filter((item) => !next.has(keyOf(item)))
+  const changed = after.filter((item) => old.has(keyOf(item)) && old.get(keyOf(item)) !== item.text)
+  // 残るものを前の順に並べて、足すものを最後に付けた並び。これと違えば、並びも変わる
+  const expected = [...before.filter((item) => next.has(keyOf(item))), ...added].map(keyOf)
+  const order = after.map(keyOf)
+  const lines = [
+    // 枠の中は動かして読むので、見落とすと困るものを先に書く
+    ...removed.map((item) => `外す: ${item.text}`),
+    ...changed.map((item) => changedText(old.get(keyOf(item)) ?? '', item.text)),
+    ...added.map((item) => `足す: ${item.text}`),
+    ...(ordered && order.some((key, i) => key !== expected[i]) ? [`並び: ${order.join('、')}`] : []),
+  ]
+  return lines.length > 0 ? [{ label, value: lines.join('\n') }] : []
 }
 
 /** 時刻まで指定された日時かどうかを確かめる（時刻が無いと 0:00 になり、間違ったまま全員に知らせてしまう） */
@@ -91,6 +135,12 @@ export function commentText(input: ToolInput): string {
   if (content.length > 1000) throw new ValidationError('コメントは1000文字以内で入力してください')
   return content
 }
+
+/** 変える道具の、文章の欄。書き足すつもりで一部だけを渡すと、前の文が消える */
+export const WHOLE_TEXT_SCHEMA = { type: 'string', description: '文章の全体。書き足すときは、今の文を調べて、その文も含めて渡す' }
+
+/** 担当に入る道具の説明に付ける。楽器を言い直されたとき、前の担当が残ることに気づけるようにする */
+export const KEEPS_PARTS = '前に入った担当は残り、道具では外せない。結果の my_parts は、その曲で入っている担当の全部。楽器を言い直されて2つになったら、要らないほうを画面で外すように伝える'
 
 export const MAIL_WARNING = 'メンバー全員にお知らせメールが届きます'
 

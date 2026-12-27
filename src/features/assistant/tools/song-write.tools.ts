@@ -2,9 +2,10 @@
 import { NotFoundError, ValidationError } from '@/lib/errors'
 import { dayKey, formatWallClock } from '@/lib/wallclock'
 import { isPastDeadline } from '@/features/polls/polls.logic'
+import { listActiveMembers } from '@/features/members/members.service'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { instrumentLabel, schedulePath } from '@/features/schedule/schedule.logic'
-import { formatLength, parseSongPollInput, rankCandidates, songLabel } from '@/features/songs/songs.logic'
+import { formatLength, notVoted, parseSongPollInput, rankCandidates, songLabel } from '@/features/songs/songs.logic'
 import {
   createSongPollAsAdmin,
   decideSongPoll,
@@ -18,7 +19,7 @@ import {
 import type { EventRef } from '@/features/songs/songs.types'
 import { deadlineLabel } from './poll.tools'
 import { songPollPath } from './song.tools'
-import { ID_SCHEMA, MAIL_WARNING, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
+import { ID_SCHEMA, MAIL_WARNING, WHOLE_TEXT_SCHEMA, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
 const eventLabel = (event: EventRef | null) => (event ? `${event.date ? `${formatWallClock(event.date, 'shortDate')} ` : ''}${event.title}` : '')
 
@@ -79,7 +80,7 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'update_song_poll',
     description: '受付中の曲の投票の、題名・イベント・締切・説明を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: DEADLINE_SCHEMA, description: { type: 'string' } },
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: DEADLINE_SCHEMA, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     adminOnly: true,
     status: '曲の投票の変更を準備中',
@@ -114,7 +115,7 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'decide_songs',
     description:
-      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。曲を言われていなければ、5位までの曲にする。実行の前に、画面で利用者の確認が入る。',
+      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。曲を言われていなければ、5位までの曲にする（点の入っていない曲は入れない）。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, candidate_ids: { type: 'array', items: { type: 'string' }, description: '決める曲' }, event_id: { ...EVENT_ID_SCHEMA, description: `${EVENT_ID_SCHEMA.description}。省略すると、投票に選んであるイベントのまま` } },
     required: ['id', 'candidate_ids'],
     adminOnly: true,
@@ -127,11 +128,15 @@ export const songWriteTools: AssistantTool[] = [
       const chosen = rankCandidates(poll.candidates).filter(({ candidate }) => ids.includes(candidate.id))
       if (chosen.length === 0 || chosen.length !== ids.length) throw new ValidationError('決める曲が正しくありません。get_song_poll で候補の candidate_id を調べてください')
       const event = await eventOf(ctx, input, poll.event)
+      const members = await listActiveMembers()
+      const waiting = notVoted(members, poll.candidates).length
       return {
         confirm: {
           title: `「${poll.title}」の曲を決める`,
           rows: [
             { label: '曲', value: chosen.map(({ candidate, points }) => `${songLabel(candidate)}　${points}点${candidate.seconds ? `・${formatLength(candidate.seconds)}` : ''}`).join('\n') },
+            // 締切の前でも決められるので、どれだけ集まっているかを見せる
+            { label: '投票', value: `済み ${members.length - waiting}名、まだ ${waiting}名` },
             { label: '課題曲に入れるイベント', value: eventLabel(event) || '（入れない）' },
             // イベントに一緒に入るもの
             { label: '担当', value: event ? chosen.flatMap(({ candidate }) => candidate.parts.map((part) => `${candidate.title}: ${instrumentLabel(part.instrument)} ${part.player}`)).join('\n') : '' },

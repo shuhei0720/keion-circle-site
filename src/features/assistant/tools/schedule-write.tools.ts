@@ -1,5 +1,6 @@
 // 予定（活動・イベント）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
 import { ValidationError } from '@/lib/errors'
+import { oneLine } from '@/lib/text'
 import { isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { announcedChange } from '@/features/schedule/notices.logic'
 import { KIND_LABEL, SONG_INSTRUMENTS, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
@@ -18,9 +19,11 @@ import {
   ID_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
+  WHOLE_TEXT_SCHEMA,
   assertDateTimes,
   changedRows,
   commentText,
+  listRow,
   optionalText,
   requiredText,
   type AssistantTool,
@@ -30,31 +33,49 @@ import {
 
 const PAST_WARNING = '過ぎた日付です'
 
-const songsText = (songs: Song[]) =>
-  songs
-    .map((song) => {
-      const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
-      return [`${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`, ...(song.sheetUrl ? [`楽譜 ${song.sheetUrl}`] : []), ...(song.youtubeUrl ? [`動画 ${song.youtubeUrl}`] : [])].join('\n')
-    })
-    .join('\n')
+function songText(song: Song): string {
+  const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
+  return [`${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`, ...(song.sheetUrl ? [`楽譜 ${song.sheetUrl}`] : []), ...(song.youtubeUrl ? [`動画 ${song.youtubeUrl}`] : [])].join('\n')
+}
 
-/** AI の入力（snake_case）を、保存する側の形にする */
-function toSongs(value: unknown): unknown {
-  if (!Array.isArray(value)) return []
-  return value.map((song) => (typeof song === 'object' && song !== null ? { ...song, sheetUrl: (song as ToolInput).sheet_url, youtubeUrl: (song as ToolInput).youtube_url } : song))
+const songItems = (songs: Song[]) => songs.map((song) => ({ key: song.title, text: songText(song) }))
+
+const isObjectList = (value: unknown): value is ToolInput[] => Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null)
+
+/**
+ * AI の入力（snake_case）を、保存する側の形にする。
+ * 変更のときは、省かれた項目（担当と URL）に、いまの同じ題名の曲のものを使う。並べ替えただけで担当が消えるのを防ぐ。
+ * null は、省いたのではなく「空にする」
+ */
+function toSongs(value: unknown, current: Song[] = []): unknown {
+  if (value === undefined) return []
+  // 形の違うものを空として扱うと、全曲や全員の担当を外すことになる
+  if (!isObjectList(value)) throw new ValidationError('songs は、{ title } の一覧で指定してください')
+  const titled = value.map((song) => ({ ...song, title: oneLine(song.title) }))
+  return titled.map(({ title, sheet_url: sheetUrl, youtube_url: youtubeUrl, parts }: ToolInput) => {
+    if (parts !== undefined && parts !== null && !isObjectList(parts)) throw new ValidationError('parts は、{ instrument, player } の一覧で指定してください')
+    const same = current.filter((song) => oneLine(song.title) === title)
+    const twice = same.length > 1 || (same.length === 1 && titled.filter((song) => song.title === title).length > 1)
+    if (twice && [sheetUrl, youtubeUrl, parts].includes(undefined)) {
+      throw new ValidationError(`「${title}」が2つあり、どちらか分かりません。この題名の曲は、sheet_url・youtube_url・parts を省かずに書いてください（無いものは空にする）`)
+    }
+    const [before] = same
+    return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts }
+  })
 }
 
 const SONGS_SCHEMA = {
   type: 'array',
-  description: 'イベントの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる',
+  description: 'イベントの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる（並べなかった曲は外れる）。残す曲の sheet_url・youtube_url・parts は、省けば今のまま残る。題名を直す曲は、別の曲として扱うので、省かずに書く',
   items: {
     type: 'object',
     properties: {
       title: { type: 'string' },
       sheet_url: { type: 'string' },
-      youtube_url: { type: 'string' },
+      youtube_url: { type: 'string', description: '新しく足す曲だけ、利用者が言っていなければ find_youtube_video で探して入れる。見つからなければ省く' },
       parts: {
         type: 'array',
+        description: '担当。書くときは、残す人も含めてすべて並べる',
         items: {
           type: 'object',
           properties: {
@@ -82,7 +103,7 @@ function inputRows(input: ScheduleInput, mapUrl: boolean) {
     { label: '場所', value: input.location || '（なし）' },
     { label: '地図の URL', value: mapUrl ? (input.locationUrl ?? '') : '' },
     { label: '内容', value: input.content ?? '' },
-    { label: '課題曲', value: songsText(input.songs) || (input.kind === 'event' ? '（なし）' : '') },
+    { label: '課題曲', value: input.songs.map(songText).join('\n') || (input.kind === 'event' ? '（なし）' : '') },
   ].filter((row) => row.value)
 }
 
@@ -97,7 +118,7 @@ function mergeSchedule(current: ScheduleDetail, input: ToolInput) {
     location: location ?? current.location ?? '',
     locationUrl: locationUrl ?? current.locationUrl ?? '',
     content: optionalText(input, 'content') ?? current.content ?? '',
-    songs: input.songs === undefined ? current.songs : toSongs(input.songs),
+    songs: input.songs === undefined ? current.songs : toSongs(input.songs, current.songs),
   }
 }
 
@@ -107,14 +128,16 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
   if (input.date !== undefined) assertDateTimes([input.date])
   const raw = mergeSchedule(current, input)
   const next = parseScheduleInput(raw)
-  const rows = changedRows([
-    { label: '題名', before: current.title, after: next.title },
-    { label: '日時', before: dateLabel(current.date), after: dateLabel(next.date) },
-    { label: '場所', before: current.location ?? '', after: next.location ?? '' },
-    { label: '地図の URL', before: input.location_url === undefined ? '' : (current.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
-    { label: '内容', before: current.content ?? '', after: next.content ?? '' },
-    { label: '課題曲', before: songsText(current.songs), after: songsText(next.songs) },
-  ])
+  const rows = [
+    ...changedRows([
+      { label: '題名', before: current.title, after: next.title },
+      { label: '日時', before: dateLabel(current.date), after: dateLabel(next.date) },
+      { label: '場所', before: current.location ?? '', after: next.location ?? '' },
+      { label: '地図の URL', before: input.location_url === undefined ? '' : (current.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
+      { label: '内容', before: current.content ?? '', after: next.content ?? '' },
+    ]),
+    ...listRow('課題曲', songItems(current.songs), songItems(next.songs), true),
+  ]
   if (rows.length === 0) throw new ValidationError('変わるところがありません')
   return { current, raw, next, rows }
 }
@@ -138,7 +161,7 @@ export const scheduleWriteTools: AssistantTool[] = [
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
       assertDateTimes([input.date])
-      const raw = { kind: input.kind, title: input.title, date: input.date, location: input.location, locationUrl: input.location_url, content: input.content, songs: toSongs(input.songs) }
+      const raw = { kind: input.kind, title: input.title, date: input.date, location: input.location, locationUrl: input.location_url, content: input.content, songs: toSongs(input.songs ?? undefined) }
       const parsed = parseScheduleInput(raw)
       return {
         confirm: { title: '予定を登録する', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [...pastWarning(parsed, now), MAIL_WARNING] },
@@ -154,7 +177,7 @@ export const scheduleWriteTools: AssistantTool[] = [
   {
     name: 'update_schedule',
     description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。これからの予定の日時か場所を変えると、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
-    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: { type: 'string' }, songs: SONGS_SCHEMA },
+    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: WHOLE_TEXT_SCHEMA, songs: SONGS_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,
     status: '予定の変更を準備中',

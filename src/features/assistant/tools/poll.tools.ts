@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { POLL_STATUS_LABEL, isPastDeadline, parseAnswers, tallyPoll, unansweredMembers } from '@/features/polls/polls.logic'
+import { POLL_STATUS_LABEL, isPastDeadline, parseAnswers, partlyAnswered, tallyPoll, unansweredMembers } from '@/features/polls/polls.logic'
 import { answerPoll, getPoll, listPolls } from '@/features/polls/polls.service'
 import type { PollSummary } from '@/features/polls/polls.types'
 import { KIND_LABEL, STATUS_MARK, isAttendanceStatus, schedulePath } from '@/features/schedule/schedule.logic'
@@ -41,11 +41,11 @@ export const pollTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_poll',
-    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人が分かる。',
+    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '日程調整の回答を確認中',
-    read: async ({ actor }, input) => {
+    read: async ({ actor, now }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
       const members = await listActiveMembers()
       return {
@@ -77,6 +77,7 @@ export const pollTools: AssistantTool[] = [
           comment: response.comment,
         })),
         not_answered: unansweredMembers(members, poll.responses).map(displayName),
+        partly_answered: poll.status !== 'open' ? null : partlyAnswered(poll.options, poll.responses, now).map((response) => displayName(response.user)),
         schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
       }
     },

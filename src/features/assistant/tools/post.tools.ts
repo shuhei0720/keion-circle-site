@@ -26,7 +26,7 @@ const describePost = (post: PostSummary) => ({
 export const postTools: AssistantTool[] = [
   readTool({
     name: 'list_posts',
-    description: '公開されている活動報告の一覧を、新しい順に調べる。query を指定すると、題名・本文・参加した人・もとの予定の題名と場所と課題曲から探す（新しい順に50件まで。total は見つかった全部の数。month と page は使わない。matched は一致した所）。',
+    description: '公開されている活動報告の一覧を、新しい順に調べる。query を指定すると、題名・本文・参加した人・もとの予定の題名と場所と課題曲から探す（新しい順に50件まで。total は見つかった全部の数。month と page は使わない。matched は題名のほかで一致した所）。date は報告を書いた日で、活動した日ではない。',
     properties: { query: { type: 'string', description: '探すことば。空白で区切ると、すべてを含むもの。例: 曲名、場所、名前' }, month: { type: 'string', description: 'この月のものだけ（例: 2026-12）' }, page: { type: 'integer', description: 'ページ番号。1ページ10件' } },
     status: '活動報告を確認中',
     read: async ({ actor }, input) => {
@@ -49,7 +49,7 @@ export const postTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_post',
-    description: '活動報告1件の全文・参加者・コメントを調べる。',
+    description: '活動報告1件の全文・参加者・コメントを調べる。date は報告を書いた日で、活動した日ではない。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '活動報告を確認中',

@@ -2,10 +2,11 @@
 import { ValidationError } from '@/lib/errors'
 import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
 import { joinEventSong, listPlayedSongs } from '@/features/schedule/event-songs.service'
+import { displayName } from '@/features/members/members.types'
 import { SONG_INSTRUMENTS, instrumentLabel, isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { dateLabel } from './schedule.tools'
-import { ID_SCHEMA, optionalText, readTool, requiredText, type AssistantTool } from './tool'
+import { ID_SCHEMA, KEEPS_PARTS, optionalText, readTool, requiredText, type AssistantTool } from './tool'
 
 export const eventSongTools: AssistantTool[] = [
   readTool({
@@ -26,7 +27,7 @@ export const eventSongTools: AssistantTool[] = [
   }),
   {
     name: 'join_event_song',
-    description: 'これからのイベントの課題曲に、頼んだ人自身を担当として入れる。ほかの人の担当は、管理者がイベントの編集画面で直す。',
+    description: `これからのイベントの課題曲に、頼んだ人自身を担当として入れる。ほかの人の担当は、管理者がイベントの編集画面で直す。${KEEPS_PARTS}`,
     properties: {
       id: { ...ID_SCHEMA, description: 'イベントの ID' },
       title: { type: 'string', description: '課題曲の題名。get_schedule の songs のとおりに書く' },
@@ -48,7 +49,8 @@ export const eventSongTools: AssistantTool[] = [
         also: `${what}の担当に入る`,
         run: async () => {
           await joinEventSong(ctx.actor, event.id, { index, title }, instrument, ctx.now)
-          return { result: { ok: true }, done: { label: `${what}の担当に入りました`, href: schedulePath('event', event.id) } }
+          const before = event.songs[index].parts.filter((part) => part.player === displayName(ctx.actor)).map((part) => part.instrument)
+          return { result: { ok: true, my_parts: [...before, instrument].map(instrumentLabel) }, done: { label: `${what}の担当に入りました`, href: schedulePath('event', event.id) } }
         },
       }
     },

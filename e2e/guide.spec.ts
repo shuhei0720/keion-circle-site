@@ -28,6 +28,17 @@ test.describe('使い方のページ', () => {
     await expect(page.getByRole('heading', { name: 'メンバーを管理する' })).toHaveCount(0)
   })
 
+  test('曲の投票・準備・集金の動画も、読み込めて動く', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await loginAsAdminRole(page)
+    await page.goto('/guide')
+    for (const title of ['演奏する曲に投票する', '準備の担当を決める', 'お金を集める・渡す']) {
+      await page.getByRole('button', { name: `「${title}」の動画を再生する`, exact: true }).click()
+      const playing = page.getByRole('button', { name: `「${title}」の動画を止める`, exact: true })
+      await expect.poll(() => playing.locator('img').last().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.src.includes('.gif'))).toBe(true)
+    }
+  })
+
   test('サイト管理者には、メンバーの管理も出る', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await page.goto('/guide')
