@@ -257,7 +257,7 @@ describe('日程の確定', () => {
     expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ schedule: null, scheduleDeleted: true })
   })
 
-  it('イベントとして確定すると、イベントの予定ができる', async () => {
+  it('ライブとして確定すると、ライブの予定ができる', async () => {
     const { owner, yes, id, second } = await pollWithAnswers()
     const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'event', title: '春ライブ', location: '' }, await versionOf(owner, id))
     expect(schedule.kind).toBe('event')

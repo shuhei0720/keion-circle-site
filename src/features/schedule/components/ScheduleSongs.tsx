@@ -8,7 +8,7 @@ import { JoinSongForm } from './JoinSongForm'
 
 type Props = {
   songs: Song[]
-  /** 担当に入れるとき（終わっていないイベント）だけ渡す。playerName は、見ている人の名前（未設定なら空文字） */
+  /** 担当に入れるとき（終わっていないライブ）だけ渡す。playerName は、見ている人の名前（未設定なら空文字） */
   joining: { eventId: string; playerName: string } | null
 }
 

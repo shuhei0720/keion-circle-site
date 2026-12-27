@@ -728,7 +728,7 @@ describe('集金', () => {
 describe('曲の投票', () => {
   const song = async (title: string) => prisma.songCandidate.findFirstOrThrow({ where: { title }, include: { votes: true, parts: true } })
 
-  it('作る → メンバーが候補を出して投票し、担当に入る → 決めると、イベントの課題曲に入る', async () => {
+  it('作る → メンバーが候補を出して投票し、担当に入る → 決めると、ライブの課題曲に入る', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
     const event = await prisma.event.create({ data: { title: 'AI春のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), userId: admin.id }, select: { id: true } })
@@ -736,7 +736,7 @@ describe('曲の投票', () => {
     const forAdmin = openChat(admin)
     const asked = await forAdmin.say('春のライブの曲を投票で決めたい', [{ tools: [{ name: 'create_song_poll', input: { title: 'AI春の曲', event_id: event.id, deadline: '2027-04-20' } }] }])
     expect(asked.confirm).toMatchObject({
-      items: [{ rows: [{ label: '題名', value: 'AI春の曲' }, { label: 'イベント', value: expect.stringContaining('AI春のライブ') }, { label: '締切', value: expect.stringContaining('4月20日') }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
+      items: [{ rows: [{ label: '題名', value: 'AI春の曲' }, { label: 'ライブ', value: expect.stringContaining('AI春のライブ') }, { label: '締切', value: expect.stringContaining('4月20日') }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
     })
     expect(await prisma.songPoll.count({ where: { title: 'AI春の曲' } })).toBe(0)
     await forAdmin.approve(asked.confirm, [{ text: '作りました' }])
@@ -767,7 +767,7 @@ describe('曲の投票', () => {
     expect((await song('AI曲A')).parts).toMatchObject([{ instrument: 'bass', player: member.name }])
 
     const decided = await forAdmin.say('1位に決めて', [{ tools: [{ name: 'decide_songs', input: { id, candidate_ids: [a.id] } }] }])
-    expect(decided.confirm).toMatchObject({ items: [{ rows: [{ label: '曲', value: 'AI曲A（バンドA）　3点・4:30' }, { label: '投票', value: expect.stringMatching(/^済み 1名、まだ \d+名$/) }, { label: '課題曲に入れるイベント', value: expect.stringContaining('AI春のライブ') }, { label: '担当', value: expect.stringContaining('AI曲A: ベース ') }] }] })
+    expect(decided.confirm).toMatchObject({ items: [{ rows: [{ label: '曲', value: 'AI曲A（バンドA）　3点・4:30' }, { label: '投票', value: expect.stringMatching(/^済み 1名、まだ \d+名$/) }, { label: '課題曲に入れるライブ', value: expect.stringContaining('AI春のライブ') }, { label: '担当', value: expect.stringContaining('AI曲A: ベース ') }] }] })
     await forAdmin.approve(decided.confirm, [{ text: '決めました' }])
     const { songs: saved } = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { songs: true } })
     expect(JSON.stringify(saved)).toContain('AI曲A')

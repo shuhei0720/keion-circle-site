@@ -44,7 +44,7 @@ function Names({ people }: { people: PersonRef[] }) {
   )
 }
 
-/** 予定の個別ページの中身（活動・イベント共通） */
+/** 予定の個別ページの中身（活動・ライブ共通） */
 export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }: Props) {
   const admin = isAdminRole(viewer.role)
   const path = schedulePath(schedule.kind, schedule.id)

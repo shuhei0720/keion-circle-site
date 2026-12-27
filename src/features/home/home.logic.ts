@@ -69,7 +69,7 @@ function unassignedTasks(tasks: OpenTask[], now: Date): HomeTodo['tasksToAssign'
  */
 export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = [], fees: FeeSheetSummary[] = [], openTasks: OpenTask[] = []): HomeView {
   const { isAdmin } = viewer
-  // 演奏するイベントが終わっていれば、もう決めなくてよい
+  // 演奏するライブが終わっていれば、もう決めなくてよい
   const openSongPolls = songPolls.filter((poll) => poll.status === 'open' && !(poll.event?.date && isPastDay(poll.event.date, now)))
   const { upcoming } = splitUpcomingPast(schedules, now)
   // 今日の予定でも、始まる時刻を過ぎていれば報告を書ける（その日のうちに書きたいことが多いため）

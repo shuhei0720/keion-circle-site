@@ -185,7 +185,7 @@ describe('buildHomeView', () => {
       ...over,
     })
     const songPolls = [songPoll({ id: 'todo', deadline: at('2027-01-10T23:59') }), songPoll({ id: 'overdue', deadline: at('2027-01-09T23:59'), votedByViewer: true }), songPoll({ id: 'decided', status: 'decided', deadline: at('2027-01-09T23:59') })]
-    // 演奏するイベントが終わった投票は、決めないままでも出さない
+    // 演奏するライブが終わった投票は、決めないままでも出さない
     const played = (date: string) => songPoll({ id: date, deadline: at('2027-01-09T23:59'), event: { id: 'event', title: 'ライブ', date: at(date) } })
     const { todo: afterEvent } = buildHomeView([], [], admin, now, [played('2027-01-09T18:00'), played('2027-01-10T00:00')])
     expect([afterEvent.songPollsToVote, afterEvent.songPollsToDecide].map((polls) => polls.map((p) => p.id))).toEqual([['2027-01-10T00:00'], ['2027-01-10T00:00']])

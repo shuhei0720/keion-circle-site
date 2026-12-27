@@ -23,24 +23,24 @@ import { ID_SCHEMA, MAIL_WARNING, WHOLE_TEXT_SCHEMA, changedRows, optionalText, 
 
 const eventLabel = (event: EventRef | null) => (event ? `${event.date ? `${formatWallClock(event.date, 'shortDate')} ` : ''}${event.title}` : '')
 
-/** 指定されたイベント。指定が無ければ current のまま */
+/** 指定されたライブ。指定が無ければ current のまま */
 async function eventOf(ctx: ToolContext, input: ToolInput, current: EventRef | null): Promise<EventRef | null> {
   const id = optionalText(input, 'event_id')
   if (id === undefined || id === current?.id) return current
   if (id === '') return null
   const event = (await listUpcomingEvents(ctx.now)).find((e) => e.id === id)
-  if (!event) throw new NotFoundError('これからのイベントに、その id はありません。list_schedules で、イベント（event）の id を調べてください')
+  if (!event) throw new NotFoundError('これからのライブに、その id はありません。list_schedules で、ライブ（event）の id を調べてください')
   return event
 }
 
-const EVENT_ID_SCHEMA = { type: 'string', description: '決まった曲を課題曲に入れるイベントの id（list_schedules で調べた、これからの event）' }
+const EVENT_ID_SCHEMA = { type: 'string', description: '決まった曲を課題曲に入れるライブの id（list_schedules で調べた、これからの event）' }
 const DEADLINE_SCHEMA = { type: 'string', description: '投票の締切の日。例: 2027-01-05' }
 
 export const songWriteTools: AssistantTool[] = [
   {
     name: 'create_song_poll',
     description:
-      'イベントで演奏する曲を決める「曲の投票」を作る。作るとメンバー全員にお知らせメールが届く。候補の曲を言われていれば、songs で一緒に入れる。動画の URL を利用者が言っていなければ、find_youtube_video で探して付ける（見つからなければ、無しで入れる）。作ったあとは add_song_candidates で出せる（メンバーも出せる）。実行の前に、画面で利用者の確認が入る。',
+      'ライブで演奏する曲を決める「曲の投票」を作る。作るとメンバー全員にお知らせメールが届く。候補の曲を言われていれば、songs で一緒に入れる。動画の URL を利用者が言っていなければ、find_youtube_video で探して付ける（見つからなければ、無しで入れる）。作ったあとは add_song_candidates で出せる（メンバーも出せる）。実行の前に、画面で利用者の確認が入る。',
     properties: {
       title: { type: 'string', description: '100文字まで。例: 春のライブの曲。受付中のほかの投票と、同じ題名にしない' },
       event_id: EVENT_ID_SCHEMA,
@@ -66,7 +66,7 @@ export const songWriteTools: AssistantTool[] = [
           title: '曲の投票を作る',
           rows: [
             { label: '題名', value: parsed.title },
-            { label: 'イベント', value: eventLabel(event) || '（あとで選ぶ）' },
+            { label: 'ライブ', value: eventLabel(event) || '（あとで選ぶ）' },
             { label: '締切', value: deadlineLabel(parsed.deadline) || '（なし）' },
             ...(parsed.description ? [{ label: '説明', value: parsed.description }] : []),
             ...(carried ? [{ label: '引き継ぐ候補', value: `「${carried.title}」で選ばれなかった${carried.candidates.length}曲` }] : []),
@@ -84,7 +84,7 @@ export const songWriteTools: AssistantTool[] = [
   },
   {
     name: 'update_song_poll',
-    description: '受付中の曲の投票の、題名・イベント・締切・説明を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
+    description: '受付中の曲の投票の、題名・ライブ・締切・説明を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: DEADLINE_SCHEMA, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     adminOnly: true,
@@ -103,7 +103,7 @@ export const songWriteTools: AssistantTool[] = [
       const next = parseSongPollInput(raw)
       const rows = changedRows([
         { label: '題名', before: poll.title, after: next.title },
-        { label: 'イベント', before: eventLabel(poll.event), after: eventLabel(event) },
+        { label: 'ライブ', before: eventLabel(poll.event), after: eventLabel(event) },
         { label: '締切', before: deadlineLabel(poll.deadline), after: deadlineLabel(next.deadline) },
         { label: '説明', before: poll.description ?? '', after: next.description ?? '' },
       ])
@@ -120,8 +120,8 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'decide_songs',
     description:
-      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。何曲にするかも曲名も言われていなければ、決める前に何曲か聞く。点の入っていない曲は、曲名を言われたときだけ入れる。決めたあとに変えるときは、reopen_song_poll で受付を再開してから、もう一度決める。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, candidate_ids: { type: 'array', items: { type: 'string' }, description: '決める曲' }, event_id: { ...EVENT_ID_SCHEMA, description: `${EVENT_ID_SCHEMA.description}。省略すると、投票に選んであるイベントのまま` } },
+      '演奏する曲を決めて、投票を締め切る。ライブを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。何曲にするかも曲名も言われていなければ、決める前に何曲か聞く。点の入っていない曲は、曲名を言われたときだけ入れる。決めたあとに変えるときは、reopen_song_poll で受付を再開してから、もう一度決める。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, candidate_ids: { type: 'array', items: { type: 'string' }, description: '決める曲' }, event_id: { ...EVENT_ID_SCHEMA, description: `${EVENT_ID_SCHEMA.description}。省略すると、投票に選んであるライブのまま` } },
     required: ['id', 'candidate_ids'],
     adminOnly: true,
     status: '曲の決定を準備中',
@@ -142,8 +142,8 @@ export const songWriteTools: AssistantTool[] = [
             { label: '曲', value: chosen.map(({ candidate, points }) => `${songLabel(candidate)}　${points}点${candidate.seconds ? `・${formatLength(candidate.seconds)}` : ''}`).join('\n') },
             // 締切の前でも決められるので、どれだけ集まっているかを見せる
             { label: '投票', value: `済み ${members.length - waiting}名、まだ ${waiting}名` },
-            { label: '課題曲に入れるイベント', value: eventLabel(event) || '（入れない）' },
-            // イベントに一緒に入るもの
+            { label: '課題曲に入れるライブ', value: eventLabel(event) || '（入れない）' },
+            // ライブに一緒に入るもの
             { label: '担当', value: event ? chosen.flatMap(({ candidate }) => candidate.parts.map((part) => `${candidate.title}: ${instrumentLabel(part.instrument)} ${part.player}`)).join('\n') : '' },
           ].filter((row) => row.value),
           warnings: [MAIL_WARNING, '決めると投票の受付を終了します'],
@@ -159,7 +159,7 @@ export const songWriteTools: AssistantTool[] = [
   },
   {
     name: 'reopen_song_poll',
-    description: '曲を決めた投票の受付を再開する。イベントに入れた課題曲は、そのまま残る（外すのは、イベントの編集画面から）。実行の前に、画面で利用者の確認が入る。',
+    description: '曲を決めた投票の受付を再開する。ライブに入れた課題曲は、そのまま残る（外すのは、ライブの編集画面から）。実行の前に、画面で利用者の確認が入る。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     adminOnly: true,
@@ -169,7 +169,7 @@ export const songWriteTools: AssistantTool[] = [
       const poll = await getSongPoll(ctx.actor, requiredText(input, 'id'))
       if (poll.status !== 'decided') throw new ValidationError('この曲の投票は、受付中です')
       return {
-        confirm: { title: '曲の投票の受付を再開する', rows: [{ label: '題名', value: poll.title }], warnings: poll.event ? ['イベントに入れた課題曲は、そのまま残ります'] : [] },
+        confirm: { title: '曲の投票の受付を再開する', rows: [{ label: '題名', value: poll.title }], warnings: poll.event ? ['ライブに入れた課題曲は、そのまま残ります'] : [] },
         run: async () => {
           await reopenSongPoll(ctx.actor, poll.id)
           return { result: { ok: true, path: songPollPath(poll.id) }, done: { label: `曲の投票「${poll.title}」の受付を再開しました`, href: songPollPath(poll.id) } }

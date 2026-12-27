@@ -199,15 +199,13 @@ export async function removeScheduleComment(actor: Actor, commentId: string): Pr
   await deleteComment(commentId)
 }
 
-const NOTICE_NOUN: Record<ScheduleKind, string> = { activity: '活動の予定', event: 'イベント' }
-
 /** 新しい予定のお知らせメールを送る。作成した本人には送らない */
 export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>): Promise<void> {
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,
     lines: [
-      `${NOTICE_NOUN[kind]}を登録しました。`,
+      `${KIND_LABEL[kind]}の予定を登録しました。`,
       headlineText(input),
       '出欠の回答をお願いします。',
     ],
@@ -222,7 +220,7 @@ export async function notifyScheduleChanged(actorId: string, kind: ScheduleKind,
   const open = !change.after.date || !isPastDay(change.after.date, now)
   await sendNotice(await listNotificationRecipients(actorId), {
     subject: `【BOLD軽音】予定の変更「${change.after.title}」`,
-    lines: [`${NOTICE_NOUN[kind]}が変わりました。`, changeText(change), ...(open ? ['出欠が変わる人は、直してください。'] : [])],
+    lines: [`${KIND_LABEL[kind]}の予定が変わりました。`, changeText(change), ...(open ? ['出欠が変わる人は、直してください。'] : [])],
     linkLabel: '予定を見る',
     path: schedulePath(kind, id),
   })
@@ -232,7 +230,7 @@ export async function notifyScheduleChanged(actorId: string, kind: ScheduleKind,
 export async function notifyScheduleCancelled(actorId: string, kind: ScheduleKind, schedule: ScheduleHeadline): Promise<void> {
   await sendNotice(await listNotificationRecipients(actorId), {
     subject: `【BOLD軽音】予定の取り消し「${schedule.title}」`,
-    lines: [`${NOTICE_NOUN[kind]}が取り消されました。`, headlineText(schedule)],
+    lines: [`${KIND_LABEL[kind]}の予定が取り消されました。`, headlineText(schedule)],
     linkLabel: '予定の一覧を見る',
     path: '/schedule',
   })

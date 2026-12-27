@@ -22,15 +22,15 @@ it('もとの予定の題名・場所・課題曲で探せるのは、ログイ�
   const songs = JSON.stringify([{ title: '検索試しのロビンソン', sheetUrl: '', youtubeUrl: '', parts: [] }])
   const { id: event } = await schedule({ title: '検索試しの定期演奏会', location: '検索試しホール', songs })
   const { id: activity } = await schedule({ kind: 'activity', location: '検索試しスタジオ' })
-  await post({ title: '検索イベント', content: '検索試しの本文', participantIds: [member.id], sourceKind: 'event', sourceId: event })
+  await post({ title: '検索ライブ', content: '検索試しの本文', participantIds: [member.id], sourceKind: 'event', sourceId: event })
   await post({ title: '検索練習', sourceKind: 'activity', sourceId: activity })
-  for (const [query, title] of [['定期演奏会 検索試し', '検索イベント'], ['検索試しホール', '検索イベント'], ['検索試しのろびんそん', '検索イベント'], ['検索試しスタジオ', '検索練習']]) {
+  for (const [query, title] of [['定期演奏会 検索試し', '検索ライブ'], ['検索試しホール', '検索ライブ'], ['検索試しのろびんそん', '検索ライブ'], ['検索試しスタジオ', '検索練習']]) {
     expect([query, await titles(member, query)]).toEqual([query, [title]])
     expect([query, await titles(null, query)]).toEqual([query, []])
   }
   for (const viewer of [member, null]) {
-    expect(await titles(viewer, '検索試しの本文')).toEqual(['検索イベント'])
-    expect(await titles(viewer, '検索試しの参加者')).toEqual(['検索イベント'])
+    expect(await titles(viewer, '検索試しの本文')).toEqual(['検索ライブ'])
+    expect(await titles(viewer, '検索試しの参加者')).toEqual(['検索ライブ'])
   }
 })
 

@@ -88,7 +88,7 @@ describe('演奏した曲', () => {
     ])
   })
 
-  it('曲名・メンバー・イベントで絞り込む。空白で区切ると、すべてを含むものだけ', () => {
+  it('曲名・メンバー・ライブで絞り込む。空白で区切ると、すべてを含むものだけ', () => {
     const find = (query: string) => filterPlayedSongs(played, query).map((song) => song.title)
     expect(find('')).toEqual(['Ｒａｙ', '楓'])
     expect(find('RAY')).toEqual(['Ｒａｙ'])

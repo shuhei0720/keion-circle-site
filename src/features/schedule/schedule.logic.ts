@@ -12,7 +12,7 @@ import {
   type Song,
 } from './schedule.types'
 
-export const KIND_LABEL: Record<ScheduleKind, string> = { activity: '活動', event: 'イベント' }
+export const KIND_LABEL: Record<ScheduleKind, string> = { activity: '活動', event: 'ライブ' }
 export const STATUS_LABEL: Record<AttendanceStatus, string> = { yes: '参加', maybe: '未定', no: '不参加' }
 /** 出欠の答え。null は、まだ答えていない */
 export const attendanceLabel = (status: AttendanceStatus | null): string => (status ? STATUS_LABEL[status] : '未回答')

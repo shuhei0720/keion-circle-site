@@ -51,11 +51,11 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="song-event">イベント</label>
+              <label htmlFor="song-event">ライブ</label>
             </th>
             <td>
               <EventSelect events={events} defaultValue={defaults.eventId} emptyLabel="あとで選ぶ" />
-              <span className="hint">曲が決まると、このイベントの課題曲に入ります。</span>
+              <span className="hint">曲が決まると、このライブの課題曲に入ります。</span>
             </td>
           </tr>
           <tr>

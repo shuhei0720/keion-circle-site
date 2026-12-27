@@ -1,4 +1,4 @@
-// 予定のページの中身。活動（/activity-schedules）とイベント（/events）で URL が分かれているので、
+// 予定のページの中身。活動（/activity-schedules）とライブ（/events）で URL が分かれているので、
 // 両方の page.tsx から同じ部品を呼ぶ。
 import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
@@ -52,7 +52,7 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
   const base = baseId ? await orNotFound(getSchedule(user, kind, baseId)) : null
   return (
     <>
-      <h1 className="page-title">{kind === 'event' ? 'イベントを登録する' : '活動の予定を登録する'}</h1>
+      <h1 className="page-title">{kind === 'event' ? 'ライブを登録する' : '活動の予定を登録する'}</h1>
       {base && <p className="note">「{base.title}」の内容を入力済みです。日時を入れてください。</p>}
       <ScheduleForm
         // もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる）

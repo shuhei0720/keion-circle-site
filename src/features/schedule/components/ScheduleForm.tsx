@@ -26,7 +26,7 @@ type ScheduleFormDefaults = {
   songs: Song[]
 }
 
-/** 予定（活動・イベント）の登録・編集フォーム */
+/** 予定（活動・ライブ）の登録・編集フォーム */
 export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormDefaults; cancelHref: string }) {
   const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null
@@ -49,7 +49,7 @@ export function ScheduleForm({ defaults, cancelHref }: { defaults: ScheduleFormD
               <span className="required">必須</span>
             </th>
             <td>
-              <input id="schedule-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder={defaults.kind === 'event' ? '例: 春の発表会' : '例: 1月 定期練習'} />
+              <input id="schedule-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} placeholder={defaults.kind === 'event' ? '例: 春のライブ' : '例: 1月 定期練習'} />
             </td>
           </tr>
           <tr>

@@ -24,7 +24,7 @@ test.describe('予定と出欠', () => {
     acceptDialogs(page)
     await loginAsAdminRole(page)
     await createActivity(page, second, '2031-09-07T19:00')
-    // 印がいちばん多く付く行（イベント・あと N 日・未回答）を、Android に多い細い画面で見る
+    // 印がいちばん多く付く行（ライブ・あと N 日・未回答）を、Android に多い細い画面で見る
     const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' })
     await createActivity(page, first, `${soon}T19:00`, 'events')
 

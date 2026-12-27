@@ -88,7 +88,7 @@ export async function answerAttendanceForAction(kind: ScheduleKind, id: string, 
   return { error: null, message }
 }
 
-/** イベントの課題曲の担当に、自分が入る。曲は「何番目:題名」の形で届く */
+/** ライブの課題曲の担当に、自分が入る。曲は「何番目:題名」の形で届く */
 export async function joinEventSongAction(eventId: string, _prev: JoinSongState, formData: FormData): Promise<JoinSongState> {
   const actor = await requireUser(schedulePath('event', eventId))
   const [index, ...title] = formText(formData, 'song').split(':')

@@ -60,11 +60,11 @@ export function SongDecideForm({ action, cancelHref, songs, events, defaultEvent
           </tr>
           <tr>
             <th scope="row">
-              <label htmlFor="song-event">イベント</label>
+              <label htmlFor="song-event">ライブ</label>
             </th>
             <td>
               <EventSelect events={events} defaultValue={defaultEventId} emptyLabel="入れない" />
-              <span className="hint">選んだイベントの課題曲に、動画と担当も入ります。</span>
+              <span className="hint">選んだライブの課題曲に、動画と担当も入ります。</span>
             </td>
           </tr>
         </tbody>

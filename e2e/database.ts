@@ -17,7 +17,7 @@ export async function withDatabase<T>(run: (prisma: PrismaClient) => Promise<T>)
   }
 }
 
-/** 題名で選んだ活動報告・予定・イベント・日程調整・曲の投票を消す */
+/** 題名で選んだ活動報告・予定・ライブ・日程調整・曲の投票を消す */
 export async function deleteByTitle(prisma: PrismaClient, title: Prisma.StringFilter): Promise<void> {
   await prisma.poll.deleteMany({ where: { title } })
   await prisma.songPoll.deleteMany({ where: { title } })

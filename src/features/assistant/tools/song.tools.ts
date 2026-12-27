@@ -73,7 +73,7 @@ const CANDIDATE_ID_SCHEMA = { type: 'string', description: 'get_song_poll で調
 export const songTools: AssistantTool[] = [
   readTool({
     name: 'list_song_polls',
-    description: '曲の投票（イベントで演奏する曲の候補を出し合い、◎○△ で投票して決めるもの）の一覧を調べる。',
+    description: '曲の投票（ライブで演奏する曲の候補を出し合い、◎○△ で投票して決めるもの）の一覧を調べる。',
     properties: { only_open: { type: 'boolean', description: 'true なら、受付中のものだけ' } },
     status: '曲の投票を確認中',
     read: async ({ actor }, input) => {

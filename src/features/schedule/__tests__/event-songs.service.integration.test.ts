@@ -66,19 +66,19 @@ describe('課題曲の担当', () => {
     expect(await partsOf(id)).toEqual([['bass:担当する人'], []])
   })
 
-  it('当日と日時未定のイベントには入れる。終わったイベントには入れない・外れられない', async () => {
+  it('当日と日時未定のライブには入れる。終わったライブには入れない・外れられない', async () => {
     const song = { index: 0, title: '曲A' }
-    // 日本時間 6月4日 の朝に始まったイベントは、その日のうちは入れる
+    // 日本時間 6月4日 の朝に始まったライブは、その日のうちは入れる
     await joinEventSong(member, await newEvent('2037-06-04T09:00'), song, 'bass', NOW)
     const undated = await newEvent('2037-07-01T18:00')
     await prisma.event.update({ where: { id: undated }, data: { date: null } })
     await joinEventSong(member, undated, song, 'bass', NOW)
     const past = await newEvent('2037-06-03T23:00')
-    await expect(joinEventSong(member, past, song, 'bass', NOW)).rejects.toThrow('終わったイベント')
-    await expect(leaveEventSong(member, past, song, 'bass', NOW)).rejects.toThrow('終わったイベント')
+    await expect(joinEventSong(member, past, song, 'bass', NOW)).rejects.toThrow('終わったライブ')
+    await expect(leaveEventSong(member, past, song, 'bass', NOW)).rejects.toThrow('終わったライブ')
   })
 
-  it('楽器の指定が正しくない・イベントが無いときは断る', async () => {
+  it('楽器の指定が正しくない・ライブが無いときは断る', async () => {
     const id = await newEvent('2037-07-01T18:00')
     const song = { index: 0, title: '曲A' }
     const join = async (actor: Actor, eventId: string, instrument: unknown) => joinEventSong(actor, eventId, song, instrument, NOW)
@@ -88,7 +88,7 @@ describe('課題曲の担当', () => {
   })
 })
 
-it('演奏した曲には、終わったイベントの曲だけが、新しい順に並ぶ', async () => {
+it('演奏した曲には、終わったライブの曲だけが、新しい順に並ぶ', async () => {
   const [older, newer, today] = ['結合の曲・古い', '結合の曲・新しい', '結合の曲・今日']
   await newEvent('2037-05-01T18:00', songs(older, newer))
   await newEvent('2037-06-03T23:00', songs(newer))

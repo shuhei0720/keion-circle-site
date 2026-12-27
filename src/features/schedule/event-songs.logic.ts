@@ -1,4 +1,4 @@
-// イベントの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
+// ライブの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { AddedSong, EventWithSongs, PlayedSong, Song, SongRef } from './schedule.types'
@@ -73,7 +73,7 @@ const plain = (text: string) => evenWidth(text).toLowerCase().replace(/\s+/g, ''
 
 /**
  * 演奏した曲を、曲ごとにまとめる。新しく演奏した順に並べる。題名の無い曲はとばす。
- * @param events 新しい順のイベント
+ * @param events 新しい順のライブ
  */
 export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
   const songs = new Map<string, PlayedSong>()
@@ -93,7 +93,7 @@ export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
   return [...songs.values()]
 }
 
-/** 曲名・担当した人・イベントの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
+/** 曲名・担当した人・ライブの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
 export function filterPlayedSongs(songs: PlayedSong[], query: string): PlayedSong[] {
   const words = searchWords(query)
   const textOf = (song: PlayedSong) => [song.title, ...song.times.flatMap(({ event, parts }) => [event.title, ...parts.map((part) => part.player)])].map((text) => searchText(text).replace(/\s+/g, ''))

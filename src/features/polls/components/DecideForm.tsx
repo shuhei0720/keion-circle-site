@@ -48,7 +48,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
                 <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} /> 活動
               </label>
               <label>
-                <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} /> イベント
+                <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} /> ライブ
               </label>
             </td>
           </tr>

@@ -7,7 +7,7 @@ import { SONG_INSTRUMENTS, instrumentLabel } from '../schedule.logic'
 import type { JoinSongState } from '../schedule.types'
 
 type Props = {
-  /** イベントの ID を bind 済みの Server Action */
+  /** ライブの ID を bind 済みの Server Action */
   action: (prev: JoinSongState, formData: FormData) => Promise<JoinSongState>
   /** 課題曲の題名（並び順のまま） */
   titles: string[]
