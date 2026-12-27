@@ -13,7 +13,7 @@ import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
 import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath, unansweredAttendance } from '../schedule.logic'
-import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
+import { ATTENDANCE_STATUSES, type AttendanceStatus, type ScheduleDetail } from '../schedule.types'
 import type { ScheduleTask } from '../tasks.types'
 import { AttendanceButtons } from './AttendanceButtons'
 import { ProxyAttendanceForm } from './ProxyAttendanceForm'
@@ -26,6 +26,8 @@ type Props = {
   /** 出欠を答える対象のメンバー全員（未回答者を出すため） */
   members: PersonRef[]
   tasks: ScheduleTask[]
+  /** 日程調整に、サイトへ登録せずに答えていた人 */
+  guests: { name: string; status: AttendanceStatus }[]
 }
 
 function Names({ people }: { people: PersonRef[] }) {
@@ -43,7 +45,7 @@ function Names({ people }: { people: PersonRef[] }) {
 }
 
 /** 予定の個別ページの中身（活動・イベント共通） */
-export function ScheduleDetailView({ schedule, viewer, members, tasks }: Props) {
+export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }: Props) {
   const admin = isAdminRole(viewer.role)
   const path = schedulePath(schedule.kind, schedule.id)
   const detailUrl = `${siteBaseUrl()}${path}`
@@ -138,13 +140,15 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks }: Props) 
           <tbody>
             {ATTENDANCE_STATUSES.map((status) => {
               const people = schedule.attendees.filter((a) => a.status === status).map((a) => a.user)
+              const unregistered = guests.filter((guest) => guest.status === status).map((guest) => guest.name)
               return (
                 <tr key={status}>
                   <th scope="row" className={`cell-${status}`} style={{ width: '7.5em', whiteSpace: 'nowrap' }}>
                     {STATUS_MARK[status]} {STATUS_LABEL[status]}（{people.length}）
                   </th>
                   <td>
-                    <Names people={people} />
+                    {(people.length > 0 || unregistered.length === 0) && <Names people={people} />}
+                    {unregistered.length > 0 && <div>登録していない人（{unregistered.length}）: {unregistered.join('、')}</div>}
                   </td>
                 </tr>
               )

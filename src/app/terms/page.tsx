@@ -17,6 +17,7 @@ export default function TermsPage() {
         <h2 className="section-title">第2条（利用登録）</h2>
         <p>
           本サービスの利用を希望する者は、本規約に同意の上、所定の方法によって利用登録を行うものとします。
+          日程調整の回答用の URL からは、登録せずに回答できます。この場合も、本規約に従うものとします。
         </p>
         <ul className="dot-list">
           <li>登録情報は正確かつ最新の情報を提供すること</li>
@@ -105,7 +106,7 @@ export default function TermsPage() {
           本サービスに関して紛争が生じた場合には、運営者の所在地を管轄する裁判所を専属的合意管轄とします。
         </p>
       </section>
-      <p className="meta">制定日: 2025年12月21日</p>
+      <p className="meta">制定日: 2025年12月21日 ｜ 改定日: 2026年12月27日（第2条に、登録せずに日程調整へ回答する場合を追加）</p>
     </>
   )
 }

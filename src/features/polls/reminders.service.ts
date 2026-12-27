@@ -2,7 +2,8 @@
 import { DEADLINE_REMINDER, isReminderDay } from '@/lib/reminder-time'
 import { reminderRange, sendDailyReminders } from '@/lib/reminders'
 import { dayKey, formatWallClock, isPastDay } from '@/lib/wallclock'
-import { listNotificationRecipients } from '@/features/members/members.service'
+import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
+import { guestsAsMembers } from './guests.logic'
 import { partlyAnswered, unansweredMembers } from './polls.logic'
 import { findOpenPollAnswers } from './polls.repository'
 
@@ -12,14 +13,16 @@ export function sendPollReminders(now: Date): Promise<void> {
     const polls = await findOpenPollAnswers(reminderRange(DEADLINE_REMINDER, now))
     const targets = polls.filter((poll) => isReminderDay({ date: poll.deadline, createdAt: poll.createdAt }, DEADLINE_REMINDER, now) && poll.options.some((option) => !isPastDay(option.startsAt, now)))
     if (targets.length === 0) return []
-    const members = await listNotificationRecipients()
+    // 同じ名前の人がいるかは、お知らせを止めている人も入れて確かめる
+    const [members, everyone] = await Promise.all([listNotificationRecipients(), listActiveMembers()])
     return targets.map((poll) => {
-      const partly = new Set(partlyAnswered(poll.options, poll.responses, now).map((response) => response.user.id))
-      const waiting = new Set(unansweredMembers(members, poll.responses).map((member) => member.id))
+      const answered = [...poll.responses, ...guestsAsMembers(everyone, poll).map(({ member, guest }) => ({ user: member, answers: guest.answers }))]
+      const partly = partlyAnswered(poll.options, answered, now).map((response) => response.user.id)
+      const waiting = new Set([...unansweredMembers(everyone, poll).map((member) => member.id), ...partly])
       const deadline = formatWallClock(poll.deadline, 'shortDate')
       return {
         mark: `${poll.id}:${dayKey(poll.deadline)}`,
-        recipients: members.filter((member) => waiting.has(member.id) || partly.has(member.id)),
+        recipients: members.filter((member) => waiting.has(member.id)),
         notice: {
           subject: `【BOLD軽音】日程調整の締切は${deadline}です「${poll.title}」`,
           lines: ['未回答の候補があります。', `${poll.title}\n締切: ${deadline}`],

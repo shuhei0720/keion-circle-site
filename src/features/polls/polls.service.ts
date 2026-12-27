@@ -6,10 +6,11 @@ import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { oneLine } from '@/lib/text'
 import { formatWallClock } from '@/lib/wallclock'
-import { listNotificationRecipients } from '@/features/members/members.service'
+import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import { KIND_LABEL, isScheduleKind, mapSearchUrl, parseLocation, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { guestsAsMembers, nameKey, onlyMemberNamed } from './guests.logic'
 import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
   createPoll,
@@ -21,6 +22,7 @@ import {
   markCanceled,
   markDecided,
   markReopened,
+  moveGuestsToMembers,
   runInTransaction,
   saveResponse,
   updatePoll,
@@ -41,7 +43,11 @@ async function dropDeletedSchedules<T extends { schedule: PollSummary['schedule'
 }
 
 export async function listPolls(viewer: Actor): Promise<PollSummary[]> {
-  return dropDeletedSchedules(await findPolls(viewer.id))
+  const rows = await findPolls(viewer.id)
+  // 自分の名前で、ログインせずに答えたものも、回答済みにする。同じ名前の人がいるかは、その名前の回答があるときだけ調べる
+  const byName = (row: (typeof rows)[number]) => !row.answeredByViewer && row.guestNames.some((name) => nameKey(name) === nameKey(viewer.name))
+  const isOnlyOne = rows.some(byName) && onlyMemberNamed(await listActiveMembers(), viewer.name)?.id === viewer.id
+  return dropDeletedSchedules(rows.map(({ guestNames, ...row }) => ({ ...row, answeredByViewer: row.answeredByViewer || (isOnlyOne && byName({ guestNames, ...row })) })))
 }
 
 export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {
@@ -89,13 +95,14 @@ export async function deletePollAsManager(actor: Actor, id: string): Promise<voi
   await deletePoll(id)
 }
 
-/** 回答する（何度でも答え直せる） */
+/** 回答する（何度でも答え直せる）。ログインせずに自分の名前で答えていたら、その回答と置き換える */
 export async function answerPoll(actor: Actor, id: string, rawAnswers: Record<string, unknown>, comment: unknown): Promise<void> {
   const poll = await getPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
   const parsed = parseAnswers(rawAnswers, poll.options.map((o) => o.id), comment)
+  const isOnlyOne = onlyMemberNamed(await listActiveMembers(), actor.name)?.id === actor.id
   // 画面を開いてから答えるまでの間に、確定・中止・候補の入れ替えがあった場合は、保存しない
-  const result = await saveResponse(id, actor.id, parsed.answers, parsed.comment)
+  const result = await saveResponse(id, actor.id, parsed.answers, parsed.comment, isOnlyOne ? actor.name : null)
   if (result === 'closed') throw new ValidationError('この日程調整は受付を終了しています')
   if (result === 'changed') throw new ValidationError(OPTIONS_CHANGED)
 }
@@ -128,6 +135,7 @@ export async function decidePoll(
   const location = typeof raw.location === 'string' ? parseLocation(raw.location) : poll.location
   const locationUrl = location === poll.location ? poll.locationUrl : location ? mapSearchUrl(location) : null
 
+  const members = await listActiveMembers()
   return runInTransaction(async (tx) => {
     // 確定の処理が終わるまで、回答と編集を待たせる（確定の直前に入った回答を、出欠に取りこぼさない）
     await lockPoll(tx, id)
@@ -138,9 +146,10 @@ export async function decidePoll(
     const scheduleId = await createScheduleFromPoll(
       actor,
       { kind, title, date: option.startsAt, location, locationUrl, content: poll.description, songs: [] },
-      attendanceFromAnswers(latest.responses, option.id),
+      attendanceFromAnswers(latest, members, option.id),
       tx
     )
+    await moveGuestsToMembers(tx, id, guestsAsMembers(members, latest).map(({ member, guest }) => ({ userId: member.id, guest })))
     const schedule = { kind, id: scheduleId }
     // 同時に確定が押された場合、あとから来たほうはここで弾かれ、作りかけた予定ごと取り消される
     if (!(await markDecided(tx, id, option.id, schedule))) throw new ValidationError('この日程調整は受付を終了しています')

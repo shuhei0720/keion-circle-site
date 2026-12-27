@@ -19,7 +19,7 @@ const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 export const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
 
-type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'time'
+type WallClockStyle = 'full' | 'date' | 'short' | 'shortDate' | 'slash' | 'time'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -67,6 +67,9 @@ export function formatWallClock(date: Date, style: WallClockStyle = 'full'): str
       return `${mo}月${d}日(${w}) ${time}`
     case 'shortDate':
       return `${mo}月${d}日(${w})`
+    // 幅の狭い表に並べるとき
+    case 'slash':
+      return `${mo}/${d}(${w}) ${time}`
     case 'time':
       return time
   }

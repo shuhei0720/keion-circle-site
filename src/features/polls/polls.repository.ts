@@ -4,8 +4,9 @@ import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { isAttendanceStatus, isScheduleKind } from '@/features/schedule/schedule.logic'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { nameKey } from './guests.logic'
 import { toPollStatus } from './polls.logic'
-import type { AnswerValue, PollDetail, PollInput, PollSummary } from './polls.types'
+import type { AnswerValue, PollDetail, PollGuestRow, PollInput, PollSummary } from './polls.types'
 
 /** トランザクションの中でも外でも使えるようにする */
 type PollTx = Prisma.TransactionClient
@@ -19,7 +20,12 @@ function scheduleRef(row: { activityScheduleId: string | null; eventId: string |
 const toAnswers = (rows: { optionId: string; value: string }[]): Record<string, AnswerValue> =>
   Object.fromEntries(rows.filter((row) => isAttendanceStatus(row.value)).map((row) => [row.optionId, row.value as AnswerValue]))
 
-export async function findPolls(viewerId: string, limit = 100): Promise<PollSummary[]> {
+const GUEST_SELECT = { id: true, name: true, comment: true, answers: { select: { optionId: true, value: true } } } as const
+
+const toGuest = (row: Prisma.PollGuestGetPayload<{ select: typeof GUEST_SELECT }>): PollGuestRow => ({ ...row, answers: toAnswers(row.answers) })
+
+/** 一覧。guestNames は、ログインせずに答えた人の名前（見ている人が、自分の名前で答えていたかを確かめる） */
+export async function findPolls(viewerId: string, limit = 100): Promise<(PollSummary & { guestNames: string[] })[]> {
   const rows = await prisma.poll.findMany({
     orderBy: { createdAt: 'desc' },
     take: limit,
@@ -35,6 +41,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
       user: { select: PERSON_SELECT },
       options: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } },
       _count: { select: { responses: true } },
+      guests: { select: { name: true } },
       responses: { where: { userId: viewerId }, select: { id: true } },
     },
   })
@@ -47,8 +54,9 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
     createdBy: row.user,
     optionCount: row.options.length,
     lastOptionAt: row.options.at(-1)?.startsAt ?? null,
-    responseCount: row._count.responses,
+    responseCount: row._count.responses + row.guests.length,
     answeredByViewer: row.responses.length > 0,
+    guestNames: row.guests.map((guest) => guest.name),
     decidedAt: row.options.find((o) => o.id === row.decidedOptionId)?.startsAt ?? null,
     schedule: scheduleRef(row),
     scheduleDeleted: false,
@@ -67,12 +75,14 @@ export async function findOpenPollAnswers({ from, before }: { from: Date; before
       createdAt: true,
       options: { select: { id: true, startsAt: true } },
       responses: { select: { userId: true, answers: { select: { optionId: true, value: true } } } },
+      guests: { select: GUEST_SELECT },
     },
   })
   return rows.map((row) => ({
     ...row,
     deadline: row.deadline!,
     responses: row.responses.map((response) => ({ user: { id: response.userId }, answers: toAnswers(response.answers) })),
+    guests: row.guests.map(toGuest),
   }))
 }
 
@@ -91,6 +101,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       decidedOptionId: true,
       activityScheduleId: true,
       eventId: true,
+      shareKey: true,
       createdAt: true,
       updatedAt: true,
       user: { select: PERSON_SELECT },
@@ -99,6 +110,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
         orderBy: { createdAt: 'asc' },
         select: { comment: true, updatedAt: true, user: { select: PERSON_SELECT }, answers: { select: { optionId: true, value: true } } },
       },
+      guests: { orderBy: { createdAt: 'asc' }, select: GUEST_SELECT },
     },
   })
   if (!row) return null
@@ -124,6 +136,8 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       updatedAt: response.updatedAt,
       answers: toAnswers(response.answers),
     })),
+    shareKey: row.shareKey,
+    guests: row.guests.map(toGuest),
   }
 }
 
@@ -169,6 +183,7 @@ export async function updatePoll(id: string, input: PollInput, expectedUpdatedAt
     await tx.pollOption.deleteMany({ where: { pollId: id, startsAt: { notIn: input.options } } })
     await tx.pollOption.createMany({ data: input.options.map((startsAt) => ({ pollId: id, startsAt })), skipDuplicates: true })
     await tx.pollResponse.deleteMany({ where: { pollId: id, answers: { none: {} } } })
+    await tx.pollGuest.deleteMany({ where: { pollId: id, answers: { none: {} } } })
     return true
   })
 }
@@ -180,12 +195,14 @@ export async function deletePoll(id: string): Promise<void> {
 /**
  * 回答を保存する。すでに答えていれば置き換える（1人1件は UNIQUE 制約で守られている）。
  * 保存の直前に、受付中であることと、候補がいまもあることを確かめる。
+ * @param ownName この人だけの名前。はじめて保存するときは、ログインせずにこの名前で入れた回答を、本人のものとみなして置き換える（残すと、2人に数える）。
+ *   もう答えている人には使わない（あとから名前が同じになっただけの、別の人の回答かもしれない）
  * @returns saved: 保存した / closed: 受付が終わっていた / changed: 答えた候補が無くなっていた
  */
-export async function saveResponse(pollId: string, userId: string, answers: Record<string, AnswerValue>, comment: string | null): Promise<'saved' | 'closed' | 'changed'> {
+export async function saveResponse(pollId: string, userId: string, answers: Record<string, AnswerValue>, comment: string | null, ownName: string | null = null): Promise<'saved' | 'closed' | 'changed'> {
   return prisma.$transaction(async (tx) => {
     await lockPoll(tx, pollId)
-    const poll = await tx.poll.findUnique({ where: { id: pollId }, select: { status: true, options: { select: { id: true } } } })
+    const poll = await tx.poll.findUnique({ where: { id: pollId }, select: { status: true, options: { select: { id: true } }, guests: { select: { id: true, name: true } }, responses: { where: { userId }, select: { id: true } } } })
     if (!poll || poll.status !== 'open') return 'closed'
     const current = new Set(poll.options.map((option) => option.id))
     const rows = Object.entries(answers)
@@ -198,6 +215,8 @@ export async function saveResponse(pollId: string, userId: string, answers: Reco
     })
     await tx.pollAnswer.deleteMany({ where: { responseId: response.id } })
     await tx.pollAnswer.createMany({ data: rows.map(([optionId, value]) => ({ responseId: response.id, optionId, value })) })
+    const replaced = ownName && poll.responses.length === 0 ? poll.guests.filter((guest) => nameKey(guest.name) === nameKey(ownName)) : []
+    if (replaced.length > 0) await tx.pollGuest.deleteMany({ where: { id: { in: replaced.map((guest) => guest.id) } } })
     return 'saved'
   })
 }
@@ -238,4 +257,14 @@ export async function markReopened(id: string): Promise<boolean> {
 
 export function runInTransaction<T>(fn: (tx: PollTx) => Promise<T>): Promise<T> {
   return prisma.$transaction(fn)
+}
+
+/** ログインせずに自分の名前で答えていた人の回答を、本人の回答に移す（日程を決めるときに呼ぶ。あとで名簿が変わっても、だれの回答かが変わらない） */
+export async function moveGuestsToMembers(tx: PollTx, pollId: string, pairs: { userId: string; guest: PollGuestRow }[]): Promise<void> {
+  for (const { userId, guest } of pairs) {
+    await tx.pollResponse.create({
+      data: { pollId, userId, comment: guest.comment, answers: { create: Object.entries(guest.answers).map(([optionId, value]) => ({ optionId, value })) } },
+    })
+  }
+  if (pairs.length > 0) await tx.pollGuest.deleteMany({ where: { id: { in: pairs.map(({ guest }) => guest.id) } } })
 }

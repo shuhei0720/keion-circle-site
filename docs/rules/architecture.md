@@ -55,6 +55,7 @@ src/
 
 - 認可は service で行う。データを変更する service の関数は、第1引数に操作する人（`Actor = { id, role, name }`、`src/lib/session.ts`）を受け取り、
   許されない操作は `ForbiddenError` を投げる（`src/lib/authorize.ts` の `assertAdmin` など）
+- ログインしていない人が使う操作（日程調整の回答用のリンクなど）は、Actor の代わりに、リンクの鍵を service で確かめる。保存には回数の上限を付ける
 - 本人のデータだけを操作できる処理（コメント削除など）は、対象行の所有者と Actor を照合する
 - ロールの判定は `src/lib/roles.ts` の関数を使う。`role === 'admin'` のような文字列比較を各所に直書きしない（画面の出し分けも同じ）
 - 画面でボタンを隠すだけでは認可にならない。必ず service でも拒否する

@@ -111,7 +111,7 @@
   }
 
   /*
-   * ○△× の選択。日程調整（ラジオボタン）と、出欠（押すとすぐ送信されるボタン）で同じ見た目にする。
+   * 出欠の ○△×（押すとすぐ送信されるボタン）。
    * 選んだ印の下地（::before）は1枚だけで、選び直すと横にすべる
    */
   .slide {
@@ -136,20 +136,20 @@
     opacity: 0;
   }
 
-  .slide:has(.on.yes, :checked + .yes)::before {
+  .slide:has(.on.yes)::before {
     opacity: 1;
     background: var(--ok-on);
     box-shadow: inset 0 0 0 2px var(--ok-ring);
   }
 
-  .slide:has(.on.maybe, :checked + .maybe)::before {
+  .slide:has(.on.maybe)::before {
     opacity: 1;
     transform: translateX(100%);
     background: var(--maybe-on);
     box-shadow: inset 0 0 0 2px var(--maybe-ring);
   }
 
-  .slide:has(.on.no, :checked + .no)::before {
+  .slide:has(.on.no)::before {
     opacity: 1;
     transform: translateX(200%);
     background: var(--no-on);

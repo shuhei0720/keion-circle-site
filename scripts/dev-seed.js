@@ -277,6 +277,10 @@ async function main() {
       },
     })
   }
+  // サイトに登録していない人の回答
+  await prisma.pollGuest.create({
+    data: { pollId: poll.id, name: '体験の西村', comment: 'ベースは借ります', answers: { create: poll.options.map((option, i) => ({ optionId: option.id, value: ['yes', 'yes', 'no'][i] })) } },
+  })
 
   console.log(`✅ 初期データを投入しました（ユーザー ${created.length} 人、パスワードは全員 ${PASSWORD}）`)
   console.log('   サイト管理者: admin@example.com / 管理者: admin-role@example.com / メンバー: test@example.com')

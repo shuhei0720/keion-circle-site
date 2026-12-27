@@ -21,6 +21,14 @@ export type PollResponseRow = {
   updatedAt: Date
 }
 
+/** サイトに登録していない人の回答 */
+export type PollGuestRow = {
+  id: string
+  name: string
+  comment: string | null
+  answers: Record<string, AnswerValue>
+}
+
 /** 一覧に出す1件 */
 export type PollSummary = {
   id: string
@@ -32,6 +40,7 @@ export type PollSummary = {
   optionCount: number
   /** いちばん遅い候補の日時 */
   lastOptionAt: Date | null
+  /** 答えた人の数。登録していない人も入れる */
   responseCount: number
   /** 見ている人が回答済みか */
   answeredByViewer: boolean
@@ -63,6 +72,9 @@ export type PollDetail = {
   createdAt: Date
   options: PollOptionRef[]
   responses: PollResponseRow[]
+  /** 回答用のリンクの鍵。知っている人は、ログインせずに見て答えられる */
+  shareKey: string
+  guests: PollGuestRow[]
 }
 
 /** 作成・編集フォームの入力 */

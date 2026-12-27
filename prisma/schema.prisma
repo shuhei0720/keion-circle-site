@@ -278,8 +278,11 @@ model Poll {
   eventId            String? // 確定して作ったイベント
   userId             String?
   user               User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // 回答用のリンク（/answer/<鍵>）の鍵。知っている人は、ログインせずに見て答えられる。既定値は 122 ビットの乱数
+  shareKey           String         @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
   options            PollOption[]
   responses          PollResponse[]
+  guests             PollGuest[]
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @updatedAt
 
@@ -288,12 +291,13 @@ model Poll {
 
 // 日程調整の候補日時
 model PollOption {
-  id        String       @id @default(cuid())
-  pollId    String
-  startsAt  DateTime
-  poll      Poll         @relation(fields: [pollId], references: [id], onDelete: Cascade)
-  answers   PollAnswer[]
-  createdAt DateTime     @default(now())
+  id           String            @id @default(cuid())
+  pollId       String
+  startsAt     DateTime
+  poll         Poll              @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  answers      PollAnswer[]
+  guestAnswers PollGuestAnswer[]
+  createdAt    DateTime          @default(now())
 
   @@unique([pollId, startsAt])
 }
@@ -323,6 +327,32 @@ model PollAnswer {
   option     PollOption   @relation(fields: [optionId], references: [id], onDelete: Cascade)
 
   @@unique([responseId, optionId])
+}
+
+// サイトに登録していない人の、日程調整への回答（1つの日程調整で、名前ごとに1件）
+model PollGuest {
+  id        String            @id @default(cuid())
+  pollId    String
+  name      String
+  comment   String?
+  poll      Poll              @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  answers   PollGuestAnswer[]
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@unique([pollId, name])
+}
+
+// サイトに登録していない人の、候補ごとの ○△×
+model PollGuestAnswer {
+  id       String     @id @default(cuid())
+  guestId  String
+  optionId String
+  value    String // yes（○）, maybe（△）, no（×）
+  guest    PollGuest  @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  option   PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([guestId, optionId])
 }
 
 // 保存した動画の付帯情報（Post.videoUrls に入っている URL ごとに1件）

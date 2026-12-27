@@ -3,9 +3,10 @@ import { ValidationError } from '@/lib/errors'
 import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { POLL_STATUS_LABEL, isPastDeadline, parseAnswers, partlyAnswered, tallyPoll, unansweredMembers } from '@/features/polls/polls.logic'
+import { ownAnswer } from '@/features/polls/guests.logic'
+import { POLL_STATUS_LABEL, allAnswers, isPastDeadline, parseAnswers, tallyPoll, waitingNames } from '@/features/polls/polls.logic'
 import { answerPoll, getPoll, listPolls } from '@/features/polls/polls.service'
-import type { PollSummary } from '@/features/polls/polls.types'
+import type { AnswerValue, PollDetail, PollSummary } from '@/features/polls/polls.types'
 import { KIND_LABEL, STATUS_MARK, isAttendanceStatus, schedulePath } from '@/features/schedule/schedule.logic'
 import { ID_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
 
@@ -28,6 +29,12 @@ export function describePoll(poll: PollSummary, now: Date) {
   }
 }
 
+const marks = (poll: PollDetail, answers: Partial<Record<string, AnswerValue>>) =>
+  poll.options.map((option) => {
+    const value = answers[option.id]
+    return `${formatWallClock(option.startsAt, 'short')} ${value ? STATUS_MARK[value] : '−'}`
+  })
+
 export const pollTools: AssistantTool[] = [
   readTool({
     name: 'list_polls',
@@ -41,13 +48,13 @@ export const pollTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_poll',
-    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。',
+    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数、だれがどう答えたか、いちばん都合のよい候補、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login の人は、サイトにログインせずに、回答用のリンクから答えた人。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '日程調整の回答を確認中',
     read: async ({ actor, now }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
-      const members = await listActiveMembers()
+      const waiting = waitingNames(poll, await listActiveMembers(), now)
       return {
         id: poll.id,
         path: pollPath(poll.id),
@@ -58,7 +65,7 @@ export const pollTools: AssistantTool[] = [
         becomes: KIND_LABEL[poll.kind],
         deadline: deadlineLabel(poll.deadline) || null,
         created_by: displayName(poll.createdBy),
-        options: tallyPoll(poll.options, poll.responses).map(({ option, counts, best }) => ({
+        options: tallyPoll(poll.options, allAnswers(poll)).map(({ option, counts, best }) => ({
           option_id: option.id,
           date: optionLabel(option.startsAt),
           yes: counts.yes,
@@ -67,24 +74,19 @@ export const pollTools: AssistantTool[] = [
           best,
           decided: option.id === poll.decidedOptionId,
         })),
-        responses: poll.responses.map((response) => ({
-          name: displayName(response.user),
-          is_me: response.user.id === actor.id,
-          answers: poll.options.map((option) => {
-            const value = response.answers[option.id]
-            return `${formatWallClock(option.startsAt, 'short')} ${value ? STATUS_MARK[value] : '−'}`
-          }),
-          comment: response.comment,
-        })),
-        not_answered: unansweredMembers(members, poll.responses).map(displayName),
-        partly_answered: poll.status !== 'open' ? null : partlyAnswered(poll.options, poll.responses, now).map((response) => displayName(response.user)),
+        responses: [
+          ...poll.responses.map((response) => ({ name: displayName(response.user), is_me: response.user.id === actor.id, answers: marks(poll, response.answers), comment: response.comment })),
+          ...poll.guests.map((guest) => ({ name: guest.name, without_login: true, answers: marks(poll, guest.answers), comment: guest.comment })),
+        ],
+        not_answered: waiting.unanswered,
+        partly_answered: poll.status !== 'open' ? null : waiting.partly,
         schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
       }
     },
   }),
   {
     name: 'answer_poll',
-    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。ひとこと（comment）を書くときだけ、実行の前に画面で利用者の確認が入る。',
+    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。コメント（comment）を書くときと、ログインせずに入れてあった回答を引き継ぐときだけ、実行の前に画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
       answers: {
@@ -95,14 +97,14 @@ export const pollTools: AssistantTool[] = [
           required: ['option_id', 'value'],
         },
       },
-      comment: { type: 'string', description: 'みんなに見えるひとこと（300文字まで）。利用者が書いてほしいと言ったときだけ指定する。省略すると前のまま' },
+      comment: { type: 'string', description: 'みんなに見えるコメント（300文字まで）。利用者が書いてほしいと言ったときだけ指定する。省略すると前のまま' },
     },
     required: ['id', 'answers'],
     status: '日程調整に回答中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
-      const mine = poll.responses.find((response) => response.user.id === actor.id)
+      const mine = ownAnswer(poll, await listActiveMembers(), actor.id)
       const answers: Record<string, unknown> = { ...mine?.answers }
       if (!Array.isArray(input.answers)) throw new ValidationError('answers は、候補ごとの回答の一覧で指定してください')
       for (const answer of input.answers as ToolInput[]) {
@@ -114,18 +116,23 @@ export const pollTools: AssistantTool[] = [
       const summary = poll.options.map((o) => `${formatWallClock(o.startsAt, 'short')} ${parsed.answers[o.id] ? STATUS_MARK[parsed.answers[o.id]] : '−'}`)
       const before = mine?.comment ?? ''
       const after = parsed.comment ?? ''
+      const comment = before && before !== after ? `${before} → ${after || '（なし）'}` : after
       return {
-        // ひとことは全員に見える。利用者が AI にだけ話したことが、知らないうちに書かれないように確かめる
+        // コメントは全員に見える。利用者が AI にだけ話したことが、知らないうちに書かれないように確かめる。
+        // ログインせずに自分の名前で入っている回答は、別の人が入れたものかもしれないので、引き継ぐ前に見せる
         confirm:
-          before === after
+          before === after && !mine?.guest
             ? undefined
             : {
                 title: `「${poll.title}」に回答する`,
                 rows: [
                   { label: '回答', value: summary.join('\n') },
-                  { label: 'ひとこと', value: before ? `${before} → ${after || '（なし）'}` : after },
+                  ...(comment ? [{ label: 'コメント', value: comment }] : []),
                 ],
-                warnings: ['ひとことはメンバー全員に見えます'],
+                warnings: [
+                  ...(mine?.guest ? [`ログインせずに入力された「${mine.guest.name}」の回答を、自分の回答にします`] : []),
+                  ...(after ? ['コメントは、メンバー全員と、回答用の URL を知っている人に見えます'] : []),
+                ],
               },
         also: `「${poll.title}」に回答する（${summary.join('、')}）`,
         run: async () => {

@@ -3,9 +3,11 @@ import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
+import { displayName } from '@/features/members/members.types'
 import { isAttendanceStatus, isScheduleKind, mapSearchUrl, parseLocation } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
-import type { AnswerValue, OptionTally, PollDetail, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
+import { guestsAsMembers, type NamedMember } from './guests.logic'
+import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
 
 export const MAX_OPTIONS = 30
 export const OPTIONS_CHANGED = '候補の日時が変更されました。ページを読み込み直して回答してください。'
@@ -59,6 +61,12 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
   return { title, description: description || null, kind: raw.kind, location, locationUrl, deadline, options }
 }
 
+/** 回答フォームの値を取り出す。候補ごとの値は `answer:<候補のID>` の名前で届く */
+export function answersFrom(formData: FormData): Record<string, unknown> {
+  const prefix = 'answer:'
+  return Object.fromEntries([...formData.entries()].filter(([name]) => name.startsWith(prefix)).map(([name, value]) => [name.slice(prefix.length), value]))
+}
+
 /** 回答フォームの値を検証する。知らない値は捨てる。古い画面から、無くなった候補に答えていたら断る（黙って捨てると、代わりの候補に気づかない） */
 export function parseAnswers(raw: Record<string, unknown>, optionIds: string[], comment: unknown): { answers: Record<string, AnswerValue>; comment: string | null } {
   const answers: Record<string, AnswerValue> = {}
@@ -97,9 +105,12 @@ export function tallyPoll(options: PollOptionRef[], responses: Pick<PollResponse
   return tallies
 }
 
-/** まだ回答していないメンバー */
-export function unansweredMembers<T extends { id: string }>(members: T[], responses: { user: { id: string } }[]): T[] {
-  const answered = new Set(responses.map((r) => r.user.id))
+/** 登録している人と、していない人の回答を合わせたもの。集計に使う */
+export const allAnswers = (poll: Pick<PollDetail, 'responses' | 'guests'>) => [...poll.responses, ...poll.guests]
+
+/** まだ回答していないメンバー。ログインせずに自分の名前で答えた人は、入れない */
+export function unansweredMembers<T extends NamedMember>(members: T[], poll: { responses: { user: { id: string } }[]; guests: PollGuestRow[] }): T[] {
+  const answered = new Set([...poll.responses.map((r) => r.user.id), ...guestsAsMembers(members, poll).map(({ member }) => member.id)])
   return members.filter((member) => !answered.has(member.id))
 }
 
@@ -113,16 +124,26 @@ export function partlyAnswered<T extends Pick<PollResponseRow, 'answers'>>(optio
   return responses.filter((response) => blankOptions(options, response.answers, now).length > 0)
 }
 
+/** まだ答えていない人の名前。登録していない人は、あとから足された候補だけが残っている人（partly）にだけ入る */
+export function waitingNames(poll: Pick<PollDetail, 'options' | 'responses' | 'guests'>, members: NamedMember[], now: Date): { unanswered: string[]; partly: string[] } {
+  const partly = [...partlyAnswered(poll.options, poll.responses, now).map((response) => displayName(response.user)), ...partlyAnswered(poll.options, poll.guests, now).map((guest) => guest.name)]
+  return { unanswered: unansweredMembers(members, poll).map(displayName), partly }
+}
+
 /** 編集・確定・中止ができるのは、作った本人と管理者 */
 export function canManagePoll(actor: { id: string; role: string }, poll: { createdBy: { id: string } | null }): boolean {
   return isAdminRole(actor.role) || (poll.createdBy !== null && poll.createdBy.id === actor.id)
 }
 
-/** 確定した候補への回答を、予定の出欠にする（その候補に答えていない人は入れない） */
-export function attendanceFromAnswers(responses: Pick<PollResponseRow, 'user' | 'answers'>[], optionId: string): { userId: string; status: AttendanceStatus }[] {
-  return responses.flatMap((response) => {
-    const value = response.answers[optionId]
-    return value ? [{ userId: response.user.id, status: value }] : []
+/** 確定した候補への回答を、予定の出欠にする（その候補に答えていない人は入れない）。ログインせずに自分の名前で答えたメンバーも入れる */
+export function attendanceFromAnswers(poll: { responses: Pick<PollResponseRow, 'user' | 'answers'>[]; guests: PollGuestRow[] }, members: NamedMember[], optionId: string): { userId: string; status: AttendanceStatus }[] {
+  const people = [
+    ...poll.responses.map(({ user, answers }) => ({ userId: user.id, answers })),
+    ...guestsAsMembers(members, poll).map(({ member, guest }) => ({ userId: member.id, answers: guest.answers })),
+  ]
+  return people.flatMap(({ userId, answers }) => {
+    const value = answers[optionId]
+    return value ? [{ userId, status: value }] : []
   })
 }
 

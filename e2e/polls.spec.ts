@@ -5,7 +5,7 @@ import { acceptDialogs, copiedText, loginAsNewMember, newPageAs, replaceClipboar
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
-const dayLabel = (days: number, style: 'shortDate' | 'date' = 'shortDate') => formatWallClock(addDays(instantToWallClock(new Date()), days), style)
+const dayLabel = (days: number, style: 'shortDate' | 'date' | 'slash' = 'shortDate') => formatWallClock(addDays(instantToWallClock(new Date()), days), style)
 
 /** カレンダーで日を押す。出ていない月なら、出るまで進める */
 async function pressDay(page: Page, label: string): Promise<void> {
@@ -15,6 +15,14 @@ async function pressDay(page: Page, label: string): Promise<void> {
 }
 
 const candidateRows = (page: Page) => page.locator('.candidates-list').getByRole('listitem')
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** ログインせずに答えられるページの URL */
+async function answerUrl(pollUrl: string): Promise<string> {
+  const { shareKey } = await withDatabase((prisma) => prisma.poll.findUniqueOrThrow({ where: { id: pollUrl.split('/').at(-1) }, select: { shareKey: true } }))
+  return new URL(`/answer/${shareKey}`, pollUrl).href
+}
 
 /** 日程調整を作って、その個別ページまで進む。候補は10日後と17日後の 19:00 */
 async function createPoll(page: Page, title: string): Promise<string> {
@@ -33,6 +41,17 @@ async function createPoll(page: Page, title: string): Promise<string> {
 
 const MARK_NAME = { yes: '参加', maybe: '未定', no: '不参加' } as const
 type Mark = keyof typeof MARK_NAME
+/** 回答を保存するボタン（はじめて答えるときと、答え直すとき） */
+const SAVE = /^(入力する|変更する)$/
+
+/** 日程の表で、その人が答えた印（日程の順） */
+async function marksOf(page: Page, name: string): Promise<string[]> {
+  const table = page.locator('.board-table')
+  const names = await table.getByRole('columnheader').allTextContents()
+  const rows = await table.locator('tbody tr').all()
+  // 1つ目の列は日程の見出しなので、その分をずらす
+  return Promise.all(rows.map((row) => row.getByRole('cell').nth(names.indexOf(name) - 1).innerText()))
+}
 
 /** 候補ごとに ○△× を選んで回答する。marks は候補の並び順 */
 async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''): Promise<void> {
@@ -42,8 +61,8 @@ async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''):
   for (const [index, mark] of marks.entries()) {
     await groups.nth(index).getByRole('radio', { name: MARK_NAME[mark], exact: true }).check()
   }
-  if (comment) await page.getByLabel(/ひとこと/).fill(comment)
-  await page.getByRole('button', { name: /^(回答する|回答を更新する)$/ }).click()
+  if (comment) await page.getByLabel('コメント').fill(comment)
+  await page.getByRole('button', { name: SAVE }).click()
   await expect(page.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeVisible()
 }
 
@@ -64,13 +83,18 @@ test.describe('日程調整', () => {
 
     // 全員の回答が集計されている
     await page.goto(pollUrl)
-    await expect(page.getByRole('heading', { name: /^回答の集計/ })).toBeVisible()
-    await expect(page.getByRole('list', { name: 'ひとこと' }).getByRole('listitem').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
+    await expect(page.getByText('回答者 3名')).toBeVisible()
+    const totals = page.locator('.board-table tbody tr')
+    await expect(totals.nth(0)).toContainText('最多')
+    await expect(totals.nth(0).locator('td.board-count')).toHaveText(['2', '0', '1'])
+    await expect(totals.nth(1).locator('td.board-count')).toHaveText(['1', '1', '1'])
+    await expect(page.getByRole('list', { name: 'コメント' }).getByRole('listitem').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
     await expect(page.getByText(/未回答（\d+名）/)).toBeVisible()
 
     // 作成者が、2つ目の候補で確定する
-    await page.getByRole('link', { name: `${dayLabel(17)} 19:00 に決める` }).click()
+    await page.getByRole('link', { name: '日程を決める' }).click()
     await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
+    await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
     await expect(page.getByLabel('題名')).toHaveValue(title)
     // 画面を動かすプログラムが届く前に押しても、返事が来る（開いたあとに更新されたので、断られる）
     const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
@@ -82,6 +106,7 @@ test.describe('日程調整', () => {
     await slow.close()
 
     await page.reload()
+    await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
 
     // 予定ができ、回答が出欠として入っている
@@ -97,7 +122,7 @@ test.describe('日程調整', () => {
     // 日程調整は「決定」になり、回答の欄は出ない
     await page.goto(pollUrl)
     await expect(page.getByText(`${dayLabel(17, 'date')} 19:00 に決定`)).toBeVisible()
-    await expect(page.getByRole('button', { name: /^(回答する|回答を更新する)$/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: SAVE })).toHaveCount(0)
     await page.getByRole('link', { name: '予定を見る »' }).click()
     await expect(page).toHaveURL(scheduleUrl)
 
@@ -119,7 +144,7 @@ test.describe('日程調整', () => {
     const other = await newPageAs(browser, 'member2')
     await other.goto(pollUrl)
     await expect(other.getByRole('heading', { level: 1, name: title })).toBeVisible()
-    await expect(other.getByRole('link', { name: /に決める$/ })).toHaveCount(0)
+    await expect(other.getByRole('link', { name: '日程を決める' })).toHaveCount(0)
     await expect(other.getByRole('link', { name: '編集', exact: true })).toHaveCount(0)
     await expect(other.getByRole('button', { name: '中止する' })).toHaveCount(0)
     // 確定・編集のページを直接開いても、日程調整のページへ戻される
@@ -132,7 +157,7 @@ test.describe('日程調整', () => {
     // 管理者には、ほかの人が作った日程調整でも操作が出る
     const admin = await newPageAs(browser, 'admin')
     await admin.goto(pollUrl)
-    await expect(admin.getByRole('link', { name: /に決める$/ }).first()).toBeVisible()
+    await expect(admin.getByRole('link', { name: '日程を決める' })).toBeVisible()
 
     await other.context().close()
     await admin.context().close()
@@ -143,7 +168,7 @@ test.describe('日程調整', () => {
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
     await answer(page, pollUrl, ['yes', 'yes'])
-    await expect(page.getByRole('heading', { name: '自分の回答' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeVisible()
     await answer(page, pollUrl, ['no', 'maybe'])
 
     await page.reload()
@@ -153,12 +178,12 @@ test.describe('日程調整', () => {
 
     acceptDialogs(page)
     await page.getByRole('button', { name: '回答を取り消す' }).click()
-    await expect(page.getByRole('heading', { name: '回答する' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
 
     // 保存してすぐ取り消しても、「保存しました」は残らない
     await answer(page, pollUrl, ['yes', 'yes'])
     await page.getByRole('button', { name: '回答を取り消す' }).click()
-    await expect(page.getByRole('heading', { name: '回答する' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
     await expect(page.getByText('回答を保存しました')).toHaveCount(0)
   })
 
@@ -170,10 +195,10 @@ test.describe('日程調整', () => {
 
     await page.getByRole('button', { name: '中止する' }).click()
     await expect(page.getByRole('button', { name: '受付を再開する' })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^(回答する|回答を更新する)$/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: SAVE })).toHaveCount(0)
 
     await page.getByRole('button', { name: '受付を再開する' }).click()
-    await expect(page.getByRole('button', { name: '回答する', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '入力する', exact: true })).toBeVisible()
 
     await page.getByRole('button', { name: 'この日程調整を削除' }).click()
     await page.waitForURL('/polls')
@@ -282,8 +307,8 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('radiogroup')).toHaveCount(2)
-    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17)} 13:00 の都合` })).toBeVisible()
-    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17)} 18:30 の都合` })).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17, 'slash').split(' ')[0]} 13:00 の都合` })).toBeVisible()
+    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17, 'slash').split(' ')[0]} 18:30 の都合` })).toBeVisible()
   })
 
   test('曜日を押すと、出ている月のその曜日がまとめて入る。過ぎた日は入らない', async ({ page }) => {
@@ -307,20 +332,17 @@ test.describe('日程調整', () => {
     await expect(page.locator('.day-picker .day:enabled').first().and(page.getByRole('button', { name: dayLabel(0) }))).toBeVisible()
   })
 
-  test('全部 ○ を押してから、違う日だけ直して答えられる。日付を押すと、だれがどう答えたかが出る', async ({ page }) => {
+  test('全部 ○ を押してから、違う日だけ直して答えられる。表の自分の名前を押すと、直す欄へ移る', async ({ page }) => {
     const me = await loginAsNewMember(page)
     await createPoll(page, uniqueTitle('まとめて回答'))
     await page.getByRole('button', { name: /^全部 ○/ }).click()
     await page.getByRole('radiogroup').nth(1).getByRole('radio', { name: '不参加', exact: true }).check()
-    await page.getByRole('button', { name: '回答する' }).click()
+    await page.getByRole('button', { name: '入力する', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeVisible()
 
-    const first = page.getByRole('button', { name: `${dayLabel(10)} 19:00` })
-    await first.click()
-    await expect(first).toHaveAttribute('aria-expanded', 'true')
-    await expect(page.locator('.tally-names')).toHaveText(`○ ${me.name}△ なし× なし`)
-    await page.getByRole('button', { name: `${dayLabel(17)} 19:00` }).click()
-    await expect(page.locator('.tally-names')).toHaveText(`○ なし△ なし× ${me.name}`)
+    await expect.poll(() => marksOf(page, me.name)).toEqual(['○', '×'])
+    await page.locator('.board-table').getByRole('link', { name: me.name }).click()
+    await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
   })
 
   test('回答のある候補を外すと、消える回答の数が保存の前に出る。戻すこともできる', async ({ page }) => {
@@ -369,25 +391,25 @@ test.describe('日程調整', () => {
     await expect(candidateRows(page).first()).toContainText(`13:00 ${title}`)
   })
 
-  test('作った直後は、メンバーに知らせるボタンが上に出る。コピーした文面には、回答のページの URL が入る', async ({ page, browserName }) => {
+  test('作った直後は、メンバーに知らせるボタンが上に出る。コピーした文面には、ログインせずに答えられる URL が入る', async ({ page, browserName }) => {
     const title = uniqueTitle('知らせる')
     await loginAsNewMember(page)
-    const pollUrl = await createPoll(page, title)
+    await createPoll(page, title)
     const copy = page.getByRole('button', { name: '案内文をコピー' })
     await expect(copy).toBeInViewport()
     const text = await copiedText(page, copy, browserName)
     expect(text).toContain(`【日程調整】${title}`)
-    expect(text.endsWith(`回答はこちらから\n${pollUrl.split('?')[0]}`)).toBe(true)
+    expect(text).toMatch(new RegExp(`回答はこちらから\\n${escapeRegExp(new URL(page.url()).origin)}/answer/[0-9a-f]{32}$`))
   })
 
   test('コピーできないときは、文面が画面に出て、手で選べる', async ({ page }) => {
     const title = uniqueTitle('コピーできない')
     await loginAsNewMember(page)
-    const pollUrl = await createPoll(page, title)
+    await createPoll(page, title)
     await replaceClipboard(page, 'refuse')
     await page.getByRole('button', { name: '案内文をコピー' }).click()
     const byHand = page.getByLabel('コピーできませんでした')
-    await expect(byHand).toHaveValue(new RegExp(`${title}[\\s\\S]*${new URL(pollUrl).pathname}$`))
+    await expect(byHand).toHaveValue(new RegExp(`${title}[\\s\\S]*/answer/[0-9a-f]{32}$`))
     await byHand.focus()
     expect(await byHand.evaluate((area: HTMLTextAreaElement) => area.selectionEnd - area.selectionStart === area.value.length)).toBe(true)
     // もう一度押して成功したら、文面は消える
@@ -395,6 +417,138 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '案内文をコピー' }).click()
     await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
     await expect(byHand).toHaveCount(0)
+  })
+
+  test('ログインせずに、名前を入れて答え、直して、消せる。決めると、予定に名前が出る', async ({ page, browser }) => {
+    const title = uniqueTitle('ログインなし')
+    const author = await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, title)
+    await answer(page, pollUrl, ['yes', 'no'])
+
+    const outside = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const guest = await outside.newPage()
+    const guestUrl = await answerUrl(pollUrl)
+    await guest.goto(guestUrl)
+    await expect(guest.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(guest.getByText('新曲を合わせます')).toBeVisible()
+    await expect.poll(() => marksOf(guest, author.name)).toEqual(['○', '×'])
+    // ログインしている人にだけ見せるものは出ない
+    await expect(guest.getByText('未回答')).toHaveCount(0)
+    await expect(guest.getByText('に作成')).toHaveCount(0)
+    const { id: authorId } = await withDatabase((prisma) => prisma.user.findUniqueOrThrow({ where: { email: author.email }, select: { id: true } }))
+    expect(await guest.content()).not.toContain(authorId)
+    await expect(guest.getByRole('button', { name: '案内文をコピー' })).toHaveCount(0)
+    await expect(guest.getByRole('link', { name: '日程を決める' })).toHaveCount(0)
+
+    // 名前が無ければ、送れない。選んでいない日は × になっている
+    await guest.getByRole('link', { name: '出欠を入力する' }).click()
+    await expect(guest.getByLabel('名前')).toBeInViewport()
+    await guest.getByLabel('名前').fill('体験の佐藤')
+    await guest.getByRole('radiogroup').nth(1).getByRole('radio', { name: '参加', exact: true }).check()
+    await guest.getByLabel('コメント').fill('ベースを持って行きます')
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect(guest.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeInViewport()
+    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['×', '○'])
+    await expect(guest.getByRole('list', { name: 'コメント' })).toContainText('ベースを持って行きます')
+    // 欄は、次の人のために空に戻る。同じ名前では入れられない
+    await expect(guest.getByLabel('名前')).toHaveValue('')
+    await guest.getByLabel('名前').fill('体験の佐藤')
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect(guest.getByRole('alert').filter({ hasText: '表の名前を押してください' })).toBeInViewport()
+
+    // 表の名前を押して、直す
+    await guest.getByRole('link', { name: '体験の佐藤' }).click()
+    await expect(guest.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
+    await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
+    await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '未定', exact: true }).check()
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['△', '○'])
+
+    // メンバーが、登録していない人の分を足して、消す
+    await page.goto(pollUrl)
+    await expect(page.getByText('回答者 2名')).toBeVisible()
+    await page.getByRole('link', { name: '登録していない人の分を入力する »' }).click()
+    await page.getByLabel('名前').fill('間違えた名前')
+    await page.getByRole('button', { name: SAVE }).click()
+    await expect.poll(() => marksOf(page, '間違えた名前')).toEqual(['×', '×'])
+    await page.getByRole('link', { name: '間違えた名前' }).click()
+    acceptDialogs(page)
+    await page.getByRole('button', { name: 'この回答を削除' }).click()
+    await expect(page).toHaveURL(pollUrl)
+    await expect(page.getByText('回答者 2名')).toBeVisible()
+
+    // 決めると、予定の出欠の表に、登録していない人の名前が出る。回答のページでは、もう答えられない
+    await page.getByRole('link', { name: '日程を決める' }).click()
+    await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('row').filter({ hasText: '○ 参加' })).toContainText('登録していない人（1）: 体験の佐藤')
+    await guest.goto(guestUrl)
+    await expect(guest.getByText(`${dayLabel(17, 'date')} 19:00 に決定`)).toBeVisible()
+    await expect(guest.getByRole('button', { name: SAVE })).toHaveCount(0)
+    await expect(guest.getByRole('link', { name: '予定を見る »' })).toHaveCount(0)
+    await outside.close()
+  })
+
+  test('回答用のリンクは、登録している人が開くと自分のページへ移る。鍵が違えば見られない', async ({ page, browser }) => {
+    const me = await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, uniqueTitle('リンクを開く'))
+    const guestUrl = await answerUrl(pollUrl)
+    const outside = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const guest = await outside.newPage()
+
+    // ログインし忘れて、自分の名前で答えた
+    await guest.goto(guestUrl)
+    await expect(guest.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+    await guest.getByLabel('名前').fill(me.name)
+    await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true }).check()
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect.poll(() => marksOf(guest, me.name)).toEqual(['○', '×'])
+
+    // ログインして開くと、その回答が入っている。変更すると自分の回答になり、2人に増えない
+    await page.goto(guestUrl)
+    await expect(page).toHaveURL(pollUrl)
+    await expect(page.getByText('ログインせずに入力された')).toBeVisible()
+    await expect(page.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true })).toBeChecked()
+    await page.getByRole('radiogroup').nth(1).getByRole('radio', { name: '未定', exact: true }).check()
+    await page.getByRole('button', { name: SAVE }).click()
+    await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeVisible()
+    await expect(page.getByText('回答者 1名')).toBeVisible()
+    await expect.poll(() => marksOf(page, me.name)).toEqual(['○', '△'])
+
+    // 登録している人の回答は、ログインしていない人には直せない。消えた回答を直す URL を開くと、新しく入力する欄になる
+    await guest.goto(`${guestUrl}?edit=unknown`)
+    await expect(guest.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
+    await expect(guest.getByText('直そうとした回答は、削除されています。新しく入力してください。')).toBeVisible()
+    await expect(guest.getByLabel('名前')).toHaveValue('')
+    await expect(guest.locator('.board-table').getByRole('link')).toHaveCount(0)
+
+    const wrong = await guest.goto(`${guestUrl.slice(0, -1)}${guestUrl.endsWith('0') ? '1' : '0'}`)
+    expect(wrong?.status()).toBe(404)
+    // 日程調整のページそのものは、これまでどおりログインが要る
+    await guest.goto(pollUrl)
+    await expect(guest).toHaveURL(/\/auth\/signin/)
+    await outside.close()
+  })
+
+  test('遅い回線で、画面の準備が終わる前でも、名前を入れて答えられる', async ({ page, browser }) => {
+    await loginAsNewMember(page)
+    const guestUrl = await answerUrl(await createPoll(page, uniqueTitle('準備の前に答える')))
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: { cookies: [], origins: [] } })
+    const guest = await slow.newPage()
+    await guest.goto(guestUrl)
+    await guest.getByLabel('名前').fill('急ぐ人')
+    await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true }).check()
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect(guest.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeVisible()
+    expect(await marksOf(guest, '急ぐ人')).toEqual(['○', '×'])
+
+    // 断られたときは、選んだものが残らない。気づかずに全部 × で送らないように、選んでいない状態で出る
+    await guest.getByLabel('名前').fill('急ぐ人')
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect(guest.getByRole('alert').filter({ hasText: '回答済みです' })).toBeVisible()
+    await expect(guest.getByRole('radio', { checked: true })).toHaveCount(0)
+    await slow.close()
   })
 
   test('締切を入れると、前日に催促のメールが届くことが画面に出る。前日になったら出さない', async ({ page }) => {

@@ -21,13 +21,13 @@ export const SCENES = {
     from: () => '/polls',
     play: async ({ page, tap, type, show, wait }) => {
       await tap(page.getByRole('link', { name: monthlyPractice(38) }), { after: 900 })
+      await tap(page.getByRole('link', { name: '出欠を入力する' }), { after: 900 })
       const rows = page.getByRole('radiogroup')
-      await rows.first().waitFor()
       for (const [index, mark] of ['yes', 'yes', 'maybe'].entries()) await tap(rows.nth(index).locator(`label.${mark}`), { after: 250 })
-      await type(page.getByLabel(/^ひとこと/), '最後の日は19時から')
-      await tap(page.getByRole('button', { name: '回答する' }), { after: 1200 })
-      await show(page.getByRole('heading', { name: '回答の集計' }), 0.2)
-      await wait(1200)
+      await type(page.getByLabel('コメント'), '最後の日は19時から')
+      await tap(page.getByRole('button', { name: '入力する', exact: true }), { after: 1200 })
+      await show(page.locator('.board-table'), 0.2)
+      await wait(1500)
     },
   },
   'poll-new': {
@@ -129,9 +129,10 @@ export const SCENES = {
     as: ADMIN,
     from: ({ poll }) => `/polls/${poll.id}`,
     play: async ({ page, tap, show, wait }) => {
-      await show(page.getByRole('heading', { name: '回答の集計' }), 0.15)
+      await show(page.locator('.board-table'), 0.15)
       await wait(900)
-      await tap(page.getByRole('link', { name: /に決める$/ }).nth(1), { after: 1200 })
+      await tap(page.getByRole('link', { name: '日程を決める' }), { after: 1200 })
+      await tap(page.getByRole('radio', { name: / 13:00/ }).nth(1), { after: 700 })
       await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
       await wait(800)
     },

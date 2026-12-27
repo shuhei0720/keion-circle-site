@@ -7,6 +7,7 @@ import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { schedulePath } from '@/features/schedule/schedule.logic'
+import { answersFrom } from './polls.logic'
 import {
   answerPoll,
   cancelPoll,
@@ -52,15 +53,11 @@ export async function savePollAction(_prev: FormState, formData: FormData): Prom
   redirect(`/polls/${pollId}`)
 }
 
-/** 回答する。候補ごとの値は `answer:<候補のID>` の名前で届く */
+/** 回答する */
 export async function answerPollAction(pollId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser(`/polls/${pollId}`)
-  const answers: Record<string, unknown> = {}
-  for (const [name, value] of formData.entries()) {
-    if (name.startsWith('answer:')) answers[name.slice('answer:'.length)] = value
-  }
   try {
-    await answerPoll(actor, pollId, answers, formText(formData, 'comment'))
+    await answerPoll(actor, pollId, answersFrom(formData), formText(formData, 'comment'))
   } catch (err) {
     return actionError('poll.answer', err)
   }

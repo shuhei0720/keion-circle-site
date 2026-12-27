@@ -52,6 +52,7 @@ describe('formatWallClock', () => {
     ['date', '2027年1月11日(月)'],
     ['short', '1月11日(月) 18:05'],
     ['shortDate', '1月11日(月)'],
+    ['slash', '1/11(月) 18:05'],
     ['time', '18:05'],
   ] as const)('%s の表記', (style, expected) => {
     expect(formatWallClock(date, style)).toBe(expected)
