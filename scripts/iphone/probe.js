@@ -17,9 +17,11 @@ const CASES = [
   { name: 'photo-single', accept: 'image/*', single: true },
 ]
 
+// 開いたメニューが Safari の案内と一緒に閉じると、選ぶ前に cancel が届く。欄を押すたびに、記録を空に戻す
 const page = ({ accept, single }) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <p>試し</p><input type="file" id="pick" style="font-size:20px" accept="${accept}" ${single ? '' : 'multiple'}>
-<script>window.got = []; const input = document.querySelector('input'); for (const type of ['change', 'cancel'])
+<script>window.got = []; const input = document.querySelector('input'); input.addEventListener('click', () => { window.got = [] })
+  for (const type of ['change', 'cancel'])
   input.addEventListener(type, () => window.got.push({ type, files: [...input.files].map((f) => [f.name, f.type, f.size]) }))</script>`
 http.createServer((request, response) => response.setHeader('content-type', 'text/html; charset=utf-8').end(page(CASES[Number(request.url.slice(1))] ?? CASES[0]))).listen(3999)
 
