@@ -1,5 +1,5 @@
 // 使い方のページの動画ごとの、だれの画面で・どこから始めて・何を押すか。撮る処理は scripts/record-guide.js。
-import { ADMIN, MEMBER, monthlyPractice, wallClock } from './guide-data.js'
+import { ADMIN, MEMBER, addSongPoll, monthlyPractice, wallClock } from './guide-data.js'
 
 /** 日時の入力欄に入れる形（`2027-01-16T13:00`） */
 const dateTime = (days, hour) => wallClock(days, hour).toISOString().slice(0, 16)
@@ -49,6 +49,22 @@ export const SCENES = {
       await tap(page.getByRole('button', { name: '作成する' }), { after: 1200 })
       await show(page.getByRole('button', { name: '案内文をコピー' }))
       await wait(1200)
+    },
+  },
+  songs: {
+    as: MEMBER,
+    prepare: addSongPoll,
+    from: () => '/songs',
+    play: async ({ page, tap, choose, wait }) => {
+      await tap(page.getByRole('link', { name: '春のライブの曲' }), { after: 900 })
+      const votes = page.getByRole('radiogroup', { name: / への票$/ })
+      await votes.first().waitFor()
+      for (const [index, mark] of ['best', 'good', 'good', 'fair'].entries()) await tap(votes.nth(index).locator(`label.${mark}`), { after: 250 })
+      await tap(page.getByRole('button', { name: '投票を保存' }), { after: 1200 })
+      await tap(page.getByRole('button', { name: /^朝焼けドライブ.* の担当と投票した人$/ }), { after: 900 })
+      await choose(page.getByRole('combobox', { name: '楽器' }), 'ボーカル')
+      await tap(page.getByRole('button', { name: '担当に入れる' }), { after: 1300 })
+      await wait(900)
     },
   },
   posts: {
@@ -133,6 +149,37 @@ export const SCENES = {
       await type(page.locator('#schedule-location'), 'スタジオ 梅田')
       await tap(page.locator('form').filter({ has: page.locator('#schedule-title') }).locator('button.btn-primary'), { after: 1500 })
       await wait(600)
+    },
+  },
+  tasks: {
+    as: ADMIN,
+    from: ({ practice }) => `/activity-schedules/${practice.id}`,
+    play: async ({ page, tap, show, choose, wait }) => {
+      const tasks = page.locator('#tasks')
+      await tap(tasks.getByText('準備を足す'), { after: 900 })
+      await tap(tasks.getByRole('button', { name: '足す', exact: true }), { after: 1100 })
+      await tap(tasks.getByText('担当を決める', { exact: true }), { after: 800 })
+      await choose(tasks.getByRole('combobox', { name: 'スタジオの予約' }), 'けんた')
+      await choose(tasks.getByRole('combobox', { name: '写真の撮影' }), 'みなみ')
+      await tap(tasks.getByRole('button', { name: '担当を保存する' }), { after: 1200 })
+      const done = tasks.getByRole('button', { name: '「スタジオの予約」を済みにする' })
+      await show(done, 0.3)
+      await tap(done, { after: 1200 })
+      await wait(900)
+    },
+  },
+  'fees-new': {
+    as: ADMIN,
+    from: ({ practice }) => `/activity-schedules/${practice.id}`,
+    play: async ({ page, tap, type, show, wait }) => {
+      await tap(page.getByRole('link', { name: /参加する人から集金する/ }), { after: 1100 })
+      await type(page.getByLabel('金額', { exact: true }), '1500')
+      await show(page.locator('.fee-people'), 0.4)
+      await wait(1100)
+      await tap(page.getByRole('button', { name: '作成する' }), { after: 1500 })
+      await tap(page.getByRole('button', { name: /みなみ.*受け取った/ }), { after: 1400 })
+      await show(page.getByRole('button', { name: '文面をコピー' }))
+      await wait(1000)
     },
   },
   report: {

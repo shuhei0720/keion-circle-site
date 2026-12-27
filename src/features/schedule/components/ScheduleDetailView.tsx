@@ -12,7 +12,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
 import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
-import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath } from '../schedule.logic'
+import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath, unansweredAttendance } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleDetail } from '../schedule.types'
 import type { ScheduleTask } from '../tasks.types'
 import { AttendanceButtons } from './AttendanceButtons'
@@ -52,7 +52,7 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks }: Props) 
   const started = schedule.date !== null && hasPassed(schedule.date, now)
   const closed = schedule.date !== null && isPastDay(schedule.date, now)
   const answers = new Map(schedule.attendees.map((a) => [a.user.id, a.status]))
-  const unanswered = members.filter((member) => !answers.has(member.id))
+  const unanswered = unansweredAttendance(members, schedule.attendees)
   // 代わりに出欠を入れる相手。未回答の人を先に並べる
   const others = [...unanswered, ...members.filter((member) => answers.has(member.id))]
     .filter((member) => member.id !== viewer.id)

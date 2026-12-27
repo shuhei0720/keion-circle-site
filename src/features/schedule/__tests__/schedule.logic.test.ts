@@ -17,6 +17,7 @@ import {
   songLinkLabel,
   soonLabel,
   splitUpcomingPast,
+  unansweredAttendance,
   toAttendanceStatus,
 } from '../schedule.logic'
 
@@ -45,6 +46,20 @@ describe('schedulePath', () => {
   it('活動とイベントで行き先が変わる', () => {
     expect(schedulePath('activity', 'a1')).toBe('/activity-schedules/a1')
     expect(schedulePath('event', 'e1')).toBe('/events/e1')
+  })
+})
+
+describe('unansweredAttendance', () => {
+  const members = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+
+  it('不参加・未定と答えた人は、回答済みに数える。退会した人の回答は無視する', () => {
+    const attendees = [{ user: { id: 'a' }, status: 'no' }, { user: { id: 'c' }, status: 'maybe' }, { user: { id: 'gone' }, status: 'yes' }]
+    expect(unansweredAttendance(members, attendees)).toEqual([{ id: 'b' }])
+  })
+
+  it('だれも答えていなければ全員、全員が答えていれば空', () => {
+    expect(unansweredAttendance(members, [])).toEqual(members)
+    expect(unansweredAttendance(members, members.map((user) => ({ user })))).toEqual([])
   })
 })
 

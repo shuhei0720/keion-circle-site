@@ -27,6 +27,8 @@ export function describeFeeSheet(sheet: FeeSheetSummary, viewerId: string, now: 
   }
 }
 
+const nameAndAmount = (entry: { name: string; amount: number }) => `${entry.name} ${formatYen(entry.amount)}`
+
 type NamedAmount = { name: string; amount: string }
 
 /** `[{ name, amount }]` の形の指定を読む。金額が無ければ空文字 */
@@ -48,7 +50,7 @@ const PEOPLE_SCHEMA = (description: string) => ({
 export const feeTools: AssistantTool[] = [
   readTool({
     name: 'list_fee_sheets',
-    description: '集金の表（スタジオ代などを集める表と、補助などをメンバーへ渡す表）の一覧と、人ごとの残りの合計を調べる。',
+    description: '集金の表（スタジオ代などを集める表と、補助などをメンバーへ渡す表）の一覧と、まだ済んでいない人（not_settled）、人ごとの残りの合計を調べる。mine は、頼んだ人がまだ済んでいない分（表に入っていないか、済んでいれば null）。',
     properties: { only_open: { type: 'boolean', description: 'true なら、まだ済んでいない人がいる表だけ' } },
     status: '集金の表を確認中',
     read: async ({ actor, now }, input) => {
@@ -56,8 +58,9 @@ export const feeTools: AssistantTool[] = [
       const sheets = input.only_open === true ? all.filter((sheet) => feeTotals(sheet.entries).restCount > 0) : all
       return {
         total: sheets.length,
-        fee_sheets: sheets.slice(0, 30).map((sheet) => describeFeeSheet(sheet, actor.id, now)),
+        // 表が多いと後ろが切れるので、合計を先に書く
         rest_by_person: feeBalances(all).map(({ name, toPay, toReceive }) => ({ name, to_pay: formatYen(toPay), to_receive: formatYen(toReceive) })),
+        fee_sheets: sheets.slice(0, 30).map((sheet) => ({ ...describeFeeSheet(sheet, actor.id, now), not_settled: sheet.entries.filter((entry) => !entry.settledAt).map(nameAndAmount) })),
       }
     },
   }),
@@ -84,7 +87,7 @@ export const feeTools: AssistantTool[] = [
   {
     name: 'create_fee_sheet',
     description:
-      '集金の表を作る。作ると、表に入れたメンバーに、自分の金額の書かれたお知らせメールが届く。予定に参加した人から集めるときは、get_schedule で参加の人の名前を調べて members に入れる。実行の前に、画面で利用者の確認が入る。',
+      '集金の表を作る。作ると、表に入れたメンバーに、自分の金額の書かれたお知らせメールが届く。作った表を直すのは、表の編集画面から（道具では直せない）。予定に参加した人から集めるときは、get_schedule で参加の人の名前を調べて members に入れる。実行の前に、画面で利用者の確認が入る。',
     properties: {
       title: { type: 'string', description: '100文字まで。例: 1月のスタジオ代' },
       direction: { type: 'string', enum: FEE_DIRECTIONS, description: 'collect = メンバーから集める、pay = メンバーへ渡す（補助など）' },
@@ -113,6 +116,7 @@ export const feeTools: AssistantTool[] = [
         guests: namedAmounts(input, 'guests'),
       }
       const sheet = await readFeeSheetInput(ctx.actor, raw)
+      const total = formatYen(feeTotals(sheet.entries.map((entry) => ({ ...entry, settledAt: null }))).total)
       return {
         confirm: {
           title: '集金の表を作る',
@@ -120,7 +124,7 @@ export const feeTools: AssistantTool[] = [
             { label: '種類', value: sheet.direction === 'collect' ? 'メンバーから集める' : 'メンバーへ渡す' },
             { label: '題名', value: sheet.title },
             { label: '人と金額', value: sheet.entries.map((entry) => `${entry.name}${entry.userId ? '' : '（登録なし）'} ${formatYen(entry.amount)}`).join('\n') },
-            { label: '合計', value: formatYen(feeTotals(sheet.entries.map((entry) => ({ ...entry, settledAt: null }))).total) },
+            { label: '合計', value: total },
             { label: '期限', value: deadlineLabel(sheet.deadline) || '（なし）' },
             ...(sheet.note ? [{ label: '説明', value: sheet.note }] : []),
           ],
@@ -129,7 +133,7 @@ export const feeTools: AssistantTool[] = [
         run: async () => {
           const id = await createFeeSheetAsAdmin(ctx.actor, raw)
           ctx.defer('fee.notifyCreated', () => notifyFeeSheetCreated(ctx.actor.id, id))
-          return { result: { ok: true, id, path: feePath(id) }, done: { label: `集金の表「${sheet.title}」を作りました`, href: feePath(id) } }
+          return { result: { ok: true, id, path: feePath(id), edit_path: `${feePath(id)}/edit`, entries: sheet.entries.map(nameAndAmount), total }, done: { label: `集金の表「${sheet.title}」を作りました`, href: feePath(id) } }
         },
       }
     },
@@ -163,12 +167,13 @@ async function prepareSettle(ctx: ToolContext, input: ToolInput): Promise<Prepar
   return {
     confirm: {
       title: `「${sheet.title}」に「受け取った」を付ける`,
-      rows: [{ label: '人と金額', value: entries.map((entry) => `${entry.name} ${formatYen(entry.amount)}`).join('\n') }],
+      rows: [{ label: '人と金額', value: entries.map(nameAndAmount).join('\n') }],
       warnings: [],
     },
     run: async () => {
       for (const entry of entries) await settleFeeEntry(ctx.actor, { sheetId: sheet.id, entryId: entry.id, amount: entry.amount }, true, ctx.now)
-      return { result: { ok: true, path: feePath(sheet.id) }, done: { label: `「${sheet.title}」の${entries.length}名を${SETTLED_LABEL[sheet.direction]}にしました`, href: feePath(sheet.id) } }
+      const rest = sheet.entries.filter((entry) => !entry.settledAt && !entries.includes(entry))
+      return { result: { ok: true, path: feePath(sheet.id), not_settled: rest.map(nameAndAmount) }, done: { label: `「${sheet.title}」の${entries.length}名を${SETTLED_LABEL[sheet.direction]}にしました`, href: feePath(sheet.id) } }
     },
   }
 }

@@ -7,7 +7,7 @@ import { SONG_POLL_STATUS_LABEL, VOTE_MARK, VOTE_RULE, formatLength, isVoteValue
 import { addCandidates, addSongPart, getSongPoll, listSongPolls, voteSongs } from '@/features/songs/songs.service'
 import type { SongPollDetail, SongPollSummary } from '@/features/songs/songs.types'
 import { deadlineLabel } from './poll.tools'
-import { ID_SCHEMA, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
+import { ID_SCHEMA, KEEPS_PARTS, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
 export const songPollPath = (id: string) => `/songs/${id}`
 
@@ -135,7 +135,7 @@ export const songTools: AssistantTool[] = [
         },
         run: async () => {
           const { added } = await addCandidates(ctx.actor, poll.id, fresh)
-          return { result: { ok: true, added, path: songPollPath(poll.id) }, done: { label: `「${poll.title}」に候補を${added}曲出しました`, href: songPollPath(poll.id) } }
+          return { result: { ok: true, added, already_there: songs.map(songLabel).filter((label) => !fresh.map(songLabel).includes(label)), path: songPollPath(poll.id) }, done: { label: `「${poll.title}」に候補を${added}曲出しました`, href: songPollPath(poll.id) } }
         },
       }
     },
@@ -171,7 +171,7 @@ export const songTools: AssistantTool[] = [
   },
   {
     name: 'join_song_part',
-    description: '曲の投票の候補の1曲に、頼んだ人自身を担当として入れる。ほかの人の担当は、画面から入れてもらう。',
+    description: `曲の投票の候補の1曲に、頼んだ人自身を担当として入れる。ほかの人の担当は、画面から入れてもらう。${KEEPS_PARTS}`,
     properties: { id: ID_SCHEMA, candidate_id: CANDIDATE_ID_SCHEMA, instrument: { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${instrumentLabel(key)}`).join('、') } },
     required: ['id', 'candidate_id', 'instrument'],
     status: '担当に入れています',
@@ -185,8 +185,9 @@ export const songTools: AssistantTool[] = [
       return {
         also: `${what}の担当に入る`,
         run: async () => {
-          await addSongPart(ctx.actor, poll.id, candidate.id, { instrument, player: displayName(ctx.actor) })
-          return { result: { ok: true }, done: { label: `${what}の担当に入りました`, href: songPollPath(poll.id) } }
+          const player = displayName(ctx.actor)
+          await addSongPart(ctx.actor, poll.id, candidate.id, { instrument, player })
+          return { result: { ok: true, my_parts: [...candidate.parts.filter((part) => part.player === player).map((part) => part.instrument), instrument].map(instrumentLabel) }, done: { label: `${what}の担当に入りました`, href: songPollPath(poll.id) } }
         },
       }
     },

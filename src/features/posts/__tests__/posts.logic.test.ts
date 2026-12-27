@@ -182,6 +182,13 @@ describe('buildPostCopyText', () => {
     expect(text).toBe('【定期練習】\n\n本文\n\n【軽音動画】\n1. https://youtu.be/a\n2. https://youtu.be/b\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
   })
 
+  it('本文の行頭にある見出しの記号は外す。文の途中の # は残す', () => {
+    const content = '# 9月練習 活動報告\n日時: 9月5日\n## 内容\n#1 スタジオで合わせました\n次は曲 # 2 から'
+    expect(buildPostCopyText({ title: '9月練習', content, youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe(
+      '【9月練習】\n\n9月練習 活動報告\n日時: 9月5日\n内容\n#1 スタジオで合わせました\n次は曲 # 2 から\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1'
+    )
+  })
+
   it('YouTube が無ければその節を出さない', () => {
     expect(buildPostCopyText({ title: '定期練習', content: '', youtubeUrls: [] }, 'https://example.com/posts/p1')).toBe('【定期練習】\n\n【大阪軽音部Webサイト】\nhttps://example.com/posts/p1')
   })

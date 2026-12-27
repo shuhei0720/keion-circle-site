@@ -65,6 +65,8 @@ export async function preparePictures(outDir) {
 /** 中身を消して、見本のデータだけにする。使う人（みんな）は作り直さない */
 export async function resetData(prisma, pictureUrls) {
   await prisma.poll.deleteMany()
+  await prisma.songPoll.deleteMany()
+  await prisma.feeSheet.deleteMany()
   await prisma.post.deleteMany()
   await prisma.activitySchedule.deleteMany()
   await prisma.event.deleteMany()
@@ -79,7 +81,7 @@ export async function resetData(prisma, pictureUrls) {
     users.push(await prisma.user.upsert({ where: { email }, update: data, create: { email, ...data } }))
   }
   await prisma.user.deleteMany({ where: { id: { notIn: users.map((user) => user.id) } } })
-  const [admin, sakura, ...others] = users
+  const [admin, , ...others] = users
 
   const practice = await prisma.activitySchedule.create({
     data: { title: '定期練習', content: '新しい曲を合わせます。\n持ち物: 楽器、譜面', date: wallClock(6, 13), location: 'スタジオ 梅田', userId: admin.id },
@@ -112,5 +114,19 @@ export async function resetData(prisma, pictureUrls) {
   })
   await prisma.postLike.createMany({ data: others.slice(0, 2).map((user) => ({ postId: report.id, userId: user.id })) })
   await prisma.comment.create({ data: { content: '写真ありがとう！', userId: others[1].id, postId: report.id } })
-  return { sakura, admin, practice, past, poll, report }
+  return { users, practice, past, poll, report }
+}
+
+/** 曲の投票の見本。ほかの動画のホームに「やること」が増えないように、曲の動画を撮るときだけ足す。曲名は作ったもの */
+export async function addSongPoll(prisma, { users }) {
+  const [admin, , ...others] = users
+  const event = await prisma.event.create({ data: { title: '春のライブ', content: '', date: wallClock(60, 17), locationName: 'ライブハウス 心斎橋', userId: admin.id } })
+  const songs = [['朝焼けドライブ', 'ミナミサウンド'], ['放課後メロディ', 'ハナウタ'], ['スタートライン', 'ミナミサウンド'], ['雨あがりの街', 'リクエスト']]
+  const votes = [['best', 'good', 'none', 'fair'], ['good', 'best', 'good', 'none'], ['none', 'good', 'best', 'good']]
+  const poll = await prisma.songPoll.create({ data: { title: '春のライブの曲', eventId: event.id, userId: admin.id, deadline: wallClock(20, 0) } })
+  for (const [index, [title, artist]] of songs.entries()) {
+    const candidate = await prisma.songCandidate.create({ data: { songPollId: poll.id, title, artist, userId: others[index].id, createdAt: new Date(Date.now() - (songs.length - index) * 60_000) } })
+    const rows = votes.map((values, i) => ({ candidateId: candidate.id, userId: others[i].id, value: values[index] })).filter((vote) => vote.value !== 'none')
+    await prisma.songVote.createMany({ data: rows })
+  }
 }

@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { ValidationError } from '@/lib/errors'
 import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, isInternalPath, parseHistory, parseReplyLine, parseRequest, pendingToolUses, toHistoryContent } from '../assistant.logic'
 import type { HistoryMessage } from '../assistant.types'
@@ -108,8 +110,16 @@ describe('buildContext', () => {
 })
 
 describe('isInternalPath', () => {
-  it.each(['/', '/polls', '/polls/abc123', '/posts/abc/edit', '/schedule?view=month', '/activity-schedules/x', '/events/x', '/users/x', '/profile', '/auth/forgot-password'])('サイトの中: %s', (href) => {
+  it.each(['/', '/polls', '/polls/abc123', '/posts/abc/edit', '/schedule?view=month', '/activity-schedules/x', '/events/x', '/users/x', '/profile', '/songs/x', '/songs/history', '/fees/x/edit', '/auth/forgot-password'])('サイトの中: %s', (href) => {
     expect(isInternalPath(href)).toBe(true)
+  })
+
+  it('画面を足したら、返事のリンクにもなる（文字のまま出さない）', () => {
+    // ログインや規約のように、AI が案内しない画面と、画面の無いフォルダ
+    const others = ['api', 'auth', 'fonts', 'privacy', 'styles', 'terms']
+    const folders = readdirSync(join(process.cwd(), 'src/app'), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    expect(folders).toEqual(expect.arrayContaining(['polls', 'songs', 'fees']))
+    expect(folders.filter((name) => !others.includes(name) && !isInternalPath(`/${name}`))).toEqual([])
   })
 
   it.each(['//evil.example', '/polls//evil.example', 'https://evil.example', 'javascript:alert(1)', '/\\evil.example', '/api/auth/signout', '/pollsX', '/polls/../api/x', '/posts/%2e%2e/api/x', '/posts/.%2e/api/x', '/auth/signout', '/unknown', 'polls/abc'])(

@@ -13,16 +13,16 @@ import type { Confirmation } from '../assistant.types'
 import { findMembersByName } from './member-names'
 import { requiredKind } from './schedule.tools'
 import { assertStored } from './stored-files'
-import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
+import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, changedRows, listRow, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
 const postPath = (id: string) => `/posts/${id}`
 const editPath = (id: string) => `/posts/${id}/edit`
 
 const memberIds = async (names: string[]) => (await findMembersByName(names)).map((member) => member.id)
 
-async function participantNames(ids: string[]): Promise<string> {
+async function participantItems(ids: string[]) {
   const names = new Map((await listActiveMembers()).map((m) => [m.id, displayName(m)]))
-  return ids.map((id) => names.get(id) ?? '（退会した人）').join('、')
+  return ids.map((id) => ({ key: id, text: names.get(id) ?? '（退会した人）' }))
 }
 
 const PARTICIPANTS_SCHEMA = { type: 'array', items: { type: 'string' }, description: '参加したメンバーの名前。残す人も含めてすべて並べる' }
@@ -59,7 +59,7 @@ async function publishConfirmation(ctx: ToolContext, post: PostInput): Promise<C
       { label: '予定', value: schedule ? [schedule.title, schedule.date && formatWallClock(schedule.date, 'full')].filter(Boolean).join('、') : '（なし）' },
       { label: '題名', value: post.title },
       { label: '本文', value: post.content || '（なし）' },
-      { label: '参加者', value: (await participantNames(post.participantIds)) || '（なし）' },
+      { label: '参加者', value: (await participantItems(post.participantIds)).map((item) => item.text).join('、') || '（なし）' },
       { label: '写真', value: `${post.images.length}枚` },
       { label: '動画', value: `${videoCount(post)}本` },
       ...(pasted ? [{ label: 'YouTube', value: pasted }] : []),
@@ -95,7 +95,7 @@ export const postWriteTools: AssistantTool[] = [
       schedule_kind: KIND_SCHEMA,
       schedule_id: { type: 'string', description: 'もとになる予定の id' },
       title: { type: 'string', description: '100文字まで' },
-      content: { type: 'string', description: '本文。予定を指定して省略すると自動で作られる。書くときは、日時・場所・課題曲の行も含めて全体を渡す。参加した人は participants で渡し、本文には書かない' },
+      content: { type: 'string', description: '本文。予定を指定して省略すると自動で作られる。書くときは、自動の文面と同じ「日時: …」「場所: …」「課題曲1: …」の行を並べ、1行空けて当日の様子を書いて、全体を渡す。参加した人は participants で渡し、本文には書かない' },
       participants: { ...PARTICIPANTS_SCHEMA, description: '参加したメンバーの名前。予定を指定して省略すると、出欠で「参加」の人が入る' },
       ...MEDIA_SCHEMA,
       publish: { type: 'boolean', description: 'true で公開、省略すると下書き' },
@@ -158,12 +158,14 @@ export const postWriteTools: AssistantTool[] = [
       const raw = await mergePost(ctx, current, input)
       const next = parsePostInput(raw, { imageBase: imagePublicBase(), videoBase: videoPublicBase(), existing: [...current.images, ...current.videoUrls] })
       const publishing = current.status === 'draft' && next.status === 'published'
-      const rows = changedRows([
-        { label: '題名', before: current.title, after: next.title },
-        { label: '参加者', before: await participantNames(current.participants.map((p) => p.id)), after: await participantNames(next.participantIds) },
-        { label: '写真', before: `${current.images.length}枚`, after: `${next.images.length}枚` },
-        { label: '動画', before: `${videoCount(current)}本`, after: `${videoCount(next)}本` },
-      ])
+      const rows = [
+        ...changedRows([
+          { label: '題名', before: current.title, after: next.title },
+          { label: '写真', before: `${current.images.length}枚`, after: `${next.images.length}枚` },
+          { label: '動画', before: `${videoCount(current)}本`, after: `${videoCount(next)}本` },
+        ]),
+        ...listRow('参加者', await participantItems(current.participants.map((p) => p.id)), await participantItems(next.participantIds)),
+      ]
       const pasted = pastedUrls(ctx, next.youtubeUrls.filter((url) => !current.youtubeUrls.includes(url)))
       if (pasted) rows.push({ label: '足す YouTube', value: pasted })
       // 本文は長いので、前と後を分けて見せる

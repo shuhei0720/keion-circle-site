@@ -1,28 +1,24 @@
-// 全体のようす・メンバー・貼り付け用の文面などの道具。
+// 全体のようす・メンバー・動画探し・自分のプロフィールの道具。
 import { ValidationError } from '@/lib/errors'
-import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole, roleLabel } from '@/lib/roles'
 import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView } from '@/features/home/home.logic'
-import { getOwnProfile, listActiveMembers, listMemberProfiles, saveOwnProfile } from '@/features/members/members.service'
+import { getOwnProfile, listMemberProfiles, saveOwnProfile } from '@/features/members/members.service'
 import { parseProfileInput } from '@/features/members/members.logic'
 import { INSTRUMENT_CHOICES, displayName } from '@/features/members/members.types'
-import { buildPollCopyText, buildReminderText, unansweredMembers } from '@/features/polls/polls.logic'
-import { getPoll, listPolls } from '@/features/polls/polls.service'
-import { buildPostCopyText } from '@/features/posts/posts.logic'
-import { getPost, listDrafts } from '@/features/posts/posts.service'
-import { buildScheduleCopyText, schedulePath } from '@/features/schedule/schedule.logic'
-import { getSchedule, listSchedules } from '@/features/schedule/schedule.service'
+import { listPolls } from '@/features/polls/polls.service'
+import { listDrafts } from '@/features/posts/posts.service'
+import { schedulePath } from '@/features/schedule/schedule.logic'
+import { listSchedules } from '@/features/schedule/schedule.service'
 import { searchSongVideo } from '@/features/schedule/song-search.service'
 import { listOpenTasks } from '@/features/schedule/tasks.service'
 import type { OpenTask } from '@/features/schedule/tasks.types'
-import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
-import { getSongPoll, listSongPolls } from '@/features/songs/songs.service'
+import { listSongPolls } from '@/features/songs/songs.service'
 import { describeFeeSheet } from './fee.tools'
 import { describePoll } from './poll.tools'
-import { dateLabel, describeSchedule, requiredKind } from './schedule.tools'
-import { describeSongPoll, songPollPath } from './song.tools'
-import { ID_SCHEMA, KIND_SCHEMA, changedRows, optionalText, readTool, requiredText, textList, type AssistantTool } from './tool'
+import { dateLabel, describeSchedule } from './schedule.tools'
+import { describeSongPoll } from './song.tools'
+import { changedRows, listRow, optionalText, readTool, textList, type AssistantTool } from './tool'
 
 export const generalTools: AssistantTool[] = [
   readTool({
@@ -64,39 +60,14 @@ export const generalTools: AssistantTool[] = [
     },
   }),
   readTool({
-    name: 'get_share_text',
-    description:
-      '部のチャットなどに貼る案内の文面を作る。poll = 日程調整の回答のお願い、poll_reminder = まだ答えていない人への催促、schedule = 予定の案内、post = 活動報告の案内、song_poll = 曲の投票のお願い、song_poll_reminder = まだ投票していない人への催促。URL も入る。できた文面は、省略せずにそのまま利用者に見せる。',
-    properties: { target: { type: 'string', enum: ['poll', 'poll_reminder', 'schedule', 'post', 'song_poll', 'song_poll_reminder'] }, id: ID_SCHEMA, kind: { ...KIND_SCHEMA, description: 'target が schedule のときだけ指定する。activity か event' } },
-    required: ['target', 'id'],
-    status: '文面を作成中',
-    read: async ({ actor }, input) => {
-      const id = requiredText(input, 'id')
-      const url = (path: string) => `${siteBaseUrl()}${path}`
-      if (input.target === 'schedule') {
-        const kind = requiredKind(input)
-        return { text: buildScheduleCopyText(await getSchedule(actor, kind, id), url(schedulePath(kind, id))) }
-      }
-      if (input.target === 'post') {
-        const post = await getPost(actor, id)
-        if (post.status === 'draft') throw new ValidationError('下書きの活動報告は、公開するまでほかの人には見えません')
-        return { text: buildPostCopyText(post, url(`/posts/${id}`)) }
-      }
-      if (input.target === 'song_poll' || input.target === 'song_poll_reminder') {
-        const songPoll = await getSongPoll(actor, id)
-        if (songPoll.status !== 'open') return { text: null, note: '受付が終わっているので、お願いは要らない' }
-        if (input.target === 'song_poll') return { text: buildSongPollText(songPoll, url(songPollPath(id))) }
-        const waiting = notVoted(await listActiveMembers(), songPoll.candidates)
-        return waiting.length === 0 ? { text: null, note: '全員が投票済みなので、催促は要らない' } : { text: buildSongReminderText(songPoll, waiting.map(displayName), url(songPollPath(id))) }
-      }
-      const poll = await getPoll(actor, id)
-      if (input.target === 'poll') return { text: buildPollCopyText(poll, url(`/polls/${id}`)) }
-      if (input.target === 'poll_reminder') {
-        const waiting = unansweredMembers(await listActiveMembers(), poll.responses)
-        if (poll.status !== 'open' || waiting.length === 0) return { text: null, note: poll.status !== 'open' ? '受付が終わっているので、催促は要らない' : '全員が回答済みなので、催促は要らない' }
-        return { text: buildReminderText(poll, waiting.map(displayName), url(`/polls/${id}`)) }
-      }
-      throw new ValidationError('target が正しくありません')
+    // 自己紹介は、要るときだけ AI の提供元へ送る。名前を調べる名簿には付けない
+    name: 'get_my_profile',
+    description: '頼んだ人自身のプロフィール（名前・自己紹介・楽器・お知らせメールの設定）を調べる。プロフィールを聞かれたときと、変える前だけ使う。',
+    properties: {},
+    status: 'プロフィールを確認中',
+    read: async ({ actor }) => {
+      const { name, bio, instruments, emailNotifications } = await getOwnProfile(actor)
+      return { name, bio, instruments, email_notifications: emailNotifications, path: '/profile' }
     },
   }),
   readTool({
@@ -108,7 +79,7 @@ export const generalTools: AssistantTool[] = [
     read: async ({ actor, now }, input) => {
       const found = await searchSongVideo(actor, input.query, now)
       if (!found) return { found: false }
-      return found.isSearchUrl ? { found: false, note: '動画を1つに決められない。search_url は検索結果のページなので、曲の動画としては使わない', search_url: found.url } : { found: true, url: found.url }
+      return found.isSearchUrl ? { found: false, note: 'このサイトでは、動画を探す設定がまだ済んでいない。ほかの曲でも探さず、動画なしで進める。動画を付けたいときは、利用者に URL を貼ってもらう' } : { found: true, url: found.url }
     },
   }),
   {
@@ -116,7 +87,7 @@ export const generalTools: AssistantTool[] = [
     description: '頼んだ人自身のプロフィール（名前・自己紹介・楽器・お知らせメールを受け取るか）を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
     properties: {
       name: { type: 'string', description: '40文字まで' },
-      bio: { type: 'string', description: '自己紹介。1000文字まで' },
+      bio: { type: 'string', description: '自己紹介の全体。1000文字まで。書き足すときは、get_my_profile で今の文を調べて、その文も含めて渡す' },
       instruments: { type: 'array', items: { type: 'string', enum: [...INSTRUMENT_CHOICES] }, description: '残す楽器も含めてすべて並べる' },
       email_notifications: { type: 'boolean', description: 'お知らせメールを受け取るか' },
     },
@@ -133,12 +104,15 @@ export const generalTools: AssistantTool[] = [
         emailNotifications: typeof input.email_notifications === 'boolean' ? input.email_notifications : current.emailNotifications,
       })
       const mail = (on: boolean) => (on ? '受け取る' : '受け取らない')
-      const rows = changedRows([
-        { label: '名前', before: current.name ?? '', after: next.name },
-        { label: '自己紹介', before: current.bio ?? '', after: next.bio ?? '' },
-        { label: '楽器', before: current.instruments.join('、'), after: next.instruments.join('、') },
-        { label: 'お知らせメール', before: mail(current.emailNotifications), after: mail(next.emailNotifications) },
-      ])
+      const items = (instruments: string[]) => instruments.map((text) => ({ text }))
+      const rows = [
+        ...changedRows([
+          { label: '名前', before: current.name ?? '', after: next.name },
+          { label: '自己紹介', before: current.bio ?? '', after: next.bio ?? '' },
+          { label: 'お知らせメール', before: mail(current.emailNotifications), after: mail(next.emailNotifications) },
+        ]),
+        ...listRow('楽器', items(current.instruments), items(next.instruments)),
+      ]
       if (rows.length === 0) throw new ValidationError('変わるところがありません')
       return {
         confirm: { title: '自分のプロフィールを変更する', rows, warnings: [] },

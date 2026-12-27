@@ -141,7 +141,8 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; con
 /** 部のチャットなどに貼る文面 */
 export function buildPostCopyText(post: { title: string; content: string; youtubeUrls: string[] }, postUrl: string): string {
   const lines = [`【${post.title}】`]
-  if (post.content) lines.push('', post.content)
+  // 前の報告には、行の頭に見出しの記号（#）が入っている。チャットに貼ると、そのまま出てしまう
+  if (post.content) lines.push('', post.content.replace(/^#+[ \u3000]+/gm, ''))
   if (post.youtubeUrls.length > 0) {
     lines.push('', '【軽音動画】', ...post.youtubeUrls.map((url, i) => `${i + 1}. ${url}`))
   }

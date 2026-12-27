@@ -100,7 +100,7 @@ export function exampleRequests(isAdmin: boolean): string[] {
 type ReplySegment = { type: 'text'; value: string } | { type: 'link'; label: string; href: string }
 
 /** リンクしてよい、サイトの中の画面 */
-const INTERNAL_PATH = /^\/(?:$|(?:posts|schedule|polls|users|profile|events|activity-schedules|assistant|guide|backup)(?:[/?][\w\-./?=&]*)?$|auth\/forgot-password$)/
+const INTERNAL_PATH = /^\/(?:$|(?:posts|schedule|polls|users|profile|events|activity-schedules|songs|fees|assistant|guide|backup)(?:[/?][\w\-./?=&]*)?$|auth\/forgot-password$)/
 
 /** サイトの中の画面を指すリンクだけを通す。外のサイトや、操作の受け口（/api）には飛ばさない（% も通さない。%2e%2e は .. と同じ意味になる） */
 export function isInternalPath(href: string): boolean {

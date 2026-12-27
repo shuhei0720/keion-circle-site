@@ -11,6 +11,7 @@ import { postWriteTools } from './post-write.tools'
 import { scheduleTools } from './schedule.tools'
 import { scheduleTaskTools } from './schedule-task.tools'
 import { scheduleWriteTools } from './schedule-write.tools'
+import { shareTools } from './share.tools'
 import { siteTools } from './site.tools'
 import { songTools } from './song.tools'
 import { songWriteTools } from './song-write.tools'
@@ -18,6 +19,7 @@ import type { AssistantTool } from './tool'
 
 const ALL: AssistantTool[] = [
   ...generalTools,
+  ...shareTools,
   ...scheduleTools,
   ...scheduleWriteTools,
   ...scheduleTaskTools,
