@@ -59,7 +59,8 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
     }
     measure()
     const resize = new ResizeObserver(measure)
-    resize.observe(element)
+    // 幅の広い画面では、広げても中身の幅は変わらず、左の余白だけが変わる
+    resize.observe(element, { box: 'border-box' })
     return () => resize.disconnect()
   }, [marked, items.length])
 

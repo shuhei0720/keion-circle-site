@@ -177,11 +177,11 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   await expect(member.getByLabel('コメント', { exact: false }).first()).toHaveValue('書きかけの文章')
   await member.context().setOffline(false)
 
-  // 選んであるものを表示しただけでは、動かない（動くのは、操作への返事のときだけ。サイトを開いたときの題名の写真は別）
+  // 選んであるものを表示しただけでは、動かない（動くのは、操作への返事のときだけ。題名の帯の音の波は別）
   await member.addInitScript(() => {
     const seen: string[] = []
     Object.assign(window, { seen })
-    for (const type of ['animationstart', 'transitionstart']) window.addEventListener(type, (event) => (event.target as Element).matches('.header-photo') || seen.push(`${type} ${(event.target as Element).className}`), true)
+    for (const type of ['animationstart', 'transitionstart']) window.addEventListener(type, (event) => seen.push(`${type} ${(event.target as Element).className}`), true)
   })
   await member.mouse.move(0, 0)
   await member.reload()
@@ -192,6 +192,25 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   await expect(buttons.getByRole('button', { pressed: true })).toHaveText(/未定/)
   await member.waitForLoadState('networkidle')
   expect(await member.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+})
+
+test('題名の帯の音の波は動き続ける。「動きを減らす」設定では、止まったまま出る', async ({ page }) => {
+  await loginAsAdminRole(page)
+  const bars = page.locator('.header-wave i')
+  const heights = () => bars.evaluateAll((all) => all.slice(0, 10).map((bar) => bar.getBoundingClientRect().height))
+  await expect.poll(() => bars.first().evaluate((bar) => bar.getAnimations().length)).toBe(1)
+  // 動きが一巡したあとも、続いている
+  await bars.first().evaluate((bar) => bar.getAnimations().forEach((animation) => (animation.currentTime = 60_000)))
+  const before = await heights()
+  await expect.poll(async () => (await heights()).every((height, index) => Math.abs(height - before[index]) > 0.5)).toBe(true)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => bars.evaluateAll((all) => all.flatMap((bar) => bar.getAnimations()).length)).toBe(0)
+  expect(Math.min(...(await heights()))).toBeGreaterThan(5)
+
+  // 設定を戻すと、また動き出す（二重には付かない）
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(() => bars.evaluateAll((all) => all.every((bar) => bar.getAnimations().length === 1))).toBe(true)
 })
 
 test('画面の準備が終わる前に押した「いいね」と出欠も、取りこぼさない', async ({ page, browser }) => {
