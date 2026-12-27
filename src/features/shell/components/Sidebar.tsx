@@ -51,6 +51,9 @@ export async function Sidebar({ user }: { user: Actor | null }) {
               <Link href="/posts/new">活動報告を書く</Link>
             </li>
             <li>
+              <Link href="/fees/new">集金の表を作る</Link>
+            </li>
+            <li>
               <Link href="/posts/drafts">下書きの一覧</Link>
             </li>
             <li>

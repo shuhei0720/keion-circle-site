@@ -70,6 +70,9 @@ model User {
   songCandidates       SongCandidate[]
   songVotes            SongVote[]
   songParts            SongPart[]
+  feeSheets            FeeSheet[]
+  feeEntries           FeeEntry[]            @relation("FeeEntryPerson")
+  settledFeeEntries    FeeEntry[]            @relation("FeeEntrySettler")
 }
 
 // identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
@@ -402,4 +405,34 @@ model SongPart {
   createdAt   DateTime      @default(now())
 
   @@index([candidateId])
+}
+
+// 集金の表。メンバーから集めるお金と、メンバーへ渡すお金の、だれがいくらで、済んだかを残す
+model FeeSheet {
+  id        String     @id @default(cuid())
+  title     String
+  direction String // collect（集める）, pay（渡す）
+  note      String? // 払い方など
+  deadline  DateTime?
+  userId    String? // 作った人
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  entries   FeeEntry[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model FeeEntry {
+  id          String    @id @default(cuid())
+  sheetId     String
+  userId      String? // サイトに登録していない人は空
+  name        String // 入れたときの名前。メンバーを消しても、記録が読めるように残す
+  amount      Int // 円
+  settledAt   DateTime? // 受け取った時刻
+  settledById String? // 「受け取った」を押した人
+  sheet       FeeSheet  @relation(fields: [sheetId], references: [id], onDelete: Cascade)
+  user        User?     @relation("FeeEntryPerson", fields: [userId], references: [id], onDelete: SetNull)
+  settledBy   User?     @relation("FeeEntrySettler", fields: [settledById], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
+
+  @@unique([sheetId, userId])
 }

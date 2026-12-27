@@ -44,6 +44,7 @@ export async function cleanUpTestData(): Promise<void> {
   if (ids.length === 0) return
   await prisma.poll.deleteMany({ where: { userId: { in: ids } } })
   await prisma.songPoll.deleteMany({ where: { userId: { in: ids } } })
+  await prisma.feeSheet.deleteMany({ where: { userId: { in: ids } } })
   await prisma.post.deleteMany({ where: { userId: { in: ids } } })
   await prisma.activitySchedule.deleteMany({ where: { userId: { in: ids } } })
   await prisma.event.deleteMany({ where: { userId: { in: ids } } })

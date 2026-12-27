@@ -14,13 +14,14 @@ type Props = {
   aiEnabled: boolean
 }
 
-/** 使う順に並べる: 日程を決める → 予定に出欠を付ける → 演奏する曲を決める → 終わったら報告を読む */
+/** 使う順に並べる: 日程を決める → 予定に出欠を付ける → 演奏する曲を決める → 終わったら報告を読む → お金を集める */
 const MEMBER_ITEMS = [
   { href: '/', label: 'ホーム' },
   { href: '/polls', label: '日程調整' },
   { href: '/schedule', label: '予定' },
   { href: '/songs', label: '曲' },
   { href: '/posts', label: '活動報告' },
+  { href: '/fees', label: '集金' },
   { href: '/users', label: 'メンバー' },
   { href: '/profile', label: 'マイページ' },
 ]
@@ -64,7 +65,7 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
 
   return (
     <>
-      <nav ref={nav} className="site-nav" aria-label="メニュー" data-ready={mark ? '' : undefined}>
+      <nav ref={nav} className={loggedIn ? 'site-nav' : 'site-nav site-nav-guest'} aria-label="メニュー" data-ready={mark ? '' : undefined}>
         {items.map((item) => (
           <Link key={item.href} href={item.href} aria-current={isCurrentSection(pathname, item.href) ? 'page' : undefined} data-marked={item.href === marked ? '' : undefined}>
             {item.label}

@@ -170,6 +170,11 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         {unanswered.length > 0 && schedule.date && daysUntil(schedule.date, now) > ATTENDANCE_REMINDER.first && (
           <p className="meta">未回答の人には、{ATTENDANCE_REMINDER.first}日前の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>
         )}
+        {admin && schedule.attendees.some((a) => a.status === 'yes') && (
+          <p>
+            <Link href={`/fees/new?from=${schedule.kind}:${schedule.id}`}>参加する人から集金する »</Link>
+          </p>
+        )}
         {admin && !closed && others.length > 0 && <ProxyAttendanceForm action={answerAttendanceForAction.bind(null, schedule.kind, schedule.id)} members={others} />}
       </section>
 

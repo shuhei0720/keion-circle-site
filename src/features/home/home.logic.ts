@@ -5,6 +5,8 @@ import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 import type { SongPollSummary } from '@/features/songs/songs.types'
+import { isOverdue, ownUnsettled } from '@/features/fees/fees.logic'
+import type { FeeSheetSummary } from '@/features/fees/fees.types'
 
 type HomeTodo = {
   /** 出欠をまだ答えていない、これからの予定（近い順）。ほかに未回答が残っている間は、いま答えたばかりの予定も同じ場所に残す */
@@ -17,6 +19,11 @@ type HomeTodo = {
   songPollsToVote: SongPollSummary[]
   /** 締切を過ぎたのに、まだ決めていない曲の投票（管理者だけ） */
   songPollsToDecide: SongPollSummary[]
+  /** 自分がまだ払っていない集金・受け取っていないお金の表 */
+  feesToPay: FeeSheetSummary[]
+  feesToReceive: FeeSheetSummary[]
+  /** 期限を過ぎても、払っていない人がいる集金（管理者だけ） */
+  feesOverdue: FeeSheetSummary[]
   /** 活動報告がまだの、終わった予定（管理者だけ） */
   reportsToWrite: ScheduleSummary[]
 }
@@ -40,7 +47,7 @@ const isJustAnswered = (item: ScheduleSummary, now: Date) =>
 /**
  * @param now 現在の本来の時刻（`new Date()`）。壁時計時刻に直したものを渡さない
  */
-export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = []): HomeView {
+export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[], viewer: { id: string; isAdmin: boolean }, now: Date, songPolls: SongPollSummary[] = [], fees: FeeSheetSummary[] = []): HomeView {
   const { isAdmin } = viewer
   // 演奏するイベントが終わっていれば、もう決めなくてよい
   const openSongPolls = songPolls.filter((poll) => poll.status === 'open' && !(poll.event?.date && isPastDay(poll.event.date, now)))
@@ -53,6 +60,7 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
   const answerable = upcoming.filter((item) => item.date === null || !hasPassed(item.date, now))
   const schedulesToAnswer = answerable.some(isUnanswered) ? answerable.filter((item) => isUnanswered(item) || isJustAnswered(item, now)) : []
   const asked = new Set(schedulesToAnswer)
+  const ownFees = fees.filter((sheet) => ownUnsettled(sheet, viewer.id))
   return {
     todo: {
       schedulesToAnswer,
@@ -60,6 +68,9 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
       pollsToDecide: polls.filter((poll) => poll.status === 'open' && (isAdmin || poll.createdBy?.id === viewer.id) && isPastDeadline(poll.deadline, now)),
       songPollsToVote: openSongPolls.filter((poll) => !poll.votedByViewer),
       songPollsToDecide: isAdmin ? openSongPolls.filter((poll) => isPastDeadline(poll.deadline, now)) : [],
+      feesToPay: ownFees.filter((sheet) => sheet.direction === 'collect'),
+      feesToReceive: ownFees.filter((sheet) => sheet.direction === 'pay'),
+      feesOverdue: isAdmin ? fees.filter((sheet) => isOverdue(sheet, now)) : [],
       reportsToWrite: isAdmin ? finished : [],
     },
     next: upcoming.filter((item) => !asked.has(item)).slice(0, UPCOMING_LIMIT),
@@ -67,6 +78,6 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
 }
 
 export function todoCount(todo: HomeTodo): number {
-  const { pollsToAnswer, pollsToDecide, songPollsToVote, songPollsToDecide, reportsToWrite } = todo
-  return todo.schedulesToAnswer.filter(isUnanswered).length + [pollsToAnswer, pollsToDecide, songPollsToVote, songPollsToDecide, reportsToWrite].flat().length
+  const { schedulesToAnswer, ...rest } = todo
+  return schedulesToAnswer.filter(isUnanswered).length + Object.values(rest).flat().length
 }
