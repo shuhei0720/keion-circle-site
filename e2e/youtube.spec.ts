@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { withDatabase } from './database'
 import { acceptDialogs, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
 import { resetYouTube } from './youtube-state'
@@ -121,6 +122,17 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.getByRole('button', { name: 'この報告を削除' }).click()
     await page.waitForURL('/posts')
     await expect.poll(async () => (await remoteVideos(page)).some((video) => video.snippet.title === title), { timeout: 15_000 }).toBe(false)
+  })
+
+  test('つないでいれば、曲の候補を押したときに、動画も探して入れる', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    const { id } = await withDatabase((prisma) => prisma.songPoll.create({ data: { title: uniqueTitle('動画も入る曲') }, select: { id: true } }))
+    await page.goto(`/songs/${id}`)
+    await page.getByLabel('曲名', { exact: true }).fill('ほうかご')
+    await page.getByRole('option', { name: /^放課後リフレイン/ }).click()
+    await expect(page.getByLabel('動画の URL')).toHaveValue('https://www.youtube.com/watch?v=devsearch00')
+    await expect(page.getByLabel('入れた動画').locator('option')).toHaveText(['放課後リフレイン 架空バンド & 公式（開発用チャンネル）', '放課後リフレイン 架空バンド & ライブ（開発用チャンネル）'])
   })
 
   test('鍵が切れたら、つなぎ直すまで動画を選べない。接続を切ると、元の送り方に戻る', async ({ page }) => {

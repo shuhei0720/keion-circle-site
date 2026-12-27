@@ -70,7 +70,7 @@ Vercel・Supabase・Cloudflare・Google・Resend・Claude の画面には招か�
 | `AUTH_SECRET`・`NEXTAUTH_SECRET` | 自分で作る（`openssl rand -base64 32`） | 全員がログインし直す。YouTube は先に「接続を切る」を押し、変えたあとでつなぎ直す。スマホの通知は届かなくなるので、`PushDevice` の表を空にして、使う人に入れ直してもらう。「AIに頼む」の接続元ごとの使用量は0に戻る |
 | `GOOGLE_CLIENT_SECRET` | [Google Cloud のクライアント](https://console.cloud.google.com/auth/clients) | 再デプロイが終わるまで、Google でログインできない |
 | `RESEND_API_KEY` | [Resend の API Keys](https://resend.com/api-keys) | 再デプロイが終わるまで、メールが届かない |
-| `YOUTUBE_API_KEY` | [Google Cloud の認証情報](https://console.cloud.google.com/apis/credentials) | 再デプロイが終わるまで、課題曲と曲の候補の「曲名で探す」が検索ページを開くだけになる |
+| `YOUTUBE_API_KEY` | [Google Cloud の認証情報](https://console.cloud.google.com/apis/credentials) | 再デプロイが終わるまで、課題曲と曲の候補の動画を探せない（鍵を消したときは、「動画の管理」でつないだチャンネルの鍵で探す） |
 | `ANTHROPIC_API_KEY` | [Claude Console](https://platform.claude.com/) | 再デプロイが終わるまで、「AIに頼む」が使えない |
 
 メンバーの個人情報や写真が漏れたときは、本人に知らせ、GitHub に[履歴からの削除を頼む](https://support.github.com/request/remove-data)。

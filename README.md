@@ -94,7 +94,7 @@ http://localhost:3000 を開きます。初期データのログイン情報（�
 | コマンド | 内容 |
 | --- | --- |
 | `npm run dev` | 開発サーバー |
-| `npm run dev:storage` | 写真・動画の保存先と、スマホの通知の配信元の代役（写真と動画は `.dev-storage/` に保存。通知を試すときは `.env.example` の `PUSH_DEV_ENDPOINT` を有効にする） |
+| `npm run dev:storage` | 写真・動画の保存先と、曲の検索と、スマホの通知の配信元の代役（写真と動画は `.dev-storage/` に保存。通知と曲名の候補を試すときは、`.env.example` の `PUSH_DEV_ENDPOINT` と `MUSIC_DEV_ENDPOINT` を有効にする） |
 | `npm run dev:ai` | 「AIに頼む」の代役（決まった言い方にだけ答える。`.env.example` の2行を有効にして使う） |
 | `npm run dev:seed` | 初期データの投入（ローカル専用。既存の内容を消して入れ直す） |
 | `npm run guide:record` | 使い方のページ（`/guide`）の動画を撮り直す。撮影専用のデータベースの中身は消える。準備は `scripts/record-guide.js` の先頭を見る |

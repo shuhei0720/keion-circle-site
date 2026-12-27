@@ -10,7 +10,7 @@ import { listPolls } from '@/features/polls/polls.service'
 import { listDrafts } from '@/features/posts/posts.service'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
-import { searchSongVideo } from '@/features/schedule/song-search.service'
+import { searchSongVideos } from '@/features/schedule/song-search.service'
 import { listOpenTasks } from '@/features/schedule/tasks.service'
 import type { OpenTask } from '@/features/schedule/tasks.types'
 import { listSongPolls } from '@/features/songs/songs.service'
@@ -72,14 +72,15 @@ export const generalTools: AssistantTool[] = [
   }),
   readTool({
     name: 'find_youtube_video',
-    description: '曲名から YouTube の動画を1つ探す。曲の候補やライブの課題曲に、動画の URL を付けるときに使う。1人1日30回まで。',
+    description: '曲名から YouTube の動画を1つ探す。曲の候補やライブの課題曲に、動画の URL を付けるときに使う。1人1日50回まで。',
     properties: { query: { type: 'string', description: '曲名とアーティスト名' } },
     required: ['query'],
     status: 'YouTube で動画を検索中',
     read: async ({ actor, now }, input) => {
-      const found = await searchSongVideo(actor, input.query, now)
-      if (!found) return { found: false }
-      return found.isSearchUrl ? { found: false, note: 'このサイトでは、動画を探す設定がまだ済んでいない。ほかの曲でも探さず、動画なしで進める。候補に出したあとの曲には、曲の投票の画面で動画を付けられる' } : { found: true, url: found.url }
+      const found = await searchSongVideos(actor, input.query, now)
+      if ('searchPage' in found) return { found: false, note: 'いまは動画を探せない（探す設定が無いか、YouTube の不調）。ほかの曲でも探さず、動画なしで進める。候補に出したあとの曲には、曲の投票の画面で動画を付けられる' }
+      const [first] = found.videos
+      return first ? { found: true, url: first.url } : { found: false }
     },
   }),
   {

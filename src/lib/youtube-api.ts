@@ -135,6 +135,26 @@ export async function getOwnChannel(token: string): Promise<OwnChannel | null> {
   return channel ? { id: channel.id, title: channel.snippet?.title ?? '', uploadsPlaylistId: channel.contentDetails?.relatedPlaylists?.uploads ?? null } : null
 }
 
+/** 検索の答えの題名は、記号が HTML の書き方（&amp; など）になっている */
+const HTML_SIGNS: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" }
+const plainText = (text: string | undefined) => (text ?? '').replace(/&(?:amp|lt|gt|quot|#39);/g, (sign) => HTML_SIGNS[sign])
+
+/**
+ * 言葉で、YouTube 全体から動画を探す（5本まで）。1日100回までで、動画を上げる回数とは別に数えられる。
+ * @param key 探すためだけの API キーか、つないだチャンネルの鍵
+ */
+export async function searchVideos(q: string, key: { apiKey: string } | { token: string }): Promise<{ id: string; title: string; channel: string }[]> {
+  const response = await fetch(apiUrl('search', { part: 'snippet', q, type: 'video', maxResults: '5' }), {
+    // 鍵は URL に入れない（通信の記録に残るため）
+    headers: 'token' in key ? { Authorization: `Bearer ${key.token}` } : { 'X-Goog-Api-Key': key.apiKey },
+    signal: AbortSignal.timeout(8000),
+    cache: 'no-store',
+  })
+  if (!response.ok) throw await refusalOf(response)
+  const data = (await response.json()) as { items?: { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } }[] }
+  return (data.items ?? []).flatMap(({ id, snippet }) => (/^[\w-]{6,20}$/.test(id?.videoId ?? '') ? [{ id: id!.videoId!, title: plainText(snippet?.title), channel: plainText(snippet?.channelTitle) }] : []))
+}
+
 /** 動画に付ける情報 */
 export type VideoText = { title: string; description: string; tags: string[] }
 
