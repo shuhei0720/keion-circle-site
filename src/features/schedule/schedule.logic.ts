@@ -122,6 +122,9 @@ export function parseSongs(json: string | null | undefined): Song[] {
     .filter((s) => s.title || s.youtubeUrl || s.sheetUrl || s.parts.length > 0)
 }
 
+/** 課題曲のリンクの呼び名。オリジナル曲は、Google ドライブなどの音源を入れることがある */
+export const songLinkLabel = (url: string): string => (/^https?:\/\/([\w-]+\.)?(youtube\.com|youtu\.be)\//i.test(url) ? 'YouTube' : '音源')
+
 /** 場所の名前から Google マップの検索 URL を作る */
 export function mapSearchUrl(location: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`
@@ -279,7 +282,7 @@ export function buildScheduleCopyText(
     const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
     if (parts.length) lines.push(`  ${parts.join(' / ')}`)
     if (song.sheetUrl) lines.push(`  楽譜: ${song.sheetUrl}`)
-    if (song.youtubeUrl) lines.push(`  動画: ${song.youtubeUrl}`)
+    if (song.youtubeUrl) lines.push(`  ${songLinkLabel(song.youtubeUrl)}: ${song.youtubeUrl}`)
   })
   lines.push('', '出欠はこちらから', shareUrl(detailUrl))
   return lines.join('\n')
