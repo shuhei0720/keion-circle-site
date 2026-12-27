@@ -23,8 +23,6 @@ BOLD 大阪軽音部のメンバー専用サイト。活動報告・イベント
 - `docs/rules/` — 開発ルール。作業前に下表の該当ファイルを読むこと
 - `docs/requirements/` — 要件定義。`.claude/plans/` — 機能ごとのプランドキュメント。`docs/release/` — 本番への適用手順
 
-`docs/textbook/` と `docs/archive/` は学習用・古い版の文書で、いまの実装と合わない箇所がある。仕様の根拠にしない。食い違ったらコードと `docs/rules/` を正とする。
-
 ## 主要コマンド
 
 - `npm run dev` — 開発サーバー

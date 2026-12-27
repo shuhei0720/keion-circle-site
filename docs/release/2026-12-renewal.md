@@ -68,8 +68,8 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 
 新しいサイトは、写真をサーバー経由で保存する（旧サイトはブラウザから直接保存していた）。
 
-**何も設定しなくても動く**（これまでと同じ匿名キーで保存する）。ただし、だれでもファイルを置ける状態が続くので、
-公開して落ち着いたら次の2つを**この順で**行うことをすすめる。
+本番は 2026-12-27 に閉じた（匿名キーでは、書き込み・削除・一覧の取り出しができない）。新しい保存先を作ったときは、次の2つを**この順で**行う。
+設定する前でも動く（匿名キーで保存する）が、だれでもファイルを置ける状態になる。
 
 1. Vercel の環境変数（Production）に追加して、再デプロイする
 
@@ -79,8 +79,13 @@ Vercel の Settings → Environment Variables で、`DATABASE_URL` が **Preview
 
    このキーはブラウザに渡らない（`NEXT_PUBLIC_` を付けない）。
 
-2. Supabase → Storage → `avatars` バケット → Policies で、匿名（anon）による INSERT / UPDATE / DELETE を許可しているポリシーを外す。
-   読み取り（SELECT）の公開はそのままにする
+2. Supabase → Storage → `avatars` バケット → Policies で、匿名（anon）に許可しているポリシーを外す。
+   バケットの公開（Public）はそのままにする。写真の URL は、ポリシーが無くても開ける。戻すときは次を流す
+
+   ```sql
+   CREATE POLICY "Allow all operations on avatars" ON storage.objects FOR ALL TO public USING (bucket_id = 'avatars');
+   ```
+
 3. **すぐに**、写真のアップロードとアイコンの変更ができることを確かめる。できなければ、外したポリシーを戻してから 1 をやり直す
 
 2 の前に写真を上げられても、鍵が正しいとは限らない（鍵が無い・貼り間違えているときは、匿名キーで保存する）。確かめるのは必ず 2 のあと。
