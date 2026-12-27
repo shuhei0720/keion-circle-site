@@ -13,6 +13,18 @@ export type Song = { title: string; sheetUrl: string; youtubeUrl: string; parts:
 /** 課題曲に足す曲。bareTitle は、アーティストを付ける前の題名 */
 export type AddedSong = Song & { bareTitle: string }
 
+/** 課題曲の1曲の指し方（課題曲には ID が無い）。何番目かと、そのときの題名 */
+export type SongRef = { index: number; title: string }
+
+export type EventWithSongs = { id: string; title: string; date: Date; songs: Song[] }
+
+/** 演奏した曲。同じ曲を何回か演奏していたら、times に新しい順に並ぶ */
+export type PlayedSong = {
+  title: string
+  youtubeUrl: string
+  times: { event: Omit<EventWithSongs, 'songs'>; parts: SongPart[] }[]
+}
+
 export type AttendanceCounts = Record<AttendanceStatus, number>
 
 /** 一覧に出す1件 */
@@ -40,6 +52,13 @@ export type Attendee = { user: PersonRef; status: AttendanceStatus }
 
 /** ほかの人の出欠を入れた結果。message は「だれを、どうしたか」 */
 export type ProxyAttendanceState = FormState & { message?: string }
+
+/** 課題曲の担当に入った結果。message は「どの曲の、何に入ったか」 */
+export type JoinSongState = FormState & {
+  message?: string
+  /** 入った担当（ownPartKey の値） */
+  joined?: string
+}
 
 export type ScheduleComment = {
   id: string

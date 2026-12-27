@@ -3,11 +3,13 @@ import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
+import { listPlayedSongs } from '@/features/schedule/event-songs.service'
+import { PlayedSongs } from '@/features/songs/components/PlayedSongs'
 import { SONG_POLL_STATUS_LABEL } from '@/features/songs/songs.logic'
 import { listSongPolls } from '@/features/songs/songs.service'
 import type { SongPollSummary } from '@/features/songs/songs.types'
 
-export const metadata: Metadata = { title: '曲の投票' }
+export const metadata: Metadata = { title: '曲' }
 
 function SongPollRow({ poll }: { poll: SongPollSummary }) {
   const open = poll.status === 'open'
@@ -33,12 +35,12 @@ function SongPollRow({ poll }: { poll: SongPollSummary }) {
 
 export default async function SongsPage() {
   const user = await requireUser('/songs')
-  const polls = await listSongPolls(user)
+  const [polls, played] = await Promise.all([listSongPolls(user), listPlayedSongs(new Date())])
   const open = polls.filter((poll) => poll.status === 'open')
   const decided = polls.filter((poll) => poll.status === 'decided')
   return (
     <>
-      <h1 className="page-title">曲の投票</h1>
+      <h1 className="page-title">曲</h1>
       <p>演奏する曲の候補を出し、◎○△ で投票します。決まった曲は、イベントの課題曲に入ります。</p>
       {isAdminRole(user.role) && (
         <p className="button-row page-actions">
@@ -48,7 +50,7 @@ export default async function SongsPage() {
         </p>
       )}
 
-      <h2 className="section-title">受付中</h2>
+      <h2 className="section-title">受付中の投票</h2>
       {open.length === 0 ? (
         <p>なし</p>
       ) : (
@@ -61,7 +63,7 @@ export default async function SongsPage() {
 
       {decided.length > 0 && (
         <>
-          <h2 className="section-title">決定</h2>
+          <h2 className="section-title">決まった投票</h2>
           <ul className="line-list">
             {decided.map((poll) => (
               <SongPollRow key={poll.id} poll={poll} />
@@ -69,6 +71,9 @@ export default async function SongsPage() {
           </ul>
         </>
       )}
+
+      <h2 className="section-title">演奏した曲</h2>
+      {played.length === 0 ? <p>なし</p> : <PlayedSongs songs={played} />}
     </>
   )
 }

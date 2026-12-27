@@ -2,7 +2,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { parseSongs } from './schedule.logic'
-import type { Song } from './schedule.types'
+import type { EventWithSongs, Song } from './schedule.types'
 
 export type EventSongsTx = Prisma.TransactionClient
 
@@ -16,15 +16,30 @@ export function findEventsFrom(from: Date): Promise<{ id: string; title: string;
   })
 }
 
+/** この日時より前の、課題曲のあるイベント（新しい順） */
+export async function findEventsWithSongsBefore(before: Date): Promise<EventWithSongs[]> {
+  const rows = await prisma.event.findMany({
+    where: { date: { lt: before }, songs: { not: null } },
+    orderBy: [{ date: 'desc' }, { id: 'desc' }],
+    select: { id: true, title: true, date: true, songs: true },
+  })
+  return rows.flatMap(({ date, songs, ...event }) => (date ? [{ ...event, date, songs: parseSongs(songs) }] : []))
+}
+
 /**
  * 課題曲を書き換える。読んでから書くまでの間、行を押さえる（同時に来た変更を、消さないため）。
- * @param change いまの課題曲から、新しい課題曲を作る。null を返したら、何も変えない
+ * @param change いまの課題曲（と、イベントの日時）から、新しい課題曲を作る。null を返したら、何も変えない
  * @returns イベントが無ければ false
  */
-export async function changeEventSongs(tx: EventSongsTx, eventId: string, change: (songs: Song[]) => Song[] | null): Promise<boolean> {
-  const [row] = await tx.$queryRaw<{ songs: string | null }[]>`SELECT "songs" FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`
+export async function changeEventSongs(tx: EventSongsTx, eventId: string, change: (songs: Song[], date: Date | null) => Song[] | null): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ songs: string | null; date: Date | null }[]>`SELECT "songs", "date" FROM "Event" WHERE "id" = ${eventId} FOR UPDATE`
   if (!row) return false
-  const songs = change(parseSongs(row.songs))
+  const songs = change(parseSongs(row.songs), row.date)
   if (songs) await tx.event.update({ where: { id: eventId }, data: { songs: songs.length > 0 ? JSON.stringify(songs) : null } })
   return true
+}
+
+/** 課題曲だけを、1つの更新として書き換える。引数と返り値は changeEventSongs と同じ */
+export function saveEventSongs(eventId: string, change: (songs: Song[], date: Date | null) => Song[]): Promise<boolean> {
+  return prisma.$transaction((tx) => changeEventSongs(tx, eventId, change))
 }

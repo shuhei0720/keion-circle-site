@@ -1,4 +1,4 @@
-import { mergeSongs } from '../event-songs.logic'
+import { filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs } from '../event-songs.logic'
 import type { Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
@@ -39,5 +39,62 @@ describe('課題曲に足す', () => {
     expect(titles(mergeSongs([song('さくら', { youtubeUrl: 'https://youtu.be/a' })], [added('さくら', '別の歌手', { youtubeUrl: 'https://youtu.be/b' })]))).toEqual(['さくら', 'さくら（別の歌手）'])
     // 題名の無い、動画だけの課題曲
     expect(titles(mergeSongs([song('', { youtubeUrl: 'https://youtu.be/x' })], [added('（仮）新曲')]))).toEqual(['', '（仮）新曲'])
+  })
+})
+
+describe('担当に入る・外れる', () => {
+  const songs = [song('曲A', { parts: [bass] }), song('曲B', { parts: [{ instrument: 'drums', player: '' }] })]
+
+  it('選んだ曲にだけ足す。名前の空いた同じ楽器の担当があれば、そこに入る', () => {
+    expect(joinPart(songs, { index: 0, title: '曲A' }, 'bass', '花子')).toEqual([song('曲A', { parts: [bass, { instrument: 'bass', player: '花子' }] }), songs[1]])
+    expect(joinPart(songs, { index: 1, title: '曲B' }, 'drums', '花子')[1].parts).toEqual([drums])
+  })
+
+  it('同じ担当に2回は入れない。31人目は断る', () => {
+    expect(() => joinPart(songs, { index: 0, title: '曲A' }, 'bass', '太郎')).toThrow('もう担当に入っています')
+    const full = [song('曲', { parts: Array.from({ length: 30 }, (_, i) => ({ instrument: 'chorus', player: `人${i}` })) })]
+    expect(() => joinPart(full, { index: 0, title: '曲' }, 'bass', '太郎')).toThrow('30人まで')
+    // 空いている枠に入るなら、人数は増えない
+    const vacant = [song('曲', { parts: [...full[0].parts.slice(1), { instrument: 'bass', player: '' }] })]
+    expect(joinPart(vacant, { index: 0, title: '曲' }, 'bass', '太郎')[0].parts.at(-1)).toEqual(bass)
+  })
+
+  it('曲の順番か題名が、画面を開いたときと違えば断る。別の曲の担当を変えない', () => {
+    for (const ref of [{ index: 0, title: '曲B' }, { index: 5, title: '曲A' }, { index: NaN, title: '曲A' }, { index: 'length' } as never, null as never]) expect(() => joinPart(songs, ref, 'bass', '花子')).toThrow('課題曲が変わっています')
+    expect(() => leavePart(songs, { index: 1, title: '曲A' }, 'bass', '太郎')).toThrow('課題曲が変わっています')
+    expect(() => joinPart(songs, { index: -1, title: '' }, 'bass', '花子')).toThrow('曲を選んでください')
+  })
+
+  it('自分の、選んだ楽器の担当だけを外す', () => {
+    const both = [song('曲', { parts: [bass, drums, { instrument: 'vocal', player: '太郎' }] })]
+    expect(leavePart(both, { index: 0, title: '曲' }, 'bass', '太郎')[0].parts).toEqual([drums, { instrument: 'vocal', player: '太郎' }])
+    expect(() => leavePart(both, { index: 0, title: '曲' }, 'drums', '太郎')).toThrow('この担当は外れています')
+  })
+})
+
+describe('演奏した曲', () => {
+  const event = (title: string, date: string, songs: Song[]) => ({ id: title, title, date: new Date(date), songs })
+  const events = [
+    event('冬のライブ', '2036-12-01T18:00:00Z', [song('Ｒａｙ', { parts: [bass, { instrument: 'vocal', player: '' }] }), song('楓')]),
+    event('夏のライブ', '2036-07-01T18:00:00Z', [song('ray ', { youtubeUrl: 'https://youtu.be/ray', parts: [drums] }), song('', { youtubeUrl: 'https://youtu.be/x' })]),
+  ]
+  const played = groupPlayedSongs(events)
+
+  it('同じ曲を1つにまとめる。表記の揺れは無視し、動画は、ある回のものを使う。題名の無い曲と、名前の無い担当は出さない', () => {
+    const [winter, summer] = events.map(({ id, title, date }) => ({ id, title, date }))
+    expect(played).toEqual([
+      { title: 'Ｒａｙ', youtubeUrl: 'https://youtu.be/ray', times: [{ event: winter, parts: [bass] }, { event: summer, parts: [drums] }] },
+      { title: '楓', youtubeUrl: '', times: [{ event: winter, parts: [] }] },
+    ])
+  })
+
+  it('曲名・メンバー・イベントで絞り込む。空白で区切ると、すべてを含むものだけ', () => {
+    const find = (query: string) => filterPlayedSongs(played, query).map((song) => song.title)
+    expect(find('')).toEqual(['Ｒａｙ', '楓'])
+    expect(find('RAY')).toEqual(['Ｒａｙ'])
+    expect(find('花子')).toEqual(['Ｒａｙ'])
+    expect(find('冬')).toEqual(['Ｒａｙ', '楓'])
+    expect(find('冬　楓')).toEqual(['楓'])
+    expect(find('無い曲')).toEqual([])
   })
 })

@@ -127,7 +127,7 @@ export function ScheduleDetailView({ schedule, viewer, members }: Props) {
         </div>
       )}
 
-      <ScheduleSongs songs={schedule.songs} />
+      <ScheduleSongs songs={schedule.songs} joining={schedule.kind === 'event' && !closed ? { eventId: schedule.id, playerName: viewer.name?.trim() ?? '' } : null} />
 
       <section>
         <h2 className="section-title">メンバーの出欠</h2>
