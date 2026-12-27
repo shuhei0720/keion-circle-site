@@ -42,7 +42,7 @@ export function YouTubeConnection({ connection, canConnect, preview, redirectUri
         <p>
           接続中のチャンネル: <strong>{connection.channelTitle}</strong>（{formatInstant(connection.connectedAt, 'date')}から）
         </p>
-        <p className="meta">活動報告で選んだ動画は、ここに限定公開で上がります。題名の変更と削除も、報告に合わせて自動で行います。</p>
+        <p className="meta">活動報告で選んだ動画は、ここに限定公開で上がります。題名の変更と削除も、報告に合わせて自動で行います。曲名から動画を探すときにも使います。</p>
         {canConnect && <DisconnectForm />}
       </>
     )

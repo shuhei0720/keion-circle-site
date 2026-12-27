@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { acceptDialogs, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
@@ -257,19 +257,156 @@ test.describe('曲の投票', () => {
     const waiting = new Promise<void>((resolve) => (found = resolve))
     await page.route('**/api/youtube/search?**', async (route) => {
       await waiting
-      await route.fulfill({ json: { url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', isSearchUrl: false } })
+      await route.fulfill({ json: { videos: [{ url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', title: '入力の曲 公式', channel: '架空バンド' }] } }).catch(() => {})
     })
     await page.getByRole('button', { name: '曲名で探す' }).click()
     await expect(page.getByRole('button', { name: '検索中…' })).toBeVisible()
+    // 待つ間にアーティストを入れても、探し続ける。動画の無いまま足してしまわない
+    await page.getByLabel('アーティスト').fill('架空バンド')
     await page.getByRole('button', { name: '候補に足す' }).click()
-    await expect(row(page, '入力の曲A')).toBeVisible()
+    expect(await page.getByLabel('動画の URL').evaluate((input: HTMLInputElement) => input.validationMessage)).toContain('動画を検索中')
     await title.fill('入力の曲B')
-    found()
+    // 曲を変えたら、探すのをやめる
     await expect(page.getByRole('button', { name: '曲名で探す' })).toBeEnabled()
+    found()
     await expect(page.getByLabel('動画の URL')).toHaveValue('')
     // 待っている間に曲を変えていなければ、入る
     await page.getByRole('button', { name: '曲名で探す' }).click()
     await expect(page.getByLabel('動画の URL')).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+    // 曲名だけを直しても、どの動画が付いているかは分かる
+    await title.fill('入力の曲C')
+    await expect(page.getByLabel('入れた動画')).toBeVisible()
+    await page.reload()
+    await expect(row(page, '入力の曲A')).toHaveCount(0)
+  })
+
+  test('曲名を途中まで打つと候補が出て、押すと残りの欄も入る。動画は替えられる', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('曲名の候補'), ['もうある曲'])
+    await page.route('**/api/youtube/search?**', async (route) => {
+      expect(new URL(route.request().url()).searchParams.get('q')).toBe('放課後リフレイン 架空バンド')
+      await route.fulfill({ json: { videos: ['aqz-KE-bpKQ', 'bqz-KE-bpKQ'].map((id, i) => ({ url: `https://www.youtube.com/watch?v=${id}`, title: `動画${i + 1}`, channel: '長い名前のチャンネル'.repeat(8) })) } })
+    })
+    await loginAsMember(page)
+    await page.goto(path)
+    const [title, video] = [page.getByLabel('曲名', { exact: true }), page.getByLabel('動画の URL')]
+    const options = page.getByRole('listbox', { name: '曲の候補' }).getByRole('option')
+    await title.pressSequentially('ほうかご')
+    // カラオケと、同じ曲のライブ版は出ない
+    await expect(options).toHaveText(['放課後リフレイン架空バンド', '放課後のチャイム見本の三人組'])
+    await options.first().click()
+    await expect(options).toHaveCount(0)
+    await expect(title).toHaveValue('放課後リフレイン')
+    await expect(page.getByLabel('アーティスト')).toHaveValue('架空バンド')
+    await expect(page.getByLabel('曲の長さ')).toHaveValue('4:05')
+    await expect(video).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+    // 長い題名でも、欄が枠からはみ出さない
+    const [table, box] = [await page.locator('form .form-table').first().boundingBox(), await page.locator('main').boundingBox()]
+    expect(table!.x + table!.width).toBeLessThanOrEqual(box!.x + box!.width)
+    await page.getByLabel('入れた動画').selectOption({ index: 1 })
+    await expect(video).toHaveValue('https://www.youtube.com/watch?v=bqz-KE-bpKQ')
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(row(page, '放課後リフレイン')).toContainText('4:05')
+    await expect(title).toHaveValue('')
+    await expect(page.getByLabel('入れた動画')).toHaveCount(0)
+  })
+
+  test('動画を探す返事が10秒来なければ、やめて知らせる。そのまま候補に足せる', async ({ page }) => {
+    await loginAsMember(page)
+    await page.clock.install()
+    await page.goto(await seedPoll(uniqueTitle('返事が来ない'), []))
+    await page.route('**/api/youtube/search?**', () => {})
+    await page.getByLabel('曲名', { exact: true }).fill('返事の来ない曲')
+    await page.getByRole('button', { name: '曲名で探す' }).click()
+    await expect(page.getByRole('button', { name: '検索中…' })).toBeVisible()
+    await page.clock.fastForward(10_000)
+    await expect(page.getByRole('alert').filter({ hasText: '検索できませんでした' })).toBeVisible()
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(row(page, '返事の来ない曲')).toBeVisible()
+  })
+
+  test('曲名の候補: 続けて別の曲を押すと、あとの曲の動画だけが入る', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('候補の押し直し'), ['もうある曲'])
+    const gate = () => {
+      let open = () => {}
+      return { opened: new Promise<void>((resolve) => (open = resolve)), open: () => open() }
+    }
+    const [first, second, firstAnswered] = [gate(), gate(), gate()]
+    await page.route('**/api/youtube/search?**', async (route) => {
+      const isFirst = new URL(route.request().url()).searchParams.get('q')!.startsWith('放課後')
+      await (isFirst ? first : second).opened
+      await route.fulfill({ json: { videos: [{ url: `https://www.youtube.com/watch?v=${isFirst ? 'aqz' : 'bqz'}-KE-bpKQ`, title: '公式', channel: '架空バンド' }] } }).catch(() => {})
+      if (isFirst) firstAnswered.open()
+    })
+    await loginAsMember(page)
+    await page.goto(path)
+    const title = page.getByLabel('曲名', { exact: true })
+    await title.fill('ほうかご')
+    await page.getByRole('option').first().click()
+    await expect(page.getByRole('button', { name: '検索中…' })).toBeVisible()
+    await title.fill('よあけ')
+    await page.getByRole('option').first().click()
+    await expect(title).toHaveValue('夜明けのコード')
+    // 1曲目の返事が届いても、2曲目を探し続ける
+    first.open()
+    await firstAnswered.opened
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(page.getByRole('button', { name: '検索中…' })).toBeVisible()
+    second.open()
+    await expect(page.getByLabel('動画の URL')).toHaveValue('https://www.youtube.com/watch?v=bqz-KE-bpKQ')
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(row(page, '夜明けのコード').getByRole('link', { name: '動画' })).toHaveAttribute('href', /bqz-KE-bpKQ/)
+  })
+
+  test('曲名の候補: キーボードで選べる。Esc と、ほかの欄へ移ったときに消える。前の言葉の候補は、あとから出ない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('候補の操作'), ['もうある曲'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const title = page.getByLabel('曲名', { exact: true })
+    const list = page.getByRole('listbox', { name: '曲の候補' })
+    await title.pressSequentially('ほうかご')
+    await expect(list).toBeVisible()
+    await title.press('Escape')
+    await expect(list).toBeHidden()
+    await title.press('End')
+    await title.press('Backspace')
+    await expect(list).toBeVisible()
+    await title.press('Tab')
+    await expect(page.getByLabel('アーティスト')).toBeFocused()
+    await expect(list).toBeHidden()
+
+    // 前の言葉の答えが遅れて届いても、いまの言葉の候補を消さない
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    await page.route(/songs\/suggest\?q=%E3%81%AA%E3%81%A4$/, async (route) => {
+      await waiting
+      await route.continue().catch(() => {})
+    })
+    const isLate = (request: Request) => /songs\/suggest\?q=%E3%81%AA%E3%81%A4$/.test(request.url())
+    const [late, ended] = [page.waitForRequest(isLate), Promise.any([page.waitForEvent('requestfailed', isLate), page.waitForEvent('requestfinished', isLate)])]
+    await title.fill('なつ')
+    await late
+    await title.fill('よあけ')
+    await expect(list.getByRole('option')).toHaveText(['夜明けのコード見本の三人組'])
+    release()
+    await ended
+    await expect(list.getByRole('option')).toHaveText(['夜明けのコード見本の三人組'])
+    await title.press('ArrowDown')
+    await expect(list.getByRole('option', { selected: true })).toHaveText('夜明けのコード見本の三人組')
+    await title.press('Enter')
+    await expect(title).toHaveValue('夜明けのコード')
+    await expect(page.getByLabel('アーティスト')).toHaveValue('見本の三人組')
+
+    // 一覧の外を押しても消える。候補を出せないときは、出ないまま手で入力できる
+    await title.fill('ほうかご')
+    await expect(list).toBeVisible()
+    await page.getByRole('heading', { name: '候補を出す' }).click()
+    await expect(list).toBeHidden()
+    const refused = page.waitForResponse('**/api/songs/suggest?**')
+    await title.fill('ことわる')
+    expect(await (await refused).json()).toEqual({ songs: [] })
+    await expect(list).toBeHidden()
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(row(page, 'ことわる')).toBeVisible()
   })
 })
 

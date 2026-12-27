@@ -50,6 +50,7 @@ SELECT (SELECT count(*) FROM "YouTubeConnection") AS connections, (SELECT count(
 ## 4. 元に戻す
 
 「動画の管理」で「接続を切る」（接続が切れた状態でも押せる）。上げた動画は YouTube に残り、報告でもそのまま見られる。次に選ぶ動画は、サイトの保存先に入る。
+`YOUTUBE_API_KEY` を入れていなければ、曲名から動画を探す機能も止まり、代わりに YouTube の検索結果へのリンクが出る。
 表は残しておいて問題ない。
 
 ## 5. 知っておくこと

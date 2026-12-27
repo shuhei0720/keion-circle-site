@@ -8,6 +8,9 @@ export type ConnectionInfo = {
   expired: boolean
 }
 
+/** 曲名で見つかった、YouTube の動画 */
+export type FoundVideo = { url: string; title: string; channel: string }
+
 /** 動画の状態。blocked・failed には、利用者に見せる理由が付く */
 export type VideoCondition = { state: 'ready' | 'processing' | 'missing' | 'other-channel' | 'unknown' } | { state: 'blocked' | 'failed'; reason: string }
 

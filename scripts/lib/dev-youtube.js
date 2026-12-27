@@ -3,7 +3,7 @@
 //
 //   GET  /youtube/consent                許可の画面（すぐに許可して戻る）
 //   POST /youtube/token・/revoke         鍵の発行・取り消し
-//   /youtube/v3/channels|playlistItems|videos
+//   /youtube/v3/channels|playlistItems|videos|search（search は、探した言葉を題名にした動画を返す）
 //   POST・PUT /youtube/upload/v3/videos  再開できるアップロード
 //   GET  /youtube/dev/videos             いまある動画（テストで確かめる用）
 //   POST /youtube/dev/revoke             鍵をすべて無効にする（テスト用）
@@ -103,6 +103,11 @@ export function createDevYouTube(base) {
     if (!authorized(req)) return refuse(res, 401, 'authError')
     if (resource === 'channels') return json(res, 200, { items: [{ id: CHANNEL.id, snippet: { title: CHANNEL.title }, contentDetails: { relatedPlaylists: { uploads: 'UUdev' } } }] })
     if (resource === 'playlistItems') return json(res, 200, { items: [...videos.keys()].reverse().slice(0, 50).map((videoId) => ({ contentDetails: { videoId } })) })
+    if (resource === 'search') {
+      const q = url.searchParams.get('q')
+      const items = ['公式', 'ライブ'].map((kind, index) => ({ id: { videoId: `devsearch0${index}` }, snippet: { title: `${q} &amp; ${kind}`, channelTitle: CHANNEL.title } }))
+      return json(res, 200, { items })
+    }
     if (resource !== 'videos') return refuse(res, 404, 'notFound')
     if (req.method === 'PUT') {
       const { id, snippet } = JSON.parse(await readText(req))

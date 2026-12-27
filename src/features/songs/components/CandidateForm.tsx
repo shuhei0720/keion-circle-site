@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { useRef, useState } from 'react'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { VideoSearchNotice } from '@/features/youtube/components/VideoSearchNotice'
-import { searchVideo, type VideoSearchResult } from '@/features/youtube/search.client'
+import { SongTitleInput } from '@/features/schedule/components/SongTitleInput'
+import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
+import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
 import { formatLength } from '../songs.logic'
 import type { CandidateInput, SongFormState } from '../songs.types'
 
@@ -20,26 +20,19 @@ type Props = {
 /** 候補を1曲出す・直すフォーム */
 export function CandidateForm({ action, editing }: Props) {
   const [state, form] = useFormAction<SongFormState>(action, { error: null })
-  const url = useRef<HTMLInputElement>(null)
-  const [searching, setSearching] = useState(false)
-  const [result, setResult] = useState<VideoSearchResult | null>(null)
   const song = editing?.song
 
-  async function search() {
-    const read = (name: string) => String(new FormData(form.ref.current!).get(name)).trim()
-    const [title, artist, before] = [read('title'), read('artist'), read('youtubeUrl')]
-    setSearching(true)
-    setResult(null)
-    const found = await searchVideo(title && `${title} ${artist}`)
-    setSearching(false)
-    // 待っている間に、別の曲へ移ったか、URL を自分で入れていたら、上書きしない
-    if (!form.ref.current || read('title') !== title || (artist && read('artist') !== artist) || read('youtubeUrl') !== before) return
-    if ('url' in found && url.current) url.current.value = found.url
-    setResult(found)
+  const read = (name: string) => String(new FormData(form.ref.current!).get(name)).trim()
+  const fill = (name: string, value: string) => {
+    const field = form.ref.current?.elements.namedItem(name)
+    if (field instanceof HTMLInputElement) field.value = value
   }
 
+  const video = useVideoSearch((url) => fill('youtubeUrl', url))
+  const query = () => read('title') && `${read('title')} ${read('artist')}`
+
   return (
-    <form {...form} onKeyDown={ignoreEnter}>
+    <form {...form} onKeyDown={ignoreEnter} onReset={video.clear}>
       <FormError message={state.error} />
       {!state.error && state.message && (
         <p className="note" role="status">
@@ -54,7 +47,22 @@ export function CandidateForm({ action, editing }: Props) {
               <span className="required">必須</span>
             </th>
             <td>
-              <input id="song-title" name="title" type="text" required maxLength={100} defaultValue={song?.title} />
+              <SongTitleInput
+                id="song-title"
+                name="title"
+                required
+                maxLength={100}
+                defaultValue={song?.title}
+                onChange={video.stop}
+                onPick={({ title, artist, seconds }) => {
+                  fill('title', title)
+                  fill('artist', artist)
+                  fill('length', seconds ? formatLength(seconds) : '')
+                  // 前の曲の動画が残らないように、空にしてから探す
+                  fill('youtubeUrl', '')
+                  void video.find(query())
+                }}
+              />
             </td>
           </tr>
           <tr>
@@ -70,17 +78,7 @@ export function CandidateForm({ action, editing }: Props) {
               <label htmlFor="song-youtube">動画の URL</label>
             </th>
             <td>
-              <div className="song-url">
-                <input id="song-youtube" ref={url} name="youtubeUrl" type="url" defaultValue={song?.youtubeUrl ?? ''} />
-                <button type="button" className="btn btn-small" onClick={search} disabled={searching}>
-                  {searching ? '検索中…' : '曲名で探す'}
-                </button>
-              </div>
-              {result && !('url' in result) && (
-                <p className="note-error" role="alert">
-                  <VideoSearchNotice result={result} />
-                </p>
-              )}
+              <VideoUrlInput id="song-youtube" name="youtubeUrl" defaultValue={song?.youtubeUrl ?? ''} video={video} query={query} />
             </td>
           </tr>
           <tr>

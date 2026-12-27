@@ -138,9 +138,66 @@
     gap: 6px;
   }
 
-  .song-url input {
+  .song-url input,
+  .song-url select {
     flex: 1;
+    /* 長い題名の動画を選んでも、表の幅を押し広げない */
+    width: 0;
     min-width: 0;
+  }
+
+  .song-url a {
+    display: flex;
+    align-items: center;
+  }
+
+  .song-url + .hint {
+    margin-top: 6px;
+  }
+
+  /* 曲名の欄の下に出る、曲の候補。下の欄を動かさないように、上に重ねる */
+  .song-title {
+    position: relative;
+  }
+
+  .song-title input {
+    width: 100%;
+  }
+
+  .song-title ul {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 11;
+    margin: 2px 0 0;
+    padding: 0;
+    list-style: none;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+
+  .song-title li {
+    padding: 8px 12px;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+
+  .song-title li + li {
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .song-title li:hover,
+  .song-title li[aria-selected="true"] {
+    background: var(--choice-hover);
+  }
+
+  .song-title small {
+    display: block;
+    color: var(--ink-faint);
   }
 
   /* 一覧の下に付いてくる、残りの票と保存のボタン */

@@ -340,6 +340,42 @@ test.describe('予定と出欠', () => {
     await expect(page.getByRole('link', { name: 'YouTube の検索結果' })).toHaveAttribute('href', `https://www.youtube.com/results?search_query=${encodeURIComponent('春の歌')}`)
   })
 
+  test('課題曲でも、曲名の候補を押すと、曲名と動画が入る。探している間は登録できず、打ち直すと探すのをやめる', async ({ page }) => {
+    let found = () => {}
+    const waiting = new Promise<void>((resolve) => (found = resolve))
+    await page.route('**/api/youtube/search?**', async (route) => {
+      await waiting
+      await route.fulfill({ json: { videos: [{ url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', title: '夜明けのコード 公式', channel: '見本の三人組' }] } }).catch(() => {})
+    })
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await page.getByLabel('題名').fill(uniqueTitle('課題曲の候補'))
+    await page.getByLabel('日時').fill('2031-06-21T18:00')
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: '課題曲を追加' }).click()
+    const second = page.getByRole('group', { name: '課題曲 2' })
+    await second.getByLabel('曲名').pressSequentially('よあけ')
+    await second.getByRole('option').click()
+    await expect(second.getByLabel('曲名')).toHaveValue('夜明けのコード')
+    // 動画の無いまま登録してしまわない
+    await page.getByRole('button', { name: '登録する' }).click()
+    expect(await second.getByLabel('YouTube の URL').evaluate((input: HTMLInputElement) => input.validationMessage)).toContain('動画を検索中')
+    // 別の曲に打ち直したら、前の曲の動画は、あとから届いても入れない
+    const ended = Promise.any(['requestfailed' as const, 'requestfinished' as const].map((event) => page.waitForEvent(event as 'requestfailed', (request) => request.url().includes('/api/youtube/search'))))
+    await second.getByLabel('曲名').fill('別の曲')
+    await expect(second.getByRole('button', { name: '曲名で探す' })).toBeEnabled()
+    found()
+    await ended
+    await expect(second.getByLabel('YouTube の URL')).toHaveValue('')
+
+    await second.getByLabel('曲名').fill('')
+    await second.getByLabel('曲名').pressSequentially('よあけ')
+    await second.getByRole('option').click()
+    await expect(second.getByLabel('YouTube の URL')).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+    await expect(second.getByLabel('入れた動画')).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+    await expect(page.getByRole('group', { name: '課題曲 1' }).getByLabel('YouTube の URL')).toHaveValue('')
+    await expect(page).toHaveURL('/events/new')
+  })
+
   test('課題曲を探せないときの知らせは、押した曲のところに出る', async ({ page }) => {
     await loginAsAdminRole(page)
     await page.goto('/events/new')

@@ -223,6 +223,27 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   return place
 })
 
+await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入る', async () => {
+  await open('/songs/new')
+  await phone.typeWeb('#poll-title', 'iPhone の試し')
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('/^\\/songs\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await wait(2000)
+  await phone.typeWeb('#song-title', 'ほうかご')
+  await phone.until('document.querySelectorAll(".song-title [role=option]").length > 0', 30_000)
+  await wait(2000)
+  await phone.shot('song-suggestions', { source: true })
+  // 候補は、キーボードを出したまま押す。画面の中の部品を押す道具（tapWeb）は、先にキーボードを閉じる
+  await phone.native()
+  const [option] = await phone.find("label BEGINSWITH '放課後リフレイン'")
+  if (!option) throw new Error('候補が、iPhone の画面に見えない')
+  const { x, y, width, height } = await phone.rect(option)
+  await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), 100)
+  await phone.web()
+  await phone.until('document.querySelector("#song-title").value === "放課後リフレイン" && document.querySelector("[name=artist]").value === "架空バンド"')
+  await phone.shot('song-picked')
+})
+
 await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
   await open('/activity-schedules/new')
   await phone.typeWeb('#schedule-title', 'iPhone の試し\n')
