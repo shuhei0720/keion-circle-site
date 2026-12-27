@@ -80,7 +80,7 @@ export function PollForm({ defaults, picker, cancelHref }: Props) {
             </th>
             <td>
               <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
-              <span className="hint">任意。締切を過ぎても、日程が決まるまでは回答できます。</span>
+              <span className="hint">任意。未回答の人には、前日にメールが届きます。締切を過ぎても、日程が決まるまでは回答できます。</span>
             </td>
           </tr>
           <tr>

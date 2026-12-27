@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
+import { remindsBeforeDeadline } from '@/lib/reminder-time'
 import { requireUser, type Actor } from '@/lib/session'
 import { dayKey, formatInstant, formatWallClock, instantToWallClock, startOfDay, toWallClockInput } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
@@ -148,9 +149,12 @@ export async function PollDetailPage({ id }: { id: string }) {
           </p>
         )}
         {poll.status === 'open' && waiting.length + partly.length > 0 && (
-          <div className="button-row">
-            <ShareButtons text={buildReminderText(poll, [...waiting, ...partly], url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
-          </div>
+          <>
+            <div className="button-row">
+              <ShareButtons text={buildReminderText(poll, [...waiting, ...partly], url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
+            </div>
+            {remindsBeforeDeadline(poll.deadline, now) && <p className="meta">未回答の人には、締切の前日の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>}
+          </>
         )}
       </section>
 

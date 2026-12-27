@@ -64,7 +64,7 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
             </th>
             <td>
               <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
-              <span className="hint">任意。締切を過ぎても、曲が決まるまでは投票できます。</span>
+              <span className="hint">任意。未投票の人には、前日にメールが届きます。締切を過ぎても、曲が決まるまでは投票できます。</span>
             </td>
           </tr>
           <tr>

@@ -16,6 +16,9 @@ function scheduleRef(row: { activityScheduleId: string | null; eventId: string |
   return null
 }
 
+const toAnswers = (rows: { optionId: string; value: string }[]): Record<string, AnswerValue> =>
+  Object.fromEntries(rows.filter((row) => isAttendanceStatus(row.value)).map((row) => [row.optionId, row.value as AnswerValue]))
+
 export async function findPolls(viewerId: string, limit = 100): Promise<PollSummary[]> {
   const rows = await prisma.poll.findMany({
     orderBy: { createdAt: 'desc' },
@@ -49,6 +52,27 @@ export async function findPolls(viewerId: string, limit = 100): Promise<PollSumm
     decidedAt: row.options.find((o) => o.id === row.decidedOptionId)?.startsAt ?? null,
     schedule: scheduleRef(row),
     scheduleDeleted: false,
+  }))
+}
+
+/** 締切が期間内の、受付中の日程調整と、だれがどの候補に答えたか（before は含まない） */
+export async function findOpenPollAnswers({ from, before }: { from: Date; before: Date }) {
+  const rows = await prisma.poll.findMany({
+    where: { status: 'open', deadline: { gte: from, lt: before } },
+    orderBy: { deadline: 'asc' },
+    select: {
+      id: true,
+      title: true,
+      deadline: true,
+      createdAt: true,
+      options: { select: { id: true, startsAt: true } },
+      responses: { select: { userId: true, answers: { select: { optionId: true, value: true } } } },
+    },
+  })
+  return rows.map((row) => ({
+    ...row,
+    deadline: row.deadline!,
+    responses: row.responses.map((response) => ({ user: { id: response.userId }, answers: toAnswers(response.answers) })),
   }))
 }
 
@@ -98,7 +122,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       user: response.user,
       comment: response.comment,
       updatedAt: response.updatedAt,
-      answers: Object.fromEntries(response.answers.filter((a) => isAttendanceStatus(a.value)).map((a) => [a.optionId, a.value as AnswerValue])),
+      answers: toAnswers(response.answers),
     })),
   }
 }

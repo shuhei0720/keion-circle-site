@@ -384,6 +384,25 @@ test.describe('日程調整', () => {
     expect(href.searchParams.get('text')).toContain(new URL(pollUrl).pathname)
   })
 
+  test('締切を入れると、前日に催促のメールが届くことが画面に出る。前日になったら出さない', async ({ page }) => {
+    const notice = page.getByText('締切の前日の18時台にメールが届きます')
+    const seed = (days: number) =>
+      withDatabase((prisma) => {
+        const today = instantToWallClock(new Date())
+        return prisma.poll.create({
+          data: { title: uniqueTitle('締切のある日程調整'), kind: 'activity', deadline: addDays(today, days), options: { create: [{ startsAt: addDays(today, 10) }] } },
+          select: { id: true },
+        })
+      })
+    const [far, near] = [await seed(2), await seed(1)]
+    await loginAsNewMember(page)
+    await page.goto(`/polls/${far.id}`)
+    await expect(notice).toBeVisible()
+    await page.goto(`/polls/${near.id}`)
+    await expect(page.getByRole('button', { name: '催促の文面をコピー' })).toBeVisible()
+    await expect(notice).toHaveCount(0)
+  })
+
   test('上のメニューは、使う順に並ぶ', async ({ page }) => {
     await loginAsNewMember(page)
     const labels = await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link').allTextContents()
