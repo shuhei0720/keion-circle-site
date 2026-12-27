@@ -44,6 +44,8 @@
     display: block;
     width: 100%;
     resize: vertical;
+    /* 例文を押して入力欄へ動いたときに、画面の端にくっつかず、上の見出しも見える所で止める */
+    scroll-margin: 36px 0 12px;
   }
 
   .chat-form {
