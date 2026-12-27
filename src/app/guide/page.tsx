@@ -28,7 +28,7 @@ export default async function GuidePage() {
           )}
         </ul>
       </nav>
-      <p className="meta">動画は見本です。押すと止まります。</p>
+      <p className="meta">動画は見本です。押すと止まります。手順の横の時刻から、その場面を見られます。</p>
       {groups.map(({ title, topics }) => (
         <section key={title}>
           <h2 className="section-title">{title}</h2>

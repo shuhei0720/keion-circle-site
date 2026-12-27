@@ -1,10 +1,13 @@
-// 使い方のページ（/guide）の動画（GIF）を撮り直す。見本のデータを入れた手元のサイトを、実際に動かして撮る。
+// 使い方のページ（/guide）の動画を撮り直す。見本のデータを入れた手元のサイトを、実際に動かして撮る。
+// 動画は public/guide-clips/ に、どの手順が何秒から始まるかは src/features/guide/clips.json に書き出す。
 //
-// 使い方:
+// 使い方（動画の変換に ffmpeg を使うので、先に入れておく）:
 //   1. 撮影専用のデータベース keion_guide を手元に作り、DATABASE_URL と DIRECT_URL に指定して npx prisma db push
 //   2. npm run dev:storage と npm run dev:ai を動かしておく（AI の代役を使う設定は .env.example）
 //   3. 同じ DATABASE_URL で npm run build と npm run start
 //   4. 同じ DATABASE_URL で node scripts/record-guide.js [撮る動画の名前…]
+import { execFileSync } from 'node:child_process'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -20,16 +23,24 @@ dotenv.config({ path: '.env.local', quiet: true })
 assertLocalDatabase(process.env.DATABASE_URL)
 // 中身を全部消して入れ直すので、ふだん使っているデータベースでは動かさない
 if (new URL(process.env.DATABASE_URL).pathname !== '/keion_guide') throw new Error('撮影専用のデータベース（keion_guide）を DATABASE_URL に指定してください')
+// 見本の写真も上げるので、写真の保存先も手元の代役だけにする
+if (new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname !== 'localhost') throw new Error('NEXT_PUBLIC_SUPABASE_URL に、手元の代役（npm run dev:storage）を指定してください')
 
 const SITE = 'http://localhost:3000'
-const OUT = 'src/features/guide/images'
+const OUT = 'public/guide-clips'
+const INDEX = 'src/features/guide/clips.json'
 const SIZE = { width: 375, height: 620 }
 /** スマホで見ても文字がぼやけない細かさ */
-const SCALE = 1.6
+const SCALE = 2
 /** 撮る間隔（ミリ秒） */
 const FRAME_MS = 100
 /** 最後の画面を見せておく時間 */
 const HOLD_MS = 2200
+/** 本物の端末のための形式と、それを持たないブラウザのための形式 */
+const FORMATS = {
+  mp4: ['-c:v', 'libx264', '-crf', '26', '-preset', 'veryslow', '-tune', 'animation', '-movflags', '+faststart'],
+  webm: ['-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-row-mt', '1'],
+}
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -45,6 +56,7 @@ class Recorder {
   constructor(page) {
     this.page = page
     this.frames = []
+    this.steps = []
     this.running = false
   }
 
@@ -68,15 +80,37 @@ class Recorder {
     this.endedAt = Date.now()
   }
 
+  /** ここから、使い方のページの何番目の手順が始まるか */
+  mark(step) {
+    this.steps.push({ step, at: Date.now() })
+  }
+
   async save(name) {
-    const buffers = this.frames.map((frame) => frame.data)
-    const delay = this.frames.map((frame, i) => (i + 1 < this.frames.length ? this.frames[i + 1].at - frame.at : HOLD_MS))
-    const gif = path.join(OUT, `${name}.gif`)
-    await sharp(buffers, { join: { animated: true } }).gif({ delay, loop: 0, colours: 64, dither: 0, effort: 8, interFrameMaxError: 6 }).toFile(gif)
+    const start = this.frames[0].at
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-clip-'))
+    const shown = this.frames.map((frame, i) => (i + 1 < this.frames.length ? this.frames[i + 1].at - frame.at : HOLD_MS))
+    this.frames.forEach((frame, i) => fs.writeFileSync(path.join(folder, `${i}.png`), frame.data))
+    // 最後の絵は、もう一度書かないと、見せておく時間が効かない
+    const list = shown.map((ms, i) => `file '${i}.png'\nduration ${ms / 1000}`).join('\n') + `\nfile '${shown.length - 1}.png'\n`
+    fs.writeFileSync(path.join(folder, 'list.txt'), list)
+    // 1つ目の手順は、動画のはじめから
+    const steps = this.steps.map(({ step, at }, index) => ({ step, at: index === 0 ? 0 : Math.round((at - start) / 100) / 10 }))
+    // 手順の頭にすぐ飛べるように、そこを区切りの絵にする
+    const cuts = steps.map(({ at }) => at).join(',')
+    const sizes = Object.entries(FORMATS).map(([extension, options]) => {
+      const file = path.join(OUT, `${name}.${extension}`)
+      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'list.txt'), '-vf', 'fps=20,format=yuv420p', '-g', '60', '-force_key_frames', cuts, ...options, '-an', file])
+      return `${extension} ${Math.round(fs.statSync(file).size / 1024)}KB`
+    })
     // 動かす前に見せる、止まった絵
-    await sharp(buffers[0]).webp({ quality: 82 }).toFile(path.join(OUT, `${name}.webp`))
-    const seconds = delay.reduce((sum, ms) => sum + ms, 0) / 1000
-    console.log(`${name}: ${buffers.length}枚 ${seconds.toFixed(1)}秒 ${Math.round(fs.statSync(gif).size / 1024)}KB`)
+    await sharp(this.frames[0].data).webp({ quality: 82 }).toFile(path.join(OUT, `${name}.webp`))
+    fs.rmSync(folder, { recursive: true })
+    const seconds = Math.round(shown.reduce((sum, ms) => sum + ms, 0) / 100) / 10
+    // 中身が変わったら URL も変わるように、印を付ける
+    const version = crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, `${name}.mp4`))).digest('hex').slice(0, 8)
+    const index = { ...(fs.existsSync(INDEX) ? JSON.parse(fs.readFileSync(INDEX, 'utf8')) : {}), [name]: { version, seconds, steps } }
+    fs.writeFileSync(INDEX, `${JSON.stringify(Object.fromEntries(Object.keys(SCENES).flatMap((key) => (index[key] ? [[key, index[key]]] : []))), null, 2)}\n`)
+    console.log(`${name}: ${this.frames.length}枚 ${seconds}秒 ${sizes.join(' ')} 手順 ${steps.map(({ step, at }) => `${step}@${at}`).join(' ')}`)
   }
 }
 
@@ -177,7 +211,7 @@ async function main() {
       await recorder.start()
       try {
         await wait(900)
-        await scene.play(hands(page), { ...data, files: pictures.files })
+        await scene.play({ ...hands(page), step: (step) => recorder.mark(step) }, { ...data, files: pictures.files })
       } finally {
         // 途中で失敗したときも、撮るのを止めてからブラウザを閉じる
         await recorder.stop()

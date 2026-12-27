@@ -25,11 +25,36 @@
     margin-bottom: 6px;
   }
 
-  /* 絵の上に動画を重ねる。動画を読み込む間も、枠の大きさと見た目が変わらない */
+  /* いま動画でやっている手順 */
+  .guide-steps li[aria-current] {
+    background: var(--today-bg);
+    border-radius: 6px;
+    box-shadow: 0 0 0 4px var(--today-bg);
+  }
+
+  /* 手順の横の時刻。押すと、動画がその場面から動く */
+  .guide-time {
+    margin-left: 6px;
+    padding: 2px 10px;
+    border: 1px solid var(--field-rule);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--link);
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
   .guide-clip {
-    position: relative;
     flex: none;
     width: 270px;
+    scroll-margin: 80px 0 12px;
+  }
+
+  .guide-screen {
+    position: relative;
+    display: block;
+    width: 100%;
     padding: 0;
     border: 1px solid var(--field-rule);
     border-radius: 12px;
@@ -37,15 +62,32 @@
     cursor: pointer;
   }
 
-  .guide-clip img {
+  .guide-screen video {
     display: block;
     width: 100%;
     height: auto;
   }
 
-  .guide-clip img + img {
-    position: absolute;
-    inset: 0;
+  .guide-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .guide-bar input {
+    flex: 1;
+    min-width: 0;
+    /* 指でつまめる高さ */
+    height: 32px;
+  }
+
+  /* 手順の文が横に並ぶ幅では要らない */
+  .guide-now {
+    display: none;
   }
 
   @media (max-width: 760px) {
@@ -54,9 +96,26 @@
     }
 
     .guide-clip {
-      display: block;
-      width: min(100%, 300px);
+      /* 小さいスマホでも、動画・バー・手順の文が1画面に入る幅 */
+      width: min(100%, 250px);
       margin: 14px auto 0;
+      /* この幅では、上のメニューが貼り付かない */
+      scroll-margin-top: 12px;
+    }
+
+    .guide-now {
+      display: grid;
+      margin-top: 4px;
+      font-size: 14px;
+    }
+
+    .guide-now p {
+      grid-area: 1 / 1;
+      visibility: hidden;
+    }
+
+    .guide-now p.on {
+      visibility: visible;
     }
   }
 }
