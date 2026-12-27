@@ -87,7 +87,10 @@ test.describe('マイページ', () => {
 
   test('名前が絵文字で始まっていても、アイコンの文字が壊れず、画面のエラーも出ない', async ({ page }) => {
     const errors: string[] = []
-    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('pageerror', ({ message }) => {
+      // iPhone の Safari は、ページを移って途中でやめたリンクの先読みも、エラーとして知らせる
+      if (!/_rsc=.* due to access control checks/.test(message)) errors.push(message)
+    })
     const user = await loginAsNewMember(page)
     await page.goto('/profile')
     await page.getByLabel('名前').fill(`🎸${user.name}`)

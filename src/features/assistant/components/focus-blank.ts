@@ -6,4 +6,6 @@ export function focusBlank(input: HTMLTextAreaElement | null, from = 0): void {
   input.focus()
   const { start, end } = nextBlank(input.value, from) ?? { start: input.value.length, end: input.value.length }
   input.setSelectionRange(start, end)
+  // iPhone の Safari は、入力欄へ移っただけでは、そこまで画面を動かさないことがある
+  input.scrollIntoView({ block: 'nearest' })
 }
