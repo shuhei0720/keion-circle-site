@@ -225,8 +225,11 @@ describe('予定から始める', () => {
 
   it('前に使った場所を、新しく登録した順に出す', async () => {
     const admin = await createTestUser('admin')
-    await createScheduleAsAdmin(admin, input({ location: '結合テストのスタジオA', locationUrl: 'https://maps.app.goo.gl/a' }))
-    await createScheduleAsAdmin(admin, input({ kind: 'event', location: '結合テストのホールB' }))
+    const studio = await createScheduleAsAdmin(admin, input({ location: '結合テストのスタジオA', locationUrl: 'https://maps.app.goo.gl/a' }))
+    const hall = await createScheduleAsAdmin(admin, input({ kind: 'event', location: '結合テストのホールB' }))
+    // 続けて作ると、作った時刻が同じになることがある。ほかのテストの予定よりも新しくして、順番を決める
+    await prisma.activitySchedule.update({ where: { id: studio.id }, data: { createdAt: new Date(Date.now() + 1000) } })
+    await prisma.event.update({ where: { id: hall.id }, data: { createdAt: new Date(Date.now() + 2000) } })
     expect((await listRecentPlaces()).slice(0, 2)).toEqual([
       { name: '結合テストのホールB', url: '' },
       { name: '結合テストのスタジオA', url: 'https://maps.app.goo.gl/a' },
