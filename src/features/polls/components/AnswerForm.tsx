@@ -57,7 +57,8 @@ export function AnswerForm({ action, options, current, currentComment, answered 
             const label = formatWallClock(option.startsAt, 'short')
             return (
               <tr key={option.id}>
-                <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
+                {/* 幅の狭いスマホでは、日付と時刻の間で折り返す */}
+                <th scope="row" style={{ whiteSpace: 'normal', wordBreak: 'keep-all' }}>
                   {label}
                 </th>
                 <td>

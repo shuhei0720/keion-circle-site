@@ -219,8 +219,10 @@ test('iPhone でアイコンの写真が届かなかったら、やり直し方�
   await Promise.all([page.waitForEvent('filechooser'), page.getByText('写真を選ぶ').click()])
   await expect(page.getByText('が届くのを待っています')).toBeVisible()
   await page.getByLabel('写真を選ぶ').dispatchEvent('cancel')
-  await expect(page.getByText('いまの操作では、写真は届いていません')).toBeVisible()
-  await expect(page.getByText('「追加」')).toHaveCount(0)
+  // カレンダーの案内にも「追加」があるので、写真の文だけを見る
+  const retry = page.getByText('いまの操作では、写真は届いていません')
+  await expect(retry).toContainText('右上の「✓」を押してください')
+  await expect(retry).not.toContainText('「追加」')
   await context.close()
 })
 

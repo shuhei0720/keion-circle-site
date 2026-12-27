@@ -38,6 +38,7 @@ export function CalendarSubscribe({ url, renewAction }: Props) {
               <a className="btn" href={url.replace(/^https?:/, 'webcal:')}>
                 iPhone のカレンダーに登録
               </a>
+              <span className="hint">カレンダーが開いたら「検索」を押し、次の画面で右上の「✓」を押します。iOS 18 までは「照会」と「追加」です。予定が出るまで、1〜2分かかることがあります。</span>
             </td>
           </tr>
           <tr>
