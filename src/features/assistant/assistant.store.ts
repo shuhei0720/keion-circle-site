@@ -1,6 +1,6 @@
 // 会話の進行（画面側）。画面の部品の外に置くので、ほかの画面へ移っても頼みごとは続き、戻れば続きが見える。
 import { EMPTY_CHAT, canResume, loadChat, removeSavedChats, saveChat, sendRequest, type Chat, type ChatItem, type PickedFile } from './assistant.client'
-import type { AssistantRequest } from './assistant.types'
+import type { AssistantRequest, Usage } from './assistant.types'
 
 /** 「続きから」を自動で送る回数の上限。超えたら、利用者に続けるかどうかを任せる */
 const AUTO_CONTINUE = 3
@@ -14,10 +14,12 @@ type ChatSnapshot = {
   status: string | null
   /** サイトの内容を書き換えた回数（画面を読み直すきっかけに使う） */
   acted: number
+  /** 頼んだあとの使用量。まだ頼んでいなければ null */
+  usage: Usage | null
 }
 
 /** サーバーで描くときと、会話を読み出す前に使う */
-export const INITIAL_SNAPSHOT: ChatSnapshot = { chat: EMPTY_CHAT, streaming: '', status: null, acted: 0 }
+export const INITIAL_SNAPSHOT: ChatSnapshot = { chat: EMPTY_CHAT, streaming: '', status: null, acted: 0, usage: null }
 
 const countFiles = (files: PickedFile[]) =>
   ([['photo', '写真', '枚'], ['video', '動画', '本']] as const)
@@ -99,6 +101,8 @@ export function createChatStore(userId: string) {
               return set({ acted: state.acted + 1 })
             case 'confirm':
               return setChat({ confirm: { items: event.items, also: event.also, digest: event.digest, changed: event.changed } })
+            case 'usage':
+              return set({ usage: event.usage })
             case 'paused':
               if (round < AUTO_CONTINUE) next = { type: 'continue' }
               return
@@ -123,8 +127,8 @@ export function createChatStore(userId: string) {
         setChat({ items, files: before.files, tray: [...picked, ...state.chat.tray] })
         returned = request.text
       }
-      // 確認の返事が届いたか分からないときは、もう一度押せるように枠を戻す（二重に届いても、実行は1回だけ）
-      if (!accepted && request.type === 'decision') setChat({ confirm: before.confirm })
+      // 確認の返事が届いたか分からないときと、次の頼みが断られたときは、もう一度押せるように枠を戻す（二重に届いても、実行は1回だけ）
+      if (!accepted) setChat({ confirm: before.confirm })
       const guide = returned !== null ? 'もう一度「頼む」を押してください。' : state.chat.confirm ? '下のボタンをもう一度押してください。' : canResume(state.chat) ? '「再試行」を押すと続きから始まります。' : ''
       addItem({ kind: 'error', text: lost ? `${failed}${guide}` : failed })
     }

@@ -1,40 +1,30 @@
 // AI アシスタントの進行（AI を呼ぶ → 道具を使う、の繰り返し）。操作の権限は、道具が呼ぶ各機能の service が確かめる。
 import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
-import { ValidationError } from '@/lib/errors'
-import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
+import { AppError, ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, parseHistory, parseRequest, pendingToolUses, toHistoryContent } from './assistant.logic'
 import { buildFilesNote, parseFiles } from './assistant.files'
-import { askModel } from './assistant.model'
+import { TIMED_OUT, askModel } from './assistant.model'
 import { runTools } from './assistant.steps'
-import type { AssistantEvent, HistoryMessage } from './assistant.types'
+import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from './assistant.types'
 import { toolDefinitions } from './tools'
 import type { ToolContext } from './tools/tool'
+import { startCounting, type Counting, type Origin } from './usage.service'
 
-const DAY_MS = 24 * 60 * 60 * 1000
-/** 1人が24時間に頼める回数と、サイト全体の回数（使った分だけ費用がかかるため） */
-export const MAX_REQUESTS_PER_USER = 100
-export const MAX_REQUESTS_PER_SITE = 300
 /** 1回の要求の中で AI を呼ぶ回数の上限 */
 const MAX_STEPS = 10
 /** これを過ぎたら、次の AI の呼び出しは始めずに、いったん区切る（受け口の制限時間に掛からないようにする） */
 const SOFT_LIMIT_MS = 60_000
 
 type AssistantIo = {
+  /** どこから使っているか。使用量の上限に使う */
+  origin: Origin
   emit: (event: AssistantEvent) => void
   /** 待たずに進めてよい処理（お知らせメールなど）を預ける。受け口が、終わるまで見届ける */
   defer: ToolContext['defer']
   signal: AbortSignal
   /** AI の呼び出し。テストでは代役に差し替える */
   ask?: typeof askModel
-}
-
-async function assertWithinLimit(actor: Actor, now: Date): Promise<void> {
-  const limits = [
-    { key: rateLimitKey('assistant', actor.id), limit: MAX_REQUESTS_PER_USER },
-    { key: rateLimitKey('assistant-site'), limit: MAX_REQUESTS_PER_SITE },
-  ]
-  if (!(await takeQuota(limits, DAY_MS, now))) throw new ValidationError('AI に頼める1日の回数の上限に達しました。時間をおいてやり直してください。')
 }
 
 /**
@@ -57,8 +47,20 @@ export async function runAssistant(actor: Actor, raw: { history: unknown; reques
   const history = [...parseHistory(raw.history, request.type === 'message' ? MAX_HISTORY_CHARS : MAX_SEND_CHARS)]
   const pending = pendingToolUses(history)
   if (request.type !== 'message' && pending.length === 0 && history.at(-1)?.role !== 'user') throw new ValidationError('続きがありません。新しく入力してください。')
-  await assertWithinLimit(actor, now)
 
+  const counting = await startCounting({ userId: actor.id, origin: io.origin, now, signal: io.signal })
+  try {
+    counting.assertCanStart(request.type === 'message')
+    await proceed(actor, { request, files, history, pending }, now, { ...io, counting })
+  } finally {
+    io.emit({ type: 'usage', usage: counting.usage() })
+  }
+}
+
+type Sent = { request: AssistantRequest; files: ChatFile[]; history: HistoryMessage[]; pending: ReturnType<typeof pendingToolUses> }
+
+/** AI を呼ぶ → 道具を使う、を繰り返す */
+async function proceed(actor: Actor, { request, files, history, pending }: Sent, now: Date, io: AssistantIo & { counting: Counting }): Promise<void> {
   const ctx: ToolContext = { actor, now, files, defer: io.defer }
   const ask = io.ask ?? askModel
   const tools = toolDefinitions(actor.role)
@@ -87,9 +89,12 @@ export async function runAssistant(actor: Actor, raw: { history: unknown; reques
   for (let step = 0; step < MAX_STEPS; step++) {
     if (step > 0 && Date.now() - startedAt > SOFT_LIMIT_MS) break
     // 1回の要求の中で調べた結果が積み重なって、費用がふくらむのを止める
-    if (JSON.stringify(history).length > MAX_SEND_CHARS) throw new ValidationError('調べる量が多すぎます。「新しい会話」から範囲をしぼって頼んでください。')
+    const sentChars = JSON.stringify(history).length
+    if (sentChars > MAX_SEND_CHARS) throw new ValidationError('調べる量が多すぎます。「新しい会話」から範囲をしぼって頼んでください。')
+    // 道具を使っている間に止められていたら、呼ばない（呼ぶ前に数える分が、使っていないのに残るため）
+    if (io.signal.aborted) throw new AppError(TIMED_OUT)
     io.emit({ type: 'status', text: '考え中' })
-    const message = await ask({ messages: history, tools, signal: io.signal, onText: (text) => io.emit({ type: 'text', text }) })
+    const message = await io.counting.callModel(sentChars, (onTokens) => ask({ messages: history, tools, signal: io.signal, onText: (text) => io.emit({ type: 'text', text }), onTokens }))
     if (message.stop_reason === 'refusal') throw new ValidationError('この内容には答えられません。言い方を変えるか、「新しい会話」からやり直してください。')
 
     const usesTools = message.stop_reason === 'tool_use'

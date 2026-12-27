@@ -1,6 +1,6 @@
 import { LOGIN_FAILURES_PER_ACCOUNT, LOGIN_FAILURES_PER_ADDRESS, LOGIN_WINDOW_MS, clearLoginFailures, isLoginBlocked, recordLoginFailure } from '@/lib/login-guard'
 import { prisma } from '@/lib/prisma'
-import { clearRateLimit, countRateLimit, isRateLimited, rateLimitKey } from '@/lib/rate-limit'
+import { addUsage, clearRateLimit, countRateLimit, isRateLimited, rateLimitKey, readUsage, returnUsage } from '@/lib/rate-limit'
 
 const now = new Date('2027-01-10T03:00:00Z')
 const later = (ms: number) => new Date(now.getTime() + ms)
@@ -66,6 +66,49 @@ describe('回数制限', () => {
     for (let i = 0; i < 3; i++) await countRateLimit([k], 10 * MINUTE, now)
     await clearRateLimit([k])
     expect(await isRateLimited([{ key: k, limit: 3 }], now)).toBe(false)
+  })
+})
+
+describe('量で数える', () => {
+  const HOUR = 60 * MINUTE
+  const countOf = async (k: string) => (await prisma.rateLimit.findUnique({ where: { key: k } }))?.count
+
+  it('いくつもの単位へ一度に足し、足したあとの数を返す。期間は単位ごとに違ってよい', async () => {
+    const [short, long] = [key('add-short'), key('add-long')]
+    const counters = [{ key: short, periodMs: HOUR }, { key: long, periodMs: 3 * HOUR }]
+    await addUsage(counters, 100, now)
+    const added = await addUsage(counters, 50, later(HOUR - 1))
+    expect(added).toHaveLength(2)
+    expect(added).toEqual(expect.arrayContaining([{ key: short, count: 150, resetAt: later(HOUR) }, { key: long, count: 150, resetAt: later(3 * HOUR) }]))
+    // 期間が過ぎたものだけ、足した分から数え直す
+    const restarted = await addUsage(counters, 7, later(HOUR))
+    expect(restarted).toEqual(expect.arrayContaining([{ key: short, count: 7, resetAt: later(2 * HOUR) }, { key: long, count: 157, resetAt: later(3 * HOUR) }]))
+    expect(await readUsage([short, long], later(2 * HOUR))).toHaveLength(1)
+  })
+
+  it('戻すのは、足したときの期間が続いている行だけ', async () => {
+    const [short, long] = [key('return-short'), key('return-long')]
+    const counters = [{ key: short, periodMs: HOUR }, { key: long, periodMs: 3 * HOUR }]
+    const added = await addUsage(counters, 100, now)
+    await addUsage(counters, 30, later(HOUR))
+    await returnUsage(added, 60)
+    expect([await countOf(short), await countOf(long)]).toEqual([30, 70])
+  })
+
+  it('同時に足して戻しても、数がずれず、待ち合って止まらない', async () => {
+    const keys = ['a', 'b', 'c', 'd'].map((name) => key(`together-${name}`))
+    const counters = keys.map((k) => ({ key: k, periodMs: HOUR }))
+    await Promise.all(Array.from({ length: 12 }, async (_, i) => returnUsage(await addUsage(i % 2 ? counters : [...counters].reverse(), 10, now), 4)))
+    expect(await Promise.all(keys.map(countOf))).toEqual(keys.map(() => 72))
+  })
+
+  it('新しく数えはじめるときに、期限が切れて1日たった行を片付ける', async () => {
+    const [old, recent] = [key('sweep-old'), key('sweep-recent')]
+    // 片付けは本当の時刻で決まる（テストの「いま」で、手元のほかの行まで消さないように）
+    const ago = (hours: number) => new Date(Date.now() - hours * HOUR)
+    await prisma.rateLimit.createMany({ data: [{ key: old, count: 1, resetAt: ago(25) }, { key: recent, count: 1, resetAt: ago(23) }] })
+    await addUsage([{ key: key('sweep-new'), periodMs: HOUR }], 5, now)
+    expect([await countOf(old), await countOf(recent)]).toEqual([undefined, 1])
   })
 })
 

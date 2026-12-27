@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
 import { loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
+import { rateLimitKey } from '@/lib/rate-limit'
 
 // AI は代役（scripts/dev-ai.js）が、決まった言い方に決まった動きを返す。ここで確かめるのは、画面と安全装置のほう。
 
@@ -462,4 +463,63 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       expect((await page.request.get(avatar)).status()).toBe(200)
     })
   }
+})
+
+test('使用量が画面に出る。上限に達すると断られ、別のユーザーを作っても、同じ端末では続きから数える', async ({ page, context }) => {
+  const usage = page.getByRole('region', { name: 'AI の使用量' })
+  await loginAsNewMember(page)
+  await open(page)
+  await expect(usage).toContainText('5時間の上限0%')
+  await expect(usage).toContainText('1週間の上限0%')
+  await ask(page, 'こんにちは')
+  await expect(log(page)).toContainText('お手伝いします')
+  await expect(usage).toContainText(/5時間の上限1%・.*に戻る/)
+
+  const device = (await context.cookies()).find(({ name }) => name === 'ai_device')
+  expect(device).toMatchObject({ httpOnly: true, sameSite: 'Lax' })
+  await withDatabase((prisma) => prisma.rateLimit.update({ where: { key: rateLimitKey('assistant-device-session', device!.value) }, data: { count: 100_000_000 } }))
+
+  await logOut(page)
+  await loginAsNewMember(page)
+  await open(page)
+  await expect(usage).toContainText('5時間の上限100%')
+  await ask(page, '別のユーザーで頼む')
+  await expect(page.getByText(/5時間の上限に達しました。.*に戻ります。/)).toBeInViewport({ ratio: 1 })
+  // 書いた文は消えない
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('別のユーザーで頼む')
+  await expect(log(page)).not.toContainText('別のユーザーで頼む')
+})
+
+test('開いたままの画面の使用量は、戻る時刻が来たら0%に変わる。書きかけの文は残る', async ({ page }) => {
+  const usage = page.getByRole('region', { name: 'AI の使用量' })
+  await page.clock.install()
+  await loginAsNewMember(page)
+  await open(page)
+  await ask(page, 'こんにちは')
+  await expect(usage).toContainText(/5時間の上限1%・.*に戻る/)
+  await page.getByRole('textbox', { name: '頼みたいこと' }).fill('書きかけ')
+  await page.clock.fastForward('05:01:00')
+  await expect(usage).toContainText('5時間の上限0%')
+  await expect(usage).toContainText(/1週間の上限1%・.*に戻る/)
+  await page.clock.fastForward(7 * 24 * 60 * 60 * 1000)
+  await expect(usage).toContainText('1週間の上限0%')
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toHaveValue('書きかけ')
+})
+
+test('「中止」しても、そこまでに使った分は数える', async ({ page }) => {
+  const user = await loginAsNewMember(page)
+  await open(page)
+  await ask(page, '長く話して')
+  await expect(log(page)).toContainText('長く話します。')
+  await page.getByRole('button', { name: '中止' }).click()
+  await expect(page.getByText('中止しました。')).toBeVisible()
+  // 先に数えておく分（0.5ドル以上）が、使った分に直る
+  await expect(async () => {
+    const used = await withDatabase(async (prisma) => {
+      const { id } = await prisma.user.findUniqueOrThrow({ where: { email: user.email }, select: { id: true } })
+      return prisma.rateLimit.findUniqueOrThrow({ where: { key: rateLimitKey('assistant-user-session', id) } })
+    })
+    expect(used.count).toBeGreaterThan(0)
+    expect(used.count).toBeLessThan(200_000)
+  }).toPass()
 })

@@ -1,6 +1,6 @@
-// データベースに入れる秘密の値（外部サービスの鍵）の暗号化。
+// データベースに入れる秘密の値（外部サービスの鍵）の暗号化と、元の値を隠したまま見分けるためのハッシュ。
 // データベースの中身だけが漏れても、鍵として使えないようにする。
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from 'node:crypto'
 
 const VERSION = 'v1'
 
@@ -29,4 +29,9 @@ export function openSecret(sealed: string, purpose: string): string | null {
   } catch {
     return null
   }
+}
+
+/** 元の値を隠したまま、同じ値かどうかだけを見分けるためのもの。鍵を混ぜるので、数の限られた値（IP アドレスなど）でも、総当たりで戻せない */
+export function keyedHash(value: string, purpose: string): string {
+  return createHmac('sha256', keyFor(purpose)).update(value).digest('hex')
 }

@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { openSecret, sealSecret } from '../secret-box'
+import { keyedHash, openSecret, sealSecret } from '../secret-box'
 
 describe('秘密の値の暗号化', () => {
   const before = process.env.AUTH_SECRET
@@ -26,5 +26,15 @@ describe('秘密の値の暗号化', () => {
     expect(openSecret('plain-text', 'youtube')).toBeNull()
     process.env.AUTH_SECRET = 'rotated'
     expect(openSecret(sealed, 'youtube')).toBeNull()
+  })
+
+  it('ハッシュは、同じ値なら同じ。用途か鍵が違えば別になり、元の値は残らない', () => {
+    const hash = keyedHash('203.0.113.7', 'address')
+    expect(hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(keyedHash('203.0.113.7', 'address')).toBe(hash)
+    expect(keyedHash('203.0.113.8', 'address')).not.toBe(hash)
+    expect(keyedHash('203.0.113.7', 'other')).not.toBe(hash)
+    process.env.AUTH_SECRET = 'rotated'
+    expect(keyedHash('203.0.113.7', 'address')).not.toBe(hash)
   })
 })

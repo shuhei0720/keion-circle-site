@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 import { flushSync } from 'react-dom'
 import { canResume, takeAsk, type ChatItem } from '../assistant.client'
 import { INITIAL_SNAPSHOT, getChatStore } from '../assistant.store'
-import type { AssistantRequest } from '../assistant.types'
+import type { AssistantRequest, Usage } from '../assistant.types'
 import { SoundBars } from '@/components/SoundBars'
 import { AskForm } from './AskForm'
 import { ConfirmBox } from './ConfirmBox'
@@ -14,6 +14,7 @@ import { ExampleList, type ExampleTopic } from './ExampleList'
 import { discardFiles } from './discard-files'
 import type { Attachable } from './FilePicker'
 import { Reply } from './Reply'
+import { UsageMeter } from './UsageMeter'
 import { focusBlank } from './focus-blank'
 import { useFollowChat } from './useFollowChat'
 
@@ -21,6 +22,8 @@ type Props = {
   userId: string
   examples: ExampleTopic[]
   attachable: Attachable
+  /** 画面を開いたときの使用量 */
+  usage: Usage
   /** 送る前に読んでもらう注意。例文が長いので、その下ではなく入力欄のすぐ下に出す */
   children: ReactNode
 }
@@ -57,7 +60,7 @@ function Item({ item }: { item: ChatItem }) {
 }
 
 /** AI に頼みごとをする画面。会話はこのタブの中だけに置く */
-export function AssistantChat({ userId, examples, attachable, children }: Props) {
+export function AssistantChat({ userId, examples, attachable, usage, children }: Props) {
   const router = useRouter()
   const [text, setText] = useState('')
   // 「新しい会話」で入力欄を作り直し、前の会話で送っている途中のものと、頼むのを待っているものをやめる
@@ -68,6 +71,8 @@ export function AssistantChat({ userId, examples, attachable, children }: Props)
   const subscribe = useCallback((listener: () => void) => getChatStore(userId).subscribe(listener), [userId])
   const snapshot = useSyncExternalStore(subscribe, () => getChatStore(userId).snapshot(), () => INITIAL_SNAPSHOT)
   const { chat, streaming, status, acted } = snapshot
+  // 画面を開いたときの量と、頼んだあとに届いた量の、新しいほうを出す
+  const shown = snapshot.usage && snapshot.usage.at > usage.at ? snapshot.usage : usage
   const ready = snapshot !== INITIAL_SNAPSHOT
   const busy = status !== null
 
@@ -186,6 +191,7 @@ export function AssistantChat({ userId, examples, attachable, children }: Props)
           </button>
         )}
       </AskForm>
+      <UsageMeter usage={shown} />
       {children}
 
       <ExampleList

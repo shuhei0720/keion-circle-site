@@ -9,8 +9,10 @@ import { backupKey } from '@/features/backup/backup.logic'
 import { takeBackupNow } from '@/features/backup/backup.service'
 import { createPollAsMember } from '@/features/polls/polls.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
-import { MAX_REQUESTS_PER_SITE, MAX_REQUESTS_PER_USER, runAssistant } from '../assistant.service'
+import { runAssistant } from '../assistant.service'
 import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from '../assistant.types'
+import { FINISHING_TIMES, PERIODS, SITE_WEEK_LIMIT, inputEstimate, type ReplyTokens } from '../usage.logic'
+import { countersOf, getUsage, type Origin } from '../usage.service'
 
 // 外の保存先とメールだけを代役にする。gone に入れた写真・動画は、保存先から消えたものとして扱う
 const mockGone = new Set<string>()
@@ -28,11 +30,11 @@ jest.mock('resend', () => ({ Resend: jest.fn().mockImplementation(() => ({ email
 
 const now = new Date('2027-04-01T03:00:00Z')
 
-type Turn = { text?: string; tools?: { name: string; input: Record<string, unknown> }[]; stop?: string }
+/** output は、この返事に使ったトークンの数（省くと0）。during は、返事が届く前に起きること */
+type Turn = { text?: string; tools?: { name: string; input: Record<string, unknown> }[]; stop?: string; output?: number; during?: (onTokens: (tokens: ReplyTokens) => void) => Promise<void> | void }
 
 let toolSeq = 0
 const usedToolIds: { actorId: string; id: string }[] = []
-const actors: string[] = []
 
 function message(turn: Turn, actorId: string): BetaMessage {
   const content: unknown[] = []
@@ -42,44 +44,51 @@ function message(turn: Turn, actorId: string): BetaMessage {
     usedToolIds.push({ actorId, id })
     content.push({ type: 'tool_use', id, name: tool.name, input: tool.input })
   }
-  return { content, stop_reason: turn.stop ?? (turn.tools ? 'tool_use' : 'end_turn') } as unknown as BetaMessage
+  return { content, stop_reason: turn.stop ?? (turn.tools ? 'tool_use' : 'end_turn'), usage: { input_tokens: 0, output_tokens: turn.output ?? 0 } } as unknown as BetaMessage
 }
 
+/** 使用量を数えた行。あとで消す */
+const usedCounters = new Set<string>()
+
 /** 会話の画面の代わり。やり取りを預かって、次の頼みごとのときに送り返す */
-function openChat(actor: Actor) {
-  if (!actors.includes(actor.id)) actors.push(actor.id)
+function openChat(actor: Actor, origin: Origin = { device: null, address: 'unknown' }, onEvent: (event: AssistantEvent) => void = () => {}) {
+  for (const { key } of countersOf(actor.id, origin)) usedCounters.add(key)
   const history: HistoryMessage[] = []
   const files: ChatFile[] = []
   const deferred: string[] = []
-  async function send(request: AssistantRequest, turns: Turn[], options: { history?: HistoryMessage[] } = {}) {
+  async function send(request: AssistantRequest, turns: Turn[], options: { history?: HistoryMessage[]; at?: Date; signal?: AbortSignal } = {}) {
     const events: AssistantEvent[] = []
     const seen: { messages: HistoryMessage[]; tools: string[] }[] = []
     const queue = [...turns]
     const sent = options.history ?? structuredClone(history)
-    await runAssistant(actor, { history: sent, request, files }, now, {
+    await runAssistant(actor, { history: sent, request, files }, options.at ?? now, {
+      origin,
       emit: (event) => {
         events.push(event)
         if (event.type === 'history' && !options.history) history.push(event.message)
+        onEvent(event)
       },
       defer: (name) => deferred.push(name),
-      signal: new AbortController().signal,
-      ask: async ({ messages, tools }) => {
+      signal: options.signal ?? new AbortController().signal,
+      ask: async ({ messages, tools, onTokens }) => {
         seen.push({ messages: structuredClone(messages), tools: tools.map((t) => t.name) })
         const turn = queue.shift()
         if (!turn) throw new Error('AI の代役の返事が足りません')
+        await turn.during?.(onTokens)
         return message(turn, actor.id)
       },
     })
     const confirm = events.find((e) => e.type === 'confirm')
-    return { events, seen, confirm, unused: queue.length, done: events.flatMap((e) => (e.type === 'done' ? [e.label] : [])) }
+    // 使用量は、どの頼みのあとにも届く。確かめるのは「使用量の上限」だけ
+    return { events: events.filter((e) => e.type !== 'usage'), usage: events.findLast((e) => e.type === 'usage'), seen, confirm, unused: queue.length, done: events.flatMap((e) => (e.type === 'done' ? [e.label] : [])) }
   }
   /** picked は、頼みごとと一緒に選んだ写真と動画 */
-  const say = (text: string, turns: Turn[], picked: ChatFile[] = []) => {
+  const say = (text: string, turns: Turn[], picked: ChatFile[] = [], options: { at?: Date; signal?: AbortSignal } = {}) => {
     files.push(...picked)
-    return send({ type: 'message', text, added: picked.length }, turns)
+    return send({ type: 'message', text, added: picked.length }, turns, options)
   }
   /** 確認の枠の「実行する」「キャンセル」を押す */
-  const decide = (approved: boolean) => (confirm: AssistantEvent | undefined, turns: Turn[], options: { history?: HistoryMessage[] } = {}) => {
+  const decide = (approved: boolean) => (confirm: AssistantEvent | undefined, turns: Turn[], options: { history?: HistoryMessage[]; at?: Date } = {}) => {
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていません')
     return send({ type: 'decision', approved, digest: confirm.digest }, turns, options)
   }
@@ -100,7 +109,7 @@ async function createActivity(actor: Actor, title: string, date = '2027-04-10T19
 const pollInput = (title: string) => ({ title, kind: 'activity', options: ['2027-05-01T13:00', '2027-05-02T13:00'], location: 'スタジオ難波' })
 
 afterAll(async () => {
-  const keys = [...actors.map((id) => rateLimitKey('assistant', id)), ...usedToolIds.map(({ actorId, id }) => rateLimitKey('assistant-run', actorId, id)), rateLimitKey('assistant-site')]
+  const keys = [...usedCounters, ...usedToolIds.map(({ actorId, id }) => rateLimitKey('assistant-run', actorId, id))]
   await prisma.rateLimit.deleteMany({ where: { key: { in: keys } } })
   await cleanUpTestData()
   await prisma.$disconnect()
@@ -958,26 +967,6 @@ it('自己紹介とメールの設定は、本人の分だけを、聞かれた�
 })
 
 describe('止まり方', () => {
-  const setCount = (key: string, count: number) => {
-    const row = { count, resetAt: new Date(now.getTime() + 60_000) }
-    return prisma.rateLimit.upsert({ where: { key }, create: { key, ...row }, update: row })
-  }
-
-  it('1人の回数は上限ちょうどまで。次からは AI を呼ばずに断る', async () => {
-    const member = await createTestUser('member')
-    await setCount(rateLimitKey('assistant', member.id), MAX_REQUESTS_PER_USER - 1)
-    await expect(openChat(member).say('こんにちは', [{ text: 'はい' }])).resolves.toBeDefined()
-    await expect(openChat(member).say('こんにちは', [])).rejects.toThrow('1日の回数の上限に達しました')
-  })
-
-  it('サイト全体の回数にも上限がある。同時に送られても超えない', async () => {
-    const members = await Promise.all([1, 2, 3].map(() => createTestUser('member')))
-    await setCount(rateLimitKey('assistant-site'), MAX_REQUESTS_PER_SITE - 1)
-    const results = await Promise.allSettled(members.map((member) => openChat(member).say('こんにちは', [{ text: 'はい' }])))
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
-    await prisma.rateLimit.deleteMany({ where: { key: rateLimitKey('assistant-site') } })
-  })
-
   it('AI の返事が空だったら、やり取りに残さずに知らせる', async () => {
     const member = await createTestUser('member')
     const chat = openChat(member)
@@ -1175,5 +1164,208 @@ describe('消えると戻せないもの', () => {
     const reopening = await chat.say('再開して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'reopen' } }] }])
     expect(reopening.confirm).toMatchObject({ items: [{ title: '日程調整の受付を再開する' }] })
     expect((await chat.approve(reopening.confirm, [{ text: '再開しました' }])).done).toEqual(['日程調整「AI候補を外す」の受付を再開しました'])
+  })
+})
+
+describe('使用量の上限', () => {
+  const [session, week] = [PERIODS.session, PERIODS.week]
+  const OUTPUT_PRICE = 20
+  const REACHED = '5時間の上限に達しました'
+  /** 決まった量を使う返事 */
+  const spending = (amount: number): Turn[] => [{ text: 'はい', output: amount / OUTPUT_PRICE }]
+  /** 決まった量を使って、道具を選ぶ返事 */
+  const looking = (amount: number): Turn[] => [{ tools: [{ name: 'list_members', input: {} }], output: amount / OUTPUT_PRICE }]
+  const making = (title: string): Turn[] => [{ tools: [{ name: 'create_poll', input: pollInput(title) }] }]
+  const later = (ms: number) => new Date(now.getTime() + ms)
+  let serial = 0
+  const newDevice = () => `00000000-0000-4000-8000-${Date.now().toString(16).padStart(8, '0').slice(-8)}${(serial++).toString(16).padStart(4, '0')}`
+  /** 例示用の IP アドレス（RFC 5737） */
+  const newAddress = () => `198.51.100.${1 + (serial++ % 250)}`
+  const percents = async (actor: Actor, at = now) => (await getUsage(actor.id, { device: null, address: 'unknown' }, at)).bars.map(({ percent }) => percent)
+  /** ユーザーごとに数えた量（5時間・1週間） */
+  async function counts(actor: Actor): Promise<number[]> {
+    const keys = [rateLimitKey('assistant-user-session', actor.id), rateLimitKey('assistant-user-week', actor.id)]
+    const rows = await prisma.rateLimit.findMany({ where: { key: { in: keys } } })
+    return keys.map((key) => rows.find((row) => row.key === key)?.count ?? 0)
+  }
+
+  beforeEach(() => prisma.rateLimit.deleteMany({ where: { key: { in: [...usedCounters] } } }))
+
+  it('使った分だけ増える。5時間の上限に達したら、AI を呼ばずに断り、戻る時刻を伝える。5時間たてば0から', async () => {
+    const member = await createTestUser('member')
+    const { usage } = await openChat(member).say('こんにちは', spending(session.limit / 4))
+    expect(usage).toMatchObject({ usage: { bars: [{ label: '5時間', percent: 25, resets: { at: later(session.ms).getTime(), label: '17:00' } }, { label: '1週間', percent: 8 }] } })
+    expect(await counts(member)).toEqual([session.limit / 4, session.limit / 4])
+    // 上限の手前なら受け付ける（この頼みで上限に達する）
+    await openChat(member).say('もう1つ', spending((session.limit / 4) * 3))
+    await expect(openChat(member).say('さらに', [])).rejects.toThrow('5時間の上限に達しました。17:00 に戻ります。')
+    // 断った分は数えない
+    expect(await counts(member)).toEqual([session.limit, session.limit])
+    await expect(openChat(member).say('5時間の直前', [], [], { at: later(session.ms - 1) })).rejects.toThrow(REACHED)
+    await expect(openChat(member).say('5時間たった', spending(20), [], { at: later(session.ms) })).resolves.toBeDefined()
+    expect(await counts(member)).toEqual([20, session.limit + 20])
+    expect(await percents(member, later(session.ms))).toEqual([1, 30])
+  })
+
+  it('1週間の上限もある。5時間がたっても、1週間のほうに達していれば断る', async () => {
+    const member = await createTestUser('member')
+    await openChat(member).say('こんにちは', spending(week.limit))
+    await expect(openChat(member).say('次の日', [], [], { at: later(24 * 60 * 60 * 1000) })).rejects.toThrow('1週間の上限に達しました。4月8日(木) 12:00 に戻ります。')
+    await expect(openChat(member).say('1週間後', spending(0), [], { at: later(week.ms) })).resolves.toBeDefined()
+  })
+
+  it('同じ端末なら、別のユーザーを作っても上限は引き継がれる', async () => {
+    const [first, second] = [await createTestUser('member'), await createTestUser('member')]
+    const device = newDevice()
+    await openChat(first, { device, address: newAddress() }).say('こんにちは', spending(session.limit))
+    await expect(openChat(second, { device, address: newAddress() }).say('別のユーザー', [])).rejects.toThrow(REACHED)
+    // 端末も接続元もユーザーも違えば、関係ない
+    await expect(openChat(second, { device: newDevice(), address: newAddress() }).say('別の端末', spending(0))).resolves.toBeDefined()
+  })
+
+  it('端末の印を消してユーザーを作り直しても、同じ接続元なら2人分で止まる。IPv6 は、同じ回線の別の番号も同じに数える', async () => {
+    const block = `2001:db8:0:${(serial++).toString(16)}`
+    for (const tail of ['1', 'abcd:1']) await openChat(await createTestUser('member'), { device: newDevice(), address: `${block}::${tail}` }).say('こんにちは', spending(session.limit))
+    await expect(openChat(await createTestUser('member'), { device: newDevice(), address: `${block}::2` }).say('3人目', [])).rejects.toThrow(REACHED)
+  })
+
+  it('サイト全体の1週間の上限に達したら、だれが頼んでも断る', async () => {
+    const [first, second] = [await createTestUser('member'), await createTestUser('member')]
+    await openChat(first).say('こんにちは', spending(SITE_WEEK_LIMIT))
+    await expect(openChat(second).say('ほかの人', [])).rejects.toThrow('サイト全体の1週間の上限に達しました')
+  })
+
+  it('同時にたくさん送られても、受け付けるのは上限までの分だけ', async () => {
+    const member = await createTestUser('member')
+    await openChat(member).say('こんにちは', spending(session.limit - 20))
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () => openChat(member).say('いっせいに', spending(session.limit / 10))))
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(1)
+    for (const result of results) if (result.status === 'rejected') expect(String(result.reason)).toContain(REACHED)
+    // 仮に足した分は、残らない
+    expect((await counts(member))[0]).toBe(session.limit - 20 + session.limit / 10)
+  })
+
+  it('1つの頼みの中で何度も AI を呼ぶときは、呼ぶたびに確かめる。上限を少し超えるまでは続ける', async () => {
+    const [ok, over] = [await createTestUser('member'), await createTestUser('member')]
+    const most = session.limit * FINISHING_TIMES
+    expect((await openChat(ok).say('調べて', [...looking(most - 20), ...spending(20)])).seen).toHaveLength(2)
+    const chat = openChat(over)
+    await expect(chat.say('調べて', [...looking(most), ...spending(0)])).rejects.toThrow(REACHED)
+    expect(await counts(over)).toEqual([most, most])
+    // 調べたところまでは会話に残るので、戻ってから「再試行」で続けられる
+    expect(chat.history).toHaveLength(3)
+    await expect(chat.send({ type: 'continue' }, [])).rejects.toThrow(REACHED)
+    await expect(chat.send({ type: 'continue' }, spending(0), { at: later(session.ms) })).resolves.toBeDefined()
+  })
+
+  it('始めた頼みの確認の返事は、上限を少し超えても受け付ける。大きく超えていたら、実行する前に断る', async () => {
+    const member = await createTestUser('member')
+    const [ok, over] = [openChat(member), openChat(member)]
+    const asked = await ok.say('作って', making('AI上限の調整'))
+    const waiting = await over.say('作って', making('AI上限の調整2'))
+    await openChat(member).say('使い切る', spending(session.limit))
+    await expect(openChat(member).say('新しい頼み', [])).rejects.toThrow(REACHED)
+    await ok.approve(asked.confirm, spending(session.limit * (FINISHING_TIMES - 1)))
+    expect(await prisma.poll.count({ where: { title: 'AI上限の調整' } })).toBe(1)
+    await expect(over.approve(waiting.confirm, [])).rejects.toThrow(REACHED)
+    expect(await prisma.poll.count({ where: { title: 'AI上限の調整2' } })).toBe(0)
+  })
+
+  describe('返事の途中で止まったとき', () => {
+    // 読ませた分は 4000、書いた分は 20000（かかった時間からの見積もりより多い）
+    const tokens = { input_tokens: 1000, output_tokens: 1000 }
+    const COST = 24_000
+
+    it('AI に接続できなかった分は数えない', async () => {
+      const member = await createTestUser('member')
+      await expect(openChat(member).say('つながらない', [{ during: () => Promise.reject(new Error('接続できない')) }])).rejects.toThrow('接続できない')
+      expect(await counts(member)).toEqual([0, 0])
+    })
+
+    it('「中止」と、途中の失敗では、そこまでの分を数える。2回目に呼んだところで止めても同じ', async () => {
+      for (const aborts of [true, false]) {
+        const member = await createTestUser('member')
+        const stopping = new AbortController()
+        const stopped: Turn = {
+          during: (onTokens) => {
+            onTokens(tokens)
+            if (aborts) stopping.abort()
+            throw new Error('止まった')
+          },
+        }
+        await expect(openChat(member).say('止める', [stopped], [], { signal: stopping.signal })).rejects.toThrow('止まった')
+        expect(await counts(member)).toEqual([COST, COST])
+      }
+      const member = await createTestUser('member')
+      const stopping = new AbortController()
+      const second: Turn = {
+        during: (onTokens) => {
+          onTokens(tokens)
+          stopping.abort()
+          throw new Error('止まった')
+        },
+      }
+      await expect(openChat(member).say('調べて', [...looking(20), second], [], { signal: stopping.signal })).rejects.toThrow('止まった')
+      expect(await counts(member)).toEqual([COST + 20, COST + 20])
+    })
+
+    it('返事が始まる前に「中止」したときは、読ませた分だけ数える（すぐ止めるのを繰り返して、上限を抜けられないように）', async () => {
+      const member = await createTestUser('member')
+      const stopping = new AbortController()
+      const chat = openChat(member)
+      const stopped: Turn = {
+        during: () => {
+          stopping.abort()
+          throw new Error('止まった')
+        },
+      }
+      await expect(chat.say('止める', [stopped], [], { signal: stopping.signal })).rejects.toThrow('止まった')
+      const cost = inputEstimate(JSON.stringify(chat.history).length)
+      expect(await counts(member)).toEqual([cost, cost])
+    })
+  })
+
+  it('道具を使っている間に「中止」したら、次は AI を呼ばず、数えもしない', async () => {
+    const member = await createTestUser('member')
+    const stopping = new AbortController()
+    // 道具の結果が会話に足されたところ（AI を呼ぶ直前）で止める
+    const chat = openChat(member, undefined, (event) => {
+      if (event.type === 'history' && event.message.role === 'user' && chat.history.length === 3) stopping.abort()
+    })
+    await expect(chat.say('調べて', looking(20), [], { signal: stopping.signal })).rejects.toThrow('時間がかかりすぎた')
+    expect(await counts(member)).toEqual([20, 20])
+  })
+
+  it('仮の分を実際の費用に直せなくても、頼みは続ける', async () => {
+    const member = await createTestUser('member')
+    await openChat(member).say('はじめ', spending(20))
+    const failing = jest.spyOn(prisma, '$executeRaw').mockRejectedValueOnce(new Error('つながらない'))
+    const { events } = await openChat(member).say('こんにちは', spending(20))
+    expect(failing).toHaveBeenCalledTimes(1)
+    failing.mockRestore()
+    expect(events.filter(({ type }) => type === 'history')).toHaveLength(2)
+    expect((await counts(member))[0]).toBeGreaterThan(40)
+  })
+
+  it('返事を待つ間に期間が切り替わっても、新しい期間の量は減らない', async () => {
+    const member = await createTestUser('member')
+    await openChat(member).say('はじめ', spending(20))
+    const during = async () => {
+      await openChat(member).say('次の期間', spending(100), [], { at: later(session.ms) })
+    }
+    await openChat(member).say('切れる直前', [{ text: 'はい', output: 2, during }], [], { at: later(session.ms - 1) })
+    expect(await counts(member)).toEqual([100, 20 + 40 + 100])
+  })
+
+  it('断ったときも、いまの使用量を画面に伝える', async () => {
+    const member = await createTestUser('member')
+    await openChat(member).say('使い切る', spending(session.limit))
+    const events: AssistantEvent[] = []
+    const io = { origin: { device: null, address: 'unknown' }, emit: (event: AssistantEvent) => void events.push(event), defer: () => {}, signal: new AbortController().signal }
+    await expect(runAssistant(member, { history: [], request: { type: 'message', text: 'さらに' }, files: [] }, now, io)).rejects.toThrow(REACHED)
+    const [last] = events.filter((event) => event.type === 'usage')
+    expect(last).toMatchObject({ usage: { bars: [{ percent: 100 }, { percent: 30 }] } })
+    // 画面を開いたときの量より新しいと分かるように、いまの時刻が付く（頼みを受けた時刻の now ではない）
+    expect(last.type === 'usage' && Math.abs(last.usage.at - Date.now())).toBeLessThan(60_000)
   })
 })
