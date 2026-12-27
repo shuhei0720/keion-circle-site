@@ -73,9 +73,15 @@ test.describe('スマホの幅での表示', () => {
   })
 
   test('いちばん幅の狭いスマホでも、よく見る画面は横にはみ出さない', async ({ page }) => {
+    // 月・日・時刻がどれも2けたで、いちばん長くなる日時
+    const poll = await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      const title = `${E2E_PREFIX}幅の狭いスマホ`
+      return prisma.poll.create({ data: { title, kind: 'activity', userId, options: { create: [{ startsAt: new Date('2029-12-23T20:30:00Z') }, { startsAt: new Date('2029-12-30T20:30:00Z') }] } } })
+    })
     await page.setViewportSize({ width: 320, height: 640 })
     await loginAsSiteAdmin(page)
-    for (const path of ['/', '/schedule', '/posts', '/polls', '/songs', '/fees', '/fees/new']) {
+    for (const path of ['/', '/schedule', '/posts', '/polls', `/polls/${poll.id}`, '/songs', '/fees', '/fees/new']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)
