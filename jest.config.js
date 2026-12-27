@@ -29,6 +29,7 @@ const customJestConfig = {
     // service・repository・画面は、結合テストと E2E で確かめる
     'src/features/**/*.logic.ts',
     'src/features/assistant/assistant.files.ts',
+    'src/features/posts/post-search.ts',
     'src/features/media/upload/part-assembler.ts',
     'src/features/media/upload/part-uploader.ts',
     'src/features/media/upload/video-plan.ts',
@@ -36,6 +37,7 @@ const customJestConfig = {
     'src/lib/reminder-time.ts',
     'src/lib/roles.ts',
     'src/lib/rich-text.ts',
+    'src/lib/text.ts',
     'src/lib/notifications.ts',
     'src/lib/in-app-browser.ts',
     'src/lib/logging/logger.ts',

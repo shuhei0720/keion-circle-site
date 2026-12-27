@@ -96,5 +96,10 @@ describe('演奏した曲', () => {
     expect(find('冬')).toEqual(['Ｒａｙ', '楓'])
     expect(find('冬　楓')).toEqual(['楓'])
     expect(find('無い曲')).toEqual([])
+    expect(filterPlayedSongs(groupPlayedSongs([event('春のライブ', '2036-04-01T18:00:00Z', [song('ロビンソン')])]), 'ろびん').map(({ title }) => title)).toEqual(['ロビンソン'])
+  })
+
+  it('ひらがなとカタカナの題名は、別の曲として残す', () => {
+    expect(groupPlayedSongs([event('春のライブ', '2036-04-01T18:00:00Z', [song('さくら'), song('サクラ')])]).map(({ title }) => title)).toEqual(['さくら', 'サクラ'])
   })
 })

@@ -1,5 +1,6 @@
 // イベントの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
 import { ValidationError } from '@/lib/errors'
+import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { AddedSong, EventWithSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const MAX_PARTS = 30
@@ -67,8 +68,8 @@ export function leavePart(songs: Song[], ref: SongRef, instrument: string, playe
   return songs.map((song, index) => (index === ref.index ? { ...song, parts: next } : song))
 }
 
-/** 見比べるための形。全角と半角、大文字と小文字、空白の違いを無視する */
-const plain = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+/** 同じ曲かどうかを見比べる形。全角と半角、大文字と小文字、空白の違いを無視する（ひらがなとカタカナは、別の曲のことがあるので区別する） */
+const plain = (text: string) => evenWidth(text).toLowerCase().replace(/\s+/g, '')
 
 /**
  * 演奏した曲を、曲ごとにまとめる。新しく演奏した順に並べる。題名の無い曲はとばす。
@@ -94,7 +95,7 @@ export function groupPlayedSongs(events: EventWithSongs[]): PlayedSong[] {
 
 /** 曲名・担当した人・イベントの名前で絞り込む。空白で区切ると、すべてを含むものだけにする */
 export function filterPlayedSongs(songs: PlayedSong[], query: string): PlayedSong[] {
-  const words = query.split(/\s+/).map(plain).filter(Boolean)
-  const textOf = (song: PlayedSong) => [song.title, ...song.times.flatMap(({ event, parts }) => [event.title, ...parts.map((part) => part.player)])].map(plain)
+  const words = searchWords(query)
+  const textOf = (song: PlayedSong) => [song.title, ...song.times.flatMap(({ event, parts }) => [event.title, ...parts.map((part) => part.player)])].map((text) => searchText(text).replace(/\s+/g, ''))
   return songs.filter((song) => words.every((word) => textOf(song).some((text) => text.includes(word))))
 }

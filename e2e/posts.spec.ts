@@ -1,6 +1,41 @@
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, cutActions, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { withDatabase } from './database'
+import { acceptDialogs, cutActions, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
+
+test.describe('活動報告を探す', () => {
+  test('課題曲の曲名で探して、報告を開き、戻ると結果に戻る。ログインしていないと、課題曲では見つからない', async ({ page, browser }) => {
+    const title = uniqueTitle('探される報告')
+    // ほかの試しの曲と重ならない名前。画面にはカタカナで書いてある
+    const song = `ロビンソン${Date.now()}`
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+      const event = await prisma.event.create({ data: { title: uniqueTitle('探されるライブ'), content: '', songs: JSON.stringify([{ title: song, sheetUrl: '', youtubeUrl: '', parts: [] }]) }, select: { id: true } })
+      await prisma.post.create({ data: { title, content: '本文', status: 'published', youtubeUrls: [], videoUrls: [], images: [], userId, eventId: event.id } })
+    })
+    const query = song.replace('ロビンソン', 'ろびんそん')
+    await loginAsMember(page)
+    await page.goto('/posts')
+    await page.getByRole('searchbox', { name: '活動報告を探す' }).fill(query)
+    await page.getByRole('button', { name: '探す' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '1件' })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: title })).toContainText(`課題曲: ${song}`)
+    await page.getByRole('main').getByRole('link', { name: title }).click()
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole('searchbox', { name: '活動報告を探す' })).toHaveValue(query)
+    await expect(page.getByRole('main').getByRole('link', { name: title })).toBeVisible()
+    await page.getByRole('link', { name: '検索をやめる' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '活動報告', exact: true })).toBeVisible()
+    await expect(page.getByRole('searchbox', { name: '活動報告を探す' })).toHaveValue('')
+
+    const guest = await (await browser.newContext()).newPage()
+    await guest.goto(`/posts?q=${encodeURIComponent(query)}`)
+    await expect(guest.getByRole('status').filter({ hasText: '見つかりませんでした' })).toBeVisible()
+    await expect(guest.getByText('ログインすると、課題曲と場所でも探せます')).toBeVisible()
+    await guest.context().close()
+  })
+})
 
 test.describe('活動報告', () => {
   test('管理者が書いた報告が一覧に出て、メンバーがいいねとコメントをできる', async ({ page, browser }) => {

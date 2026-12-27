@@ -88,3 +88,6 @@ export type ScheduleInput = {
   content: string | null
   songs: Song[]
 }
+
+/** 予定に書いてあることば（活動報告を探すときに使う） */
+export type ScheduleWords = { title: string; location: string | null; songs: string[] }

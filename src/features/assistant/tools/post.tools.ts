@@ -4,7 +4,7 @@ import { formatInstant } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { excerpt } from '@/features/posts/post-digest'
-import { addPostComment, getPost, listDrafts, listPosts, setLike } from '@/features/posts/posts.service'
+import { addPostComment, getPost, listDrafts, listPosts, searchPublishedPosts, setLike } from '@/features/posts/posts.service'
 import type { PostSummary } from '@/features/posts/posts.types'
 import { ID_SCHEMA, commentText, optionalText, readTool, requiredText, type AssistantTool } from './tool'
 
@@ -26,10 +26,15 @@ const describePost = (post: PostSummary) => ({
 export const postTools: AssistantTool[] = [
   readTool({
     name: 'list_posts',
-    description: '公開されている活動報告の一覧を、新しい順に調べる。',
-    properties: { month: { type: 'string', description: 'この月のものだけ（例: 2026-12）' }, page: { type: 'integer', description: 'ページ番号。1ページ10件' } },
+    description: '公開されている活動報告の一覧を、新しい順に調べる。query を指定すると、題名・本文・参加した人・もとの予定の題名と場所と課題曲から探す（新しい順に50件まで。total は見つかった全部の数。month と page は使わない。matched は一致した所）。',
+    properties: { query: { type: 'string', description: '探すことば。空白で区切ると、すべてを含むもの。例: 曲名、場所、名前' }, month: { type: 'string', description: 'この月のものだけ（例: 2026-12）' }, page: { type: 'integer', description: 'ページ番号。1ページ10件' } },
     status: '活動報告を確認中',
-    read: async (_ctx, input) => {
+    read: async ({ actor }, input) => {
+      const query = optionalText(input, 'query')?.trim()
+      if (query) {
+        const { hits, total } = await searchPublishedPosts(actor, query)
+        return { total, posts: hits.map(({ id, title, createdAt, matches }) => ({ id, path: postPath(id), title, date: formatInstant(createdAt, 'date'), matched: matches.map(({ label, before, hit, after }) => `${label}: ${before}${hit}${after}`) })) }
+      }
       const { items, total, page, pages } = await listPosts({ month: optionalText(input, 'month'), page: typeof input.page === 'number' ? input.page : 1, perPage: 10 })
       return { total, page, pages, posts: items.map(describePost) }
     },

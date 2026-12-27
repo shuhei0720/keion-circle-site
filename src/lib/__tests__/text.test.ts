@@ -1,4 +1,4 @@
-import { cutText, oneLine } from '../text'
+import { cutText, oneLine, searchWords } from '../text'
 
 describe('cutText', () => {
   it('上限までなら、そのまま', () => {
@@ -20,4 +20,9 @@ describe('oneLine', () => {
   it('文字列でなければ空', () => {
     expect(oneLine(undefined)).toBe('')
   })
+})
+
+it('searchWords は、同じことばを1つにまとめ、10個までにする', () => {
+  expect(searchWords('の の ノ ﾉ')).toEqual(['の'])
+  expect(searchWords(Array.from({ length: 50 }, (_, i) => i).join(' '))).toHaveLength(10)
 })

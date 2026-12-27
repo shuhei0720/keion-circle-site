@@ -17,6 +17,7 @@ import {
   deleteComment,
   deleteSchedule,
   findExistingScheduleIds,
+  findScheduleWords,
   findScheduleComment,
   findScheduleDetail,
   findScheduleDate,
@@ -25,7 +26,7 @@ import {
   updateSchedule,
   upsertAttendance,
 } from './schedule.repository'
-import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
+import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary, ScheduleWords } from './schedule.types'
 
 type RawScheduleInput = Parameters<typeof parseScheduleInput>[0]
 
@@ -108,16 +109,26 @@ export async function updateScheduleAsAdmin(
  * 日程調整や活動報告は、予定が削除されたあとも、その予定の ID を覚えている。
  * リンクを出す前にこれで確かめて、「見つかりません」のページへ案内しないようにする。
  */
-export async function findExistingSchedules(refs: { kind: ScheduleKind; id: string }[]): Promise<Set<string>> {
+export async function findExistingSchedules(refs: ScheduleRef[]): Promise<Set<string>> {
   const found = new Set<string>()
   for (const kind of ['activity', 'event'] as const) {
-    const ids = [...new Set(refs.filter((ref) => ref.kind === kind).map((ref) => ref.id))]
-    for (const id of await findExistingScheduleIds(kind, ids)) found.add(scheduleKey({ kind, id }))
+    for (const id of await findExistingScheduleIds(kind, idsOf(refs, kind))) found.add(scheduleKey({ kind, id }))
   }
   return found
 }
 
-export const scheduleKey = (ref: { kind: ScheduleKind; id: string }) => `${ref.kind}:${ref.id}`
+type ScheduleRef = { kind: ScheduleKind; id: string }
+const idsOf = (refs: ScheduleRef[], kind: ScheduleKind) => [...new Set(refs.filter((ref) => ref.kind === kind).map((ref) => ref.id))]
+export const scheduleKey = (ref: ScheduleRef) => `${ref.kind}:${ref.id}`
+
+/** 予定の題名・場所・課題曲の曲名を、`scheduleKey` で引けるようにして返す。消された予定は入らない */
+export async function listScheduleWords(_actor: Actor, refs: ScheduleRef[]): Promise<Map<string, ScheduleWords>> {
+  const found = new Map<string, ScheduleWords>()
+  for (const kind of ['activity', 'event'] as const) {
+    for (const { id, ...words } of await findScheduleWords(kind, idsOf(refs, kind))) found.set(scheduleKey({ kind, id }), words)
+  }
+  return found
+}
 
 /** お知らせメールに載せる、予定の題名・日時・場所。予定が無ければ null */
 export async function getScheduleHeadline(kind: ScheduleKind, id: string): Promise<ScheduleHeadline | null> {

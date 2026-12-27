@@ -5,14 +5,16 @@ import { sendNotice } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
+import { cutText } from '@/lib/text'
 import { keepExistingUserIds, listNotificationRecipients } from '@/features/members/members.service'
-import { findExistingSchedules, getSchedule, scheduleKey } from '@/features/schedule/schedule.service'
-import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { findExistingSchedules, getSchedule, listScheduleWords, scheduleKey } from '@/features/schedule/schedule.service'
+import type { ScheduleKind, ScheduleWords } from '@/features/schedule/schedule.types'
 import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
 import { thumbnailUrl } from '@/features/youtube/youtube.logic'
 import { findMoves } from '@/features/youtube/youtube-move.service'
 import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
 import { excerpt } from './post-digest'
+import { searchPosts, type PostHit } from './post-search'
 import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
 import {
   addLike,
@@ -30,6 +32,7 @@ import {
   findPostDetail,
   findPostForEdit,
   findPostsOfMember,
+  findPostsToSearch,
   findPublishedPosts,
   postStatus,
   removeLike,
@@ -38,6 +41,10 @@ import {
 import type { DraftSummary, MonthCount, PostDetail, PostListItem, PostNeighbors, PostSource, PostSummary } from './posts.types'
 
 const POSTS_PER_PAGE = 8
+/** 探した結果に出す数 */
+export const SEARCH_HITS = 50
+/** 探すことばの長さ */
+export const SEARCH_LENGTH = 100
 
 type RawPostInput = Parameters<typeof parsePostInput>[0]
 
@@ -69,6 +76,23 @@ export async function listPostEntries(viewer: Actor | null, options: Parameters<
           : [...youtubeIds(post.youtubeUrls).map(thumbnailUrl), ...post.videoUrls.map((url) => posters.get(url)).filter((url): url is string => Boolean(url))],
     })),
   }
+}
+
+/**
+ * 公開済みの活動報告を、ことばで探す（新しい順）。
+ * もとの予定に書いてあること（題名・場所・課題曲）でも探すのは、ログインしている人だけ（予定はメンバーにしか見せないため）
+ */
+export async function searchPublishedPosts(viewer: Actor | null, query: string): Promise<{ hits: PostHit[]; total: number }> {
+  const posts = await findPostsToSearch()
+  const words = viewer ? await listScheduleWords(viewer, posts.flatMap(({ source }) => (source ? [source] : []))) : new Map<string, ScheduleWords>()
+  return searchPosts(
+    posts.map(({ people, source, ...post }) => {
+      const schedule = source && words.get(scheduleKey(source))
+      return { ...post, people: people.flatMap(({ name }) => (name ? [name] : [])), schedules: schedule ? [schedule.title] : [], places: schedule?.location ? [schedule.location] : [], songs: schedule?.songs ?? [] }
+    }),
+    cutText(query, SEARCH_LENGTH),
+    SEARCH_HITS
+  )
 }
 
 export function listPostMonths(): Promise<MonthCount[]> {
