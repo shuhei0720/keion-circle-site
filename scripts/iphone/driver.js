@@ -173,23 +173,36 @@ export async function openSafari(udid, out) {
       return true
     },
     /**
+     * 部品を、キーボードと上下のバーに隠れない所まで動かす（1回だけ。ページの端なら、動かせる所まで）。
+     * キーボードが出た直後や、字を打った直後は、画面がまだ動いている。続けて2回同じ場所になるまで測り直す
+     */
+    async reveal(css, { keyboard }) {
+      let last = null
+      let moved = false
+      for (let i = 0; i < 30; i++) {
+        const place = await phone.run(`
+          const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
+          return { middle: Math.round(top + height / 2 - visualViewport.offsetTop), view: Math.round(visualViewport.height), screen: screen.height }`)
+        const still = last?.middle === place.middle && last.view === place.view && (!keyboard || place.view < place.screen * 0.7)
+        last = place
+        if (still) {
+          if (moved || (place.middle > 120 && place.middle < place.view - 120)) return
+          await phone.run(`scrollBy({ top: ${place.middle - place.view / 2}, behavior: 'instant' })`)
+          moved = true
+          last = null
+        }
+        await wait(500)
+      }
+      throw new Error(`画面が止まらない（${css}、最後は ${JSON.stringify(last)}）`)
+    },
+    /**
      * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
      * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す
      */
     async tapWeb(css, { keyboard = false } = {}) {
       const element = await phone.element(css)
-      if (keyboard) {
-        // 出てくる途中で測ると、キーボードに隠れる所にあっても「見えている」と判断し、キーボードの上の帯を押してしまう
-        await phone.until('visualViewport.height < screen.height * 0.7', 10_000)
-        await wait(500)
-      } else if (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))')) await phone.closeKeyboard()
-      const moved = await phone.run(`
-        const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
-        const middle = top + height / 2 - visualViewport.offsetTop
-        if (middle > 120 && middle < visualViewport.height - 120) return false
-        scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
-        return true`)
-      if (moved) await wait(1000)
+      if (!keyboard && (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))'))) await phone.closeKeyboard()
+      await phone.reveal(css, { keyboard })
       await pressWeb(`/element/${element}/click`)
     },
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */
