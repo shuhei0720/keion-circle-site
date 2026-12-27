@@ -68,8 +68,12 @@ export async function copiedText(page: Page, button: Locator, browserName: strin
   const real = browserName === 'chromium'
   if (real) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   else await replaceClipboard(page, 'record')
-  await button.click()
-  await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+  // 画面の準備が終わる前に押しても、何も起きない。コピーできるまで押し直す
+  const copied = page.getByRole('button', { name: 'コピーしました' })
+  await expect(async () => {
+    if (!(await copied.isVisible())) await button.click({ timeout: 1000 })
+    await expect(copied).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
   return page.evaluate((read) => (read ? navigator.clipboard.readText() : (document.body.dataset.copied ?? '')), real)
 }
 

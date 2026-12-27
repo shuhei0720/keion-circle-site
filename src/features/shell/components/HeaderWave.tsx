@@ -19,19 +19,28 @@ export function HeaderWave() {
     const element = wave.current
     if (!element) return
     const bars = [...element.children]
-    let running: Animation[] = []
-    const stop = () => running.forEach((animation) => animation.cancel())
+    const beats = new Map<Element, Animation>()
+    // 見えている棒だけを動かす。狭い画面で次の行へ送られた棒も、下へ送って画面から出た棒も止めておく
+    const seen = new IntersectionObserver(
+      (entries) => {
+        for (const { target, isIntersecting } of entries) {
+          const started = beats.get(target)
+          if (!isIntersecting) started?.pause()
+          else if (started) started.play()
+          else beats.set(target, beat(target, bars.indexOf(target)))
+        }
+      },
+      // 波の高さの分、画面を広めに見る。端で縮んだ棒を「画面の外」として止めると、縮んだまま戻らない
+      { rootMargin: '80px 0px' }
+    )
+    const stop = () => {
+      seen.disconnect()
+      beats.forEach((animation) => animation.cancel())
+      beats.clear()
+    }
     function apply() {
       stop()
-      running = !motionAllowed()
-        ? []
-        : bars.map((bar, index) => {
-            const { steps, duration, start } = barBeat(index)
-            return bar.animate(
-              steps.map(({ at, level }) => ({ offset: at, transform: `scaleY(${level})`, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' })),
-              { duration, iterationStart: start, iterations: Infinity }
-            )
-          })
+      if (motionAllowed()) bars.forEach((bar) => seen.observe(bar))
     }
     apply()
     const setting = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -48,5 +57,14 @@ export function HeaderWave() {
         <i key={index} style={{ height }} />
       ))}
     </div>
+  )
+}
+
+/** 棒を1本、動かし始める */
+function beat(bar: Element, index: number): Animation {
+  const { steps, duration, start } = barBeat(index)
+  return bar.animate(
+    steps.map(({ at, level }) => ({ offset: at, transform: `scaleY(${level})`, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' })),
+    { duration, iterationStart: start, iterations: Infinity }
   )
 }
