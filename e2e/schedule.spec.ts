@@ -141,6 +141,8 @@ test.describe('予定と出欠', () => {
   })
 
   test('管理者は、ほかの人の出欠をまとめて入れられる。あとから本人が答えた分は変えない。メンバーには出ない', async ({ page, browser }) => {
+    // 何人分ものログインと操作を通すので、いちばん遅いブラウザでは30秒に届くことがある
+    test.setTimeout(60_000)
     await loginAsAdminRole(page)
     const url = await createActivity(page, uniqueTitle('代わりの出欠'), '2031-06-21T19:00')
     const [first, second, third] = [await createTempMember(), await createTempMember(), await createTempMember()]

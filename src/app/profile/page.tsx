@@ -22,6 +22,8 @@ export default async function ProfilePage() {
     <>
       <h1 className="page-title">マイページ</h1>
       <p className="meta" style={{ textAlign: 'right' }}>
+        <Link href={`/users/${user.id}/songs`}>自分の演奏 »</Link>
+        <span className="sep">|</span>
         <Link href={`/users/${user.id}`}>自分のプロフィールを見る »</Link>
       </p>
 

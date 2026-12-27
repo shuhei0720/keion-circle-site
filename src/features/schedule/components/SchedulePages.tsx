@@ -8,6 +8,7 @@ import { toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
+import { listVideoTitles } from '@/features/posts/post-songs.service'
 import { getReportDraft } from '@/features/posts/posts.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, carriedMapUrl, schedulePath } from '../schedule.logic'
@@ -77,12 +78,13 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
 export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const path = schedulePath(kind, id)
   const user = await requireAdminUser(`${path}/edit`)
-  const [schedule, choices] = await Promise.all([orNotFound(getSchedule(user, kind, id)), formChoices()])
+  const [schedule, choices, videoTitles] = await Promise.all([orNotFound(getSchedule(user, kind, id)), formChoices(), kind === 'event' ? listVideoTitles(id) : []])
   return (
     <>
       <h1 className="page-title">{KIND_LABEL[kind]}の予定を編集する</h1>
       <ScheduleForm
         {...choices}
+        videoTitles={videoTitles}
         cancelHref={path}
         defaults={{
           id: schedule.id,

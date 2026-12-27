@@ -12,7 +12,7 @@ import { cleanTitle, isSettling, isTrouble, isVideoId, videoTitle, watchUrl } fr
 import { assertMovable, findMoves, forgetOriginals, moveConditions, moveToYouTube } from '@/features/youtube/youtube-move.service'
 import type { MoveStep, MovedVideo } from '@/features/youtube/youtube.types'
 import { extractYouTubeId, videoPlaces, youtubeIds } from './posts.logic'
-import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithAnyVideos, findPostsWithVideos, setPostVideos } from './posts.repository'
+import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithAnyVideos, findPostsWithVideos, replacePostVideos } from './posts.repository'
 import { syncPostVideoTexts } from './posts.service'
 import type { MovableVideo } from './posts.types'
 
@@ -66,12 +66,12 @@ async function switchMovedVideos(now: Date): Promise<{ changed: number; waiting:
     if (missing.length > 0) await forgetOriginals(missing)
     const broken = stopped.filter(({ sourceUrl }) => !missing.includes(sourceUrl))
     const count = incoming.size + broken.length
-    const done =
-      count > 0 &&
-      (await setPostVideos(post, {
-        videoUrls: [...post.videoUrls.filter((url) => !incoming.has(url)), ...broken.map((video) => video.sourceUrl).filter((url) => !post.videoUrls.includes(url))],
-        youtubeUrls: [...post.youtubeUrls.filter((url) => !broken.some(({ id }) => id === extractYouTubeId(url))), ...post.videoUrls.flatMap((url) => incoming.get(url) ?? [])],
-      }))
+    const returned = new Map(post.youtubeUrls.flatMap((url) => broken.filter(({ id }) => id === extractYouTubeId(url)).map(({ sourceUrl }) => [url, sourceUrl])))
+    const videos = {
+      videoUrls: [...post.videoUrls.filter((url) => !incoming.has(url)), ...broken.map((video) => video.sourceUrl).filter((url) => !post.videoUrls.includes(url))],
+      youtubeUrls: [...post.youtubeUrls.filter((url) => !returned.has(url)), ...post.videoUrls.flatMap((url) => incoming.get(url) ?? [])],
+    }
+    const done = count > 0 && (await replacePostVideos(post, videos, new Map([...incoming, ...returned])))
     if (done) {
       changed += count
       // 送ったあとに報告の題名が変わっていることがある。合わせられなくても、入れ替えは成功のままにする

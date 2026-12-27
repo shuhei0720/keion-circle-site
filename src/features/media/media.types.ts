@@ -14,6 +14,14 @@ export type VideoInfo = {
   duration: number | null
 }
 
+/** 再生中の動画の、外からの操作（動画に付けた曲で使う） */
+export type VideoHandle = {
+  /** いまの再生位置（秒）。まだ再生していなければ 0 */
+  now: () => number
+  /** この位置（秒）から再生する */
+  playFrom: (seconds: number) => void
+}
+
 /** 軽くしたほうがよい、保存済みの動画 */
 export type HeavyVideo = {
   url: string

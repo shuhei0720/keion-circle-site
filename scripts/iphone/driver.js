@@ -152,6 +152,15 @@ export async function openSafari(udid, out) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
       return (await post('/element', { using: 'css selector', value: css }))[ELEMENT]
     },
+    /** キーボードを出す。起動した直後は、欄に文字を入れても出ないことがある。そのときは、人と同じように欄を押す */
+    async openKeyboard() {
+      await phone.native()
+      const shown = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 5000 })
+      await phone.web()
+      if (shown.length > 0) return
+      await phone.reveal(':focus')
+      await pressWeb(`/element/${await phone.element(':focus')}/click`)
+    },
     /** キーボードが出ていれば、右上の「✓」（Done）で閉じる */
     async closeKeyboard() {
       await phone.native()
@@ -220,7 +229,7 @@ export async function openSafari(udid, out) {
     async tapWeb(css, { keyboard = false } = {}) {
       const element = await phone.element(css)
       const typing = await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))')
-      if (typing && !keyboard) await phone.closeKeyboard()
+      if (typing) await (keyboard ? phone.openKeyboard() : phone.closeKeyboard())
       await (typing && keyboard ? phone.revealAboveKeyboard(css) : phone.reveal(css))
       await pressWeb(`/element/${element}/click`)
     },

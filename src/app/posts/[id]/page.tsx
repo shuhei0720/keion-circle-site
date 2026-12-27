@@ -13,14 +13,14 @@ import { RichText } from '@/components/RichText'
 import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName } from '@/features/members/members.types'
-import { LazyVideo } from '@/features/media/components/LazyVideo'
-import { LiteYouTube } from '@/features/media/components/LiteYouTube'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
-import { listVideoInfos } from '@/features/media/media.service'
 import { addPostCommentAction, deletePostAction, deletePostCommentAction } from '@/features/posts/posts.actions'
 import { LikeButton } from '@/features/posts/components/LikeButton'
+import { PostVideos } from '@/features/posts/components/PostVideos'
 import { excerpt } from '@/features/posts/post-digest'
-import { buildPostCopyText, extractYouTubeId } from '@/features/posts/posts.logic'
+import { savePostSongsAction } from '@/features/posts/post-songs.actions'
+import { getSongChoices, listPostSongs, listPostVideos } from '@/features/posts/post-songs.service'
+import { buildPostCopyText } from '@/features/posts/posts.logic'
 import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
 import type { PostDetail } from '@/features/posts/posts.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
@@ -48,12 +48,14 @@ export default async function PostPage({ params }: Props) {
   const { id } = await params
   const { post, user } = await loadPost(id)
   const admin = isAdminRole(user?.role)
-  const [videos, neighbors] = await Promise.all([listVideoInfos(post.videoUrls), getPostNeighbors(post)])
-  const youtubeIds = post.youtubeUrls.map(extractYouTubeId).filter((v): v is string => v !== null)
+  const [videos, neighbors, songs] = await Promise.all([listPostVideos(post), getPostNeighbors(post), listPostSongs(post)])
+  const choices = user && admin && videos.length > 0 ? await getSongChoices(user, post) : null
+  // 課題曲が無くなっても、付いている曲は直せるようにする
+  const canEditSongs = admin && (choices !== null || songs.length > 0)
   const postUrl = `${siteBaseUrl()}/posts/${post.id}`
 
   // 消す前の確認に、YouTube の動画がどうなるかを書く
-  const youtube = admin && youtubeIds.length > 0 ? await youtubeState() : null
+  const youtube = admin && videos.some(({ youtubeId }) => youtubeId) ? await youtubeState() : null
   return (
     <article className="entry">
       {post.status === 'draft' && (
@@ -67,20 +69,7 @@ export default async function PostPage({ params }: Props) {
       <div className="entry-body">
         <RichText text={post.content} />
 
-        {youtubeIds.map((videoId, index) => (
-          <LiteYouTube key={videoId} videoId={videoId} label={`YouTube の動画 ${index + 1}`} />
-        ))}
-
-        {videos.map((video, index) => (
-          <div key={video.url}>
-            <LazyVideo video={video} label={`動画 ${index + 1}`} />
-            {admin && (
-              <p className="meta">
-                <a href={`/api/media/download?url=${encodeURIComponent(video.url)}`}>動画 {index + 1} をダウンロード</a>
-              </p>
-            )}
-          </div>
-        ))}
+        <PostVideos videos={videos} songs={songs} editor={canEditSongs ? { choices, action: savePostSongsAction.bind(null, post.id) } : null} canDownload={admin} />
 
         <PhotoGrid urls={post.images} />
 

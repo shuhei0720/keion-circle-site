@@ -1,5 +1,5 @@
-import { filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument } from '../event-songs.logic'
-import type { Song } from '../schedule.types'
+import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, renamedSongs } from '../event-songs.logic'
+import type { EventWithSongs, Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
 /** 曲の投票から足す曲。アーティストがあれば、題名のうしろに付く */
@@ -110,5 +110,55 @@ describe('nextInstrument', () => {
     expect(nextInstrument([])).toBe('vocal')
     expect(nextInstrument(parts('vocal', 'bass'))).toBe('lead_guitar')
     expect(nextInstrument(parts('vocal', 'lead_guitar', 'backing_guitar', 'bass', 'drums', 'keyboard'))).toBe('other')
+  })
+})
+
+describe('ある日の活動・ある人の曲', () => {
+  const event = (id: string, day: string, ...songs: Song[]): EventWithSongs => ({ id, title: id, date: new Date(`${day}T18:00:00Z`), songs })
+  // 新しい順
+  const events = [event('次の次', '2037-09-01', song('曲C')), event('曲なし', '2037-08-15'), event('次', '2037-08-01', song('曲B')), event('前', '2037-03-01', song('曲A'))]
+  const near = (day: string) => eventForDay(events, new Date(`${day}T00:00:00Z`))?.id
+
+  it('その日からあとで、いちばん近いライブの曲にする。無ければ、直前のライブ', () => {
+    expect(near('2037-06-01')).toBe('次')
+    expect(near('2037-08-01')).toBe('次')
+    expect(near('2037-08-02')).toBe('次の次')
+    expect(near('2037-12-01')).toBe('次の次')
+    expect(eventForDay([event('曲なし', '2037-08-15'), event('動画だけ', '2037-08-15', song(''))], new Date())).toBeNull()
+  })
+
+  it('名前が担当に入っている曲だけを、ライブごとに出す。1曲で2つ担当していれば、楽器を並べる', () => {
+    const both = song('曲A', { parts: [bass, { instrument: 'vocal', player: ' 太郎 ' }, drums] })
+    const [live, other] = [event('ライブ', '2037-08-01', both, song('曲B', { parts: [drums] }), song('', { parts: [bass] })), event('ほか', '2037-03-01', song('曲C', { parts: [drums] }))]
+    expect(ownSongs([live, other], '太郎')).toEqual([{ event: { id: 'ライブ', title: 'ライブ', date: live.date }, songs: [{ title: '曲A', instruments: ['ベース', 'ボーカル'] }] }])
+  })
+})
+
+describe('課題曲の題名を直す', () => {
+  const canRename = (rows: [was: string | undefined, title: string][], videoTitles: string[]) => {
+    const songs = rows.map(([was, title]) => ({ was, title }))
+    return songs.map((one) => canRenameInVideos(one, songs, videoTitles))
+  }
+
+  it('動画に付いた曲の題名を変えたときだけ、一緒に直せる', () => {
+    expect(canRename([['カルマ', ' Karma '], ['宿命', '宿命 ']], ['カルマ', '宿命'])).toEqual([true, false])
+    // 動画に付いていない曲・空にした曲・足した曲
+    expect(canRename([['カルマ', 'Karma'], ['宿命', ' '], [undefined, '天体観測']], ['宿命'])).toEqual([false, false, false])
+  })
+
+  it('ほかの曲と混ざるときは、直せない', () => {
+    // 入れ替えた・片方を外して同じ題名にした・同じ題名の2曲を別々に直した・同じ題名の曲が残っている
+    expect(canRename([['A', 'B'], ['B', 'A']], ['A', 'B'])).toEqual([false, false])
+    expect(canRename([['A', 'B']], ['A', 'B'])).toEqual([false])
+    expect(canRename([['即興', '即興1'], ['即興', '即興2']], ['即興'])).toEqual([false, false])
+    expect(canRename([['A', 'A2'], [undefined, 'A']], ['A'])).toEqual([false, false])
+    // 別々の2曲を同じ題名にした・もうある曲と同じ題名にした
+    expect(canRename([['A', 'C'], ['B', 'C ']], ['A', 'B'])).toEqual([false, false])
+    expect(canRename([['A', 'C'], ['C', 'C']], ['A'])).toEqual([false, false])
+  })
+
+  it('直すと選んだ行だけを読む', () => {
+    expect(renamedSongs(JSON.stringify([{ title: ' Karma ', was: 'カルマ' }, { title: '宿命' }, { title: '', was: 'A' }, null]))).toEqual([{ from: 'カルマ', to: 'Karma' }])
+    expect(renamedSongs('{}')).toEqual([])
   })
 })

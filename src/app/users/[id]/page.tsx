@@ -102,6 +102,10 @@ export default async function MemberPage({ params }: Props) {
         </p>
       )}
 
+      <p>
+        <Link href={`/users/${profile.id}/songs`}>{profile.id === user.id ? '自分の演奏' : `${name} さんの演奏`} »</Link>
+      </p>
+
       <h2 className="section-title">参加した活動（{posts.joinedCount}回）</h2>
       <PostList posts={posts.joined} total={posts.joinedCount} />
 

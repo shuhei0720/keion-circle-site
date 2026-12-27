@@ -457,7 +457,8 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await expect(log(page)).toContainText('アイコンを変更しました')
       // 片付けても、アイコンは残る
       await page.getByRole('button', { name: '新しい会話' }).click()
-      await page.goto('/profile')
+      // 実行のあと、画面は自分で読み直している。その途中に page.goto で移ると元の画面へ戻されることがあるので、リンクで移る
+      await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }).click()
       await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible()
       const avatar = await originalOf(page, page.getByRole('main').locator('img').first())
       expect(avatar).toMatch(/\/avatars\/[^/]+_\d+\.jpg$/)

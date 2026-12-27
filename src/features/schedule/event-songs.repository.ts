@@ -16,10 +16,13 @@ export function findEventsFrom(from: Date): Promise<{ id: string; title: string;
   })
 }
 
-/** この日時より前の、課題曲のあるライブ（新しい順） */
-export async function findEventsWithSongsBefore(before: Date): Promise<EventWithSongs[]> {
+/**
+ * 課題曲のあるライブ（新しい順）。日時が未定のものは含まない
+ * @param before この日時より前のものだけにする
+ */
+export async function findEventsWithSongs(before?: Date): Promise<EventWithSongs[]> {
   const rows = await prisma.event.findMany({
-    where: { date: { lt: before }, songs: { not: null } },
+    where: { date: before ? { lt: before } : { not: null }, songs: { not: null } },
     orderBy: [{ date: 'desc' }, { id: 'desc' }],
     select: { id: true, title: true, date: true, songs: true },
   })

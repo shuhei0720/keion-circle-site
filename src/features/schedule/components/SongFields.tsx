@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
 import { nextInstrument } from '../event-songs.logic'
@@ -19,10 +19,12 @@ type Props = {
   members: string[]
   onChange: (patch: Partial<Song>) => void
   onRemove: () => void
+  /** 曲名の下に出すもの */
+  children?: ReactNode
 }
 
 /** 課題曲の1曲分の欄 */
-export function SongFields({ number, song, previousParts, members, onChange, onRemove }: Props) {
+export function SongFields({ number, song, previousParts, members, onChange, onRemove, children }: Props) {
   const id = useId()
   const video = useVideoSearch((youtubeUrl) => onChange({ youtubeUrl }))
   return (
@@ -45,6 +47,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
           void video.find(`${title} ${artist}`)
         }}
       />
+      {children}
       <label className="hint" htmlFor={`song-youtube-${id}`} style={{ marginTop: 6 }}>
         YouTube の URL
       </label>

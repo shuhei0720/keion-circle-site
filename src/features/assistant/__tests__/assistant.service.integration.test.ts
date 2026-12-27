@@ -198,6 +198,34 @@ describe('予定の準備', () => {
   })
 })
 
+describe('動画に付ける曲', () => {
+  it('選べる曲と、付いている曲を調べて足す。始まりの位置が読めない・選べない曲は、確認の枠を出さずに断る', async () => {
+    const admin = await createTestUser('admin')
+    const songs = JSON.stringify(['AIの曲A', 'AIの曲B'].map((title) => ({ title, sheetUrl: '', youtubeUrl: '', parts: [] })))
+    const event = await prisma.event.create({ data: { title: 'AI曲のライブ', content: '', date: new Date('2027-05-01T18:00:00Z'), songs, userId: admin.id }, select: { id: true } })
+    const videoUrl = 'https://youtu.be/aaaaaaaaaaa'
+    const { id } = await prisma.post.create({
+      data: { title: 'AI曲の報告', content: '', status: 'published', youtubeUrls: [videoUrl], userId: admin.id, eventId: event.id, songs: { create: { title: 'AIの曲A', videoUrl, startSeconds: 5, eventId: event.id } } },
+      select: { id: true },
+    })
+    const song = { video: 'YouTube の動画 1', title: 'AIの曲B', start: '4:30' }
+    const add = (songs: object[]) => ({ tools: [{ name: 'add_video_songs', input: { id, songs } }] })
+    const { seen } = await openChat(admin).say('曲を付けて', [{ tools: [{ name: 'get_post', input: { id } }] }, add([{ ...song, start: '4分30秒' }]), add([{ ...song, title: '別の曲' }]), add([{ ...song, video: '動画 9' }]), add([{ ...song, start: '0:05' }]), { text: 'できませんでした' }])
+    const results = seen.flatMap((_, index) => (index === 0 ? [] : [lastResults(seen.slice(0, index + 1))[0]]))
+    expect(JSON.parse(results[0].content)).toMatchObject({ videos_list: [{ label: song.video, songs: [{ title: 'AIの曲A', start: '0:05' }] }], song_choices: ['AIの曲A', 'AIの曲B'] })
+    expect(results.slice(1).map(({ isError }) => isError)).toEqual([true, true, true, true])
+
+    const chat = openChat(admin)
+    const { confirm } = await chat.say('4:30 から曲B', [add([song])])
+    expect(confirm).toMatchObject({ items: [{ title: '動画に曲を付ける', rows: [{ value: 'AI曲の報告' }, { value: 'YouTube の動画 1　4:30　AIの曲B' }] }] })
+    await chat.approve(confirm, [{ text: '付けました' }])
+    expect(await prisma.postSong.findMany({ where: { postId: id }, orderBy: { startSeconds: 'asc' }, select: { title: true, startSeconds: true, eventId: true } })).toEqual([
+      { title: 'AIの曲A', startSeconds: 5, eventId: event.id },
+      { title: 'AIの曲B', startSeconds: 270, eventId: event.id },
+    ])
+  })
+})
+
 describe('ほかの人の出欠', () => {
   it('管理者が頼むと、確認の枠に「前 → 後」が出て、実行すると入る。未回答に戻すことはできない', async () => {
     const admin = await createTestUser('admin')
@@ -241,6 +269,7 @@ describe('ほかの人の出欠', () => {
 const WRITE_TOOLS = [
   'add_schedule_tasks',
   'add_song_candidates',
+  'add_video_songs',
   'answer_attendance',
   'answer_poll',
   'assign_schedule_task',
@@ -278,7 +307,7 @@ describe('権限', () => {
     const chat = openChat(member)
     const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
-    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll', 'create_fee_sheet']) expect(seen[0].tools).not.toContain(name)
+    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'add_video_songs', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll', 'create_fee_sheet']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)).toEqual([{ content: 'この操作は使えません', isError: true }])
     expect(await prisma.activitySchedule.count({ where: { title: 'AI権限なし' } })).toBe(0)

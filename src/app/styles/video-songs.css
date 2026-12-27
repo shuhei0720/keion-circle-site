@@ -1,0 +1,91 @@
+/* 動画に付けた曲と、「〇〇の演奏」のページ */
+
+@layer components {
+  .post-video > .media-box {
+    margin-bottom: 4px;
+  }
+
+  .video-songs {
+    max-width: 640px;
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .video-songs > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .video-songs button {
+    flex: 1;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 4px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .video-songs > li + li {
+    border-top: 1px solid var(--rule);
+  }
+
+  .video-songs-editor {
+    min-width: 0;
+    max-width: 640px;
+    margin: 0 0 20px;
+    padding: 0;
+    border: 0;
+  }
+
+  .video-songs-bar [role="status"] {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .video-songs-editor > ul {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .video-songs-editor > ul > li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .video-songs-editor input {
+    flex: none;
+    width: 6.5em;
+  }
+
+  .video-songs-editor input[aria-invalid="true"] {
+    border-color: var(--error-rule);
+  }
+
+  .video-songs-editor li > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .video-songs small,
+  .own-songs small {
+    color: var(--ink-faint);
+  }
+
+  .own-songs {
+    margin: 0 0 16px;
+    padding: 0;
+    list-style: none;
+  }
+
+  .own-songs > li {
+    padding: 4px;
+    overflow-wrap: anywhere;
+  }
+}

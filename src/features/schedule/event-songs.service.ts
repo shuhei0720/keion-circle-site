@@ -5,10 +5,10 @@ import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
 import { instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
-import { groupPlayedSongs, joinPart, leavePart, mergeSongs } from './event-songs.logic'
-import { changeEventSongs, findEventsFrom, findEventsWithSongsBefore, saveEventSongs, type EventSongsTx } from './event-songs.repository'
+import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs } from './event-songs.logic'
+import { changeEventSongs, findEventsFrom, findEventsWithSongs, saveEventSongs, type EventSongsTx } from './event-songs.repository'
 import { isSongInstrument } from './schedule.logic'
-import type { AddedSong, PlayedSong, Song, SongRef } from './schedule.types'
+import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const EVENT_NOT_FOUND = 'ライブが見つかりませんでした。ページを読み込み直してください'
 
@@ -32,7 +32,31 @@ export async function addSongsToEvent(actor: Actor, tx: EventSongsTx, eventId: s
 
 /** 終わったライブで演奏した曲（今日のライブは含まない） */
 export async function listPlayedSongs(now: Date): Promise<PlayedSong[]> {
-  return groupPlayedSongs(await findEventsWithSongsBefore(startOfDay(instantToWallClock(now))))
+  return groupPlayedSongs(await findEventsWithSongs(startOfDay(instantToWallClock(now))))
+}
+
+/**
+ * 活動報告の動画に付けられる曲。もとの予定がライブなら、その課題曲。
+ * 練習の報告と、もとの予定が無い報告では、その日からあとでいちばん近いライブの課題曲
+ * @param day 活動した日（壁時計時刻）
+ */
+export async function getSongsForReport(eventId: string | null, day: Date): Promise<EventWithSongs | null> {
+  const events = await findEventsWithSongs()
+  return eventId ? (events.find(({ id, songs }) => id === eventId && songs.some((song) => song.title)) ?? null) : eventForDay(events, startOfDay(day))
+}
+
+/** この名前の人が担当に入っている曲（新しいライブから）。だれが入れたかの記録は無いので、名前で見分ける */
+export async function listOwnSongs(name: string | null): Promise<OwnSongs[]> {
+  return name?.trim() ? ownSongs(await findEventsWithSongs(), name) : []
+}
+
+/** 曲を担当した人の名前（曲ごと。同じ題名の曲が2つあれば、両方の人）。日時が未定になったライブの曲は、担当が分からないので空 */
+export async function listPlayers(songs: { eventId: string | null; title: string }[]): Promise<{ title: string; players: string[] }[]> {
+  const events = songs.length > 0 ? await findEventsWithSongs() : []
+  return songs.map(({ eventId, title }) => {
+    const same = events.find(({ id }) => id === eventId)?.songs.filter((song) => isSameSong(song.title, title)) ?? []
+    return { title, players: same.flatMap(({ parts }) => parts.flatMap(({ player }) => (player.trim() ? [player.trim()] : []))) }
+  })
 }
 
 /** これからのライブの、自分の担当を変える。だれが入れたかの記録は無いので、名前で見分ける */

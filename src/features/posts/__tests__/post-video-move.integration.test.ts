@@ -55,6 +55,7 @@ const createPost = (userId: string, videoUrls: string[], over: { title?: string;
 /** YouTube の題名と説明を書き直した動画 */
 const rewritten = () => jest.mocked(updateVideoText).mock.calls.map(([, id, text]) => ({ id, title: text.title }))
 const mediaOf = (id: string) => prisma.post.findUniqueOrThrow({ where: { id }, select: { videoUrls: true, youtubeUrls: true } })
+const songsOf = (postId: string) => prisma.postSong.findMany({ where: { postId }, orderBy: { startSeconds: 'desc' }, select: { title: true, videoUrl: true, startSeconds: true } })
 
 /** 移し終えて、まだ報告を入れ替えていない動画 */
 async function moved(sourceUrl: string, over: { createdAt?: Date } = {}): Promise<string> {
@@ -223,6 +224,7 @@ describe('報告の動画を入れ替える', () => {
     const urls = [newVideoUrl(), newVideoUrl(), newVideoUrl()]
     const pasted = 'https://youtu.be/dQw4w9WgXcQ'
     const { id: postId } = await createPost(admin.id, urls, { youtubeUrls: [pasted] })
+    await prisma.postSong.createMany({ data: [{ postId, title: '移す曲', videoUrl: urls[0], startSeconds: 65 }, { postId, title: '移さない曲', videoUrl: urls[2], startSeconds: 0 }] })
     const second = await moved(urls[1])
     const firstId = await moved(urls[0])
     setRemote({ [firstId]: { uploadStatus: 'uploaded' } })
@@ -233,6 +235,11 @@ describe('報告の動画を入れ替える', () => {
     await expect(switchMovedVideosAsAdmin(admin, NOW)).resolves.toMatchObject({ changed: 2, waiting: 0 })
     // まだ移していない3本目は、元のまま
     expect(await mediaOf(postId)).toEqual({ videoUrls: [urls[2]], youtubeUrls: [pasted, watchUrl(firstId), watchUrl(second)] })
+    // 動画に付けた曲も、新しい URL に付け替わる
+    expect(await songsOf(postId)).toEqual([
+      { title: '移す曲', videoUrl: watchUrl(firstId), startSeconds: 65 },
+      { title: '移さない曲', videoUrl: urls[2], startSeconds: 0 },
+    ])
     expect(deleteVideoObject).not.toHaveBeenCalled()
   })
 

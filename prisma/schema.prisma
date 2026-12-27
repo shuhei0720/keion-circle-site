@@ -110,6 +110,7 @@ model Post {
   user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   event              Event?            @relation("EventPosts", fields: [eventId], references: [id], onDelete: SetNull)
   participants       PostParticipant[]
+  songs              PostSong[]
   likes              PostLike[]
   comments           Comment[]
   createdAt          DateTime          @default(now())
@@ -216,6 +217,7 @@ model Event {
   userId       String?
   user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   participants EventParticipant[]
+  postSongs    PostSong[]
   comments     Comment[]
   posts        Post[]             @relation("EventPosts")
   songPolls    SongPoll[]
@@ -499,4 +501,20 @@ model PushDevice {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+/// 活動報告の動画に付けた曲（.claude/plans/042-my-songs.md）
+model PostSong {
+  id           String   @id @default(cuid())
+  postId       String
+  eventId      String? // 課題曲のあるライブ。弾いた人を調べるのに使う
+  title        String // 課題曲の題名
+  videoUrl     String // Post.youtubeUrls か videoUrls の中の1つ
+  startSeconds Int // 動画の中で、曲が始まる位置
+  post         Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  event        Event?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@unique([postId, videoUrl, startSeconds])
+  @@index([eventId])
 }
