@@ -178,7 +178,11 @@ export async function openSafari(udid, out) {
      */
     async tapWeb(css, { keyboard = false } = {}) {
       const element = await phone.element(css)
-      if (!keyboard && (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))'))) await phone.closeKeyboard()
+      if (keyboard) {
+        // 出てくる途中で測ると、キーボードに隠れる所にあっても「見えている」と判断し、キーボードの上の帯を押してしまう
+        await phone.until('visualViewport.height < screen.height * 0.7', 10_000)
+        await wait(500)
+      } else if (await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))')) await phone.closeKeyboard()
       const moved = await phone.run(`
         const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
         const middle = top + height / 2 - visualViewport.offsetTop
