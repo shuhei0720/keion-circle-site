@@ -2,7 +2,7 @@ import { ActionForm } from '@/components/ActionForm'
 import { SubmitButton } from '@/components/SubmitButton'
 import { ownPartKey } from '../event-songs.logic'
 import { joinEventSongAction, leaveEventSongAction } from '../schedule.actions'
-import { instrumentLabel } from '../schedule.logic'
+import { instrumentLabel, songLinkLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
 import { JoinSongForm } from './JoinSongForm'
 
@@ -61,7 +61,7 @@ export function ScheduleSongs({ songs, joining }: Props) {
                   )}
                   {song.youtubeUrl && (
                     <div>
-                      <a href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">YouTube</a>
+                      <a href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">{songLinkLabel(song.youtubeUrl)}</a>
                     </div>
                   )}
                 </td>

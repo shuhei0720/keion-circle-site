@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { formatWallClock } from '@/lib/wallclock'
 import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
-import { instrumentLabel, schedulePath } from '@/features/schedule/schedule.logic'
+import { instrumentLabel, schedulePath, songLinkLabel } from '@/features/schedule/schedule.logic'
 import type { PlayedSong } from '@/features/schedule/schedule.types'
 
 /** 演奏した曲の一覧。曲名・メンバー・イベントで絞り込める */
@@ -31,7 +31,7 @@ export function PlayedSongs({ songs }: { songs: PlayedSong[] }) {
                 {song.times.length > 1 && <span>{song.times.length}回</span>}
                 {song.youtubeUrl && (
                   <a href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">
-                    動画
+                    {songLinkLabel(song.youtubeUrl)}
                   </a>
                 )}
               </div>

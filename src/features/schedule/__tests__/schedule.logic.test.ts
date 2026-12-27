@@ -14,6 +14,7 @@ import {
   carriedMapUrl,
   refreshMapUrl,
   schedulePath,
+  songLinkLabel,
   soonLabel,
   splitUpcomingPast,
   toAttendanceStatus,
@@ -280,6 +281,7 @@ describe('buildScheduleCopyText', () => {
     expect(text).toContain('エレキギター: 伊藤')
     expect(text).not.toContain('ドラム')
     expect(text).toContain('楽譜: https://example.com/a.pdf')
+    expect(text).toContain('YouTube: https://youtu.be/x')
     expect(text).not.toContain('日時')
   })
 })
@@ -326,4 +328,13 @@ describe('カレンダーアプリが読みに来る中身', () => {
     expect(buildCalendarFeed([])).not.toContain('VEVENT')
     expect(buildCalendarFeed([{ ...item, title: '練習\r\nATTENDEE:x' }]).split('\r\n')).toHaveLength(buildCalendarFeed([item]).split('\r\n').length)
   })
+})
+
+it.each([
+  ['https://www.youtube.com/watch?v=aqz-KE-bpKQ', 'YouTube'],
+  ['https://youtu.be/aqz-KE-bpKQ', 'YouTube'],
+  ['https://drive.google.com/file/d/abc/view', '音源'],
+  ['https://youtube.com.example.com/a', '音源'],
+])('課題曲のリンクは、行き先に合わせた名前にする: %s', (url, label) => {
+  expect(songLinkLabel(url)).toBe(label)
 })
