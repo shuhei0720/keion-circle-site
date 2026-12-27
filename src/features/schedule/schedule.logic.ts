@@ -210,26 +210,44 @@ const icsEscape = (value: string) =>
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/([,;])/g, '\\$1')
 
-/** 端末のカレンダーに取り込めるファイル（iCalendar）の中身 */
-export function buildIcs(item: { id: string; title: string; date: Date; location: string | null }, detailUrl: string, now: Date): string {
+type CalendarItem = { id: string; title: string; date: Date; location: string | null }
+
+/** 予定1件分の行。長さは分からないので、2時間とする */
+function eventLines(item: CalendarItem, detailUrl: string, stamp: Date): string[] {
   const start = wallClockToInstant(item.date)
   const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
   return [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//BOLD Keion//Member Site//JA',
     'BEGIN:VEVENT',
     `UID:${item.id}@bold-keion`,
-    `DTSTAMP:${compactUtc(now)}`,
+    `DTSTAMP:${compactUtc(stamp)}`,
     `DTSTART:${compactUtc(start)}`,
     `DTEND:${compactUtc(end)}`,
     `SUMMARY:${icsEscape(item.title)}`,
     ...(item.location ? [`LOCATION:${icsEscape(item.location)}`] : []),
     `URL:${detailUrl}`,
     'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ].join('\r\n')
+  ]
+}
+
+const calendarFile = (lines: string[]) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BOLD Keion//Member Site//JA', ...lines, 'END:VCALENDAR', ''].join('\r\n')
+
+/** 端末のカレンダーに取り込めるファイル（iCalendar）の中身 */
+export function buildIcs(item: CalendarItem, detailUrl: string, now: Date): string {
+  return calendarFile(eventLines(item, detailUrl, now))
+}
+
+/** カレンダーアプリが定期的に読みに来る、予定全部の中身。題名・日時・場所と予定のページの URL のほかは載せない（ログインなしで読めるため） */
+export function buildCalendarFeed(items: (CalendarItem & { detailUrl: string; updatedAt: Date })[]): string {
+  return calendarFile([
+    'METHOD:PUBLISH',
+    'NAME:BOLD 軽音',
+    'X-WR-CALNAME:BOLD 軽音',
+    'X-WR-TIMEZONE:Asia/Tokyo',
+    // 1時間ごとに読みに来てもらう印。従うかどうかは、カレンダーアプリが決める
+    'REFRESH-INTERVAL;VALUE=DURATION:PT1H',
+    'X-PUBLISHED-TTL:PT1H',
+    ...items.flatMap((item) => eventLines(item, item.detailUrl, item.updatedAt)),
+  ])
 }
 
 /** LINE などに貼る案内文 */

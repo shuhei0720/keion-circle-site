@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { expect, test } from '@playwright/test'
+import { expect, request, test } from '@playwright/test'
 import { acceptDialogs, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
@@ -24,6 +24,49 @@ test.describe('マイページ', () => {
     // 名簿にも出る
     await page.goto('/users')
     await expect(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name })).toContainText('ベース、ドラム')
+  })
+
+  test('予定をカレンダーに登録する URL は、ログインなしで読める。作り直すと、前の URL は使えない', async ({ page, browserName }) => {
+    // URL を作り直すので、このテスト専用の利用者を作る
+    await loginAsNewMember(page)
+    await page.goto('/schedule')
+    await page.getByRole('link', { name: 'スマホのカレンダーに入れる' }).click()
+    // 横の枠にも、同じ名前の見出しがある
+    await expect(page.getByRole('main').getByRole('heading', { name: 'カレンダー', exact: true })).toBeInViewport()
+    const iphone = page.getByRole('link', { name: 'iPhone のカレンダーに登録' })
+    const address = async () => (await iphone.getAttribute('href'))!
+    const first = await address()
+    expect(first).toMatch(/^webcal:\/\/[^/]+\/api\/schedule\/calendar\/[\w-]{43}\.ics$/)
+
+    // クリップボードの許可を出して中身を読めるのは、Chromium だけ
+    if (browserName === 'chromium') {
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.getByRole('button', { name: 'URL をコピー' }).click()
+      await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(first.replace(/^webcal:/, 'http:'))
+    }
+
+    // カレンダーアプリと同じように、ログインしていない状態で読む
+    const anonymous = await request.newContext()
+    const read = (url: string) => anonymous.get(url.replace(/^webcal:/, 'http:'))
+    const feed = await read(first)
+    expect(feed.status()).toBe(200)
+    expect(feed.headers()['content-type']).toBe('text/calendar; charset=utf-8')
+    expect(await feed.text()).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/)
+
+    acceptDialogs(page)
+    await page.getByRole('button', { name: 'URL を作り直す' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'URL を作り直しました' })).toBeVisible()
+    await expect(iphone).not.toHaveAttribute('href', first)
+    await expect(page.getByLabel('カレンダーの URL')).toHaveValue((await address()).replace(/^webcal:/, 'http:'))
+    expect((await read(first)).status()).toBe(404)
+    expect((await read(await address())).status()).toBe(200)
+    await anonymous.dispose()
+
+    // 返事だけが届かないと、作り直しが済んだか分からない。前の URL を使い続けないように知らせる
+    await cutActions(page, '**/profile')
+    await page.getByRole('button', { name: 'URL を作り直す' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: 'URL が変わっていることがあります。ページを読み込み直してください' })).toBeVisible()
   })
 
   test('アイコンの写真を変えて、消せる', async ({ page }) => {
@@ -76,7 +119,7 @@ test.describe('マイページ', () => {
 })
 
 test.describe('メンバーの管理（サイト管理者）', () => {
-  test('役割とお知らせメールの設定を変えられる', async ({ page }) => {
+  test('役割とお知らせメールの設定を変えられる', async ({ page, browser }) => {
     await loginAsSiteAdmin(page)
     await page.goto('/users/manage')
     const row = page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })
@@ -96,6 +139,17 @@ test.describe('メンバーの管理（サイト管理者）', () => {
     await again.getByLabel('役割:').selectOption('member')
     await Promise.all([saved(), again.getByRole('button', { name: '変更', exact: true }).click()])
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByLabel('役割:')).toHaveValue('member')
+
+    // 画面を動かすプログラムが届く前に押しても、返事が来る
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
+    const early = await slow.newPage()
+    await early.goto('/users/manage')
+    const earlyRow = early.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })
+    await earlyRow.getByRole('button', { name: 'オンにする' }).click()
+    await expect(earlyRow).toContainText('お知らせメール: オン')
+    await earlyRow.getByRole('button', { name: 'オフにする' }).click()
+    await expect(earlyRow).toContainText('お知らせメール: オフ')
+    await slow.close()
 
     // 役割の変更だけ通信が切れる。失敗の文は役割の欄に出て、このあとのお知らせメールの結果とは混ざらない
     await cutActions(page, '**/users/manage')

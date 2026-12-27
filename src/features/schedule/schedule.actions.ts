@@ -7,6 +7,7 @@ import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { displayName } from '@/features/members/members.types'
+import { renewCalendarUrl } from './calendar.service'
 import { attendanceLabel, isAttendanceStatus, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
@@ -83,6 +84,18 @@ export async function answerAttendanceForAction(kind: ScheduleKind, id: string, 
   }
   refreshSite()
   return { error: null, message }
+}
+
+/** カレンダーに登録する、自分用の URL を作り直す */
+export async function renewCalendarUrlAction(): Promise<FormState> {
+  const actor = await requireUser('/profile')
+  try {
+    await renewCalendarUrl(actor)
+  } catch (err) {
+    return actionError('schedule.calendar.renew', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
 }
 
 export async function addScheduleCommentAction(kind: ScheduleKind, id: string, _prev: FormState, formData: FormData): Promise<FormState> {

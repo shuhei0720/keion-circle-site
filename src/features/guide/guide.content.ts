@@ -87,6 +87,16 @@ export const MEMBER_TOPICS: GuideTopic[] = [
     clip: { gif: attendanceGif, still: attendanceStill },
   },
   {
+    id: 'calendar',
+    title: '予定をスマホのカレンダーに入れる',
+    steps: [
+      'マイページの「カレンダー」を開く。',
+      'iPhone は「iPhone のカレンダーに登録」を押し、出てきた確認で登録する。',
+      'Google カレンダーは、パソコンで「URL をコピー」を押す。Google カレンダーの左の「他のカレンダー」の横の「＋」から「URL で追加」を選び、貼る。一般公開の欄はオフのままにする。',
+      '登録は1回。予定の追加・変更・取り消しも、遅れて反映される。',
+    ],
+  },
+  {
     id: 'posts',
     title: '活動報告を見る',
     steps: ['写真を押すと大きくなる。横に送ると次の写真。', '「いいね！」は一覧からも押せる。コメントは報告を開いて書く。自分のコメントは消せる。'],

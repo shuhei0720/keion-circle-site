@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { formatInstant } from '@/lib/wallclock'
 import { formatDuration, isTrouble, thumbnailUrl, watchUrl } from '@/features/youtube/youtube.logic'
 import type { VideoCondition } from '@/features/youtube/youtube.types'
+import { deleteYouTubeVideoAction } from '../posts.actions'
 import type { YouTubeVideo } from '../posts.types'
 import { DeleteYouTubeVideo } from './DeleteYouTubeVideo'
 
@@ -57,7 +58,12 @@ export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVi
                   {condition.state !== 'other-channel' && canDelete && move !== 'waiting' && (
                     <>
                       <span className="sep">|</span>
-                      <DeleteYouTubeVideo id={id} title={title} recent={now.getTime() - createdAt.getTime() < DAY_MS} missing={condition.state === 'missing'} />
+                      <DeleteYouTubeVideo
+                        action={deleteYouTubeVideoAction.bind(null, id, condition.state === 'missing')}
+                        title={title}
+                        recent={now.getTime() - createdAt.getTime() < DAY_MS}
+                        missing={condition.state === 'missing'}
+                      />
                     </>
                   )}
                 </div>

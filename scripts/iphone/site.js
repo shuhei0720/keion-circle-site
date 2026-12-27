@@ -1,5 +1,6 @@
 // iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
+import { execFileSync } from 'node:child_process'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -171,6 +172,19 @@ await check('アイコンの写真を変える', async () => {
   await pickFromLibrary(phone, { text: '写真を選ぶ' }, { name: 'avatar', single: true })
   await phone.until('document.querySelector("img.avatar[width=\\"72\\"]")', 60_000)
   await phone.shot('avatar')
+})
+
+// 登録の確認が出るところは、本物の iPhone でしか確かめられない。シミュレータでは、カレンダーのアプリが呼ばれても開かない。
+// ここでは、iPhone がこのリンクをカレンダーのアプリに渡したことを、iPhone の記録で確かめる
+await check('マイページのボタンを押すと、iPhone がカレンダーのアプリを呼ぶ', async () => {
+  await open('/profile')
+  await phone.tapWeb('a[href^="webcal:"]')
+  await wait(5000)
+  await phone.shot('calendar')
+  const log = execFileSync('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--info', '--predicate', 'eventMessage CONTAINS "webcal:"'], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 26 })
+  const asked = log.split('\n').some((line) => /request to open "com\.apple\.mobilecal"/.test(line) && line.includes('MobileSafari'))
+  // 記録には登録の URL が入っていることがある。失敗の知らせに中身を書かない
+  if (!asked) throw new Error('カレンダーのアプリが呼ばれていない')
 })
 
 await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {

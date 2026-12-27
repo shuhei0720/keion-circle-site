@@ -81,6 +81,9 @@ export default async function SchedulePage({ searchParams }: Props) {
     <>
       <h1 className="page-title">予定</h1>
       {actionLinks}
+      <p className="meta">
+        <Link href="/profile#calendar">スマホのカレンダーに入れる »</Link>
+      </p>
 
       <h2 className="section-title">これからの予定</h2>
       {unanswered > 0 && (

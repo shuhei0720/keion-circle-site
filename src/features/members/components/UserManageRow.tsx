@@ -1,20 +1,25 @@
 'use client'
 
 import Link from 'next/link'
-import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { ROLE_CHOICES, roleLabel } from '@/lib/roles'
 import { formatInstant } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { changeNotificationsAction, changeRoleAction, removeUserAction } from '../members.actions'
 import { displayName, type MemberAdminRow } from '../members.types'
 
+type Props = {
+  user: MemberAdminRow
+  isSelf: boolean
+  actions: { changeRole: FormAction; changeNotifications: FormAction; remove: FormAction }
+}
+
 /** メンバーの管理の1行（役割の変更・お知らせメールの切り替え・削除）。失敗の文は、押したボタンのそばに出す（別の操作の結果に見えないように） */
-export function UserManageRow({ user, isSelf }: { user: MemberAdminRow; isSelf: boolean }) {
-  const [role, roleForm] = useFormAction(changeRoleAction.bind(null, user.id), EMPTY_FORM_STATE)
-  const [mail, mailForm] = useFormAction(changeNotificationsAction.bind(null, user.id, !user.emailNotifications), EMPTY_FORM_STATE)
-  const [removal, removeForm] = useFormAction(removeUserAction.bind(null, user.id), EMPTY_FORM_STATE)
+export function UserManageRow({ user, isSelf, actions }: Props) {
+  const [role, roleForm] = useFormAction(actions.changeRole, EMPTY_FORM_STATE)
+  const [mail, mailForm] = useFormAction(actions.changeNotifications, EMPTY_FORM_STATE)
+  const [removal, removeForm] = useFormAction(actions.remove, EMPTY_FORM_STATE)
   const name = displayName(user)
   const keepNote = user.postCount > 0 ? `\n\n活動報告 ${user.postCount}件は消えません。投稿者は自分に変わります。` : ''
   return (

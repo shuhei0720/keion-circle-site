@@ -15,7 +15,7 @@ import { displayName } from '@/features/members/members.types'
 import { KIND_LABEL, STATUS_MARK, schedulePath } from '@/features/schedule/schedule.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
 import { busyDays } from '../candidates.logic'
-import { answerPollAction, cancelPollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
+import { answerPollAction, cancelPollAction, decidePollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
 import {
   POLL_STATUS_LABEL,
   blankOptions,
@@ -263,6 +263,7 @@ export async function PollDecidePage({ id, optionId }: { id: string; optionId: s
         予定を作成し、選んだ日時への回答を出欠として登録します。メンバーにお知らせメールが届きます。
       </p>
       <DecideForm
+        action={decidePollAction.bind(null, poll.id)}
         pollId={poll.id}
         version={poll.version}
         defaultOptionId={chosen.option.id}
