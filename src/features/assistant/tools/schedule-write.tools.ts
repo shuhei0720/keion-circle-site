@@ -2,7 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { announcedChange } from '@/features/schedule/notices.logic'
-import { KIND_LABEL, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
+import { KIND_LABEL, SONG_INSTRUMENTS, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
 import {
   addScheduleComment,
   createScheduleAsAdmin,
@@ -58,7 +58,7 @@ const SONGS_SCHEMA = {
         items: {
           type: 'object',
           properties: {
-            instrument: { type: 'string', enum: ['vocal', 'electric_guitar', 'acoustic_guitar', 'bass', 'drums', 'keyboard', 'other'] },
+            instrument: { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${instrumentLabel(key)}`).join('、') },
             player: { type: 'string', description: '担当する人の名前' },
           },
         },

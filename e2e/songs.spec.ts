@@ -1,0 +1,273 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
+import { withDatabase } from './database'
+import { acceptDialogs, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
+import { E2E_USERS } from './users'
+
+/** 投票と候補を、データベースに直接用意する */
+async function seedPoll(title: string, songs: string[]): Promise<string> {
+  const { id } = await withDatabase((prisma) => prisma.songPoll.create({ data: { title, candidates: { create: songs.map((song) => ({ title: song })) } }, select: { id: true } }))
+  return `/songs/${id}`
+}
+
+const row = (page: Page, song: string): Locator => page.locator('.songs > li').filter({ hasText: song })
+/** 点の欄だけを見る。行の中には、票の印の読み上げ文（「◎ 3点」）もあるため */
+const points = (page: Page, song: string): Locator => row(page, song).locator('.song-points')
+const vote = (page: Page, song: string, mark: '◎' | '○' | '△' | '入れない') => page.getByRole('radiogroup', { name: `${song} への票` }).getByRole('radio', { name: mark }).check()
+const save = async (page: Page) => {
+  await page.getByRole('button', { name: '投票を保存' }).click()
+  await expect(page.getByText('投票を保存しました')).toBeVisible()
+}
+
+test.describe('曲の投票', () => {
+  test('管理者が作る → メンバーが候補を出して投票し、担当に入る → 決めると、イベントの課題曲に入る', async ({ page, browser }) => {
+    const [title, eventTitle] = [uniqueTitle('曲の投票'), uniqueTitle('曲を決めるイベント')]
+    // 投票を作るときに、ほかの試しで選ばれなかった候補も引き継がれる。同じ曲は足せないので、曲名は毎回変える
+    const [songA, songB] = [uniqueTitle('曲A'), uniqueTitle('曲B')]
+    await withDatabase((prisma) => prisma.event.create({ data: { title: eventTitle, content: '', date: addDays(instantToWallClock(new Date()), 40) } }))
+    await loginAsAdminRole(page)
+    await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: '曲', exact: true }).click()
+    await page.getByRole('link', { name: '曲の投票を作る' }).click()
+    await page.getByLabel('題名').fill(title)
+    const option = page.getByLabel('イベント', { exact: true }).locator('option', { hasText: eventTitle })
+    await page.getByLabel('イベント', { exact: true }).selectOption((await option.getAttribute('value'))!)
+    await page.getByLabel('投票の締切').fill(toWallClockInput(addDays(instantToWallClock(new Date()), 20)).slice(0, 10))
+    await page.getByRole('button', { name: '作成する' }).click()
+    await page.waitForURL(/\/songs\/c[a-z0-9]{20,}$/)
+    const pollUrl = page.url()
+
+    // メンバーのホームの「やること」から開いて、候補を2曲出す
+    const member = await newPageAs(browser, 'member')
+    await member.getByRole('link', { name: title }).click()
+    await expect(member.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    for (const [song, artist] of [[songA, '仮のバンド'], [songB, '']]) {
+      await member.getByLabel('曲名', { exact: true }).fill(song)
+      await member.getByLabel('アーティスト').fill(artist)
+      await member.getByRole('button', { name: '候補に足す' }).click()
+      await expect(row(member, song)).toBeVisible()
+      await expect(member.getByLabel('曲名', { exact: true })).toHaveValue('')
+    }
+    await vote(member, `${songA}（仮のバンド）`, '◎')
+    await vote(member, songB, '△')
+    await save(member)
+    await member.getByRole('button', { name: `${songA}（仮のバンド） の担当と投票した人` }).click()
+    await member.getByLabel('楽器').selectOption({ label: 'ベース' })
+    await member.getByRole('button', { name: '担当に入れる' }).click()
+    await expect(row(member, songA)).toContainText(`ベース: ${E2E_USERS.member.name}`)
+
+    // 読み込み直しても、票は残っている。投票したので、ホームの「やること」からは消える
+    await member.reload()
+    await expect(member.getByRole('radiogroup', { name: `${songB} への票` }).getByRole('radio', { name: '△' })).toBeChecked()
+    await expect(points(member, songA)).toContainText('1位 3点')
+    await expect(member.getByRole('link', { name: '曲を決める', exact: true })).toHaveCount(0)
+    await member.goto('/')
+    await expect(member.getByRole('heading', { name: 'ホーム' })).toBeVisible()
+    await expect(member.getByRole('link', { name: title })).toHaveCount(0)
+
+    // 管理者が、1位だけに決める
+    await page.goto(pollUrl)
+    await page.getByRole('link', { name: '曲を決める', exact: true }).click()
+    await expect(page.getByRole('checkbox', { name: songA })).toBeChecked()
+    await page.getByRole('checkbox', { name: songB }).uncheck()
+    await page.getByRole('button', { name: 'この曲に決める' }).click()
+    await page.waitForURL(/\/events\//)
+    await expect(page.getByRole('heading', { level: 1, name: eventTitle })).toBeVisible()
+    const songs = page.getByRole('table').filter({ hasText: '曲名' })
+    await expect(songs).toContainText(`${songA}（仮のバンド）`)
+    await expect(songs).toContainText(`ベース: ${E2E_USERS.member.name}`)
+    await expect(songs).not.toContainText(songB)
+
+    // 決まったあとは、投票できない
+    await member.goto(pollUrl)
+    await expect(member.getByText('1曲に決定')).toBeVisible()
+    await expect(member.getByRole('radiogroup')).toHaveCount(0)
+    await expect(member.getByRole('button', { name: '投票を保存' })).toHaveCount(0)
+  })
+
+  test('持ち票を超えると、何票多いかが出て保存されない。減らすと保存できる', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('持ち票'), ['曲ア', '曲イ', '曲ウ'])
+    await loginAsMember(page)
+    await page.goto(path)
+    await vote(page, '曲ア', '◎')
+    await vote(page, '曲イ', '◎')
+    await save(page)
+    await vote(page, '曲ウ', '◎')
+    const bar = page.locator('.vote-bar')
+    await expect(bar).toContainText('◎は2票まで（いま3票）です')
+    // 返事を待つ間に担当の欄を触っても、選んだ票の数え方は変わらない
+    await page.getByRole('button', { name: '曲ア の担当と投票した人' }).click()
+    let answer = () => {}
+    const waiting = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() === 'POST') await waiting
+      await route.continue()
+    })
+    await page.getByRole('button', { name: '投票を保存' }).click()
+    await page.getByLabel('担当する人の名前').fill('ゲスト')
+    await page.getByLabel('楽器').selectOption('drums')
+    await expect(bar.getByText('◎は2票まで（いま3票）です', { exact: true })).toBeVisible()
+    answer()
+    await expect(page.getByRole('alert').filter({ hasText: '◎は2票まで（いま3票）です。減らして保存してください' })).toBeVisible()
+    await expect(points(page, '曲ウ')).toContainText('0点')
+    // 選んだ印は消えていないので、1つ減らせば保存できる
+    await expect(page.getByRole('radiogroup', { name: '曲ウ への票' }).getByRole('radio', { name: '◎' })).toBeChecked()
+    await vote(page, '曲ア', '入れない')
+    await save(page)
+    await page.reload()
+    await expect(points(page, '曲ア')).toContainText('0点')
+    await expect(points(page, '曲ウ')).toContainText('3点')
+  })
+
+  test('表をまとめて貼れる。もうある曲はとばす。出した人は、直したり消したりできる', async ({ page, browser }) => {
+    const path = await seedPoll(uniqueTitle('表から足す'), ['もうある曲'])
+    await loginAsMember(page)
+    acceptDialogs(page)
+    await page.goto(path)
+    await page.getByText('まとめて貼る').click()
+    await page.getByLabel(/1行に1曲/).fill('曲名\tアーティスト\n貼った曲A\t仮のバンド\nもうある曲\t\n貼った曲B')
+    await page.getByRole('button', { name: 'まとめて足す' }).click()
+    await expect(page.getByText('2曲を足しました')).toBeVisible()
+    await expect(page.locator('.songs > li')).toHaveCount(3)
+
+    // ほかのメンバーには、直す・消すボタンが出ない
+    const other = await newPageAs(browser, 'member2')
+    await other.goto(path)
+    await other.getByRole('button', { name: '貼った曲B の担当と投票した人' }).click()
+    await expect(other.getByLabel('楽器')).toBeVisible()
+    await expect(other.getByRole('button', { name: '候補から消す' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: '貼った曲A（仮のバンド） の担当と投票した人' }).click()
+    await page.getByRole('link', { name: '貼った曲A（仮のバンド） を編集' }).click()
+    // 前のページにも「曲名」の欄があるので、編集ページが出るのを待つ
+    await page.waitForURL(/\/candidates\//)
+    await expect(page.getByLabel('曲名', { exact: true })).toHaveValue('貼った曲A')
+    await page.getByLabel('曲名', { exact: true }).fill('直した曲A')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(row(page, '直した曲A')).toBeVisible()
+    await page.getByRole('button', { name: '貼った曲B の担当と投票した人' }).click()
+    await page.getByRole('button', { name: '候補から消す' }).click()
+    await expect(row(page, '貼った曲B')).toHaveCount(0)
+    await expect(page.locator('.songs > li')).toHaveCount(2)
+  })
+
+  test('画面の準備が終わる前に押しても、返事が来る。保存も、断る知らせも出る', async ({ page, browser }) => {
+    const path = await seedPoll(uniqueTitle('準備の前の投票'), ['曲ア', '曲イ', '曲ウ'])
+    await loginAsAdminRole(page)
+    // 縦に長くして、下に付いてくる保存の棒が、票の欄に重ならないようにする（JS なしだと、Playwright が送り直せない）
+    const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 1280, height: 1600 } })
+    const early = await slow.newPage()
+    await early.goto(path)
+    await vote(early, '曲ア', '◎')
+    await save(early)
+    await expect(points(early, '曲ア')).toContainText('3点')
+    await vote(early, '曲イ', '◎')
+    await vote(early, '曲ウ', '◎')
+    await early.getByRole('button', { name: '投票を保存' }).click()
+    await expect(early.getByRole('alert').filter({ hasText: '◎は2票まで（いま3票）です' })).toBeVisible()
+
+    await early.goto(`${path}/decide`)
+    await early.getByRole('checkbox', { name: /曲ア/ }).uncheck()
+    await early.getByRole('button', { name: 'この曲に決める' }).click()
+    await expect(early.getByRole('alert').filter({ hasText: '曲を選んでください' })).toBeVisible()
+    await slow.close()
+  })
+
+  test('別の画面で入れた票を、開いたままの画面が消さない。保存中は票を変えられない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('2つの画面'), ['曲ア', '曲イ'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const other = await page.context().newPage()
+    await other.goto(path)
+    await vote(other, '曲ア', '◎')
+    await save(other)
+    // 担当に入れると、この画面の中身も新しくなる。別の画面で入れた票の印も、ここで変わる
+    await page.getByRole('button', { name: '曲イ の担当と投票した人' }).click()
+    await page.getByLabel('楽器').selectOption('bass')
+    await page.getByRole('button', { name: '担当に入れる' }).click()
+    await expect(page.getByText('ベース: ')).toBeVisible()
+    await expect(points(page, '曲ア')).toContainText('3点')
+    await expect(page.getByRole('radiogroup', { name: '曲ア への票' }).getByRole('radio', { name: '◎' })).toBeChecked()
+    await vote(other, '曲ア', '○')
+    await save(other)
+    // 保存していない選択は、別の画面の票が届いても消えない
+    await vote(page, '曲ア', '△')
+    await page.getByRole('button', { name: '外す' }).click()
+    await expect(page.getByText('ベース: ')).toHaveCount(0)
+    await expect(points(page, '曲ア')).toContainText('2点')
+    await expect(page.getByRole('radiogroup', { name: '曲ア への票' }).getByRole('radio', { name: '△' })).toBeChecked()
+    await expect(page.locator('.vote-bar').getByRole('status')).toHaveText('未保存')
+
+    let answer = () => {}
+    const waiting = new Promise<void>((resolve) => (answer = resolve))
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() === 'POST') await waiting
+      await route.continue()
+    })
+    await vote(page, '曲イ', '○')
+    await page.getByRole('button', { name: '投票を保存' }).click()
+    const mine = (song: string, mark: string) => page.getByRole('radiogroup', { name: `${song} への票` }).getByRole('radio', { name: mark })
+    await expect(mine('曲ア', '◎')).toBeDisabled()
+    answer()
+    await expect(page.getByText('投票を保存しました')).toBeVisible()
+    await expect(points(page, '曲ア')).toContainText('1点')
+    await expect(points(page, '曲イ')).toContainText('2点')
+    await expect(mine('曲ア', '△')).toBeChecked()
+    await expect(mine('曲ア', '◎')).toBeEnabled()
+  })
+
+  test('この画面の選択が、保存した票と同じになったあとに、別の画面で変えた票を、古い印で上書きしない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('同じ印'), ['曲ア', '曲イ'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const other = await page.context().newPage()
+    await other.goto(path)
+    await vote(page, '曲ア', '△')
+    await vote(other, '曲ア', '△')
+    await save(other)
+    // 画面の中身を新しくすると、選択と保存した票がそろう
+    await page.getByRole('button', { name: '曲イ の担当と投票した人' }).click()
+    await page.getByLabel('楽器').selectOption('bass')
+    await page.getByRole('button', { name: '担当に入れる' }).click()
+    await expect(page.getByText('ベース: ')).toBeVisible()
+    await expect(page.locator('.vote-bar').getByRole('status')).toHaveText('')
+    await vote(other, '曲ア', '◎')
+    await save(other)
+    await vote(page, '曲イ', '○')
+    await save(page)
+    await expect(points(page, '曲ア')).toContainText('3点')
+    await expect(points(page, '曲イ')).toContainText('2点')
+  })
+
+  test('候補の入力: 閉じた欄の誤りは、開いて知らせる。遅れて見つかった動画を、次の曲に付けない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('候補の入力'), ['もうある曲'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const [title, lyrics] = [page.getByLabel('曲名', { exact: true }), page.getByLabel('歌詞の URL')]
+    await page.getByText('歌詞・曲の長さ・ひとこと').click()
+    await lyrics.fill('uta-net.com/1')
+    await page.getByText('歌詞・曲の長さ・ひとこと').click()
+    await expect(lyrics).toBeHidden()
+    await title.fill('入力の曲A')
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(lyrics).toBeVisible()
+    await lyrics.fill('')
+
+    let found = () => {}
+    const waiting = new Promise<void>((resolve) => (found = resolve))
+    await page.route('**/api/youtube/search?**', async (route) => {
+      await waiting
+      await route.fulfill({ json: { url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ', isSearchUrl: false } })
+    })
+    await page.getByRole('button', { name: '曲名で探す' }).click()
+    await expect(page.getByRole('button', { name: '検索中…' })).toBeVisible()
+    await page.getByRole('button', { name: '候補に足す' }).click()
+    await expect(row(page, '入力の曲A')).toBeVisible()
+    await title.fill('入力の曲B')
+    found()
+    await expect(page.getByRole('button', { name: '曲名で探す' })).toBeEnabled()
+    await expect(page.getByLabel('動画の URL')).toHaveValue('')
+    // 待っている間に曲を変えていなければ、入る
+    await page.getByRole('button', { name: '曲名で探す' }).click()
+    await expect(page.getByLabel('動画の URL')).toHaveValue('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
+  })
+})

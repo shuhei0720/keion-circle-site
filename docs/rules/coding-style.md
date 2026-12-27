@@ -42,6 +42,7 @@ paths:
 | 画面の言葉 | コード |
 | --- | --- |
 | 日程調整 / 候補の日時 / 回答 | `poll` / `option` / `response`・`answer` |
+| 曲の投票 / 候補 / 票 / 担当 | `songPoll` / `candidate` / `vote` / `part` |
 | 予定（活動とイベントをまとめて） | `schedule` |
 | 活動 / イベント | `activity`（テーブルは `ActivitySchedule`） / `event` |
 | 出欠 | `attendance` |

@@ -1,0 +1,161 @@
+import { ValidationError } from '@/lib/errors'
+import {
+  buildSongPollText,
+  countVotes,
+  formatLength,
+  isSameSong,
+  mergeVotes,
+  overLimitMessage,
+  parseCandidateInput,
+  parseLength,
+  parseSongPollInput,
+  rankCandidates,
+  toEventSong,
+  withoutKnownSongs,
+} from '../songs.logic'
+import type { SongCandidate, VoteValue } from '../songs.types'
+
+const candidate = (title: string, values: VoteValue[] = [], extra: Partial<SongCandidate> = {}): SongCandidate => ({
+  id: title,
+  title,
+  artist: null,
+  youtubeUrl: null,
+  lyricsUrl: null,
+  seconds: null,
+  note: null,
+  chosen: false,
+  createdBy: null,
+  votes: values.map((value, i) => ({ user: { id: `u${i}`, name: `人${i}`, avatarUrl: null }, value })),
+  parts: [],
+  ...extra,
+})
+
+describe('点と順位', () => {
+  it('◎3点・○2点・△1点で数え、多い順に並べる。同じ点は同じ順位で、次の順位はとばす。0点には付けない', () => {
+    const ranked = rankCandidates([
+      candidate('票なし'),
+      candidate('2位の片方', ['good', 'fair']),
+      candidate('1位', ['best', 'best', 'good', 'fair']),
+      candidate('2位で◎あり', ['best']),
+      candidate('4位', ['fair']),
+    ])
+    expect(ranked.map(({ candidate: c, points, rank }) => [c.title, points, rank])).toEqual([
+      ['1位', 9, 1],
+      ['2位で◎あり', 3, 2],
+      ['2位の片方', 3, 2],
+      ['4位', 1, 4],
+      ['票なし', 0, null],
+    ])
+    expect(ranked[0].counts).toEqual({ best: 2, good: 1, fair: 1 })
+  })
+})
+
+describe('持ち票', () => {
+  it('◎2票・○3票・△4票まで。超えた分だけを知らせる', () => {
+    expect(overLimitMessage({ best: 2, good: 3, fair: 4 })).toBeNull()
+    expect(overLimitMessage({ best: 3, good: 3, fair: 5 })).toBe('◎は2票まで（いま3票）、△は4票まで（いま5票）です')
+    expect(countVotes(['best', 'fair', 'best'])).toEqual({ best: 2, good: 0, fair: 1 })
+  })
+
+  it('送られた候補は置き換え、画面に無かった候補の票は残す。消えた候補の票は捨てる', () => {
+    expect(mergeVotes({ a: 'best', b: 'good', gone: 'best' }, { a: 'none', c: 'fair', gone: 'best' }, ['a', 'b', 'c'])).toEqual({ b: 'good', c: 'fair' })
+  })
+
+  it('画面を開いたときと同じ値は、変えていないとみなす。別の画面で入れた票を消さない', () => {
+    // 開いたときは a も b も空。そのあと別の画面で a に◎を入れ、この画面では b だけを選んだ
+    expect(mergeVotes({ a: 'best' }, { a: 'none', b: 'good' }, ['a', 'b'], { a: 'none', b: 'none' })).toEqual({ a: 'best', b: 'good' })
+    // この画面でも a を変えていれば、あとから保存した方にする
+    expect(mergeVotes({ a: 'best' }, { a: 'fair' }, ['a'], { a: 'none' })).toEqual({ a: 'fair' })
+    expect(mergeVotes({ a: 'best' }, { a: 'none' }, ['a'], { a: 'best' })).toEqual({})
+    // 別の画面で入れた票のために超えたときは、減らす相手が画面に見えないので、読み込み直してもらう
+    expect(() => mergeVotes({ a: 'best' }, { a: 'none', b: 'best', c: 'best' }, ['a', 'b', 'c'], { a: 'none', b: 'none', c: 'none' })).toThrow('ページを読み込み直してください')
+    expect(() => mergeVotes({ a: 'best' }, { a: 'best', b: 'best', c: 'best' }, ['a', 'b', 'c'], { a: 'best', b: 'none', c: 'none' })).toThrow('減らして保存してください')
+  })
+
+  it('残した票と合わせて超えるときと、知らない値は断る', () => {
+    expect(() => mergeVotes({ a: 'best', b: 'best' }, { c: 'best' }, ['a', 'b', 'c'])).toThrow('◎は2票まで（いま3票）です。減らして保存してください')
+    expect(() => mergeVotes({}, { a: 'yes' }, ['a'])).toThrow(ValidationError)
+    // 名前の付いた候補が無いときに、オブジェクトの元からある名前を拾わない
+    expect(mergeVotes({}, {}, ['constructor'])).toEqual({})
+  })
+})
+
+describe('曲の長さ', () => {
+  it.each([
+    ['4:30', 270],
+    ['４：３０', 270],
+    ['04:30:00', 270],
+    ['0:59', 59],
+    ['12:05', 725],
+    ['', null],
+    [' ', null],
+    ['4.5', undefined],
+    ['4:60', undefined],
+    ['0:00', undefined],
+    ['4分', undefined],
+    ['1:04:30', undefined],
+  ])('%s → %s', (text, seconds) => {
+    expect(parseLength(text)).toBe(seconds)
+  })
+
+  it('秒は2桁でそろえる', () => {
+    expect([59, 60, 245, 725].map(formatLength)).toEqual(['0:59', '1:00', '4:05', '12:05'])
+  })
+})
+
+describe('入力の検証', () => {
+  const song = { title: ' ロキ\n', artist: '', youtubeUrl: 'https://youtu.be/abc', lyricsUrl: '', length: '4:00', note: '' }
+
+  it('候補: 空の項目は null にする', () => {
+    expect(parseCandidateInput(song)).toEqual({ title: 'ロキ', artist: null, youtubeUrl: 'https://youtu.be/abc', lyricsUrl: null, seconds: 240, note: null })
+  })
+
+  it.each([
+    [{ title: ' ' }, '曲名を入力してください'],
+    [{ title: 'あ'.repeat(101) }, '曲名は100文字以内で入力してください'],
+    [{ youtubeUrl: 'javascript:alert(1)' }, '動画の URL が正しくありません'],
+    [{ youtubeUrl: 'https://youtu.be/a b' }, '動画の URL が正しくありません'],
+    [{ youtubeUrl: 'https://youtube.com@example.com/' }, '動画の URL が正しくありません'],
+    [{ lyricsUrl: 'uta-net.com/1' }, '歌詞の URL が正しくありません'],
+    [{ length: '4分半' }, '曲の長さは 4:30 の形で入力してください'],
+    [{ note: 'あ'.repeat(201) }, 'ひとことは200文字以内で入力してください'],
+  ])('候補: %j は断る', (patch, message) => {
+    expect(() => parseCandidateInput({ ...song, ...patch })).toThrow(message)
+  })
+
+  it('投票: 締切は、その日の終わりまで', () => {
+    expect(parseSongPollInput({ title: '春のライブ', description: '', deadline: '2027-02-10', eventId: '' })).toEqual({
+      title: '春のライブ',
+      description: null,
+      deadline: new Date('2027-02-10T23:59:00.000Z'),
+      eventId: null,
+    })
+    expect(() => parseSongPollInput({ title: '', description: '', deadline: '', eventId: '' })).toThrow('題名を入力してください')
+    expect(() => parseSongPollInput({ title: 'a', description: '', deadline: '来週', eventId: '' })).toThrow('締切の日付が正しくありません')
+  })
+})
+
+describe('同じ曲', () => {
+  it('大文字・全角・空白・記号の違いは同じとみなす。アーティストが違えば別の曲', () => {
+    expect(isSameSong({ title: "Don't Stop Me Now ", artist: 'QUEEN' }, { title: 'dont stop me now', artist: 'Ｑueen' })).toBe(true)
+    expect(isSameSong({ title: 'オレンジ', artist: 'SPYAIR' }, { title: 'オレンジ', artist: null })).toBe(true)
+    expect(isSameSong({ title: 'オレンジ', artist: 'SPYAIR' }, { title: 'オレンジ', artist: 'GReeeeN' })).toBe(false)
+    // 記号だけの題名どうしを、同じにしない
+    expect(isSameSong({ title: '!!!', artist: null }, { title: '...', artist: null })).toBe(false)
+  })
+
+  it('もう出ている曲と、貼った中で重なる曲を除く', () => {
+    const songs = ['ロキ', 'Ray', 'ロキ', 'BURN'].map((title) => parseCandidateInput({ title, artist: '', youtubeUrl: '', lyricsUrl: '', length: '', note: '' }))
+    expect(withoutKnownSongs(songs, [{ title: 'ray', artist: null }]).map((song) => song.title)).toEqual(['ロキ', 'BURN'])
+  })
+})
+
+it('決まった曲は、アーティスト名を題名に添えて、動画と担当ごと課題曲にする', () => {
+  const chosen = candidate('怪獣の花唄', [], { artist: 'Vaundy', youtubeUrl: 'https://youtu.be/v', parts: [{ id: 'p', instrument: 'bass', player: '太郎', addedBy: 'u' }] })
+  expect(toEventSong(chosen)).toEqual({ bareTitle: '怪獣の花唄', title: '怪獣の花唄（Vaundy）', sheetUrl: '', youtubeUrl: 'https://youtu.be/v', parts: [{ instrument: 'bass', player: '太郎' }] })
+})
+
+it('LINE の文面には、題名・URL・締切が入る', () => {
+  const text = buildSongPollText({ title: '春のライブの曲', deadline: new Date('2027-02-10T23:59:00.000Z') }, 'https://example.com/songs/a')
+  expect(text).toBe('【曲の投票】春のライブの曲\nhttps://example.com/songs/a?openExternalBrowser=1\n候補を出して、投票をお願いします。\n締切: 2月10日(水)')
+})

@@ -1,0 +1,187 @@
+/* 曲の投票 */
+
+@layer components {
+  .song-order {
+    display: flex;
+    gap: 8px;
+    margin: 10px 0;
+  }
+
+  .song-order [aria-pressed="true"] {
+    border-color: var(--primary-rule);
+    color: var(--nav-ink-on);
+    font-weight: bold;
+  }
+
+  .song-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .song-head .row-title {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .song-head small {
+    font-size: 13px;
+    font-weight: normal;
+  }
+
+  .song-points {
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .song-points strong {
+    font-size: 18px;
+  }
+
+  .song-note {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+
+  .song-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  /* ◎○△− の選択。続けて押したときに、画面が拡大されないようにする */
+  .votes {
+    display: inline-grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 3px;
+    border: 1px solid var(--field-rule);
+    border-radius: 12px;
+    background: var(--choice-bg);
+    touch-action: manipulation;
+  }
+
+  .votes label {
+    border-radius: 9px;
+  }
+
+  .votes :checked + .best {
+    background: var(--primary);
+    color: #ffffff;
+  }
+
+  .votes :checked + .good {
+    background: var(--ok-on);
+    box-shadow: inset 0 0 0 2px var(--ok-ring);
+  }
+
+  .votes :checked + .fair {
+    background: var(--maybe-on);
+    box-shadow: inset 0 0 0 2px var(--maybe-ring);
+  }
+
+  .votes :checked + .none {
+    color: var(--ink-faint);
+  }
+
+  .song-more {
+    min-height: 40px;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  .song-panel {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--shade);
+  }
+
+  .song-panel p + p {
+    margin-top: 2px;
+  }
+
+  .song-panel form + p {
+    margin-top: 12px;
+  }
+
+  .part-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0;
+  }
+
+  .part-form input {
+    flex: 1;
+    min-width: 8em;
+  }
+
+  .song-url {
+    display: flex;
+    gap: 6px;
+  }
+
+  .song-url input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* 一覧の下に付いてくる、残りの票と保存のボタン */
+  .vote-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    border: 1px solid var(--card-rule);
+    border-radius: 14px 14px 0 0;
+    background: var(--nav-bg);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    box-shadow: var(--bar-shadow);
+  }
+
+  .vote-bar .note-error {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
+  .vote-bar [role="status"] {
+    display: block;
+    min-height: 1.5em;
+  }
+
+  .vote-left {
+    margin-right: 8px;
+    white-space: nowrap;
+  }
+
+  .paste-songs {
+    margin-top: 16px;
+  }
+
+  .paste-songs summary {
+    cursor: pointer;
+  }
+
+  .paste-songs textarea {
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  .chosen-songs {
+    margin: 4px 0;
+    padding-left: 1.6em;
+    list-style: decimal;
+  }
+
+  .song-total {
+    margin-top: 8px;
+  }
+}

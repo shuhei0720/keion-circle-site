@@ -27,19 +27,33 @@ export function soonLabel(date: Date, now: Date): string | null {
 }
 
 /** 課題曲のパートに使う楽器（保存する値と表示名） */
-const INSTRUMENTS: Record<string, string> = {
+const INSTRUMENTS = {
   vocal: 'ボーカル',
+  chorus: 'コーラス',
+  lead_guitar: 'リードギター',
+  backing_guitar: 'バッキングギター',
   electric_guitar: 'エレキギター',
   acoustic_guitar: 'アコースティックギター',
   bass: 'ベース',
   drums: 'ドラム',
+  cajon: 'カホン',
   keyboard: 'キーボード',
+  piano: 'ピアノ',
+  violin: 'バイオリン',
+  sax: 'サックス',
   other: 'その他',
-  guitar: 'ギター', // 以前のデータに残っている値
+}
+
+/** 担当の選択肢（保存する値。表示名は instrumentLabel） */
+export const SONG_INSTRUMENTS = Object.keys(INSTRUMENTS)
+
+export function isSongInstrument(value: unknown): value is string {
+  return typeof value === 'string' && SONG_INSTRUMENTS.includes(value)
 }
 
 export function instrumentLabel(key: string): string {
-  return INSTRUMENTS[key] ?? key
+  // guitar は、以前のデータに残っている値
+  return key === 'guitar' ? 'ギター' : isSongInstrument(key) ? INSTRUMENTS[key as keyof typeof INSTRUMENTS] : key
 }
 
 export function isScheduleKind(value: unknown): value is ScheduleKind {

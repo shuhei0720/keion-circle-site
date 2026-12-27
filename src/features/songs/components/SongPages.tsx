@@ -1,0 +1,265 @@
+// 曲の投票の個別・作成・編集・決定ページの中身。
+import { cache } from 'react'
+import Link from 'next/link'
+import { notFound, redirect } from 'next/navigation'
+import { NotFoundError } from '@/lib/errors'
+import { siteBaseUrl } from '@/lib/notifications'
+import { isAdminRole } from '@/lib/roles'
+import { requireUser } from '@/lib/session'
+import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
+import { ActionForm } from '@/components/ActionForm'
+import { RichText } from '@/components/RichText'
+import { ShareButtons } from '@/components/ShareButtons'
+import { SubmitButton } from '@/components/SubmitButton'
+import { listActiveMembers } from '@/features/members/members.service'
+import { displayName } from '@/features/members/members.types'
+import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
+import { schedulePath } from '@/features/schedule/schedule.logic'
+import { addCandidateAction, addSongPartAction, decideSongPollAction, deleteSongPollAction, pasteCandidatesAction, reopenSongPollAction, updateCandidateAction, voteSongsAction } from '../songs.actions'
+import { SONG_POLL_STATUS_LABEL, VOTE_RULE, buildSongPollText, buildSongReminderText, notVoted, rankCandidates, songLabel } from '../songs.logic'
+import { getCarryOver, getSongPoll } from '../songs.service'
+import type { EventRef } from '../songs.types'
+import { CandidateForm } from './CandidateForm'
+import type { EventChoice } from './EventSelect'
+import { PasteSongsForm } from './PasteSongsForm'
+import { SongDecideForm } from './SongDecideForm'
+import { SongPollForm } from './SongPollForm'
+import { SongVoting } from './SongVoting'
+
+const loadSongPoll = cache(getSongPoll)
+
+async function songPollOrNotFound(...args: Parameters<typeof getSongPoll>) {
+  try {
+    return await loadSongPoll(...args)
+  } catch (err) {
+    if (err instanceof NotFoundError) notFound()
+    throw err
+  }
+}
+
+export async function songPollTitle(id: string): Promise<string> {
+  const user = await requireUser(`/songs/${id}`)
+  return (await songPollOrNotFound(user, id)).title
+}
+
+const eventLabel = (event: EventRef) => `${event.date ? formatWallClock(event.date, 'shortDate') : '日時未定'} ${event.title}`
+
+/** 選べるイベント。いま選んであるものは、終わっていても残す */
+async function eventChoices(current: EventRef | null): Promise<EventChoice[]> {
+  const upcoming: EventRef[] = await listUpcomingEvents(new Date())
+  const events = current && !upcoming.some((event) => event.id === current.id) ? [current, ...upcoming] : upcoming
+  return events.map((event) => ({ id: event.id, label: eventLabel(event) }))
+}
+
+/** 個別ページ（候補と投票） */
+export async function SongPollDetailPage({ id }: { id: string }) {
+  const user = await requireUser(`/songs/${id}`)
+  const [poll, members] = await Promise.all([songPollOrNotFound(user, id), listActiveMembers()])
+  const manage = isAdminRole(user.role)
+  const open = poll.status === 'open'
+  const songs = rankCandidates(poll.candidates)
+  const chosen = songs.filter((song) => song.candidate.chosen)
+  const voted = poll.candidates.some((candidate) => candidate.votes.length > 0)
+  const waiting = notVoted(members, poll.candidates).map((member) => displayName(member))
+  const url = `${siteBaseUrl()}/songs/${poll.id}`
+  return (
+    <article className="entry">
+      <p className="entry-date">
+        <span className="tag">曲の投票</span> {SONG_POLL_STATUS_LABEL[poll.status]}
+        <span className="sep">|</span>
+        {displayName(poll.createdBy)} が {formatInstant(poll.createdAt, 'shortDate')} に作成
+      </p>
+      <h1 className="entry-title">{poll.title}</h1>
+
+      {!open && (
+        <div className="note">
+          <strong>{chosen.length}曲に決定</strong>
+          <ol className="chosen-songs">
+            {chosen.map(({ candidate }) => (
+              <li key={candidate.id}>{songLabel(candidate)}</li>
+            ))}
+          </ol>
+          {poll.event && <Link href={schedulePath('event', poll.event.id)}>{poll.event.title} の課題曲を見る »</Link>}
+        </div>
+      )}
+
+      <div className="entry-body">
+        <RichText text={poll.description} />
+        {(poll.event || poll.deadline) && (
+          <p className="meta facts">
+            {poll.event && (
+              <span>
+                イベント: <Link href={schedulePath('event', poll.event.id)}>{eventLabel(poll.event)}</Link>
+              </span>
+            )}
+            {poll.deadline && <span>投票の締切: {formatWallClock(poll.deadline, 'shortDate')}</span>}
+          </p>
+        )}
+      </div>
+
+      <section>
+        <h2 className="section-title">
+          候補{open && 'と投票'}（{songs.length}曲）
+        </h2>
+        {open && (
+          <p>
+            1人の持ち票は {VOTE_RULE}。{songs.length > 0 && <a href="#add-song">候補を出す »</a>}
+          </p>
+        )}
+        {songs.length === 0 ? (
+          <p>なし</p>
+        ) : (
+          <SongVoting
+            pollId={poll.id}
+            voteAction={voteSongsAction.bind(null, poll.id)}
+            partAction={addSongPartAction.bind(null, poll.id)}
+            open={open}
+            songs={songs}
+            addedOrder={poll.candidates.map((candidate) => candidate.id)}
+            viewer={{ id: user.id, name: displayName(user), manage }}
+          />
+        )}
+      </section>
+
+      {open && (
+        <section id="add-song">
+          <h2 className="section-title">候補を出す</h2>
+          <CandidateForm action={addCandidateAction.bind(null, poll.id)} />
+          <PasteSongsForm action={pasteCandidatesAction.bind(null, poll.id)} />
+        </section>
+      )}
+
+      {open && (
+        <section>
+          <h2 className="section-title">メンバーに知らせる</h2>
+          {songs.length > 0 && (
+            <p>
+              <strong>未投票（{waiting.length}名）</strong>: {waiting.join('、') || 'なし'}
+            </p>
+          )}
+          <div className="button-row">
+            {voted && waiting.length > 0 ? (
+              <ShareButtons text={buildSongReminderText(poll, waiting, url)} lineLabel="LINE で催促する" copyLabel="催促の文面をコピー" />
+            ) : (
+              <ShareButtons text={buildSongPollText(poll, url)} lineLabel="LINE で送る" copyLabel="案内文をコピー" />
+            )}
+          </div>
+        </section>
+      )}
+
+      {manage && (
+        <>
+          {open && songs.length > 0 && (
+            <p className="button-row">
+              <Link href={`/songs/${poll.id}/decide`} className="btn btn-primary">
+                曲を決める
+              </Link>
+            </p>
+          )}
+          <div className="entry-footer">
+            {open ? (
+              <Link href={`/songs/${poll.id}/edit`}>編集</Link>
+            ) : (
+              <ActionForm action={reopenSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+                <SubmitButton className="linklike" confirm={'投票の受付を再開しますか？\nイベントに入れた課題曲は、そのまま残ります。'}>
+                  受付を再開する
+                </SubmitButton>
+              </ActionForm>
+            )}
+            <span className="sep">|</span>
+            <ActionForm action={deleteSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+              <SubmitButton className="linklike danger" confirm={'この曲の投票を削除しますか？\n候補と票も消えます。イベントに入れた課題曲は残ります。'}>
+                この投票を削除
+              </SubmitButton>
+            </ActionForm>
+          </div>
+        </>
+      )}
+
+      <p style={{ marginTop: 24 }}>
+        <Link href="/songs">« 曲の投票の一覧へ</Link>
+      </p>
+    </article>
+  )
+}
+
+/** 作成ページ */
+export async function SongPollNewPage() {
+  const user = await requireUser('/songs/new')
+  if (!isAdminRole(user.role)) redirect('/songs')
+  const [events, carryOver] = await Promise.all([eventChoices(null), getCarryOver(user)])
+  return (
+    <>
+      <h1 className="page-title">曲の投票を作る</h1>
+      <SongPollForm
+        cancelHref="/songs"
+        events={events}
+        carryOver={carryOver && { title: carryOver.title, count: carryOver.candidates.length }}
+        defaults={{ editing: null, title: '', description: '', deadline: '', eventId: '' }}
+      />
+    </>
+  )
+}
+
+/** 編集・決定のページで使う。管理者でなければ、または受付中でなければ、個別ページへ戻す */
+async function openPollForAdmin(id: string, page: string) {
+  const user = await requireUser(`/songs/${id}/${page}`)
+  const poll = await songPollOrNotFound(user, id)
+  if (!isAdminRole(user.role) || poll.status !== 'open') redirect(`/songs/${id}`)
+  return poll
+}
+
+/** 編集ページ */
+export async function SongPollEditPage({ id }: { id: string }) {
+  const poll = await openPollForAdmin(id, 'edit')
+  return (
+    <>
+      <h1 className="page-title">曲の投票を編集する</h1>
+      <SongPollForm
+        cancelHref={`/songs/${id}`}
+        events={await eventChoices(poll.event)}
+        defaults={{
+          editing: { id, version: poll.version },
+          title: poll.title,
+          description: poll.description ?? '',
+          deadline: poll.deadline ? dayKey(poll.deadline) : '',
+          eventId: poll.event?.id ?? '',
+        }}
+      />
+    </>
+  )
+}
+
+/** 決定ページ */
+export async function SongPollDecidePage({ id }: { id: string }) {
+  const poll = await openPollForAdmin(id, 'decide')
+  if (poll.candidates.length === 0) redirect(`/songs/${id}`)
+  return (
+    <>
+      <h1 className="page-title">曲を決める</h1>
+      <p>{poll.title}</p>
+      <SongDecideForm
+        action={decideSongPollAction.bind(null, id)}
+        cancelHref={`/songs/${id}`}
+        songs={rankCandidates(poll.candidates)}
+        events={await eventChoices(poll.event)}
+        defaultEventId={poll.event?.id ?? ''}
+      />
+    </>
+  )
+}
+
+/** 候補の編集ページ。出した人と管理者だけ */
+export async function CandidateEditPage({ id, candidateId }: { id: string; candidateId: string }) {
+  const user = await requireUser(`/songs/${id}/candidates/${candidateId}`)
+  const poll = await songPollOrNotFound(user, id)
+  const candidate = poll.candidates.find((c) => c.id === candidateId)
+  if (!candidate) notFound()
+  if (poll.status !== 'open' || !(isAdminRole(user.role) || candidate.createdBy?.id === user.id)) redirect(`/songs/${id}`)
+  return (
+    <>
+      <h1 className="page-title">候補を編集する</h1>
+      <CandidateForm action={updateCandidateAction.bind(null, id, candidateId)} editing={{ song: candidate, cancelHref: `/songs/${id}` }} />
+    </>
+  )
+}

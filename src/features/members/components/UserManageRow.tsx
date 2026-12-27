@@ -72,7 +72,7 @@ export function UserManageRow({ user, isSelf, actions }: Props) {
             <SubmitButton
               className="linklike danger"
               pendingLabel="削除中…"
-              confirm={`${name} さんを削除しますか？\n出欠の回答・コメント・いいねも消えます。元に戻せません。${keepNote}`}
+              confirm={`${name} さんを削除しますか？\n出欠と日程調整の回答・曲の投票の票・コメント・いいねも消えます。元に戻せません。${keepNote}`}
             >
               このユーザーを削除
             </SubmitButton>

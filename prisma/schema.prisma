@@ -66,6 +66,10 @@ model User {
   Poll                 Poll[]
   PollResponse         PollResponse[]
   calendarFeed         CalendarFeed?
+  songPolls            SongPoll[]
+  songCandidates       SongCandidate[]
+  songVotes            SongVote[]
+  songParts            SongPart[]
 }
 
 // identifier は「verify:<利用者ID>」か「reset:<利用者ID>」。token には、リンクの値そのものではなく SHA-256 を保存する
@@ -208,6 +212,7 @@ model Event {
   participants EventParticipant[]
   comments     Comment[]
   posts        Post[]             @relation("EventPosts")
+  songPolls    SongPoll[]
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
 }
@@ -336,4 +341,65 @@ model CalendarFeed {
   token     String   @unique
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// 曲の投票。イベントで演奏する曲を、候補への投票で決める
+model SongPoll {
+  id          String          @id @default(cuid())
+  title       String
+  description String?
+  deadline    DateTime? // 投票の締切
+  status      String          @default("open") // open（受付中）, decided（決定）
+  eventId     String? // 決まった曲を入れるイベント
+  userId      String?
+  event       Event?          @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  candidates  SongCandidate[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model SongCandidate {
+  id         String     @id @default(cuid())
+  songPollId String
+  title      String
+  artist     String?
+  youtubeUrl String? // 動画か音源の URL
+  lyricsUrl  String?
+  seconds    Int? // 曲の長さ（秒）
+  note       String?
+  chosen     Boolean    @default(false) // 演奏する曲に決まった
+  userId     String? // 候補に出した人
+  songPoll   SongPoll   @relation(fields: [songPollId], references: [id], onDelete: Cascade)
+  user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  votes      SongVote[]
+  parts      SongPart[]
+  createdAt  DateTime   @default(now())
+
+  @@index([songPollId])
+}
+
+model SongVote {
+  id          String        @id @default(cuid())
+  candidateId String
+  userId      String
+  value       String // best（◎）, good（○）, fair（△）
+  candidate   SongCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([candidateId, userId])
+}
+
+// 候補の曲の担当（だれが、どの楽器か）。サイトに登録していない人の名前も入る
+model SongPart {
+  id          String        @id @default(cuid())
+  candidateId String
+  instrument  String
+  player      String
+  userId      String? // 入れた人
+  candidate   SongCandidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  user        User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+
+  @@index([candidateId])
 }

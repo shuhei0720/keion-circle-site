@@ -1,0 +1,170 @@
+// 曲の投票を作る・変える・決める道具（管理者用）。どれも、実行の前に利用者の確認が入る。
+import { NotFoundError, ValidationError } from '@/lib/errors'
+import { dayKey, formatWallClock } from '@/lib/wallclock'
+import { isPastDeadline } from '@/features/polls/polls.logic'
+import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
+import { instrumentLabel, schedulePath } from '@/features/schedule/schedule.logic'
+import { formatLength, parseSongPollInput, rankCandidates, songLabel } from '@/features/songs/songs.logic'
+import {
+  createSongPollAsAdmin,
+  decideSongPoll,
+  getCarryOver,
+  getSongPoll,
+  notifySongPollCreated,
+  notifySongPollDecided,
+  reopenSongPoll,
+  updateSongPollAsAdmin,
+} from '@/features/songs/songs.service'
+import type { EventRef } from '@/features/songs/songs.types'
+import { deadlineLabel } from './poll.tools'
+import { songPollPath } from './song.tools'
+import { ID_SCHEMA, MAIL_WARNING, changedRows, optionalText, requiredText, textList, type AssistantTool, type ToolContext, type ToolInput } from './tool'
+
+const eventLabel = (event: EventRef | null) => (event ? `${event.date ? `${formatWallClock(event.date, 'shortDate')} ` : ''}${event.title}` : '')
+
+/** 指定されたイベント。指定が無ければ current のまま */
+async function eventOf(ctx: ToolContext, input: ToolInput, current: EventRef | null): Promise<EventRef | null> {
+  const id = optionalText(input, 'event_id')
+  if (id === undefined || id === current?.id) return current
+  if (id === '') return null
+  const event = (await listUpcomingEvents(ctx.now)).find((e) => e.id === id)
+  if (!event) throw new NotFoundError('これからのイベントに、その id はありません。list_schedules で、イベント（event）の id を調べてください')
+  return event
+}
+
+const EVENT_ID_SCHEMA = { type: 'string', description: '決まった曲を課題曲に入れるイベントの id（list_schedules で調べた、これからの event）' }
+const DEADLINE_SCHEMA = { type: 'string', description: '投票の締切の日。例: 2027-01-05' }
+
+export const songWriteTools: AssistantTool[] = [
+  {
+    name: 'create_song_poll',
+    description:
+      'イベントで演奏する曲を決める「曲の投票」を作る。作るとメンバー全員にお知らせメールが届く。候補は、作ったあとに add_song_candidates で出せる（メンバーも出せる）。実行の前に、画面で利用者の確認が入る。',
+    properties: {
+      title: { type: 'string', description: '100文字まで。例: 春のライブの曲' },
+      event_id: EVENT_ID_SCHEMA,
+      deadline: DEADLINE_SCHEMA,
+      description: { type: 'string' },
+      carry_over: { type: 'boolean', description: 'true なら、前回の投票で選ばれなかった曲を、候補に入れておく。省略すると入れない' },
+    },
+    required: ['title'],
+    adminOnly: true,
+    status: '曲の投票を準備中',
+    writes: true,
+    prepare: async (ctx, input) => {
+      const event = await eventOf(ctx, input, null)
+      const raw = { title: input.title, description: input.description, deadline: input.deadline, eventId: event?.id ?? '' }
+      const parsed = parseSongPollInput(raw)
+      const carried = input.carry_over === true ? await getCarryOver(ctx.actor) : null
+      return {
+        confirm: {
+          title: '曲の投票を作る',
+          rows: [
+            { label: '題名', value: parsed.title },
+            { label: 'イベント', value: eventLabel(event) || '（あとで選ぶ）' },
+            { label: '締切', value: deadlineLabel(parsed.deadline) || '（なし）' },
+            ...(parsed.description ? [{ label: '説明', value: parsed.description }] : []),
+            ...(carried ? [{ label: '引き継ぐ候補', value: `「${carried.title}」で選ばれなかった${carried.candidates.length}曲` }] : []),
+          ],
+          warnings: [...(isPastDeadline(parsed.deadline, ctx.now) ? ['締切が過ぎた日付です'] : []), MAIL_WARNING],
+        },
+        run: async () => {
+          const id = await createSongPollAsAdmin(ctx.actor, raw, Boolean(carried), ctx.now)
+          ctx.defer('song.notifyCreated', () => notifySongPollCreated(ctx.actor.id, id))
+          return { result: { ok: true, id, path: songPollPath(id) }, done: { label: `曲の投票「${parsed.title}」を作りました`, href: songPollPath(id) } }
+        },
+      }
+    },
+  },
+  {
+    name: 'update_song_poll',
+    description: '受付中の曲の投票の、題名・イベント・締切・説明を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: DEADLINE_SCHEMA, description: { type: 'string' } },
+    required: ['id'],
+    adminOnly: true,
+    status: '曲の投票の変更を準備中',
+    writes: true,
+    prepare: async (ctx, input) => {
+      const poll = await getSongPoll(ctx.actor, requiredText(input, 'id'))
+      if (poll.status !== 'open') throw new ValidationError('この曲の投票は、もう終わっています')
+      const event = await eventOf(ctx, input, poll.event)
+      const raw = {
+        title: optionalText(input, 'title') ?? poll.title,
+        description: optionalText(input, 'description') ?? poll.description ?? '',
+        deadline: optionalText(input, 'deadline') ?? (poll.deadline ? dayKey(poll.deadline) : ''),
+        eventId: event?.id ?? '',
+      }
+      const next = parseSongPollInput(raw)
+      const rows = changedRows([
+        { label: '題名', before: poll.title, after: next.title },
+        { label: 'イベント', before: eventLabel(poll.event), after: eventLabel(event) },
+        { label: '締切', before: deadlineLabel(poll.deadline), after: deadlineLabel(next.deadline) },
+        { label: '説明', before: poll.description ?? '', after: next.description ?? '' },
+      ])
+      if (rows.length === 0) throw new ValidationError('変わるところがありません')
+      return {
+        confirm: { title: `曲の投票「${poll.title}」を変更する`, rows, warnings: isPastDeadline(next.deadline, ctx.now) ? ['締切が過ぎた日付です'] : [] },
+        run: async () => {
+          await updateSongPollAsAdmin(ctx.actor, poll.id, raw, poll.version, ctx.now)
+          return { result: { ok: true, path: songPollPath(poll.id) }, done: { label: `曲の投票「${next.title}」を変更しました`, href: songPollPath(poll.id) } }
+        },
+      }
+    },
+  },
+  {
+    name: 'decide_songs',
+    description:
+      '演奏する曲を決めて、投票を締め切る。イベントを選んであれば、その課題曲に、動画と担当ごと入る。全員にお知らせメールが届く。candidate_ids は get_song_poll で調べる。曲を言われていなければ、5位までの曲にする。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, candidate_ids: { type: 'array', items: { type: 'string' }, description: '決める曲' }, event_id: { ...EVENT_ID_SCHEMA, description: `${EVENT_ID_SCHEMA.description}。省略すると、投票に選んであるイベントのまま` } },
+    required: ['id', 'candidate_ids'],
+    adminOnly: true,
+    status: '曲の決定を準備中',
+    writes: true,
+    prepare: async (ctx, input) => {
+      const poll = await getSongPoll(ctx.actor, requiredText(input, 'id'))
+      if (poll.status !== 'open') throw new ValidationError('この曲の投票は、もう終わっています')
+      const ids = [...new Set(textList(input, 'candidate_ids') ?? [])]
+      const chosen = rankCandidates(poll.candidates).filter(({ candidate }) => ids.includes(candidate.id))
+      if (chosen.length === 0 || chosen.length !== ids.length) throw new ValidationError('決める曲が正しくありません。get_song_poll で候補の candidate_id を調べてください')
+      const event = await eventOf(ctx, input, poll.event)
+      return {
+        confirm: {
+          title: `「${poll.title}」の曲を決める`,
+          rows: [
+            { label: '曲', value: chosen.map(({ candidate, points }) => `${songLabel(candidate)}　${points}点${candidate.seconds ? `・${formatLength(candidate.seconds)}` : ''}`).join('\n') },
+            { label: '課題曲に入れるイベント', value: eventLabel(event) || '（入れない）' },
+            // イベントに一緒に入るもの
+            { label: '担当', value: event ? chosen.flatMap(({ candidate }) => candidate.parts.map((part) => `${candidate.title}: ${instrumentLabel(part.instrument)} ${part.player}`)).join('\n') : '' },
+          ].filter((row) => row.value),
+          warnings: [MAIL_WARNING, '決めると投票の受付を終了します'],
+        },
+        run: async () => {
+          await decideSongPoll(ctx.actor, poll.id, { candidateIds: chosen.map(({ candidate }) => candidate.id), eventId: event?.id ?? '' }, ctx.now)
+          ctx.defer('song.notifyDecided', () => notifySongPollDecided(ctx.actor.id, poll.id))
+          const path = event ? schedulePath('event', event.id) : songPollPath(poll.id)
+          return { result: { ok: true, path }, done: { label: `「${poll.title}」の曲を${chosen.length}曲に決めました`, href: path } }
+        },
+      }
+    },
+  },
+  {
+    name: 'reopen_song_poll',
+    description: '曲を決めた投票の受付を再開する。イベントに入れた課題曲は、そのまま残る（外すのは、イベントの編集画面から）。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA },
+    required: ['id'],
+    adminOnly: true,
+    status: '受付の再開を準備中',
+    writes: true,
+    prepare: async (ctx, input) => {
+      const poll = await getSongPoll(ctx.actor, requiredText(input, 'id'))
+      if (poll.status !== 'decided') throw new ValidationError('この曲の投票は、受付中です')
+      return {
+        confirm: { title: '曲の投票の受付を再開する', rows: [{ label: '題名', value: poll.title }], warnings: poll.event ? ['イベントに入れた課題曲は、そのまま残ります'] : [] },
+        run: async () => {
+          await reopenSongPoll(ctx.actor, poll.id)
+          return { result: { ok: true, path: songPollPath(poll.id) }, done: { label: `曲の投票「${poll.title}」の受付を再開しました`, href: songPollPath(poll.id) } }
+        },
+      }
+    },
+  },
+]

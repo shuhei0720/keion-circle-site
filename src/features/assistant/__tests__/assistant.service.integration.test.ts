@@ -176,6 +176,7 @@ describe('ほかの人の出欠', () => {
 })
 
 const WRITE_TOOLS = [
+  'add_song_candidates',
   'answer_attendance',
   'answer_poll',
   'change_poll_status',
@@ -184,8 +185,12 @@ const WRITE_TOOLS = [
   'create_poll',
   'create_report',
   'create_schedule',
+  'create_song_poll',
   'decide_poll',
+  'decide_songs',
+  'join_song_part',
   'like_post',
+  'reopen_song_poll',
   'send_password_mail',
   'set_member_attendance',
   'set_my_avatar',
@@ -194,6 +199,8 @@ const WRITE_TOOLS = [
   'update_poll',
   'update_post',
   'update_schedule',
+  'update_song_poll',
+  'vote_songs',
 ]
 
 describe('権限', () => {
@@ -202,7 +209,7 @@ describe('権限', () => {
     const chat = openChat(member)
     const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
-    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup']) expect(seen[0].tools).not.toContain(name)
+    for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)).toEqual([{ content: 'この操作は使えません', isError: true }])
     expect(await prisma.activitySchedule.count({ where: { title: 'AI権限なし' } })).toBe(0)
@@ -516,6 +523,69 @@ describe('日程調整から活動報告まで', () => {
     await chat.send({ type: 'decision', approved: true, digest: publish.confirm!.type === 'confirm' ? publish.confirm!.digest : '' }, [{ text: '公開しました' }])
     expect((await prisma.post.findUniqueOrThrow({ where: { id: postId } })).status).toBe('published')
     expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.syncVideos', 'post.notify'])
+  })
+})
+
+describe('曲の投票', () => {
+  const song = async (title: string) => prisma.songCandidate.findFirstOrThrow({ where: { title }, include: { votes: true, parts: true } })
+
+  it('作る → メンバーが候補を出して投票し、担当に入る → 決めると、イベントの課題曲に入る', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const event = await prisma.event.create({ data: { title: 'AI春のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), userId: admin.id }, select: { id: true } })
+
+    const forAdmin = openChat(admin)
+    const asked = await forAdmin.say('春のライブの曲を投票で決めたい', [{ tools: [{ name: 'create_song_poll', input: { title: 'AI春の曲', event_id: event.id, deadline: '2027-04-20' } }] }])
+    expect(asked.confirm).toMatchObject({
+      items: [{ rows: [{ label: '題名', value: 'AI春の曲' }, { label: 'イベント', value: expect.stringContaining('AI春のライブ') }, { label: '締切', value: expect.stringContaining('4月20日') }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
+    })
+    expect(await prisma.songPoll.count({ where: { title: 'AI春の曲' } })).toBe(0)
+    await forAdmin.approve(asked.confirm, [{ text: '作りました' }])
+    const { id } = await prisma.songPoll.findFirstOrThrow({ where: { title: 'AI春の曲' }, select: { id: true } })
+    expect(forAdmin.deferred).toEqual(['song.notifyCreated'])
+
+    const forMember = openChat(member)
+    const songs = [{ title: 'AI曲A', artist: 'バンドA', video_url: 'https://youtu.be/aaaaaa', length: '4:30' }, { title: 'AI曲B' }]
+    const added = await forMember.say('この2曲を候補に', [{ tools: [{ name: 'add_song_candidates', input: { id, songs } }] }])
+    expect(added.confirm).toMatchObject({ items: [{ rows: [{ label: '1曲目', value: 'AI曲A（バンドA）\nhttps://youtu.be/aaaaaa\n4:30' }, { label: '2曲目', value: 'AI曲B' }] }] })
+    await forMember.approve(added.confirm, [{ text: '出しました' }])
+    const [a, b] = [await song('AI曲A'), await song('AI曲B')]
+
+    // 投票と、自分の担当は、自分だけのことなので確認を挟まない
+    const voted = await forMember.say('Aに◎、Bに△。Aはベースで入る', [
+      { tools: [{ name: 'vote_songs', input: { id, votes: [{ candidate_id: a.id, value: 'best' }, { candidate_id: b.id, value: 'fair' }] } }, { name: 'join_song_part', input: { id, candidate_id: a.id, instrument: 'bass' } }] },
+      { text: '入れました' },
+    ])
+    expect(voted.confirm).toBeUndefined()
+    expect(voted.done).toEqual(['「AI春の曲」に投票しました（◎ AI曲A、△ AI曲B）', '「AI曲A」のベースの担当に入りました'])
+    expect((await song('AI曲A')).votes).toMatchObject([{ userId: member.id, value: 'best' }])
+    expect((await song('AI曲A')).parts).toMatchObject([{ instrument: 'bass', player: member.name }])
+
+    const decided = await forAdmin.say('1位に決めて', [{ tools: [{ name: 'decide_songs', input: { id, candidate_ids: [a.id] } }] }])
+    expect(decided.confirm).toMatchObject({ items: [{ rows: [{ label: '曲', value: 'AI曲A（バンドA）　3点・4:30' }, { label: '課題曲に入れるイベント', value: expect.stringContaining('AI春のライブ') }, { label: '担当', value: expect.stringContaining('AI曲A: ベース ') }] }] })
+    await forAdmin.approve(decided.confirm, [{ text: '決めました' }])
+    const { songs: saved } = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { songs: true } })
+    expect(JSON.stringify(saved)).toContain('AI曲A')
+    expect(JSON.stringify(saved)).not.toContain('AI曲B')
+  })
+
+  it('持ち票を超える投票・もう出ている曲・ほかの投票の候補は、理由を返して断る。何も変えない', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    const candidates = { create: ['AI票A', 'AI票B', 'AI票C'].map((title) => ({ title })) }
+    const poll = await prisma.songPoll.create({ data: { title: 'AI断る曲', userId: admin.id, candidates }, include: { candidates: true } })
+    const elsewhere = await prisma.songPoll.create({ data: { title: 'AI別の曲', userId: admin.id, candidates: { create: [{ title: 'AI別' }] } }, include: { candidates: true } })
+    const refuse = async (name: string, input: Record<string, unknown>) => {
+      const { seen, confirm } = await openChat(member).say('お願い', [{ tools: [{ name, input: { id: poll.id, ...input } }] }, { text: 'できませんでした' }])
+      expect(confirm).toBeUndefined()
+      const [result] = lastResults(seen)
+      expect(result.isError).toBe(true)
+      return result.content
+    }
+    expect(await refuse('vote_songs', { votes: poll.candidates.map(({ id }) => ({ candidate_id: id, value: 'best' })) })).toContain('◎')
+    expect(await refuse('vote_songs', { votes: [{ candidate_id: elsewhere.candidates[0].id, value: 'best' }] })).toContain('候補の指定が正しくありません')
+    expect(await refuse('add_song_candidates', { songs: [{ title: 'AI票A' }] })).toBe('どの曲も、もう候補に出ています')
+    expect(await prisma.songVote.count({ where: { userId: member.id } })).toBe(0)
   })
 })
 

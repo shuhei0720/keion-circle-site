@@ -10,6 +10,7 @@ import { PostEntry } from '@/features/posts/components/PostEntry'
 import { listPostEntries } from '@/features/posts/posts.service'
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
 import { listSchedules } from '@/features/schedule/schedule.service'
+import { listSongPolls } from '@/features/songs/songs.service'
 
 const HOME_POSTS = 3
 
@@ -37,10 +38,10 @@ export default async function HomePage() {
       </>
     )
 
-  const [schedules, polls] = await Promise.all([listSchedules(user), listPolls(user)])
+  const [schedules, polls, songPolls] = await Promise.all([listSchedules(user), listPolls(user), listSongPolls(user)])
   const admin = isAdminRole(user.role)
   const now = new Date()
-  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now)
+  const { todo, next } = buildHomeView(schedules, polls, { id: user.id, isAdmin: admin }, now, songPolls)
 
   return (
     <>
@@ -82,6 +83,24 @@ export default async function HomePage() {
         </>
       )}
 
+      {todo.songPollsToVote.length > 0 && (
+        <>
+          <p className="note">
+            <strong>演奏する曲の候補を出して、投票してください</strong>
+          </p>
+          <ul className="line-list">
+            {todo.songPollsToVote.map((poll) => (
+              <li key={poll.id}>
+                <Link href={`/songs/${poll.id}`}>{poll.title}</Link>
+                <span className="meta">
+                  　候補 {poll.candidateCount}曲・投票 {poll.voterCount}名
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
       {todo.pollsToDecide.length > 0 && (
         <>
           <p className="note">
@@ -92,6 +111,22 @@ export default async function HomePage() {
               <li key={poll.id}>
                 <Link href={`/polls/${poll.id}/decide`}>{poll.title}</Link>
                 <span className="meta">　回答 {poll.responseCount}名</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {todo.songPollsToDecide.length > 0 && (
+        <>
+          <p className="note">
+            <strong>演奏する曲を決めてください</strong>（投票の締切を過ぎています）
+          </p>
+          <ul className="line-list">
+            {todo.songPollsToDecide.map((poll) => (
+              <li key={poll.id}>
+                <Link href={`/songs/${poll.id}/decide`}>{poll.title}</Link>
+                <span className="meta">　投票 {poll.voterCount}名</span>
               </li>
             ))}
           </ul>

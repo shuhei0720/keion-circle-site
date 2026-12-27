@@ -15,7 +15,7 @@ test.describe('スマホの幅での表示', () => {
   test('どの画面も、横にはみ出さない', async ({ page }) => {
     // いちばん多くの操作が出る、サイト管理者で確かめる
     await loginAsSiteAdmin(page)
-    const paths = ['/', '/schedule', '/schedule?view=month', '/polls', '/polls/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/backup', '/profile', '/assistant', '/guide', '/terms', '/privacy']
+    const paths = ['/', '/schedule', '/schedule?view=month', '/polls', '/polls/new', '/songs', '/songs/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/backup', '/profile', '/assistant', '/guide', '/terms', '/privacy']
     for (const path of paths) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
@@ -46,10 +46,16 @@ test.describe('スマホの幅での表示', () => {
       const post = await prisma.post.create({ data: { title: long, content: long, youtubeUrls: [], videoUrls: [], images: [], status: 'published', userId } })
       const poll = await prisma.poll.create({ data: { title: long, kind: 'activity', location: long, description: long, userId, options: { create: [{ startsAt: date }] } } })
       await prisma.comment.create({ data: { content: long, userId, postId: post.id } })
-      return [`/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`]
+      const song = { title: long, artist: long, youtubeUrl: 'https://example.com/a', lyricsUrl: 'https://example.com/b', seconds: 245, note: long.slice(0, 200), userId }
+      const songPoll = await prisma.songPoll.create({
+        data: { title: long, description: long, eventId: event.id, userId, candidates: { create: [{ ...song, votes: { create: { value: 'best', userId } }, parts: { create: { instrument: 'backing_guitar', player: long.slice(0, 40), userId } } }] } },
+        select: { id: true, candidates: { select: { id: true } } },
+      })
+      const songPath = `/songs/${songPoll.id}`
+      return [`/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
     })
     await loginAsSiteAdmin(page)
-    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/posts']) {
+    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/posts']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)
@@ -66,7 +72,7 @@ test.describe('スマホの幅での表示', () => {
   test('いちばん幅の狭いスマホでも、よく見る画面は横にはみ出さない', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await loginAsSiteAdmin(page)
-    for (const path of ['/', '/schedule', '/posts', '/polls']) {
+    for (const path of ['/', '/schedule', '/posts', '/polls', '/songs']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)

@@ -9,9 +9,22 @@ import { postWriteTools } from './post-write.tools'
 import { scheduleTools } from './schedule.tools'
 import { scheduleWriteTools } from './schedule-write.tools'
 import { siteTools } from './site.tools'
+import { songTools } from './song.tools'
+import { songWriteTools } from './song-write.tools'
 import type { AssistantTool } from './tool'
 
-const ALL: AssistantTool[] = [...generalTools, ...scheduleTools, ...scheduleWriteTools, ...pollTools, ...pollWriteTools, ...postTools, ...postWriteTools, ...siteTools]
+const ALL: AssistantTool[] = [
+  ...generalTools,
+  ...scheduleTools,
+  ...scheduleWriteTools,
+  ...pollTools,
+  ...pollWriteTools,
+  ...songTools,
+  ...songWriteTools,
+  ...postTools,
+  ...postWriteTools,
+  ...siteTools,
+]
 
 /** この人が使える道具。できない操作を AI に持ちかけさせないため、管理者用の道具はメンバーに渡さない */
 export function toolsFor(role: string): AssistantTool[] {
