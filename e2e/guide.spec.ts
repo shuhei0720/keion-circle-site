@@ -162,18 +162,22 @@ test.describe('使い方のページ', () => {
     await expectMoving(clip)
   })
 
-  test('途中までしか読めなかった動画も、手順の時刻を押すと読み直して、その場面から動く', async ({ page }) => {
+  test('途中で読めなくなった動画は「再生」の印に戻り、手順の時刻を押すと読み直して、その場面から動く', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
+    let asked = 0
     await page.route(ATTENDANCE_VIDEO, async (route) => {
+      asked += 1
       const path = `public${new URL(route.request().url()).pathname}`
       const file = readFileSync(path)
-      await route.fulfill({ contentType: path.endsWith('mp4') ? 'video/mp4' : 'video/webm', body: file.fill(0, Math.floor(file.length / 4)) })
+      // 0 で埋めると、Firefox は読めた所だけをくり返し流して、エラーにしない
+      await route.fulfill({ contentType: path.endsWith('mp4') ? 'video/mp4' : 'video/webm', body: file.fill(0xff, Math.floor(file.length / 4)) })
     })
     await page.goto('/guide')
     const { clip, play } = attendanceClip(page)
     const video = clip.locator('video')
     await play.click()
-    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.error !== null)).toBe(true)
+    await expect.poll(() => asked).toBeGreaterThan(0)
+    await expect(play).toBeVisible()
     await page.unroute(ATTENDANCE_VIDEO)
     await page.locator('#attendance').getByRole('button', { name: /の手順3を動画で見る/ }).click()
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeGreaterThan(CLIPS.attendance.steps[2].at + 0.3)

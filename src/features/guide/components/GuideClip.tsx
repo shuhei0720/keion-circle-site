@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { formatDuration } from '@/features/media/media.logic'
 import { motionAllowed } from '@/lib/view-transition'
 import { clipUrl, stepAt, type Clip } from '../guide.logic'
@@ -34,6 +34,8 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
   const chosen = useRef<'play' | 'stop' | null>(null)
   // 読み込めてから飛ぶ位置。読み込み中に何度選んでも、最後の1つだけを使う
   const waiting = useRef<number | null>(null)
+  // 読めなかった・途中で切れた。動画の状態（error・networkState）から決めると、ブラウザごとに違って見落とす
+  const failed = useRef(false)
   const now = stepAt(clip, time)
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
       (entries) => {
         const wanted = chosen.current ? chosen.current === 'play' : motionAllowed()
         const ratio = entries[entries.length - 1].intersectionRatio
-        if (ratio >= VISIBLE && wanted) play(player)
+        if (ratio >= VISIBLE && wanted) play(player, failed)
         // 端だけが見えている所で押した動画も、画面から出たら止める
         else if (!entries[entries.length - 1].isIntersecting || ratio < before) player.pause()
         before = ratio
@@ -58,7 +60,7 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
   function toggle() {
     const player = video.current!
     chosen.current = player.paused ? 'play' : 'stop'
-    if (player.paused) play(player)
+    if (player.paused) play(player, failed)
     else player.pause()
   }
 
@@ -66,19 +68,14 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
     setTime(seconds)
     const player = video.current!
     // 途中まで読めて切れた動画は、長さが分かっていても、もう動かない
-    const loaded = player.readyState >= HTMLMediaElement.HAVE_METADATA && !player.error
+    const loaded = player.readyState >= HTMLMediaElement.HAVE_METADATA && !failed.current
     // 読み込み中に load() を呼ぶと、はじめからやり直しになり、動いていた動画も止まる。
     // networkState では見分けない。WebKit は、返事を待っている間を「読み込み中」にしないことも、
     // まだ何も頼んでいない動画を「読み込み中」にすることもある
     const asked = !player.paused || waiting.current !== null
     waiting.current = loaded ? null : seconds
-    if (loaded) {
-      player.currentTime = seconds
-      return
-    }
-    if (asked && !isBroken(player)) return
-    player.preload = 'auto'
-    player.load()
+    if (loaded) player.currentTime = seconds
+    else if (!asked || failed.current) load(player, failed)
   }
 
   function onLoaded() {
@@ -96,10 +93,16 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
     else setPlaying(false)
   }
 
+  /** 「再生」の印に戻す。次に動かすときは、読み込みからやり直す */
+  function onFailed() {
+    failed.current = true
+    video.current!.pause()
+  }
+
   function playFrom(seconds: number) {
     chosen.current = 'play'
     seek(seconds)
-    play(video.current!)
+    play(video.current!, failed)
     // スマホでは手順の下に動画があるので、下のバーと手順の文まで見える所に動かす
     whole.current!.scrollIntoView({ block: 'nearest', behavior: motionAllowed() ? 'smooth' : 'instant' })
   }
@@ -136,12 +139,14 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
             playsInline
             onPlay={() => setPlaying(true)}
             onPause={onStopped}
+            // React では、下の source のエラーもここに届く。1つ目の形式が使えないだけのときは、2つ目で動く
+            onError={(event) => event.target === event.currentTarget && onFailed()}
             onLoadedMetadata={onLoaded}
             onTimeUpdate={(event) => setTime(waiting.current ?? event.currentTarget.currentTime)}
           >
-            {/* H.264 を持たないブラウザは、2つ目を使う。2つ目も読めなければ、「再生」の印に戻す */}
+            {/* H.264 を持たないブラウザは、2つ目を使う */}
             <source src={clipUrl(name, clip, 'mp4')} type='video/mp4; codecs="avc1.640032"' />
-            <source src={clipUrl(name, clip, 'webm')} type='video/webm; codecs="vp9"' onError={() => video.current!.pause()} />
+            <source src={clipUrl(name, clip, 'webm')} type='video/webm; codecs="vp9"' onError={onFailed} />
           </video>
           {!playing && <span className="play-mark">▶ 再生</span>}
         </button>
@@ -164,13 +169,14 @@ export function GuideClip({ name, title, steps, clip, children }: Props) {
   )
 }
 
-/** 読めなかった・途中で切れた。play() だけでは、読み込みをやり直さない */
-function isBroken(player: HTMLVideoElement): boolean {
-  return player.error !== null || player.networkState === HTMLMediaElement.NETWORK_NO_SOURCE
+function load(player: HTMLVideoElement, failed: RefObject<boolean>): void {
+  failed.current = false
+  player.preload = 'auto'
+  player.load()
 }
 
 /** 省電力の設定などで、押すまで動かせないことがある。そのときは「再生」の印のままにする */
-function play(player: HTMLVideoElement): void {
-  if (isBroken(player)) player.load()
+function play(player: HTMLVideoElement, failed: RefObject<boolean>): void {
+  if (failed.current) load(player, failed)
   player.play().catch(() => undefined)
 }
