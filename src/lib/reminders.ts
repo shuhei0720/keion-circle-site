@@ -1,4 +1,4 @@
-// 自動の催促メールを、1日1回・1つのものに1回だけ送る手順。何を催促するかは、それぞれの機能が決める。
+// 自動の催促（メールと通知）を、1日1回・1つのものに1回だけ送る手順。何を催促するかは、それぞれの機能が決める。
 import { isPreviewSite } from '@/lib/deployment'
 import { log } from '@/lib/logging/logger'
 import { sendNotice, type Notice, type Recipient } from '@/lib/notifications'
@@ -47,14 +47,19 @@ export async function sendDailyReminders(name: string, now: Date, collect: () =>
     throw err
   }
   // 送れなかったことが、Vercel の一覧に「失敗」と出るようにする
-  if (failed > 0) throw new Error(`催促のメールを ${failed} 通送れませんでした`)
+  if (failed > 0) throw new Error(`催促を ${failed} 人に送れませんでした`)
 }
 
 /** @returns 送れなかった数 */
 async function sendOnce(mark: string, { recipients, notice }: Reminder, now: Date): Promise<number> {
   if (!(await claimOnce(mark, now))) return 0
-  const { sent, failed } = await sendNotice(recipients, notice)
-  // 1通も送れなかったときだけ、次の日にやり直す（一部でも届いていたら、同じ人に2通目を送らない）
-  if (sent === 0) await clearRateLimit([mark])
-  return failed
+  const markOf = ({ id }: Recipient) => `${mark}:${id}`
+  const reached = await claimedKeys(recipients.map(markOf))
+  const waiting = recipients.filter((person) => !reached.has(markOf(person)))
+  const { sent, failed } = await sendNotice(waiting, notice)
+  if (sent > 0 && failed.length === 0) return 0
+  // 届かなかった人にだけ、次の日にやり直す。届いた人には印を付けて、2回送らない
+  for (const person of waiting) if (sent > 0 && !failed.includes(person.id)) await claimOnce(markOf(person), now)
+  await clearRateLimit([mark])
+  return failed.length
 }

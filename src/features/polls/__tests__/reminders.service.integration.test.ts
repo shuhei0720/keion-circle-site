@@ -1,11 +1,14 @@
+import { sendPush } from '@/lib/push'
 import { parseWallClock } from '@/lib/wallclock'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { answerPoll, cancelPoll } from '../polls.service'
 import { sendPollReminders } from '../reminders.service'
 
-// メールの送信だけを代役にする
+// メールと通知の送信だけを代役にする（端末への送信は、members の push.service で確かめる）
 const send = jest.fn()
 jest.mock('resend', () => ({ Resend: jest.fn().mockImplementation(() => ({ batch: { send } })) }))
+jest.mock('@/lib/push', () => ({ sendPush: jest.fn() }))
+const push = jest.mocked(sendPush)
 process.env.RESEND_API_KEY = 're_integration_mocked'
 
 type Mail = { to: string; subject: string; text: string }
@@ -22,6 +25,7 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   send.mockReset().mockResolvedValue({ data: [], error: null })
+  push.mockReset().mockResolvedValue({ sent: new Set(), failed: new Set() })
   await clearMarks()
   await prisma.poll.deleteMany({ where: { userId: owner.id } })
 })
@@ -89,6 +93,20 @@ it('前日に1通も送れなかったら、締切の日に送る', async () => 
   await expect(sendPollReminders(DAY_BEFORE)).rejects.toThrow('送れませんでした')
   send.mockResolvedValue({ data: [], error: null })
   expect(await remind(ON_THE_DAY, member)).toHaveLength(1)
+})
+
+it('メールが全部失敗して通知だけが届いた日は、届かなかった人にだけ、次の日に送り直す', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  const [withPhone, mailOnly] = [await receiver(), await receiver()]
+  await create('通知だけ届いた日程調整', [20])
+  send.mockResolvedValue({ data: null, error: { message: 'daily limit' } })
+  push.mockResolvedValue({ sent: new Set([withPhone.id]), failed: new Set() })
+  await expect(sendPollReminders(DAY_BEFORE)).rejects.toThrow('人に送れませんでした')
+
+  send.mockResolvedValue({ data: [], error: null })
+  push.mockClear()
+  expect((await remind(ON_THE_DAY, withPhone, mailOnly)).map((mail) => mail.to)).toEqual([mailOnly.email])
+  expect([...push.mock.calls[0][0].keys()]).not.toContain(withPhone.id)
 })
 
 it('締切の前日に作ったら、締切の日に送る。締切の日に作ったら送らない', async () => {

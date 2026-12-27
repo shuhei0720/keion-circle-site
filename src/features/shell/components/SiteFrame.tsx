@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { isAiConfigured } from '@/lib/ai'
-import { getCurrentUser } from '@/lib/session'
+import { getCurrentUser, hasLoginCookie } from '@/lib/session'
 import { SITE_DESC } from '../shell.logic'
 import { GuestHeader } from './GuestHeader'
 import { HeaderPhoto } from './HeaderPhoto'
@@ -8,6 +8,7 @@ import { PageMotion } from './PageMotion'
 import { ReloadButton } from './ReloadButton'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
+import { StopPush } from './StopPush'
 import { Strings } from './Strings'
 import { ThemeSwitch } from './ThemeSwitch'
 import { TopHeader } from './TopHeader'
@@ -43,6 +44,8 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
           }
         />
       )}
+      {/* データベースの不調でも、ログインしていない画面になる。そのときは止めない */}
+      {!user && !(await hasLoginCookie()) && <StopPush />}
       <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
       <div className="columns">
         <PageMotion>{children}</PageMotion>

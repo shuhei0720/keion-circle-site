@@ -1,5 +1,6 @@
 // メンバー（User）のデータベース読み書き。パスワードのハッシュ値は、ここから外へ出さない。
 import type { Prisma } from '@prisma/client'
+import type { Recipient } from '@/lib/notifications'
 import { prisma } from '@/lib/prisma'
 import type { ProfileInput } from './members.logic'
 import { PERSON_SELECT, parseInstruments, type MemberAdminRow, type MemberProfile, type PersonRef } from './members.types'
@@ -125,20 +126,17 @@ export async function updateAvatarUrl(id: string, avatarUrl: string | null): Pro
   await prisma.user.update({ where: { id }, data: { avatarUrl } })
 }
 
-/** お知らせメールの宛先（通知が ON で、メール確認済みの人） */
-export async function findNotificationRecipients(excludeUserId?: string): Promise<{ id: string; email: string; name: string | null }[]> {
+/** お知らせの宛先。メールを受け取る人と、通知を入れた端末のある人。メールを止めている人の email は null にする */
+async function findRecipients(where: Prisma.UserWhereInput): Promise<Recipient[]> {
+  const mailable: Prisma.UserWhereInput = { emailNotifications: true, emailVerified: { not: null }, email: { not: null } }
   const rows = await prisma.user.findMany({
-    where: { emailNotifications: true, emailVerified: { not: null }, email: { not: null }, ...(excludeUserId ? { id: { not: excludeUserId } } : {}) },
-    select: { id: true, email: true, name: true },
+    where: { AND: [where, { OR: [mailable, { pushDevices: { some: {} } }] }] },
+    select: { id: true, email: true, name: true, emailNotifications: true, emailVerified: true },
   })
-  return rows.filter((row): row is { id: string; email: string; name: string | null } => row.email !== null)
+  return rows.map(({ emailNotifications, emailVerified, email, ...row }) => ({ ...row, email: emailNotifications && emailVerified ? email : null }))
 }
 
-/** サイトの運用に関わる知らせ（バックアップの失敗など）の宛先。お知らせメールを止めている人には送らない */
-export async function findSiteAdminRecipients(): Promise<{ email: string; name: string | null }[]> {
-  const rows = await prisma.user.findMany({
-    where: { role: 'site_admin', emailNotifications: true, emailVerified: { not: null }, email: { not: null } },
-    select: { email: true, name: true },
-  })
-  return rows.filter((row): row is { email: string; name: string | null } => row.email !== null)
-}
+export const findNotificationRecipients = (excludeUserId?: string) => findRecipients(excludeUserId ? { id: { not: excludeUserId } } : {})
+
+/** サイトの運用に関わる知らせ（バックアップの失敗など）の宛先 */
+export const findSiteAdminRecipients = () => findRecipients({ role: 'site_admin' })
