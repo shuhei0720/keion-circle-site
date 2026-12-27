@@ -216,3 +216,32 @@ describe('ホームからの受け渡し', () => {
     expect(takeAsk('u1', 61_000)).toBeNull()
   })
 })
+
+describe('使用量', () => {
+  const usage = (percent: number): AssistantEvent => ({ type: 'usage', usage: { at: percent, bars: [{ label: '5時間', percent, resets: null }] } })
+
+  it('届くたびに、新しい量に替える。会話を始め直しても残る', async () => {
+    const store = createChatStore('u1')
+    const sending = store.send({ type: 'message', text: 'やあ' })
+    for (const event of [userTurn('やあ'), usage(3), usage(5)]) mockSent[0].emit(event)
+    mockSent[0].finish()
+    await sending
+    expect(store.snapshot().usage?.bars[0].percent).toBe(5)
+    store.reset()
+    expect(store.snapshot().usage?.bars[0].percent).toBe(5)
+  })
+
+  it('確認の枠が出ているときに別のことを頼んで断られたら、枠は残る', async () => {
+    const store = createChatStore('u1')
+    const first = store.send({ type: 'message', text: '作って' })
+    for (const event of [userTurn('作って'), toolCall, confirm]) mockSent[0].emit(event)
+    mockSent[0].finish()
+    await first
+    const second = store.send({ type: 'message', text: 'やっぱり別のこと' })
+    mockSent[1].emit({ type: 'error', message: '5時間の上限に達しました。17:00 に戻ります。' })
+    mockSent[1].finish()
+    await expect(second).resolves.toBe('やっぱり別のこと')
+    expect(store.snapshot().chat.confirm?.digest).toBe('d1')
+    expect(texts(store).at(-1)).toBe('5時間の上限に達しました。17:00 に戻ります。')
+  })
+})

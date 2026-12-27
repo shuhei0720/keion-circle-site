@@ -49,7 +49,7 @@ export async function cleanUpTestData(): Promise<void> {
   await prisma.activitySchedule.deleteMany({ where: { userId: { in: ids } } })
   await prisma.event.deleteMany({ where: { userId: { in: ids } } })
   await prisma.verificationToken.deleteMany({ where: { identifier: { in: ids.flatMap((id) => [`verify:${id}`, `reset:${id}`]) } } })
-  await prisma.rateLimit.deleteMany({ where: { key: { in: ids.flatMap((id) => [rateLimitKey('poll-create', id), rateLimitKey('assistant', id), rateLimitKey('push-try', id)]) } } })
+  await prisma.rateLimit.deleteMany({ where: { key: { in: ids.flatMap((id) => [rateLimitKey('poll-create', id), rateLimitKey('push-try', id)]) } } })
   await prisma.user.deleteMany({ where: { id: { in: ids } } })
 }
 

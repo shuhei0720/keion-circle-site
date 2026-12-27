@@ -32,8 +32,8 @@ async function globalSetup() {
  * 題名を E2E_PREFIX で始めるので、後始末（global-teardown.ts）で消える。
  */
 async function createSamples(prisma: PrismaClient): Promise<void> {
-  // AI に頼める回数は、サイト全体で1日の上限がある。繰り返しテストしても上限に達しないように、数え直す
-  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'assistant-site:' } } })
+  // AI の使用量は、サイト全体で1週間の上限がある。繰り返しテストしても上限に達しないように、数え直す
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'assistant-site-week:' } } })
   // 登録・再設定のメールにも、1日の上限がある
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'mail-' } } })
   // 自動バックアップは1日1回なので、同じ日に繰り返しテストしても、また動くようにする

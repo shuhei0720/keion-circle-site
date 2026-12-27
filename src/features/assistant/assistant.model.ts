@@ -4,9 +4,10 @@ import type { BetaMessage, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/
 import { AppError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { SYSTEM_PROMPT } from './assistant.prompt'
+import { MAX_OUTPUT_TOKENS, type ReplyTokens } from './usage.logic'
 
+/** 替えたら、使用量の単価（usage.logic.ts の PRICE）も直す */
 const MODEL = 'claude-opus-5-6'
-const MAX_TOKENS = 16_000
 
 let client: Anthropic | null = null
 
@@ -21,11 +22,16 @@ type ModelRequest = {
   tools: BetaTool[]
   signal: AbortSignal
   onText: (delta: string) => void
+  /** 使ったトークンの数。返事のはじめ（読ませた分）と、終わりに届く */
+  onTokens: (tokens: ReplyTokens) => void
 }
+
+/** 受け口の制限時間に掛かったとき（「中止」のときは、だれにも見えない） */
+export const TIMED_OUT = '時間がかかりすぎたため中止しました。やり直してください。'
 
 /** 利用者に見せる文面に直す。原因の詳細は記録にだけ残す */
 function toAppError(err: unknown, firstTurn: boolean): unknown {
-  if (err instanceof Anthropic.APIUserAbortError) return new AppError('時間がかかりすぎたため中止しました。やり直してください。')
+  if (err instanceof Anthropic.APIUserAbortError) return new AppError(TIMED_OUT)
   if (err instanceof Anthropic.APIError) {
     // 会話の内容が混ざらないように、番号と種類だけを記録する
     log.warn('assistant.model.failed', { status: err.status ?? null, kind: err.name, type: err.type, code: err.errorCode, requestId: err.requestID ?? null })
@@ -46,15 +52,16 @@ function toAppError(err: unknown, firstTurn: boolean): unknown {
   return err
 }
 
-export async function askModel({ messages, tools, signal, onText }: ModelRequest): Promise<BetaMessage> {
+export async function askModel({ messages, tools, signal, onText, onTokens }: ModelRequest): Promise<BetaMessage> {
   const startedAt = Date.now()
   try {
     const stream = aiClient().beta.messages.stream(
       {
         model: MODEL,
-        max_tokens: MAX_TOKENS,
+        max_tokens: MAX_OUTPUT_TOKENS,
         output_config: { effort: 'medium' },
-        system: SYSTEM_PROMPT,
+        // 道具の説明と指示文は、どの会話でも同じ。ここまでを別に覚えておいてもらい、新しい会話でも使い回す
+        system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
         tools,
         messages,
         // ここまでの会話を覚えておいてもらい、次の呼び出しを安く速くする
@@ -66,6 +73,9 @@ export async function askModel({ messages, tools, signal, onText }: ModelRequest
       { signal }
     )
     stream.on('text', onText)
+    stream.on('streamEvent', (event, { usage }) => {
+      if (event.type === 'message_start' || event.type === 'message_delta') onTokens(usage)
+    })
     const message = await stream.finalMessage()
     log.info('assistant.model', {
       ms: Date.now() - startedAt,
@@ -73,6 +83,7 @@ export async function askModel({ messages, tools, signal, onText }: ModelRequest
       stop: message.stop_reason,
       input: message.usage.input_tokens,
       cached: message.usage.cache_read_input_tokens,
+      written: message.usage.cache_creation_input_tokens,
       output: message.usage.output_tokens,
     })
     return message

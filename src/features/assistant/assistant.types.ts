@@ -26,6 +26,11 @@ export type AssistantRequest =
   /** 途中で止まったところから続ける */
   | { type: 'continue' }
 
+/** percent は0〜100。resets は、0に戻る時刻（at はミリ秒、label は画面に出す文字。まだ使っていなければ null） */
+export type UsageBar = { label: string; percent: number; resets: { at: number; label: string } | null }
+/** AI の使用量。at は数えた時刻（ミリ秒） */
+export type Usage = { at: number; bars: UsageBar[] }
+
 /** サーバーから画面へ、1行に1つずつ届く */
 export type AssistantEvent =
   /** いましていること（「予定を調べています」など） */
@@ -40,5 +45,7 @@ export type AssistantEvent =
   | { type: 'confirm'; items: Confirmation[]; also: string[]; digest: string; changed: boolean }
   /** 時間がかかっているので、いったん区切った。画面は続けて `continue` を送る */
   | { type: 'paused' }
+  /** 数え直した使用量 */
+  | { type: 'usage'; usage: Usage }
   | { type: 'error'; message: string }
   | { type: 'end' }

@@ -56,6 +56,42 @@
     margin-bottom: 4px;
   }
 
+  /* 使用量。棒の横に入らない幅（スマホ）では、割合と戻る時刻を棒の下に置く */
+  .ai-usage {
+    margin: 16px 0;
+  }
+
+  .ai-usage dl > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ai-usage dt {
+    flex: 0 0 6.5em;
+    font-size: 14px;
+  }
+
+  .ai-usage dd {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    font-size: 14px;
+  }
+
+  .ai-usage .progress {
+    flex: 1 1 90px;
+    width: auto;
+    height: 10px;
+  }
+
+  .ai-usage dd > span {
+    flex: 0 1 auto;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* 「次の〇〇へ」。入力欄にくっつけない */
   .chat-form textarea + .btn {
     margin-top: 8px;

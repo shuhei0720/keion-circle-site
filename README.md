@@ -145,7 +145,8 @@ docs/                     要件定義・開発ルール・本番適用の手順
 1. [Claude Console](https://platform.claude.com/) で API キーを作り、1か月の利用上限を決めて、残高の自動追加を切っておく
 2. Vercel の Settings → Environment Variables に `ANTHROPIC_API_KEY` を設定して、再デプロイする
 
-設定しない間は、この機能だけが隠れます。使った分だけ料金がかかります（1人1日100回、サイト全体で300回まで）。
+設定しない間は、この機能だけが隠れます。使った分だけ料金がかかります（5時間ごとと1週間ごとの上限があります。金額は `src/features/assistant/usage.logic.ts`）。
+サイト全体の1週間の上限に達すると、全員が使えなくなります。すぐ戻すには、データベースの `RateLimit` の表で `assistant-site-week:` から始まる行を消します。
 やり取りはデータベースに保存しませんが、提供元（Anthropic）には一定の期間（30日程度）保存されます。
 
 ## 自動バックアップ

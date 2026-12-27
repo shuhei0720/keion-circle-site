@@ -1,10 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { NextResponse, after, type NextRequest } from 'next/server'
 import { isAiConfigured } from '@/lib/ai'
 import { apiUser } from '@/lib/api'
 import { AppError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
+import { siteBaseUrl } from '@/lib/notifications'
 import { runAssistant } from '@/features/assistant/assistant.service'
 import type { AssistantEvent } from '@/features/assistant/assistant.types'
+import { DEVICE_COOKIE, DEVICE_COOKIE_AGE } from '@/features/assistant/usage.logic'
+import { originOf } from '@/features/assistant/usage.service'
 
 export const runtime = 'nodejs'
 /** AI が何度か調べものをすると、1分を超えることがある（秒） */
@@ -23,6 +27,9 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return NextResponse.json({ error: '送り方が正しくありません' }, { status: 415 })
   const body: unknown = await request.json().catch(() => null)
   const { history, request: ask, files } = (typeof body === 'object' && body !== null ? body : {}) as { history?: unknown; request?: unknown; files?: unknown }
+
+  const known = originOf(request.headers, request.cookies.get(DEVICE_COOKIE)?.value)
+  const origin = { ...known, device: known.device ?? randomUUID() }
 
   const deferred: Promise<void>[] = []
   let finish = () => {}
@@ -48,6 +55,7 @@ export async function POST(request: NextRequest): Promise<Response> {
       }
       try {
         await runAssistant(user, { history, request: ask, files }, new Date(), {
+          origin,
           emit,
           // すぐに始める（会話が終わるのを待つと、その間に止まったときにメールが届かない）。失敗しても、行った操作は成功のままにする
           defer: (name, task) => deferred.push(task().catch((err) => log.error(name, err, { userId: user.id }))),
@@ -71,5 +79,8 @@ export async function POST(request: NextRequest): Promise<Response> {
       stopped.abort()
     },
   })
-  return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform' } })
+  const reply = new NextResponse(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform' } })
+  // 使用量を端末ごとに数えるための印。使うたびに期限を延ばす
+  reply.cookies.set(DEVICE_COOKIE, origin.device, { httpOnly: true, secure: siteBaseUrl().startsWith('https:'), sameSite: 'lax', path: '/', maxAge: DEVICE_COOKIE_AGE })
+  return reply
 }
