@@ -453,14 +453,12 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
       await ask(page, 'アイコンにして')
       await expect(confirmBox(page)).toContainText('自分のアイコンを変更する')
-      // 実行が済むと、画面が自分で読み直す。その途中で別の画面へ移ると、元の画面へ戻されることがあるので、終わるまで待つ
-      const refreshed = page.waitForResponse((response) => response.url().includes('/assistant?_rsc='))
       await confirmBox(page).getByRole('button', { name: '実行する' }).click()
       await expect(log(page)).toContainText('アイコンを変更しました')
-      await (await refreshed).finished()
       // 片付けても、アイコンは残る
       await page.getByRole('button', { name: '新しい会話' }).click()
-      await page.goto('/profile')
+      // 実行のあと、画面は自分で読み直している。その途中に page.goto で移ると元の画面へ戻されることがあるので、リンクで移る
+      await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }).click()
       await expect(page.getByRole('button', { name: '写真を削除' })).toBeVisible()
       const avatar = await originalOf(page, page.getByRole('main').locator('img').first())
       expect(avatar).toMatch(/\/avatars\/[^/]+_\d+\.jpg$/)

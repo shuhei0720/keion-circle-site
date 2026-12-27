@@ -108,8 +108,9 @@ test('再生しながら曲名を押すと、その位置で曲が付く。ロ�
   await memberPage.context().close()
 })
 
-test('サイトに保存した動画でも、曲を押すとそこから再生する。直すのをやめると、もとに戻る', async ({ page, baseURL }) => {
-  const videoUrl = `${baseURL}/guide-clips/songs.mp4`
+test('サイトに保存した動画でも、曲を押すとそこから再生する。直すのをやめると、もとに戻る', async ({ page, baseURL, browserName }) => {
+  // 自動テストの Firefox は、mp4 を再生できない
+  const videoUrl = `${baseURL}/guide-clips/songs.${browserName === 'firefox' ? 'webm' : 'mp4'}`
   const { url, first } = await seedReport('だれか', { videoUrls: [videoUrl] })
   await loginAsAdminRole(page)
   await page.goto(url)
