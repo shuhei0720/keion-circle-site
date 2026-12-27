@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { sendNotice } from '@/lib/notifications'
-import { YouTubeApiError, YouTubeDisconnectedError, deleteVideo, exchangeCode, getOwnChannel, getVideos, listRecentUploads, refreshAccessToken, revokeToken, updateVideoText, type RemoteVideo } from '@/lib/youtube-api'
+import { YouTubeApiError, YouTubeDisconnectedError, deleteVideo, exchangeCode, getOwnChannel, getVideos, listRecentUploads, refreshAccessToken, revokeToken, startUpload, updateVideoText, type RemoteVideo } from '@/lib/youtube-api'
 import { dumpTables } from '@/features/backup/backup.repository'
 import { SITE_TAG, watchUrl } from '@/features/youtube/youtube.logic'
 import { beginConnection, disconnectYouTube, finishConnection, keepYouTubeConnection, youtubeState } from '@/features/youtube/youtube-connection.service'
@@ -23,6 +23,7 @@ jest.mock('@/lib/youtube-api', () => ({
   listRecentUploads: jest.fn(async () => []),
   updateVideoText: jest.fn(async () => undefined),
   deleteVideo: jest.fn(async () => undefined),
+  startUpload: jest.fn(async () => 'upload-url'),
 }))
 jest.mock('@/lib/notifications', () => ({ ...jest.requireActual('@/lib/notifications'), sendNotice: jest.fn() }))
 
@@ -54,7 +55,7 @@ beforeEach(async () => {
   jest.clearAllMocks()
   jest.mocked(exchangeCode).mockResolvedValue({ accessToken: 'access', refreshToken: 'refresh-value', scopes: [SCOPE] })
   jest.mocked(refreshAccessToken).mockResolvedValue('access')
-  jest.mocked(getOwnChannel).mockResolvedValue({ id: CHANNEL, title: '結合テストのチャンネル', uploadsPlaylistId: 'UU' })
+  jest.mocked(getOwnChannel).mockResolvedValue({ id: CHANNEL, title: '結合テストのチャンネル', uploadsPlaylistId: 'UU', longUploads: 'allowed' })
   jest.mocked(getVideos).mockImplementation(async (_token, ids) => ids.map((id) => remote(id)))
   jest.mocked(listRecentUploads).mockResolvedValue([])
   jest.mocked(deleteVideo).mockResolvedValue(undefined)
@@ -186,11 +187,28 @@ describe('YouTube とつなぐ', () => {
 describe('上げた動画の記録', () => {
   it('管理者以外は、上げる・確かめる・記録するのどれもできない', async () => {
     const member = await createTestUser('member')
-    await expect(startYouTubeUpload(member, { name: 'a.mp4', size: 1, type: 'video/mp4' }, 'http://localhost')).rejects.toThrow(ForbiddenError)
+    await expect(startYouTubeUpload(member, { name: 'a.mp4', size: 1, type: 'video/mp4', seconds: 60 }, 'http://localhost')).rejects.toThrow(ForbiddenError)
     await expect(checkYouTubeUpload(member, 'x', 1)).rejects.toThrow(ForbiddenError)
     await expect(registerYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
     await expect(listYouTubeVideos(member, NOW)).rejects.toThrow(ForbiddenError)
     await expect(deleteUnusedYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
+  })
+
+  it('長い動画を上げられないチャンネルでは、送る前に断る。短い動画と、長さの分からない動画は止めない', async () => {
+    const admin = await connect()
+    const start = (seconds: unknown) => startYouTubeUpload(admin, { name: 'a.mp4', size: 1, type: 'video/mp4', seconds }, 'http://localhost')
+    const channel = (longUploads: 'eligible' | 'disallowed') => ({ id: CHANNEL, title: '', uploadsPlaylistId: 'UU', longUploads })
+    await expect(start(3600)).resolves.toEqual({ uploadUrl: 'upload-url' })
+    jest.mocked(startUpload).mockClear()
+    jest.mocked(getOwnChannel).mockResolvedValue(channel('eligible'))
+    await expect(start(901)).rejects.toThrow('電話番号の確認が済むまで上げられません')
+    expect((await listYouTubeVideos(admin, NOW)).longUploads).toBe('eligible')
+    jest.mocked(getOwnChannel).mockResolvedValue(channel('disallowed'))
+    await expect(start(3600)).rejects.toThrow('YouTube の制限')
+    expect(startUpload).not.toHaveBeenCalled()
+    jest.mocked(getOwnChannel).mockClear()
+    for (const seconds of [900, null]) await expect(start(seconds)).resolves.toEqual({ uploadUrl: 'upload-url' })
+    expect(getOwnChannel).not.toHaveBeenCalled()
   })
 
   it('つないだチャンネルに、このサイトから上げた動画だけを記録する。送信用 URL 以外へは通信しない', async () => {

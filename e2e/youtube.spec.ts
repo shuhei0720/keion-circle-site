@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { withDatabase } from './database'
@@ -17,6 +18,19 @@ const remoteVideos = async (page: Page): Promise<RemoteVideo[]> => (await page.r
 
 /** 中身は見られないので、ただのデータでよい。cut-once を含む名前は、代役が1回目の送信を途中で切る */
 const videoFile = (name: string) => ({ name, mimeType: 'video/mp4', buffer: Buffer.alloc(3 * 1024 * 1024, 7) })
+
+/** 20分ほどの動画。短い動画の「1秒の刻み」を 1/100 に書き換えて、長さだけを伸ばす */
+function longVideoFile(name: string) {
+  const buffer = readFileSync(fileURLToPath(new URL('../public/guide-clips/profile.mp4', import.meta.url)))
+  for (const box of ['mvhd', 'mdhd']) {
+    const at = buffer.indexOf(box) + 16
+    buffer.writeUInt32BE(Math.round(buffer.readUInt32BE(at) / 100), at)
+  }
+  return { name, mimeType: 'video/mp4', buffer }
+}
+
+/** 代役のチャンネルで、15分を超える動画を上げられるか */
+const setLongUploads = (page: Page, status: 'allowed' | 'eligible') => page.request.post(`${YOUTUBE}/dev/long-uploads/${status}`)
 
 async function connect(page: Page): Promise<void> {
   await page.goto('/posts/videos')
@@ -82,6 +96,33 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.waitForURL(postUrl)
     await expect(page.getByRole('button', { name: /^YouTube の動画 \dを再生する$/ })).toHaveCount(1)
     await expect.poll(async () => (await remoteVideos(page)).some((video) => video.id === id), { timeout: 15_000 }).toBe(false)
+  })
+
+  test('15分を超える動画は、チャンネルの電話番号の確認が済んでいなければ、送る前に止める', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await setLongUploads(page, 'eligible')
+    try {
+      await connect(page)
+      await expect(page.getByText('15分を超える動画は、チャンネルの電話番号の確認が済むまで上げられません')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'YouTube の確認の画面' })).toHaveAttribute('href', 'https://www.youtube.com/verify')
+      const before = (await remoteVideos(page)).length
+
+      await page.goto('/posts/new')
+      const picker = page.getByLabel(/^動画を選ぶ（YouTube/)
+      await picker.setInputFiles(longVideoFile('long.mp4'))
+      await expect(page.getByText('15分を超える動画は、チャンネルの電話番号の確認が済むまで上げられません')).toBeVisible()
+      expect(await remoteVideos(page)).toHaveLength(before)
+      // 短い動画は送れる。確認が済めば、長い動画も送れる
+      await sendVideo(page, 'short.mp4')
+      await setLongUploads(page, 'allowed')
+      await picker.setInputFiles(longVideoFile('long.mp4'))
+      await expect(page.getByText(/^送信済み/)).toHaveCount(2, { timeout: 30_000 })
+      await page.goto('/posts/videos')
+      await expect(page.getByText('接続中のチャンネル')).toBeVisible()
+      await expect(page.getByText(/15分を超える動画は/)).toHaveCount(0)
+    } finally {
+      await setLongUploads(page, 'allowed')
+    }
   })
 
   test('保存しなかった動画は、動画の管理から消せる。報告を消すと、付いている動画も消える', async ({ page }) => {

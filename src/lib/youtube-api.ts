@@ -125,14 +125,27 @@ async function refusalOf(response: Response): Promise<YouTubeApiError> {
 
 const apiUrl = (path: string, params: Record<string, string>) => `${endpoints().api}/${path}?${new URLSearchParams(params)}`
 
-type OwnChannel = { id: string; title: string; uploadsPlaylistId: string | null }
+/** 15分を超える動画を上げられるか。eligible は、電話番号の確認が済めば上げられる。disallowed は、YouTube の制限で上げられない */
+export type LongUploads = 'allowed' | 'eligible' | 'disallowed'
+
+type OwnChannel = { id: string; title: string; uploadsPlaylistId: string | null; longUploads: LongUploads }
 
 /** 鍵の持ち主のチャンネル。チャンネルを作っていなければ null */
 export async function getOwnChannel(token: string): Promise<OwnChannel | null> {
-  const response = await call(token, apiUrl('channels', { part: 'snippet,contentDetails', mine: 'true' }))
-  const data = (await response.json()) as { items?: { id: string; snippet?: { title?: string }; contentDetails?: { relatedPlaylists?: { uploads?: string } } }[] }
+  const response = await call(token, apiUrl('channels', { part: 'snippet,contentDetails,status', mine: 'true' }))
+  const data = (await response.json()) as {
+    items?: { id: string; snippet?: { title?: string }; contentDetails?: { relatedPlaylists?: { uploads?: string } }; status?: { longUploadsStatus?: string } }[]
+  }
   const channel = data.items?.[0]
-  return channel ? { id: channel.id, title: channel.snippet?.title ?? '', uploadsPlaylistId: channel.contentDetails?.relatedPlaylists?.uploads ?? null } : null
+  if (!channel) return null
+  const status = channel.status?.longUploadsStatus
+  return {
+    id: channel.id,
+    title: channel.snippet?.title ?? '',
+    uploadsPlaylistId: channel.contentDetails?.relatedPlaylists?.uploads ?? null,
+    // 知らない値なら、上げられるとみなす（上げられる動画まで止めないため）
+    longUploads: status === 'eligible' || status === 'disallowed' ? status : 'allowed',
+  }
 }
 
 /** 検索の答えの題名は、記号が HTML の書き方（&amp; など）になっている */

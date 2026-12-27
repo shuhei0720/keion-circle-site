@@ -7,6 +7,7 @@
 //   POST・PUT /youtube/upload/v3/videos  再開できるアップロード
 //   GET  /youtube/dev/videos             いまある動画（テストで確かめる用）
 //   POST /youtube/dev/revoke             鍵をすべて無効にする（テスト用）
+//   POST /youtube/dev/long-uploads/<値>  15分を超える動画を上げられるか（allowed・eligible など。テスト用）
 import crypto from 'node:crypto'
 
 const CHANNEL = { id: 'UCdevchannel0000000000000', title: '開発用チャンネル' }
@@ -21,6 +22,7 @@ export function createDevYouTube(base) {
   const accessTokens = new Set()
   const videos = new Map()
   const uploads = new Map()
+  let longUploadsStatus = 'allowed'
 
   const token = (prefix) => `${prefix}-${crypto.randomBytes(12).toString('hex')}`
 
@@ -101,7 +103,7 @@ export function createDevYouTube(base) {
 
   async function handleApi(req, res, url, resource) {
     if (!authorized(req)) return refuse(res, 401, 'authError')
-    if (resource === 'channels') return json(res, 200, { items: [{ id: CHANNEL.id, snippet: { title: CHANNEL.title }, contentDetails: { relatedPlaylists: { uploads: 'UUdev' } } }] })
+    if (resource === 'channels') return json(res, 200, { items: [{ id: CHANNEL.id, snippet: { title: CHANNEL.title }, contentDetails: { relatedPlaylists: { uploads: 'UUdev' } }, status: { longUploadsStatus } }] })
     if (resource === 'playlistItems') return json(res, 200, { items: [...videos.keys()].reverse().slice(0, 50).map((videoId) => ({ contentDetails: { videoId } })) })
     if (resource === 'search') {
       const q = url.searchParams.get('q')
@@ -143,6 +145,10 @@ export function createDevYouTube(base) {
     if (path === 'dev/videos') return json(res, 200, [...videos.values()])
     if (path === 'dev/revoke' && req.method === 'POST') {
       refreshTokens.clear()
+      return json(res, 200, {})
+    }
+    if (path.startsWith('dev/long-uploads/') && req.method === 'POST') {
+      longUploadsStatus = path.split('/').at(-1)
       return json(res, 200, {})
     }
     if (path.startsWith('v3/')) return handleApi(req, res, url, path.slice(3))

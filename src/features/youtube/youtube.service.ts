@@ -16,26 +16,34 @@ import {
   startUpload,
   updateVideoText,
   uploadEndpoints,
+  type LongUploads,
   type RemoteVideo,
   type UploadState,
 } from '@/lib/youtube-api'
 import { connectionInfo, withYouTube } from './youtube-connection.service'
-import { SITE_TAG, cleanTitle, fileProblem, isUploadUrl, isVideoId, parseDuration, siteVideoCondition, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
+import { SITE_TAG, cleanTitle, fileProblem, isLongVideo, isUploadUrl, isVideoId, longVideoProblem, parseDuration, siteVideoCondition, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
 import { addVideoRecord, findVideoRecords, listVideoRecords, removeVideoRecord, setVideoText } from './youtube.repository'
 import type { VideoOverview } from './youtube.types'
 
 // ---------- 上げる ----------
 
-/** 動画1本ぶんの受け口を YouTube に作る（管理者）。返した URL へ、ブラウザが直接送る */
-export async function startYouTubeUpload(actor: Actor, file: { name: unknown; size: unknown; type: unknown }, origin: string): Promise<{ uploadUrl: string }> {
+/**
+ * 動画1本ぶんの受け口を YouTube に作る（管理者）。返した URL へ、ブラウザが直接送る
+ * @param file seconds は動画の長さ。ブラウザで読めなければ null
+ */
+export async function startYouTubeUpload(actor: Actor, file: { name: unknown; size: unknown; type: unknown; seconds: unknown }, origin: string): Promise<{ uploadUrl: string }> {
   assertAdmin(actor)
   const problem = fileProblem(file.size)
   if (problem) throw new ValidationError(problem)
   // 題名は、活動報告を保存したときに、報告の題名に直る
   const title = cleanTitle(typeof file.name === 'string' ? file.name.replace(/\.\w{1,5}$/, '') : '')
-  return withYouTube(async (token) => ({
-    uploadUrl: await startUpload(token, { text: videoText(title, null), size: file.size as number, type: uploadType(file.type), origin }),
-  }))
+  return withYouTube(async (token) => {
+    // 送り終えてから YouTube に消されるので、送る前に止める
+    const longUploads = isLongVideo(file.seconds) ? ((await getOwnChannel(token))?.longUploads ?? 'allowed') : 'allowed'
+    const problem = longVideoProblem(longUploads)
+    if (problem) throw new ValidationError(longUploads === 'eligible' ? `${problem}確認の画面は「動画の管理」から開けます。` : problem)
+    return { uploadUrl: await startUpload(token, { text: videoText(title, null), size: file.size as number, type: uploadType(file.type), origin }) }
+  })
 }
 
 /** 送りかけの動画が、どこまで届いているか（管理者） */
@@ -73,10 +81,8 @@ export async function pickSiteVideos(ids: string[]): Promise<Set<string>> {
 }
 
 /** チャンネルにあるのに記録の無い動画を、記録に足す（送り終えた直後に画面を閉じた場合など） */
-async function adoptLostVideos(token: string, channelId: string, known: Set<string>): Promise<boolean> {
-  const channel = await getOwnChannel(token)
-  if (!channel?.uploadsPlaylistId) return false
-  const unknown = (await listRecentUploads(token, channel.uploadsPlaylistId)).filter((id) => !known.has(id))
+async function adoptLostVideos(token: string, { channelId, uploadsPlaylistId }: { channelId: string; uploadsPlaylistId: string }, known: Set<string>): Promise<boolean> {
+  const unknown = (await listRecentUploads(token, uploadsPlaylistId)).filter((id) => !known.has(id))
   if (unknown.length === 0) return false
   const lost = (await getVideos(token, unknown)).filter((video) => fromThisSite(video, channelId))
   for (const { id, title, publishedAt } of lost) {
@@ -91,9 +97,13 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
   let records = await listVideoRecords()
   let remote: Map<string, RemoteVideo> | null = null
   let problem: string | null = null
+  let longUploads: LongUploads = 'allowed'
   try {
     remote = await withYouTube(async (token, { channelId }) => {
-      if (await adoptLostVideos(token, channelId, new Set(records.map((video) => video.id)))) records = await listVideoRecords()
+      const channel = await getOwnChannel(token)
+      longUploads = channel?.longUploads ?? 'allowed'
+      const uploadsPlaylistId = channel?.uploadsPlaylistId
+      if (uploadsPlaylistId && (await adoptLostVideos(token, { channelId, uploadsPlaylistId }, new Set(records.map((video) => video.id))))) records = await listVideoRecords()
       return new Map((await getVideos(token, records.map((video) => video.id))).map((video) => [video.id, video]))
     })
   } catch (err) {
@@ -113,7 +123,7 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
       condition: !remote || !connection ? ({ state: 'unknown' } as const) : siteVideoCondition({ channelId }, video, connection.channelId),
     }
   })
-  return { connection, videos, problem: connection ? problem : null }
+  return { connection, longUploads, videos, problem: connection ? problem : null }
 }
 
 /**
