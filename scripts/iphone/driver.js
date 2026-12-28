@@ -10,6 +10,9 @@ const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const CONNECT_TIMEOUT = 20 * 60_000
+/** 画面の中への問いかけの返事を待つ長さ。返事はふつう1秒以内、GitHub の遅い Mac でも十数秒で来る */
+const ANSWER_TIMEOUT = 60_000
+const NO_ANSWER = 'NO_ANSWER'
 
 /** fetch は5分で待つのをやめる。初めてつなぐときは、iPhone に入れる部品を作るのに5分より長くかかることがある */
 function send(method, url, body, timeout = 120_000) {
@@ -26,7 +29,7 @@ function send(method, url, body, timeout = 120_000) {
       }
     })
     request.on('error', reject)
-    request.on('timeout', () => request.destroy(new Error(`${method} ${url}: 応答が無い`)))
+    request.on('timeout', () => request.destroy(Object.assign(new Error(`${method} ${url}: 応答が無い`), { code: NO_ANSWER })))
     request.end(body && JSON.stringify(body))
   })
 }
@@ -62,11 +65,14 @@ export async function openSafari(udid, out) {
         'appium:autoFillPasswords': false,
         // 題名の波が動いていると、GitHub の Mac のシミュレータでは1回の操作が平均3.7秒から9〜13秒に延び、1分を超えて失敗することがあった
         'appium:reduceMotion': true,
+        // 押す前後に、画面の動きが止まるのを待つ長さ（秒。既定は10）。まれに、止まっていても「止まった」と伝わらなくなり、
+        // 押すたびに20秒かかって60分の制限を超えた。画面が出るのを待つのは、試しの側で行っている
+        'appium:waitForIdleTimeout': 2,
       },
     },
   })
   const base = `/session/${sessionId}`
-  const post = (url, body = {}) => send('POST', base + url, body)
+  const post = (url, body = {}, timeout) => send('POST', base + url, body, timeout)
   const get = (url) => send('GET', base + url)
   /** 画面の中の部品を押す。iPhone 側の窓がふさいでいて届かなければ、閉じてからもう1度押す */
   async function pressWeb(url, body) {
@@ -114,12 +120,23 @@ export async function openSafari(udid, out) {
     },
     go: (url) => post('/url', { url }),
     run: (script, ...args) => post('/execute/sync', { script, args }),
-    /** 画面の中が、条件（JavaScript の式）のとおりになるまで待つ */
+    /**
+     * 画面の中が、条件（JavaScript の式）のとおりになるまで待つ。
+     * ページを移った直後の問いかけは、消える前のページに送られて、返事が来ないことがある。そのときは、1度だけ聞き直す
+     */
     async until(expression, timeout = 30_000) {
-      const until = Date.now() + timeout
+      let until = Date.now() + timeout
+      let askedAgain = false
       while (Date.now() < until) {
-        const value = await phone.run(`return ${expression}`)
-        if (value) return value
+        try {
+          const value = await post('/execute/sync', { script: `return ${expression}`, args: [] }, ANSWER_TIMEOUT)
+          if (value) return value
+        } catch (error) {
+          if (askedAgain || error.code !== NO_ANSWER) throw error
+          console.log(`聞き直す: ${error.message}`)
+          askedAgain = true
+          until = Date.now() + timeout
+        }
         await wait(500)
       }
       throw new Error(`${timeout / 1000}秒待っても、こうならない: ${expression}`)

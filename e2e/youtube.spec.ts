@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Request } from '@playwright/test'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
+import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
 import { resetYouTube } from './youtube-state'
 
@@ -235,6 +235,41 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto(postUrl)
     await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
     await expect(page.getByRole('button', { name: '動画 1を再生する', exact: true })).toHaveCount(0)
+  })
+
+  test('動画を移している途中で読み込み直しても、続きから送る', async ({ page }) => {
+    test.setTimeout(60_000)
+    await loginAsSiteAdmin(page)
+    const title = uniqueTitle('途中で読み込み直す動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await attachOldVideo(title, fileURLToPath(new URL('./fixtures/iphone-spatial.mov', import.meta.url)))
+    await connect(page)
+
+    // 受け口を作ったあとの、動画を送る依頼で止める
+    const isMove = (request: Request) => request.url().endsWith('/api/youtube/uploads') && request.postDataJSON()?.action === 'move'
+    let stuck = true
+    await page.route('**/api/youtube/uploads', (route) => (stuck && route.request().postDataJSON()?.uploadUrl ? new Promise<void>(() => {}) : route.continue()))
+    const move = page.getByRole('button', { name: `${title} 動画 1 を移す` })
+    const [held] = await Promise.all([page.waitForRequest((request) => isMove(request) && request.postDataJSON().uploadUrl !== null), move.click()])
+    await page.reload()
+    stuck = false
+
+    const [resumed] = await Promise.all([page.waitForRequest(isMove), move.click()])
+    expect(resumed.postDataJSON().uploadUrl).toBe(held.postDataJSON().uploadUrl)
+    await expect(page.getByRole('listitem').filter({ hasText: `${title} の動画 1` }).getByText('移しました')).toBeVisible({ timeout: 30_000 })
+    expect((await remoteVideos(page)).filter((video) => video.snippet.title === title)).toHaveLength(1)
+    const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-video-move:')).length)
+    expect(await kept()).toBe(0)
+
+    // 移している途中でログアウトしたら、同じ端末を使うほかの人に残さない。
+    // 「動画の管理」を開くたびに、いま残っている動画に無いものは消えるので、ほかのページで入れる
+    await page.goto('/profile')
+    await page.evaluate(() => localStorage.setItem('bold-video-move:https://example.com/a.mp4', '{}'))
+    await logOut(page)
+    expect(await kept()).toBe(0)
   })
 
   test('つなげるのはサイト管理者だけ。メンバーは動画を上げられない', async ({ page, browser }) => {

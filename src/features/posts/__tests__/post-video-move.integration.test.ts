@@ -190,6 +190,69 @@ describe('保存先から YouTube へ送る', () => {
     expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: videoId } })).sourceUrl).toBe(other)
   })
 
+  it('同じ動画がもう移してあれば、あとから上げ終えた1本を YouTube から消して、終わったことにする', async () => {
+    const admin = await connect()
+    const url = newVideoUrl()
+    await createPost(admin.id, [url])
+    const copy = newId()
+    let first = ''
+    // 送っている間に、ほかの端末が移し終える。「動画の管理」が、あとの1本も見つけて記録している
+    jest.mocked(getUploadState).mockImplementationOnce(async () => {
+      first = await moved(url)
+      await prisma.youTubeVideo.create({ data: { id: copy, channelId: CHANNEL, title: '9月練習' } })
+      return { state: 'done', videoId: copy }
+    })
+    await expect(movePostVideo(admin, url, UPLOAD_URL)).resolves.toEqual({ state: 'done' })
+    expect(jest.mocked(deleteVideo).mock.calls.map(([, id]) => id)).toEqual([copy])
+    expect(await prisma.youTubeVideo.findMany({ where: { id: { in: [first, copy] } }, select: { id: true, sourceUrl: true } })).toEqual([{ id: first, sourceUrl: url }])
+  })
+
+  /** 送っている間に、ほかの端末が url を移し終える。こちらは videoId の動画を送り終える */
+  const finishLate = (url: string, videoId: string) =>
+    jest.mocked(getUploadState).mockImplementationOnce(async () => {
+      await moved(url)
+      return { state: 'done', videoId }
+    })
+
+  it('あとの1本を消せなくても、移したことは成功のままにする', async () => {
+    const admin = await connect()
+    const url = newVideoUrl()
+    await createPost(admin.id, [url])
+    const copy = newId()
+    finishLate(url, copy)
+    jest.mocked(deleteVideo).mockRejectedValueOnce(new YouTubeApiError(503, 'backendError'))
+    await expect(movePostVideo(admin, url, UPLOAD_URL)).resolves.toEqual({ state: 'done' })
+    expect(jest.mocked(deleteVideo).mock.calls.map(([, id]) => id)).toEqual([copy])
+  })
+
+  it('あとの1本が、報告に付いているか、別の動画を移したものなら消さない', async () => {
+    const admin = await connect()
+    const [url, second, other] = [newVideoUrl(), newVideoUrl(), newVideoUrl()]
+    const attached = `it${randomBytes(5).toString('hex').slice(0, 9)}`
+    await createPost(admin.id, [url, second], { youtubeUrls: [`https://youtu.be/${attached}`] })
+    finishLate(url, attached)
+    await expect(movePostVideo(admin, url, UPLOAD_URL)).resolves.toEqual({ state: 'done' })
+
+    const movedOther = await moved(other)
+    finishLate(second, movedOther)
+    await expect(movePostVideo(admin, second, UPLOAD_URL)).rejects.toThrow()
+    expect(await prisma.youTubeVideo.count({ where: { id: movedOther, sourceUrl: other } })).toBe(1)
+    expect(deleteVideo).not.toHaveBeenCalled()
+  })
+
+  it('同じ送信用 URL を2つの画面で送っても、できた1本を消さない', async () => {
+    const admin = await connect()
+    const url = newVideoUrl()
+    await createPost(admin.id, [url])
+    const videoId = newId()
+    jest.mocked(getUploadState).mockImplementationOnce(async () => {
+      await prisma.youTubeVideo.create({ data: { id: videoId, channelId: CHANNEL, title: '9月練習', sourceUrl: url } })
+      return { state: 'done', videoId }
+    })
+    await expect(movePostVideo(admin, url, UPLOAD_URL)).resolves.toEqual({ state: 'done' })
+    expect(deleteVideo).not.toHaveBeenCalled()
+  })
+
   it('下書きの題名は YouTube に出さない', async () => {
     const admin = await connect()
     const url = newVideoUrl()
