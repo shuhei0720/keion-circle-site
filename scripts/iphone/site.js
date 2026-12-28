@@ -96,19 +96,19 @@ await check('ログイン', async () => {
   return `${taps}回押した`
 })
 
-// キーボードが閉じる途中で答えが届くと、画面を送りすぎることがあった。届くころ合いが毎回違うので、3回試す
+// キーボードが閉じきる前に、発言を画面の上の外へ送っていた。そのとき答えが届くと、隠れたままになる。届くころ合いは毎回違うので、答えの位置だけでは見つからないことがある
 for (const round of [1, 2, 3]) {
   await check(`AI: キーボードを出したまま頼んでも、答えが見える（${round}）`, async () => {
     await phone.run('sessionStorage.clear()')
     await open('/assistant')
     await phone.typeWeb('.chat-form textarea', 'こんにちは')
-    // いちばん新しい発言の下の端が、見えている範囲の上の端からどれだけ下にあるか。頼んでから答えが届くまでの間、いちばん上へ行ったときを残す
+    // いちばん新しい発言の上の端が、キーボードが閉じたときの画面の上の端（getBoundingClientRect の起点）からどれだけ下にあるか。いちばん上へ行ったときを残す
     await phone.run(`
       window.place = null
       const look = () => {
         const line = [...document.querySelectorAll('.chat-log > *')].at(-1), { offsetTop, height } = visualViewport
-        const below = line && Math.round(line.getBoundingClientRect().bottom - offsetTop)
-        if (line && !(window.place?.below <= below)) window.place = { below, offsetTop: Math.round(offsetTop), height: Math.round(height), inner: innerHeight }
+        const head = line && Math.round(line.getBoundingClientRect().top)
+        if (line && !(window.place?.head <= head)) window.place = { head, offsetTop: Math.round(offsetTop), height: Math.round(height), inner: innerHeight }
         requestAnimationFrame(look)
       }
       look()`)
@@ -125,7 +125,7 @@ for (const round of [1, 2, 3]) {
       const reply = [...document.querySelectorAll('.chat-reply')].at(-1).getBoundingClientRect()
       return { top: reply.top, bottom: reply.bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height, place: window.place }`)
     const result = `答え ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}、途中でいちばん上 ${JSON.stringify(place)}`
-    if (top < from || bottom > to) throw new Error(result)
+    if (top < from || bottom > to || !(place?.head >= 0)) throw new Error(result)
     return result
   })
 }
