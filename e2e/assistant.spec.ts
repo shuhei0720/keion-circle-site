@@ -191,9 +191,18 @@ test('例を続けて2回押しても、「中止」に当たらない。欄に�
   // 押した直後に「中止」の行が出た瞬間の、「中止」の真ん中に何があるかを見る
   const hitsStop = await page.getByRole('button', { name: '日程調整を作って', exact: true }).evaluate(async (example: HTMLElement) => {
     const findStop = () => [...document.querySelectorAll('button')].find((button) => button.textContent === '中止')
+    // 画面が描かれるのを待つと、描くのが遅いブラウザでは、返事が先に終わって「中止」を見逃す
+    const shown = new Promise<HTMLElement>((resolve) => {
+      const observer = new MutationObserver(() => {
+        const stop = findStop()
+        if (!stop) return
+        observer.disconnect()
+        resolve(stop)
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
     example.click()
-    while (!findStop()) await new Promise(requestAnimationFrame)
-    const stop = findStop()!
+    const stop = await shown
     const { left, top, width, height } = stop.getBoundingClientRect()
     return document.elementFromPoint(left + width / 2, top + height / 2) === stop
   })

@@ -33,16 +33,17 @@ test.describe('ログインしていない人のトップ', () => {
 
   test('動画は、画面に入ると動き、出ると止まる。見えていない動画は読み込まない', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' })
-    const asked = new Set<string>()
-    page.on('request', (request) => {
-      const name = /\/guide-clips\/([\w-]+)\.(mp4|webm)/.exec(request.url())?.[1]
-      if (name) asked.add(name)
+    // 頼んだ数ではなく、届いた数で見る。WebKit は、読まずにおく動画でも、ページを開いたときに「頼んだ」とだけ知らせる（返事の番号は 0）
+    const loaded = new Set<string>()
+    page.on('response', (response) => {
+      const name = /\/guide-clips\/([\w-]+)\.(mp4|webm)/.exec(response.url())?.[1]
+      if (name && response.status() > 0) loaded.add(name)
     })
     await page.goto('/')
     const poll = clipOf(page, '日程調整')
     await center(poll)
     await expectMoving(poll)
-    expect([...asked]).toEqual(['top-poll'])
+    expect([...loaded]).toEqual(['top-poll'])
     const fees = clipOf(page, '集金')
     await center(fees)
     await expectMoving(fees)
