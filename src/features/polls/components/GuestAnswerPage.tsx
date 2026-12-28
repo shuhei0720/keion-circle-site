@@ -11,6 +11,7 @@ import type { PollDetail } from '../polls.types'
 import { GuestForm } from './GuestForm'
 import { PollBoard } from './PollBoard'
 import { PollHead } from './PollHead'
+import { PollTop } from './PollTop'
 
 const loadPoll = cache(async (shareKey: string): Promise<PollDetail> => {
   try {
@@ -39,9 +40,17 @@ export async function GuestAnswerPage({ shareKey, edit }: { shareKey: string; ed
   return (
     <article className="entry">
       <PollHead poll={poll} now={now} member={false} />
+      {poll.status === 'open' && (
+        <p className="button-row">
+          <Link href={`${path}#answer`} className="btn btn-primary">
+            出欠を入力する
+          </Link>
+        </p>
+      )}
+      <PollTop poll={poll} people={people} now={now} decidePath={null} />
       <section>
         <h2 className="section-title">日程</h2>
-        <PollBoard poll={poll} people={people} answerLabel="出欠を入力する" answerHref={`${path}#answer`} />
+        <PollBoard poll={poll} people={people} />
       </section>
       {poll.status === 'open' && (
         <section id="answer">

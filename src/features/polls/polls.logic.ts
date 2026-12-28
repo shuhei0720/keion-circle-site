@@ -2,7 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
-import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
+import { dayKey, formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { isAttendanceStatus, isScheduleKind, parseLocation, parseMapUrl } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
@@ -94,6 +94,28 @@ export function tallyPoll(options: PollOptionRef[], responses: Pick<PollResponse
     for (const t of tallies) t.best = t.counts.yes === top.counts.yes && t.counts.maybe === top.counts.maybe
   }
   return tallies
+}
+
+/** 候補を、日ごとにまとめる。候補は日時の順に並んでいる */
+export function groupByDay<T>(rows: T[], startsAt: (row: T) => Date): { day: Date; rows: T[] }[] {
+  const days = new Map<string, { day: Date; rows: T[] }>()
+  for (const row of rows) {
+    const day = startsAt(row)
+    const known = days.get(dayKey(day))
+    if (known) known.rows.push(row)
+    else days.set(dayKey(day), { day, rows: [row] })
+  }
+  return [...days.values()]
+}
+
+const MAX_TOP = 3
+
+/** ○ の多い候補を、多い順に3つまで。同じ数なら △ の多いほう、それも同じなら早いほうを先にする。過ぎた日と、○ が無い候補は出さない */
+export function topOptions(tallies: OptionTally[], now: Date): OptionTally[] {
+  return tallies
+    .filter(({ option, counts }) => counts.yes > 0 && !isPastDay(option.startsAt, now))
+    .sort((a, b) => b.counts.yes - a.counts.yes || b.counts.maybe - a.counts.maybe || a.option.startsAt.getTime() - b.option.startsAt.getTime())
+    .slice(0, MAX_TOP)
 }
 
 /** 登録している人と、していない人の回答を合わせたもの。集計に使う */

@@ -5,6 +5,7 @@ import {
   attendanceFromAnswers,
   buildPollCopyText,
   buildReminderText,
+  groupByDay,
   canManagePoll,
   isPastDeadline,
   parseAnswers,
@@ -12,6 +13,7 @@ import {
   partlyAnswered,
   tallyPoll,
   toPollStatus,
+  topOptions,
   unansweredMembers,
   waitingNames,
 } from '../polls.logic'
@@ -152,6 +154,28 @@ describe('tallyPoll', () => {
   it('回答が無いとき・全員 × のときは、どれにも印を付けない', () => {
     expect(tallyPoll(options, []).some((t) => t.best)).toBe(false)
     expect(tallyPoll(options, [{ answers: { a: 'no', b: 'no', c: 'no' } }]).some((t) => t.best)).toBe(false)
+  })
+})
+
+describe('groupByDay', () => {
+  it('同じ日の候補を、並びを変えずに1つにまとめる', () => {
+    const at = (value: string) => ({ startsAt: new Date(`${value}:00.000Z`) })
+    const rows = [at('2027-01-09T10:00'), at('2027-01-09T23:59'), at('2027-01-10T00:00')]
+    expect(groupByDay(rows, (row) => row.startsAt).map(({ rows }) => rows)).toEqual([[rows[0], rows[1]], [rows[2]]])
+  })
+})
+
+describe('topOptions', () => {
+  const NOW = new Date('2027-01-10T12:00:00.000Z')
+  const tally = (id: string, day: string, yes: number, maybe = 0) => ({ option: { id, startsAt: new Date(`${day}T19:00:00.000Z`) }, counts: { yes, maybe, no: 0 }, best: false })
+  const ids = (...tallies: ReturnType<typeof tally>[]) => topOptions(tallies, NOW).map(({ option }) => option.id)
+
+  it('○ の多い順、△ の多い順、早い順に並べ、3つまで出す', () => {
+    expect(ids(tally('a', '2027-01-11', 2), tally('b', '2027-01-12', 3), tally('c', '2027-01-13', 3, 1), tally('d', '2027-01-14', 3))).toEqual(['c', 'b', 'd'])
+  })
+
+  it('○ が無い候補と、過ぎた日は出さない。今日は出す', () => {
+    expect(ids(tally('zero', '2027-01-11', 0, 5), tally('past', '2027-01-09', 4), tally('today', '2027-01-10', 1))).toEqual(['today'])
   })
 })
 

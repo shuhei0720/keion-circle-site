@@ -15,7 +15,8 @@ type Props = {
   /** この画面を開いたときの版 */
   version: string
   options: { id: string; label: string }[]
-  defaultOptionId: string
+  /** null なら、どれも選ばずに出す */
+  defaultOptionId: string | null
   defaultKind: ScheduleKind
   defaultTitle: string
   defaultLocation: string
