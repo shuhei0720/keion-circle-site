@@ -242,6 +242,29 @@ await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入�
   await phone.web()
   await phone.until('document.querySelector("#song-title").value === "放課後リフレイン" && document.querySelector("[name=artist]").value === "架空バンド"')
   await phone.shot('song-picked')
+  await phone.tapWeb('#add-song form .btn:not(.btn-small)[type=submit]')
+  await phone.until('document.querySelector("#add-song [role=status]")?.innerText.trim()', 30_000)
+})
+
+await check('曲の投票: 削除のボタンが、指を置く長さによらず効く', async () => {
+  const seen = []
+  for (const ms of [80, 300, 600, 1000]) {
+    await phone.run('getSelection().removeAllRanges()')
+    await phone.reveal('.entry-footer button.danger')
+    await recordTouches()
+    await phone.native()
+    const [remove] = await phone.find("type == 'XCUIElementTypeButton' AND label == 'この投票を削除'")
+    const { x, y, width, height } = await phone.rect(remove)
+    await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), ms)
+    await wait(1500)
+    await phone.shot(`song-delete-${ms}`)
+    const asked = await pressIfShown(['Cancel', 'キャンセル'], 5000)
+    seen.push(`${ms}ミリ秒: 確認が${asked ? '出た' : '出ない'}、選ばれた文字「${await phone.run('return getSelection().toString()')}」、${await touches()}`)
+  }
+  await phone.tapWeb('.entry-footer button.danger')
+  if (!(await pressIfShown(['OK'], 10_000))) throw new Error(['削除の確認が出ない', ...seen].join('\n  '))
+  await phone.until('location.pathname === "/songs"', 60_000)
+  return seen.join('\n  ')
 })
 
 await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
