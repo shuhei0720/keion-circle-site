@@ -136,7 +136,8 @@ describe('自動バックアップ', () => {
     expect(await prisma.post.findUnique({ where: { id: post.id } })).toBeNull()
     expect(tables.find((row) => row.table === 'Post')?.note).toContain('参照先')
     expect(tables.find((row) => row.table === 'ActivitySchedule')?.note).toContain('空にして戻す')
-    expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id: schedule.id } })).toMatchObject({ title: '作った人のいない予定', userId: null })
+    // 作った人が空なので、あとの片付け（cleanUpTestData）では消えない
+    expect(await prisma.activitySchedule.delete({ where: { id: schedule.id } })).toMatchObject({ title: '作った人のいない予定', userId: null })
 
     // テーブルを絞っていても、メンバーは頼まれたとおりに戻す
     const again = await restoreBackup(prisma, contentOf(key), { apply: true, withUsers: true, only: ['Post'] })

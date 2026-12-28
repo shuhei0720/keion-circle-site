@@ -96,24 +96,45 @@ await check('ログイン', async () => {
   return `${taps}回押した`
 })
 
-await check('AI: キーボードを出したまま頼んでも、答えが見える', async () => {
+/** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */
+async function askWithKeyboard(text) {
+  await phone.run('sessionStorage.clear()')
   await open('/assistant')
-  await phone.typeWeb('.chat-form textarea', 'こんにちは')
-  // 1回で効くかは「ログイン」で確かめている。ここで見たいのは、頼んだあとに答えが見えるか
+  await phone.typeWeb('.chat-form textarea', text)
   for (let taps = 0; taps < 3 && (await phone.run('return document.querySelector(".chat-form textarea").value')) !== ''; taps++) {
     await phone.tapWeb('.chat-form button[type=submit]', { keyboard: true })
     await wait(2000)
   }
-  await phone.until('document.querySelector("[role=log]").innerText.includes("お手伝いします") && document.querySelector(".chat-status").innerText.trim() === ""', 60_000)
-  await wait(1500)
-  await phone.shot('ai-reply')
-  // キーボードに隠れていない範囲（visualViewport）に、答えが入っているか
+}
+
+/** いちばん新しい部品が、キーボードに隠れていない範囲（visualViewport）に入っているか */
+async function expectVisible(css) {
   const { top, bottom, from, to } = await phone.run(`
-    const reply = [...document.querySelectorAll('.chat-reply')].at(-1).getBoundingClientRect()
-    return { top: reply.top, bottom: reply.bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height }`)
-  const place = `答え ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}`
-  if (top < from || bottom > to) throw new Error(place)
-  return place
+    const { top, bottom } = [...document.querySelectorAll('${css}')].at(-1).getBoundingClientRect()
+    return { top, bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height }`)
+  const result = `${css} ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}`
+  if (top < from || bottom > to) throw new Error(result)
+  return result
+}
+
+const answered = () => phone.until('document.querySelector("[role=log]").innerText.includes("お手伝いします") && document.querySelector(".chat-status").innerText.trim() === ""', 60_000).then(() => wait(1500))
+
+await check('AI: キーボードを出したまま頼んでも、答えが見える', async () => {
+  await askWithKeyboard('こんにちは')
+  await answered()
+  await phone.shot('ai-reply')
+  return expectVisible('.chat-reply')
+})
+
+// キーボードが閉じきる前に、頼んだ文を画面の上の外へ送っていた。すぐに答えが届くと、そのあとで直ることが多く、上の試しではまれにしか見つからない
+await check('AI: キーボードを出したまま頼んで答えを待つ間、頼んだ文が見える', async () => {
+  await askWithKeyboard('考えてから話して')
+  await phone.until('visualViewport.height > innerHeight - 100', 10_000)
+  await phone.shot('ai-waiting')
+  const asked = await expectVisible('.chat-user')
+  if (!(await phone.run('return document.querySelector(".chat-reply") === null'))) throw new Error('答えが先に届いた')
+  await answered()
+  return `${asked} → ${await expectVisible('.chat-reply')}`
 })
 
 await check('AI: 写真を1枚', async () => {

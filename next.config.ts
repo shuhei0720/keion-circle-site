@@ -28,6 +28,18 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: { agentUpgrade: false },
 
+  // ほかのサイトの中に、このサイトの画面を埋め込ませない。透明にして重ねると、見ている人に、気づかせずにボタンを押させられる
+  // X-Frame-Options は、frame-ancestors を知らない古いブラウザのため
+  headers: async () => [
+    {
+      source: '/:path*',
+      headers: [
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'X-Frame-Options', value: 'DENY' },
+      ],
+    },
+  ],
+
   // 写真は、表示する枠に合わせた大きさを配る（原寸の写真をそのまま送らない）
   images: {
     formats: ['image/webp'],

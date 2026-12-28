@@ -22,7 +22,7 @@ BOLD 軽音のメンバーが中心になって直していくサイト。コー
 招待は要らない。[GitHub](https://github.com/signup) のアカウントを作り、次の3つを入れておく。
 
 - [Git](https://git-scm.com/downloads) と [GitHub CLI](https://cli.github.com/)（入れたら `gh auth login` でログインする）
-- [Node.js](https://nodejs.org/) 20 以上
+- [Node.js](https://nodejs.org/) 22 以上
 - [PostgreSQL](https://www.postgresql.org/download/) 15 以上
 
 1. [リポジトリ](https://github.com/shuhei0720/keion-circle-site)の右上の「Fork」を押し、自分用の写しを作る

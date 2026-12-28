@@ -41,7 +41,7 @@ BOLD 大阪軽音部のメンバー専用サイトです。練習やライブの
 
 本番のデータベースや保存先には**つながずに**、すべて手元で動かせます。
 
-必要なもの: [Node.js](https://nodejs.org/) 20 以上、[PostgreSQL](https://www.postgresql.org/download/) 15 以上（手元で起動しておく）
+必要なもの: [Node.js](https://nodejs.org/) 22 以上、[PostgreSQL](https://www.postgresql.org/download/) 15 以上（手元で起動しておく）
 
 Docker があるなら、PostgreSQL は次の1行で用意できます。見本の設定のままつながります。
 

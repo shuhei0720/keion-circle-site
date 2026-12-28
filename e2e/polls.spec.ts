@@ -16,6 +16,15 @@ async function pressDay(page: Page, label: string): Promise<void> {
 
 const candidateRows = (page: Page) => page.locator('.candidates-list').getByRole('listitem')
 
+/** 開いた直後のページで、日を1つ足す。画面を動かすプログラムが届く前に押した分は消えるので、入るまで押す */
+async function addDayOnceReady(page: Page, label: string): Promise<void> {
+  const before = await candidateRows(page).count()
+  await expect(async () => {
+    if ((await candidateRows(page).count()) === before) await pressDay(page, label)
+    await expect(candidateRows(page)).toHaveCount(before + 1, { timeout: 500 })
+  }).toPass()
+}
+
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** ログインせずに答えられるページの URL */
@@ -309,11 +318,7 @@ test.describe('日程調整', () => {
     await time.fill('20:45')
     release()
     // 準備が終わってからほかの日を押しても、直した時刻のまま
-    const before = await candidateRows(page).count()
-    await expect(async () => {
-      if ((await candidateRows(page).count()) === before) await pressDay(page, dayLabel(12))
-      await expect(candidateRows(page)).toHaveCount(before + 1, { timeout: 500 })
-    }).toPass()
+    await addDayOnceReady(page, dayLabel(12))
     await expect(time).toHaveValue('20:45')
   })
 
@@ -337,11 +342,7 @@ test.describe('日程調整', () => {
     await description.fill('持ち物: 楽譜と弦')
     release()
     // 日を押して候補が増えたら、準備は終わっている
-    const before = await candidateRows(page).count()
-    await expect(async () => {
-      if ((await candidateRows(page).count()) === before) await pressDay(page, dayLabel(12))
-      await expect(candidateRows(page)).toHaveCount(before + 1, { timeout: 500 })
-    }).toPass()
+    await addDayOnceReady(page, dayLabel(12))
     await expect(description).toHaveValue('持ち物: 楽譜と弦')
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page).toHaveURL(pollUrl)
@@ -370,8 +371,7 @@ test.describe('日程調整', () => {
     await page.goBack()
     await expect(rows).toHaveCount(3)
     // 画面の準備が終わったあとも、保存した時刻のまま
-    await pressDay(page, dayLabel(14))
-    await expect(rows).toHaveCount(4)
+    await addDayOnceReady(page, dayLabel(14))
     expect((await times()).slice(0, 3)).toEqual(['13:00', '18:00', '20:00'])
   })
 
