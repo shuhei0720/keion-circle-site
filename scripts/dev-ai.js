@@ -13,7 +13,7 @@
 //   やることある？                  → get_overview
 //   ゆっくり話して                  → 少しずつ長く返事をする（「止める」を試す）
 //   長く話して                      → スマホの画面に収まらない長さの返事を、少しずつする
-//   ずっと話して                    → サイトが打ち切るまで、少しずつ返事を続ける
+//   ずっと話して                    → 30秒待ってから、サイトが打ち切るまで、少しずつ返事を続ける
 //   考えてから話して                → 15秒待ってから、あいさつを返す
 //   壊れて                          → エラーを返す
 //   それ以外                        → あいさつを返す
@@ -178,8 +178,9 @@ function decide(messages) {
     const { attendance_to_answer: items = [] } = JSON.parse(last.content)
     return { text: [`まだ答えていない出欠が${items.length}件あります。`, ...items.map((s) => `・[${s.title}](${s.path})`)].join('\n') }
   }
-  // サイトが打ち切る（110秒）まで続く。iPhone のシミュレータでは、答えている間に欄へ書くのに1分かかることがある
-  if (ask.includes('ずっと話して')) return { text: 'ずっと話します。'.repeat(1800), delayMs: 100 }
+  // サイトが打ち切る（110秒）まで続く。iPhone のシミュレータでは、答えている間に欄へ書くのに1分かかることがある。
+  // 話し始めるまで待つのは、画面が止まっているうちに、欄を押す位置を測れるようにするため（scripts/iphone/site.js）
+  if (ask.includes('ずっと話して')) return { text: 'ずっと話します。'.repeat(1800), startMs: 30_000, delayMs: 100 }
   if (ask.includes('長く話して')) return { text: '長く話します。'.repeat(400), delayMs: 100 }
   if (ask.includes('ゆっくり')) return { text: 'ゆっくり話します。'.repeat(80), delayMs: 100 }
   return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[練習の一覧](/activity-schedules) から見ることもできます。', startMs: ask.includes('考えてから') ? 15_000 : 0 }

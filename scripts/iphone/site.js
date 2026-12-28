@@ -139,13 +139,17 @@ await check('AI: キーボードを出したまま頼んで答えを待つ間、
 
 await check('AI: 答えている間に次の頼みを書いても、書いている欄は動かない', async () => {
   await askWithKeyboard('ずっと話して')
+  // 話し始める前に書き始める。画面が動いている間に欄を押すと、押す位置の測り方がずれ、ずれた値が次の試しにも残る
+  await phone.reveal('.chat-form textarea')
   await phone.typeWeb('.chat-form textarea', '次は')
+  if (await phone.run('return document.querySelector(".chat-reply") !== null')) throw new Error('書く前に話し始めた')
   await phone.openKeyboard()
-  // 見えている範囲（visualViewport）の中での、欄の位置
+  await phone.until('document.querySelector("[role=log]").innerText.includes("ずっと話します。")', 60_000)
+  // 見えている範囲（visualViewport）の中での、欄の位置。length という名前の値を返すと、Appium が配列とみなして、中身を全部 null にする
   const look = () =>
     phone.run(`
       const { top, bottom } = document.querySelector('.chat-form textarea').getBoundingClientRect(), { offsetTop, height } = visualViewport
-      return { top: Math.round(top - offsetTop), bottom: Math.round(bottom - offsetTop), height: Math.round(height), inner: innerHeight, length: document.querySelector('[role=log]').innerText.length }`)
+      return { top: Math.round(top - offsetTop), bottom: Math.round(bottom - offsetTop), height: Math.round(height), inner: innerHeight, written: document.querySelector('[role=log]').innerText.length }`)
   // キーボードが出てくる途中では、欄の位置が決まっていない
   await wait(1500)
   const before = await look()
@@ -154,7 +158,7 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
   await phone.shot('ai-writing')
   const result = `書き始め ${JSON.stringify(before)}、3秒後 ${JSON.stringify(after)}`
   if (after.inner - after.height < 100) throw new Error(`キーボードが出ていない: ${result}`)
-  if (after.length < before.length + 100 || before.top < 0 || before.bottom > before.height || Math.abs(after.top - before.top) > 5) throw new Error(result)
+  if (after.written < before.written + 100 || before.top < 0 || before.bottom > before.height || Math.abs(after.top - before.top) > 5) throw new Error(result)
   return result
 })
 

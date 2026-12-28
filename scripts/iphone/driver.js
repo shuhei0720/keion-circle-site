@@ -164,6 +164,8 @@ export async function openSafari(udid, out) {
       ]),
     /** native の画面の座標を、軽く押す */
     tapAt: (x, y) => post('/execute/sync', { script: 'mobile: tap', args: [{ x, y }] }),
+    /** 画面の中の位置と、指で押す位置のずれを測り直す。Appium は前に測った値を使い回すので、画面が動いている間に測ったずれた値が残ることがある */
+    measure: () => phone.run('mobile: calibrateWebToRealCoordinatesTranslation'),
     /** 画面の中の部品。出てくるまで待つ */
     async element(css) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)

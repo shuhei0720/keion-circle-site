@@ -61,6 +61,7 @@ async function openPicker(phone, target) {
       continue
     }
     await phone.web()
+    if (i > 0) await phone.measure().catch((error) => console.log(`  測り直せない: ${error.message}`))
     await (typeof target === 'string' ? phone.tapWeb(target) : phone.tapText(target.text))
     await phone.native()
     await isShown(phone, `${LIBRARY} OR ${CLOSE}`, 30_000)
