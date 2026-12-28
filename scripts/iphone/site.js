@@ -15,7 +15,6 @@ const results = []
 
 /** 1つずつ試す。途中で失敗しても、次へ進む */
 async function check(name, run) {
-  if (!['ログイン', '活動報告: 写真3枚と動画1本を付けて公開'].includes(name) && !name.includes('写真を取')) return
   try {
     await phone.dismissWindow()
     await phone.web()
@@ -439,15 +438,17 @@ await check('YouTube につないで動画を付けると、Safari が動画か�
 })
 
 await check('保存してある動画を YouTube へ移して「すべて付ける」を押すと、Safari が元の動画から写真を取る', async () => {
-  const button = (name) => `document.querySelector("main .btn-primary")?.innerText.startsWith("${name}")`
+  // 確認の窓の中の「はい」（閉じていてもページにある）を拾わないように、送信ではないボタンだけを見る
+  const start = 'main button[type="button"].btn-primary'
+  const startIs = (name) => `document.querySelector(${JSON.stringify(start)})?.innerText.startsWith("${name}")`
   await open('/posts/videos')
-  await phone.until(button('すべて移す'))
-  await phone.tapWeb('main .btn-primary')
+  await phone.until(startIs('すべて移す'))
+  await phone.tapWeb(start)
   // 移し終わったかは、画面が20秒ごとに確かめる
-  await phone.until(button('すべて付ける'), 90_000)
-  await phone.tapWeb('main .btn-primary')
+  await phone.until(startIs('すべて付ける'), 90_000)
+  await phone.tapWeb(start)
   await phone.until('document.querySelector("main").innerText.includes("付けました")', 60_000)
-  await open(await phone.until('document.querySelector(".video-list a[aria-label^=\\"iPhone の試し\\"]")?.getAttribute("href")', 30_000))
+  await open(await phone.until('document.querySelector(".video-list a[aria-label=\\"iPhone の試し のサムネを変える\\"]")?.getAttribute("href")', 30_000))
   await phone.until('document.querySelector(".thumbnail-now")?.naturalWidth === 1920', 60_000)
   const count = await phone.run('return document.querySelectorAll(".photo-choice").length')
   if (count !== 6) throw new Error(`写真が${count}枚`)

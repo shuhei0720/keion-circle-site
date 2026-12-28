@@ -27,8 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Frames (iPhone simulator)
-            script: frames
+          - name: Photo picker (iPhone simulator)
+            script: probe
           - name: Site (iPhone simulator)
             script: site
     runs-on: macos-26

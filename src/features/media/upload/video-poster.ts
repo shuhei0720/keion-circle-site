@@ -37,6 +37,8 @@ export async function probeWithVideoElement(file: File): Promise<VideoMeta> {
     })
   try {
     video.src = url
+    // iPhone の Safari は、これを呼ばないと、大きさと長さしか読まない（絵が届かない）
+    video.load()
     if (!(await once('loadedmetadata', 8000))) return empty
     const meta: VideoMeta = { width: video.videoWidth || null, height: video.videoHeight || null, duration: Number.isFinite(video.duration) ? video.duration : null, poster: null }
     video.currentTime = Math.min(1, (meta.duration ?? 0) / 2)

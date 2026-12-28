@@ -89,7 +89,7 @@ export async function takePhotos(source: File | string, { signal, onProgress }: 
   video.preload = 'auto'
   try {
     video.src = url
-    // iPhone の Safari は、preload を付けても大きさと長さしか読まない。これを呼ばないと、コマの絵が届かない
+    // iPhone の Safari は、これを呼ばないと、大きさと長さしか読まない（コマの絵が届かない）
     video.load()
     if (!(await waitFor(video, 'loadedmetadata', signal))) return null
     const { videoWidth, videoHeight, duration } = video
