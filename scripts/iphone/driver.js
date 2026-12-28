@@ -124,6 +124,17 @@ export async function openSafari(udid, out, more = {}) {
     },
     go: (url) => post('/url', { url }),
     run: (script, ...args) => post('/execute/sync', { script, args }),
+    /** ページを開き、押したり打ったりできるようになるまで待つ */
+    async open(url) {
+      await phone.web()
+      await phone.go(url)
+      // 遅い Mac では、前の画面のまま次へ進んでしまうことがある。移ったことと、画面の部品が動きだしたこと（React の印が付く）を待つ
+      await phone.until(
+        `location.pathname === ${JSON.stringify(new URL(url).pathname)} && document.readyState === "complete" && [...document.querySelectorAll("main *")].some((node) => Object.keys(node).some((key) => key.startsWith("__reactProps")))`,
+        120_000
+      )
+      await wait(2000)
+    },
     /**
      * 画面の中が、条件（JavaScript の式）のとおりになるまで待つ。
      * ページを移った直後の問いかけは、消える前のページに送られて、返事が来ないことがある。そのときは、1度だけ聞き直す

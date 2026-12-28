@@ -14,8 +14,7 @@ if ((await dns.lookup(HOST)).address !== '127.0.0.1') throw new Error(`${HOST} ã
 
 const phone = await openSafari(udid, out, { 'appium:language': 'ja', 'appium:locale': 'ja_JP' })
 await phone.dismissWindow()
-await phone.web()
-await phone.go(`https://${HOST}/auth/signin`)
+await phone.open(`https://${HOST}/auth/signin`)
 await phone.typeWeb('#signin-email', 'admin@example.com')
 await phone.typeWeb('#signin-password', 'password123')
 await phone.tapWeb('form .btn-primary')
