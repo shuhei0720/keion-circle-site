@@ -9,6 +9,7 @@
  * ここで取り直すと、Next.js は失敗し終わった <script> を待ち続け、押しても何も起きなくなるので、手を出さない。
  * 反対に、画面が動きだすまでは、async の付かないもの（error.tsx の分など）も取り直し、取り直しが残っている失敗を Next.js に聞かせない。
  * 聞くと2回であきらめてしまい、そのあとに届いても画面が動かない。
+ * 古いブラウザ用のもの（noModule）は、いまのブラウザが読みに行かず、結果も聞こえないので、数に入れない。
  * 動きだしたかは .slow-note で見分ける。ページのプログラムが全部そろうまで消えない（Suspense や loading.tsx を足すと、先に消えることがある）
  *
  * Chrome は、CSS が届くまでこのスクリプトを動かさない。その前の失敗は聞けないので、画面が動きださないまま
@@ -20,7 +21,7 @@ function waiting(){
 return !!document.querySelector('.slow-note')
 }
 function own(script){
-return script&&script.tagName==='SCRIPT'&&(script.hasAttribute('async')||waiting())&&script.src.indexOf(location.origin+'/_next/static/')===0
+return script&&script.tagName==='SCRIPT'&&!script.noModule&&(script.hasAttribute('async')||waiting())&&script.src.indexOf(location.origin+'/_next/static/')===0
 }
 function retry(failed){
 var count=Number(failed.dataset.retry||0)

@@ -97,6 +97,9 @@ describe('このスクリプトより先に終わった読み込み', () => {
     addScript(HEARD)
     document.scripts[0].dispatchEvent(new Event('load'))
     addScript(LOST)
+    // いまのブラウザが読みに行かないもの。jsdom は noModule を知らないので、値だけを付ける
+    addScript('/_next/static/chunks/old.js', false)
+    Object.assign(document.scripts[2], { noModule: true })
     window.dispatchEvent(new Event('load'))
   }
 
