@@ -2,6 +2,7 @@
 
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
+import { InstrumentChoice } from '@/components/InstrumentMark'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
@@ -42,7 +43,7 @@ export function ProfileForm({ profile }: Props) {
                 {INSTRUMENT_CHOICES.map((instrument) => (
                   <label key={instrument} className="check">
                     <input type="checkbox" name="instruments" value={instrument} defaultChecked={profile.instruments.includes(instrument)} />
-                    <span>{instrument}</span>
+                    <InstrumentChoice name={instrument} />
                   </label>
                 ))}
               </div>

@@ -576,10 +576,36 @@ describe('確認の枠に出る内容', () => {
     const chat = openChat(admin)
     const reorder = { kind: 'event', id, songs: [{ title: 'AI曲2', parts: [{ instrument: 'bass', player: 'AIベースの人' }] }, { title: 'AI曲1 ' }, { title: 'AI曲4' }] }
     const { confirm } = await chat.say('2を先に、3は外して、4を足して', [{ tools: [{ name: 'update_schedule', input: reorder }] }])
-    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '課題曲', value: '外す: AI曲3\n変える: AI曲2 → AI曲2（ベース: AIベースの人）\n足す: AI曲4\n並び: AI曲2、AI曲1、AI曲4' }] }] })
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '課題曲', value: '外す: AI曲3\n変える: AI曲2 → AI曲2（🎸ベース\u00a0AIベースの人）\n足す: AI曲4\n並び: AI曲2、AI曲1、AI曲4' }] }] })
     await chat.approve(confirm, [{ text: '変えました' }])
     const saved = JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs!)
     expect(saved).toMatchObject([{ title: 'AI曲2', parts: [{ player: 'AIベースの人' }] }, songs[0], { title: 'AI曲4', parts: [] }])
+  })
+
+  it('課題曲の担当には、決まった楽器の値だけを保存する。以前の値は、そのまま残せる', async () => {
+    const admin = await createTestUser('admin')
+    const old = [{ instrument: 'guitar', player: 'AIギターの人' }, { instrument: 'サックス', player: 'AIサックスの人' }]
+    const songs = [{ title: 'AI楽器の曲', sheetUrl: '', youtubeUrl: '', parts: old }]
+    const { id } = await prisma.event.create({ data: { title: 'AI楽器のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const change = (instrument: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI楽器の曲', parts: [...old, { instrument, player: 'AI足した人' }] }] } }] })
+    const chat = openChat(admin)
+    // 印を値として書いたときと、書き忘れたとき
+    for (const value of ['🎸リード', '']) {
+      const wrong = await chat.say('リードを足して', [change(value), { text: '入れられませんでした' }])
+      expect(wrong.confirm).toBeUndefined()
+      expect(lastResults(wrong.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining(`いまの値: 「${value}」`) })
+    }
+    // 前のライブと同じ担当で登録するときも、以前の値「ギター」を使える。ほかの以前の値は、残っている課題曲を変えるときだけ
+    const next = (parts: typeof old) => ({ tools: [{ name: 'create_schedule', input: { kind: 'event', title: 'AI楽器の次のライブ', date: '2037-05-10T18:00', songs: [{ title: 'AI楽器の曲', parts }] } }] })
+    const refused = await chat.say('同じ担当で次のライブも', [next(old), { text: '入れられませんでした' }])
+    expect(refused.confirm).toBeUndefined()
+    expect(lastResults(refused.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('いまの値: 「サックス」') })
+    const copied = await chat.say('ギターだけで', [next(old.slice(0, 1))])
+    expect(JSON.stringify(copied.confirm)).toContain('🎸ギター')
+    const { confirm } = await chat.say('もう一度', [change('lead_guitar')])
+    await chat.approve(confirm, [{ text: '足しました' }])
+    const saved = JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs!)
+    expect(saved[0].parts).toEqual([...old, { instrument: 'lead_guitar', player: 'AI足した人' }])
   })
 
   it('課題曲の題名を直すと、担当と、報告の動画に付いた曲が残る。無い題名からは直せない', async () => {
@@ -591,7 +617,7 @@ describe('確認の枠に出る内容', () => {
     const rename = (from: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI正しい曲', renamed_from: from }, { title: 'AIほかの曲' }] } }] })
     const chat = openChat(admin)
     const { confirm } = await chat.say('曲名を直して', [rename('AI誤字の曲')])
-    const [before, after] = ['AI誤字の曲', 'AI正しい曲'].map((title) => `${title}（ドラム: AIドラムの人）\n動画 https://youtu.be/bbbbbb`)
+    const [before, after] = ['AI誤字の曲', 'AI正しい曲'].map((title) => `${title}（🥁\u00a0AIドラムの人）\n動画 https://youtu.be/bbbbbb`)
     expect(confirm).toMatchObject({ items: [{ rows: [{ label: '課題曲', value: `変える前: ${before}\n変えた後: ${after}` }, { label: '動画に付いた曲名', value: 'AI誤字の曲 → AI正しい曲' }] }] })
     await chat.approve(confirm, [{ text: '直しました' }])
     const saved = JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs!)
@@ -768,11 +794,15 @@ it('課題曲の担当に、頼んだ人を入れる。演奏した曲を調べ�
   expect(joined.done).toEqual(['「AI次の曲」（AI次のライブ）のベースの担当に入りました'])
   expect((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs).toContain(JSON.stringify({ instrument: 'bass', player: member.name }))
   const { seen } = await chat.say('歌う人が前に何を歌ったか', [{ tools: [{ name: 'list_played_songs', input: { query: 'AIの歌う人' } }] }, { text: '「AI前の曲」です' }])
-  expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({ total: 1, songs: [{ title: 'AI前の曲', played: [{ event: 'AI前のライブ', parts: ['ボーカル: AIの歌う人'] }] }] })
+  expect(JSON.parse(lastResults(seen)[0].content)).toMatchObject({ total: 1, songs: [{ title: 'AI前の曲', played: [{ event: 'AI前のライブ', parts: ['🎤\u00a0AIの歌う人'] }] }] })
+
+  // 返事には印を、変更には保存してある値を使うので、両方を渡す
+  const now = await chat.say('次のライブの担当は？', [{ tools: [{ name: 'get_schedule', input: { kind: 'event', id } }] }, { text: '🎤 AIの歌う人' }])
+  expect(JSON.parse(lastResults(now.seen)[0].content)).toMatchObject({ songs: [{ parts: [{ instrument: 'vocal', mark: '🎤', player: 'AIの歌う人' }, { instrument: 'bass', mark: '🎸ベース', player: member.name }] }] })
 
   // 楽器を言い直されても前の担当は残るので、いま入っている全部を返す
   const again = await chat.say('ギターだった', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI次の曲', instrument: 'lead_guitar' } }] }, { text: 'ベースは画面で外してください' }])
-  expect(JSON.parse(lastResults(again.seen)[0].content)).toEqual({ ok: true, my_parts: ['ベース', 'リードギター'] })
+  expect(JSON.parse(lastResults(again.seen)[0].content)).toEqual({ ok: true, my_parts: ['🎸ベース', '🎸リード'] })
 
   // 同じ題名の曲が2つあるときは、どちらかを決めつけない
   await prisma.event.update({ where: { id }, data: { songs: JSON.stringify([1, 2].map(() => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [] }))) } })
@@ -863,12 +893,12 @@ describe('曲の投票', () => {
     ])
     expect(voted.confirm).toBeUndefined()
     expect(voted.done).toEqual(['「AI春の曲」に投票しました（◎ AI曲A、△ AI曲B）', '「AI曲A」のベースの担当に入りました'])
-    expect(lastResults(voted.seen).map((result) => JSON.parse(result.content)).at(-1)).toEqual({ ok: true, my_parts: ['ベース'] })
+    expect(lastResults(voted.seen).map((result) => JSON.parse(result.content)).at(-1)).toEqual({ ok: true, my_parts: ['🎸ベース'] })
     expect((await song('AI曲A')).votes).toMatchObject([{ userId: member.id, value: 'best' }])
     expect((await song('AI曲A')).parts).toMatchObject([{ instrument: 'bass', player: member.name }])
 
     const decided = await forAdmin.say('1位に決めて', [{ tools: [{ name: 'decide_songs', input: { id, candidate_ids: [a.id] } }] }])
-    expect(decided.confirm).toMatchObject({ items: [{ rows: [{ label: '曲', value: 'AI曲A（バンドA）　3点・4:30' }, { label: '投票', value: expect.stringMatching(/^済み 1名、まだ \d+名$/) }, { label: '課題曲に入れるライブ', value: expect.stringContaining('AI春のライブ') }, { label: '担当', value: expect.stringContaining('AI曲A: ベース ') }] }] })
+    expect(decided.confirm).toMatchObject({ items: [{ rows: [{ label: '曲', value: 'AI曲A（バンドA）　3点・4:30' }, { label: '投票', value: expect.stringMatching(/^済み 1名、まだ \d+名$/) }, { label: '課題曲に入れるライブ', value: expect.stringContaining('AI春のライブ') }, { label: '担当', value: expect.stringContaining('AI曲A: 🎸ベース\u00a0') }] }] })
     await forAdmin.approve(decided.confirm, [{ text: '決めました' }])
     const { songs: saved } = await prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { songs: true } })
     expect(JSON.stringify(saved)).toContain('AI曲A')

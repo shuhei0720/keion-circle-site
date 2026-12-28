@@ -95,7 +95,7 @@ test('再生しながら曲名を押すと、その位置で曲が付く。ロ�
   await memberPage.goto('/profile')
   await memberPage.getByRole('link', { name: /^自分の演奏/ }).click()
   await expect(memberPage.getByRole('heading', { level: 1, name: '自分の演奏' })).toBeVisible()
-  await expect(memberPage.getByRole('listitem').filter({ hasText: first })).toContainText('ベース')
+  await expect(memberPage.getByRole('listitem').filter({ hasText: first }).getByRole('img', { name: 'ベース' })).toBeVisible()
   await expect(memberPage.getByRole('main')).not.toContainText(second)
   await memberPage.getByRole('button', { name: /を再生する$/ }).click()
   await expect.poll(() => position(memberPage)).toBe(83)

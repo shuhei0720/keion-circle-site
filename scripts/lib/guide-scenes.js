@@ -108,7 +108,7 @@ export const SCENES = {
       await tap(page.getByRole('button', { name: '投票を保存' }), { after: 1200 })
       step(4)
       await tap(page.getByRole('button', { name: /^朝焼けドライブ.* の担当と投票した人$/ }), { after: 900 })
-      await choose(page.getByRole('combobox', { name: '楽器' }), 'ボーカル')
+      await choose(page.getByRole('combobox', { name: '楽器' }), '🎤\u00a0ボーカル')
       await tap(page.getByRole('button', { name: '担当に入れる' }), { after: 1300 })
       await wait(900)
     },
@@ -124,7 +124,7 @@ export const SCENES = {
       step(1)
       await tap(page.getByRole('link', { name: '春のライブ' }).first(), { after: 900 })
       await choose(page.getByRole('combobox', { name: '担当に入る曲' }), '朝焼けドライブ')
-      await choose(page.getByRole('combobox', { name: '楽器' }), 'ボーカル')
+      await choose(page.getByRole('combobox', { name: '楽器' }), '🎤\u00a0ボーカル')
       await tap(page.getByRole('button', { name: '担当に入る', exact: true }), { after: 1200 })
       step(2)
       await show(page.getByRole('button', { name: '朝焼けドライブ のボーカルから外れる' }), 0.4)
@@ -252,7 +252,7 @@ export const SCENES = {
     play: async ({ page, tap, type, step, wait }) => {
       await tap(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }), { after: 1000 })
       step(2)
-      await tap(page.getByRole('group', { name: '演奏できる楽器' }).getByText('キーボード', { exact: true }))
+      await tap(page.getByRole('group', { name: '演奏できる楽器' }).getByText('🎹 キーボード', { exact: true }))
       await type(page.getByLabel('自己紹介'), 'よろしくお願いします。')
       await tap(page.locator('form').filter({ has: page.locator('#profile-name') }).getByRole('button', { name: /保存/ }), { after: 1300 })
       await wait(300)

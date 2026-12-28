@@ -4,7 +4,7 @@ import { dayKey, formatWallClock } from '@/lib/wallclock'
 import { isPastDeadline } from '@/features/polls/polls.logic'
 import { listActiveMembers } from '@/features/members/members.service'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
-import { instrumentLabel, schedulePath } from '@/features/schedule/schedule.logic'
+import { partText, schedulePath } from '@/features/schedule/schedule.logic'
 import { assertCandidateCount, formatLength, notVoted, parseSongPollInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
 import {
   createSongPollAsAdmin,
@@ -144,7 +144,7 @@ export const songWriteTools: AssistantTool[] = [
             { label: '投票', value: `済み ${members.length - waiting}名、まだ ${waiting}名` },
             { label: '課題曲に入れるライブ', value: eventLabel(event) || '（入れない）' },
             // ライブに一緒に入るもの
-            { label: '担当', value: event ? chosen.flatMap(({ candidate }) => candidate.parts.map((part) => `${candidate.title}: ${instrumentLabel(part.instrument)} ${part.player}`)).join('\n') : '' },
+            { label: '担当', value: event ? chosen.flatMap(({ candidate }) => candidate.parts.map((part) => `${candidate.title}: ${partText(part)}`)).join('\n') : '' },
           ].filter((row) => row.value),
           warnings: [MAIL_WARNING, '決めると投票の受付を終了します'],
         },

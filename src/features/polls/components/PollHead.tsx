@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { formatInstant, formatWallClock } from '@/lib/wallclock'
+import { Mark } from '@/components/Mark'
 import { RichText } from '@/components/RichText'
 import { displayName } from '@/features/members/members.types'
 import { KIND_LABEL, schedulePath } from '@/features/schedule/schedule.logic'
@@ -18,7 +19,11 @@ export function PollHead({ poll, now, member }: Props) {
   const decided = poll.options.find((option) => option.id === poll.decidedOptionId)
   const details = [
     member && <>予定の種類: {KIND_LABEL[poll.kind]}</>,
-    poll.location && <>場所: {poll.locationUrl ? <a href={poll.locationUrl} target="_blank" rel="noopener noreferrer">{poll.location}</a> : poll.location}</>,
+    poll.location && (
+      <>
+        <Mark emoji="📍" label="場所" /> {poll.locationUrl ? <a href={poll.locationUrl} target="_blank" rel="noopener noreferrer">{poll.location}</a> : poll.location}
+      </>
+    ),
     poll.deadline && (
       <>
         回答の締切: {formatWallClock(poll.deadline, 'shortDate')}

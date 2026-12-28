@@ -44,6 +44,7 @@ describe('digestPost', () => {
     const content = '📅 日時\n  2025年9月6日(土)\n\n♪ 課題曲 1\n\n  曲名: 今宵の月のように\n  パート担当:\n    ボーカル: 東\n\n\n♪ 課題曲 2\n\n  曲名: ワタリドリ\n  パート担当:\n    ベース:'
     expect(digestPost(content)).toEqual({ facts: ['2025年9月6日(土)'], text: '課題曲: 今宵の月のように、ワタリドリ' })
     expect(digestPost('課題曲1: ワタリドリ（ボーカル: 佐藤）\n課題曲2: 宿命')).toEqual({ facts: [], text: '課題曲: ワタリドリ、宿命' })
+    expect(digestPost('課題曲1: ワタリドリ（🎤\u00a0佐藤 / 🎸ベース\u00a0鈴木）\n課題曲2: 宿命')).toEqual({ facts: [], text: '課題曲: ワタリドリ、宿命' })
   })
 
   it('参加メンバーの下に、飾り線なしで続く文章は本文として扱う', () => {

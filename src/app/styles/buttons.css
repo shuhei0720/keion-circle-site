@@ -139,6 +139,11 @@
     .btn-small {
       padding-block: 8px;
     }
+
+    /* 絵文字と数だけの短いリンク */
+    .comment-count {
+      padding: 10px 8px;
+    }
   }
 
   /* 進める前に確かめる窓（SubmitQuestion と ask.ts）。まわりの文字の大きさや寄せ方を引き継がない */

@@ -41,6 +41,7 @@ const customJestConfig = {
     'src/lib/notifications.ts',
     'src/lib/push-message.ts',
     'src/lib/in-app-browser.ts',
+    'src/lib/instruments.ts',
     'src/lib/logging/logger.ts',
     'scripts/lib/assert-local-database.js',
   ],

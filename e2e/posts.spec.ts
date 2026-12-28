@@ -81,6 +81,10 @@ test.describe('活動報告', () => {
     // もう一度押すと、いいねを取り消せる
     await member.getByRole('button', { name: /いいね/ }).click()
     await expect(member.getByRole('button', { name: /いいね.*0/ })).toBeVisible()
+    // 一覧には、コメントの数が出る。押すと、コメントへ移る
+    await member.goto('/posts')
+    await member.getByRole('article').filter({ hasText: title }).getByRole('link', { name: 'コメント 1件' }).click()
+    await expect(member).toHaveURL(`${postUrl}#comments`)
     await member.context().close()
 
     // 管理者が編集して、削除する
@@ -126,6 +130,10 @@ test.describe('活動報告', () => {
     await page.getByRole('button', { name: '公開する' }).click()
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('link', { name: '写真 1 を開く' })).toBeVisible()
+    await page.goto('/posts')
+    const entry = page.getByRole('article').filter({ hasText: title })
+    await expect(entry).toContainText('📷 1枚')
+    await expect(entry.getByRole('img', { name: '写真', exact: true })).toBeVisible()
 
     await page.goto('/posts/new')
     await expect(page.getByLabel('題名')).toHaveValue('')

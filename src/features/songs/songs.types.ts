@@ -32,7 +32,7 @@ export type EventRef = { id: string; title: string; date: Date | null }
 
 export type CandidatePart = {
   id: string
-  /** 楽器（schedule.logic.ts の instrumentLabel で表示名にする） */
+  /** 楽器の値（画面には PartLabel で印にして出す） */
   instrument: string
   player: string
   addedBy: string | null

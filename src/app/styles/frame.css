@@ -252,6 +252,21 @@
     white-space: nowrap;
   }
 
+  /* 楽器の絵。横に並ぶ絵文字と、大きさと高さをそろえる */
+  .instrument-icon {
+    display: inline-block;
+    width: 1.25em;
+    height: 1.25em;
+    vertical-align: -0.25em;
+  }
+
+  /* 並べた楽器の印 */
+  .instrument-marks {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+  }
+
   @media (max-width: 760px) {
     .pc-only {
       display: none;

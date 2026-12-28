@@ -1,5 +1,5 @@
-import { instrumentLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
+import { PartLabel } from './PartLabel'
 
 type Props = {
   songs: Song[]
@@ -25,7 +25,7 @@ export function LiveSongs({ songs, played }: Props) {
                 {shown.length === 0 && !played && <span>担当: 未定</span>}
                 {shown.map(({ instrument, player }, i) => (
                   <span key={i}>
-                    {instrumentLabel(instrument)}: {player || '未定'}
+                    <PartLabel instrument={instrument} player={player || '未定'} />
                   </span>
                 ))}
               </div>

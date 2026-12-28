@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { cutText } from '@/lib/text'
 import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
-import { instrumentLabel, isScheduleKind } from '@/features/schedule/schedule.logic'
+import { isScheduleKind, partText } from '@/features/schedule/schedule.logic'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
 import type { MovableVideo, PostInput, PostSource, PostStatus } from './posts.types'
 
@@ -127,7 +127,7 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; con
   if (schedule.date) lines.push(`日時: ${formatWallClock(schedule.date, 'full')}`)
   if (schedule.location) lines.push(`場所: ${schedule.location}`)
   for (const [index, song] of schedule.songs.entries()) {
-    const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
+    const parts = song.parts.filter((p) => p.player).map(partText)
     lines.push(`課題曲${index + 1}: ${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`)
   }
   const day = schedule.date ? `${formatWallClock(schedule.date, 'shortDate').replace(/\(.\)$/, '')} ` : ''

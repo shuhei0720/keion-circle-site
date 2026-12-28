@@ -2,9 +2,10 @@ import { ActionForm } from '@/components/ActionForm'
 import { SubmitButton } from '@/components/SubmitButton'
 import { ownPartKey } from '../event-songs.logic'
 import { joinEventSongAction, leaveEventSongAction } from '../schedule.actions'
-import { instrumentLabel, songLinkLabel } from '../schedule.logic'
+import { instrumentName, songLinkLabel } from '../schedule.logic'
 import type { Song } from '../schedule.types'
 import { JoinSongForm } from './JoinSongForm'
+import { PartLabel } from './PartLabel'
 
 type Props = {
   songs: Song[]
@@ -40,11 +41,11 @@ export function ScheduleSongs({ songs, joining }: Props) {
                       .filter((p) => p.player)
                       .map((p, i) => (
                         <div key={i}>
-                          {instrumentLabel(p.instrument)}: {p.player}
+                          <PartLabel {...p} />
                           {joining && isOwn(p.player) && (
                             <ActionForm action={leaveEventSongAction.bind(null, joining.eventId, { index, title: song.title }, p.instrument)} style={{ display: 'inline' }}>
                               {' '}
-                              <SubmitButton className="linklike" ariaLabel={`${song.title} の${instrumentLabel(p.instrument)}から外れる`}>
+                              <SubmitButton className="linklike" ariaLabel={`${song.title} の${instrumentName(p.instrument)}から外れる`}>
                                 外れる
                               </SubmitButton>
                             </ActionForm>

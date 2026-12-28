@@ -6,6 +6,7 @@ import { NotFoundError } from '@/lib/errors'
 import { requireUser } from '@/lib/session'
 import { formatWallClock } from '@/lib/wallclock'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
+import { InstrumentMarks } from '@/features/members/components/InstrumentMarks'
 import { getMemberProfile } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { SongVideo } from '@/features/posts/components/SongVideo'
@@ -54,7 +55,10 @@ function PerformanceSection({ performance: { event, videos, others, report } }: 
         <ul className="own-songs">
           {others.map(({ title, instruments }) => (
             <li key={title}>
-              {title} <small>{instruments.join('・')}</small>
+              {title}{' '}
+              <small>
+                <InstrumentMarks names={instruments} />
+              </small>
             </li>
           ))}
         </ul>

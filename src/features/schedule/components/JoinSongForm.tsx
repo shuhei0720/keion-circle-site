@@ -3,7 +3,7 @@
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { SONG_INSTRUMENTS, instrumentLabel } from '../schedule.logic'
+import { SONG_INSTRUMENTS, partChoice } from '../schedule.logic'
 import type { JoinSongState } from '../schedule.types'
 
 type Props = {
@@ -41,7 +41,7 @@ export function JoinSongForm({ action, titles, usual, own }: Props) {
           <option value="">楽器を選ぶ</option>
           {SONG_INSTRUMENTS.map((key) => (
             <option key={key} value={key}>
-              {instrumentLabel(key)}
+              {partChoice(key)}
             </option>
           ))}
         </select>

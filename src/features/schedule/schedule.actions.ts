@@ -12,7 +12,7 @@ import { ownPartKey, renamedSongs } from './event-songs.logic'
 import { joinEventSong, leaveEventSong } from './event-songs.service'
 import { proxyResultText, type ProxyResult } from './proxy-attendance.logic'
 import { answerAttendanceForMany } from './proxy-attendance.service'
-import { instrumentLabel, scheduleListPath, schedulePath } from './schedule.logic'
+import { instrumentName, scheduleListPath, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
@@ -104,7 +104,7 @@ export async function joinEventSongAction(eventId: string, _prev: JoinSongState,
     return actionError('schedule.song.join', err)
   }
   refreshSite()
-  return { error: null, message: `「${song.title || '曲名なし'}」の${instrumentLabel(instrument)}に入りました。`, joined: ownPartKey(song, instrument) }
+  return { error: null, message: `「${song.title || '曲名なし'}」の${instrumentName(instrument)}に入りました。`, joined: ownPartKey(song, instrument) }
 }
 
 /** 課題曲の担当から、自分を外す */

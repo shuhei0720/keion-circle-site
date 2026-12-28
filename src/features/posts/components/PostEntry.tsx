@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import { formatInstant } from '@/lib/wallclock'
+import { CommentCount } from '@/components/CommentCount'
+import { Mark } from '@/components/Mark'
 import { displayName } from '@/features/members/members.types'
 import { digestPost, excerpt } from '../post-digest'
 import type { PostListItem } from '../posts.types'
@@ -11,9 +13,17 @@ export function PostEntry({ post, eager = false }: { post: PostListItem; eager?:
   const href = `/posts/${post.id}`
   const { facts, text } = digestPost(post.content)
   const media = [
-    post.images.length > 0 ? `写真 ${post.images.length}枚` : null,
-    post.videoUrls.length > 0 ? `動画 ${post.videoUrls.length}本` : null,
-    post.youtubeUrls.length > 0 ? `YouTube ${post.youtubeUrls.length}本` : null,
+    post.images.length > 0 && (
+      <>
+        <Mark emoji="📷" label="写真" /> {post.images.length}枚
+      </>
+    ),
+    post.videoUrls.length > 0 && (
+      <>
+        <Mark emoji="🎬" label="動画" /> {post.videoUrls.length}本
+      </>
+    ),
+    post.youtubeUrls.length > 0 && <>YouTube {post.youtubeUrls.length}本</>,
   ].filter(Boolean)
   return (
     <article className="entry">
@@ -25,7 +35,16 @@ export function PostEntry({ post, eager = false }: { post: PostListItem; eager?:
         {facts.length > 0 && <p className="meta">開催: {facts.join(' ・ ')}</p>}
         <PostAlbum title={post.title} href={href} images={post.images} posterUrls={post.posterUrls} eager={eager} />
         {text && <p>{excerpt(post.content, 140)}</p>}
-        {media.length > 0 && <p className="meta">{media.join(' ・ ')}</p>}
+        {media.length > 0 && (
+          <p className="meta">
+            {media.map((item, index) => (
+              <span key={index}>
+                {index > 0 && ' ・ '}
+                {item}
+              </span>
+            ))}
+          </p>
+        )}
         <p>
           <Link href={href}>続きを読む »</Link>
         </p>
@@ -33,7 +52,7 @@ export function PostEntry({ post, eager = false }: { post: PostListItem; eager?:
       <div className="entry-footer">
         投稿者: {displayName(post.author)}
         <span className="sep">|</span>
-        <Link href={`${href}#comments`}>コメント ({post.commentCount})</Link>
+        <CommentCount href={href} count={post.commentCount} />
         {post.likedByViewer === null ? (
           <>
             <span className="sep">|</span>

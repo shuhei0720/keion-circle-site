@@ -1,5 +1,6 @@
 // 全体のようす・メンバー・動画探し・自分のプロフィールの道具。
 import { ValidationError } from '@/lib/errors'
+import { instrumentMark } from '@/lib/instruments'
 import { isAdminRole, roleLabel } from '@/lib/roles'
 import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView } from '@/features/home/home.logic'
@@ -57,7 +58,7 @@ export const generalTools: AssistantTool[] = [
     status: 'メンバーを確認中',
     read: async () => {
       const members = await listMemberProfiles()
-      return { total: members.length, members: members.map((m) => ({ name: displayName(m), role: roleLabel(m.role), instruments: m.instruments, path: `/users/${m.id}` })) }
+      return { total: members.length, members: members.map((m) => ({ name: displayName(m), role: roleLabel(m.role), instruments: m.instruments.map(instrumentMark), path: `/users/${m.id}` })) }
     },
   }),
   readTool({
@@ -106,7 +107,7 @@ export const generalTools: AssistantTool[] = [
         emailNotifications: typeof input.email_notifications === 'boolean' ? input.email_notifications : current.emailNotifications,
       })
       const mail = (on: boolean) => (on ? '受け取る' : '受け取らない')
-      const items = (instruments: string[]) => instruments.map((text) => ({ text }))
+      const items = (instruments: string[]) => instruments.map((name) => ({ text: instrumentMark(name) }))
       const rows = [
         ...changedRows([
           { label: '名前', before: current.name ?? '', after: next.name },
