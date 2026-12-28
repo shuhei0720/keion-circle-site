@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { ChatItem, PendingConfirm } from '../assistant.client'
 import type { Question } from '../questions.logic'
 
@@ -10,13 +10,13 @@ const FOOT_PX = 72
 /**
  * いま見えている範囲。getBoundingClientRect と同じ起点で測る。start は、その起点がページの先頭からどれだけ下か。
  * 起点は、Chrome では画面の枠の上端、iPhone の Safari ではキーボードの上に見えている範囲の上端になる。
- * visualViewport.offsetTop は、どちらでも枠の上端から測るので使わない（使うと iPhone で、書いている欄が1行ごとに上下した）
+ * visualViewport.offsetTop は、どちらでも枠の上端から測るので、start の計算には使わない（使うと iPhone で、書いている欄が1行ごとに上下した）
  */
 function visible() {
-  const { pageTop, height } = window.visualViewport ?? { pageTop: window.scrollY, height: window.innerHeight }
+  const { offsetTop, pageTop, height } = window.visualViewport ?? { offsetTop: 0, pageTop: window.scrollY, height: window.innerHeight }
   const start = -document.documentElement.getBoundingClientRect().top
-  // iPhone の pageTop は、動かした直後だけ、動かす前の値のまま残る
-  const bottom = Math.max(0, pageTop - start) + height
+  // iPhone の pageTop は、動かした直後だけ、動かす前の値のまま残る。見えている範囲が枠の中で下がっている量（offsetTop）より大きくは読み違えない
+  const bottom = Math.min(offsetTop, Math.max(0, pageTop - start)) + height
   return { bottom, floor: bottom - FOOT_PX, start }
 }
 
@@ -56,8 +56,8 @@ export function useFollowChat({ items, confirm, streaming, busy, input }: Shown)
     }
   }, [])
 
-  // 描いたあとに動かすと、欄が1行ぶん下がって戻るのが見えるので、描く前に動かす
-  useLayoutEffect(() => {
+  // useLayoutEffect にすると、サイトの中で移ってきたとき、このあとで Next が画面を先頭へ戻す。返事が増えたときは、useEffect でも描く前に動く
+  useEffect(() => {
     const before = last.current
     const bottom = tail.current?.getBoundingClientRect().bottom ?? 0
     const { bottom: edge, floor, start } = visible()

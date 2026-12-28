@@ -168,6 +168,8 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
   }
   await phone.shot('ai-writing')
   const added = (await written()) - from
+  // 打ち切られると、理由を見せるために画面が動く
+  if (await phone.run('return document.querySelector(".chat-form[data-busy]") === null')) throw new Error('測り終える前に、答えが終わった')
   const result = `欄の上端 ${places.map(({ top }) => top).join('→')}、下端 ${places[0].bottom}、キーボードの上端 ${places[0].edge}、増えた字 ${added}`
   // 1行は24px。答えが3行より増えても、欄は動かない
   if (added < 100 || places.some(({ top, bottom, edge }) => top < 0 || bottom > edge || Math.abs(top - places[0].top) > 5)) throw new Error(result)
