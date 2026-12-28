@@ -6,18 +6,16 @@
 //   2. npm run dev:storage と npm run dev:ai を動かしておく（代役を使う設定は .env.example。YouTube・曲の検索・通知の分も要る）
 //   3. 同じ DATABASE_URL で npm run build と npm run start
 //   4. 同じ DATABASE_URL で node scripts/record-guide.js [撮る動画の名前…]
-import { execFileSync } from 'node:child_process'
-import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium } from '@playwright/test'
 import { PrismaClient } from '@prisma/client'
 import dotenv from 'dotenv'
-import sharp from 'sharp'
 import { assertLocalDatabase } from './lib/assert-local-database.js'
 import { PASSWORD, preparePictures, prepareVideo, pushSubscription, resetData } from './lib/guide-data.js'
 import { SCENES as GUIDE_SCENES } from './lib/guide-scenes.js'
+import { saveClip } from './lib/save-clip.js'
 import { TOP_SCENES } from './lib/top-scenes.js'
 
 dotenv.config({ path: '.env.local', quiet: true })
@@ -30,10 +28,7 @@ for (const name of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_R2_PUBLIC_URL', 'YO
 }
 
 const SITE = 'http://localhost:3000'
-const OUT = 'public/guide-clips'
 const SCENES = { ...GUIDE_SCENES, ...TOP_SCENES }
-/** 動画の一覧を書き出す先と、そこに入れる動画 */
-const indexOf = (name) => (TOP_SCENES[name] ? ['src/features/home/clips.json', TOP_SCENES] : ['src/features/guide/clips.json', GUIDE_SCENES])
 const SIZE = { width: 375, height: 620 }
 /** スマホで見ても文字がぼやけない細かさ */
 const SCALE = 2
@@ -43,11 +38,6 @@ const FRAME_MS = 100
 const SCROLL_SHOTS = 8
 /** 最後の画面を見せておく時間 */
 const HOLD_MS = 2200
-/** 本物の端末のための形式と、それを持たないブラウザのための形式 */
-const FORMATS = {
-  mp4: ['-c:v', 'libx264', '-crf', '26', '-preset', 'veryslow', '-tune', 'animation', '-movflags', '+faststart'],
-  webm: ['-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-row-mt', '1'],
-}
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -115,31 +105,11 @@ class Recorder {
 
   async save(name) {
     const start = this.frames[0].at
-    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-clip-'))
-    const shown = this.frames.map((frame, i) => (i + 1 < this.frames.length ? this.frames[i + 1].at - frame.at : HOLD_MS))
-    this.frames.forEach((frame, i) => fs.writeFileSync(path.join(folder, `${i}.png`), frame.data))
-    // 最後の絵は、もう一度書かないと、見せておく時間が効かない
-    const list = shown.map((ms, i) => `file '${i}.png'\nduration ${ms / 1000}`).join('\n') + `\nfile '${shown.length - 1}.png'\n`
-    fs.writeFileSync(path.join(folder, 'list.txt'), list)
-    // 1つ目の手順は、動画のはじめから
-    const steps = this.steps.map(({ step, at }, index) => ({ step, at: index === 0 ? 0 : Math.round((at - start) / 100) / 10 }))
-    // 手順の頭にすぐ飛べるように、そこを区切りの絵にする
-    const cuts = steps.map(({ at }) => at).join(',')
-    const sizes = Object.entries(FORMATS).map(([extension, options]) => {
-      const file = path.join(OUT, `${name}.${extension}`)
-      execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(folder, 'list.txt'), '-vf', 'fps=20,format=yuv420p', '-g', '60', '-force_key_frames', cuts, ...options, '-an', file])
-      return `${extension} ${Math.round(fs.statSync(file).size / 1024)}KB`
-    })
-    // 動かす前に見せる、止まった絵
-    await sharp(this.frames[0].data).webp({ quality: 82 }).toFile(path.join(OUT, `${name}.webp`))
-    fs.rmSync(folder, { recursive: true })
-    const seconds = Math.round(shown.reduce((sum, ms) => sum + ms, 0) / 100) / 10
-    // 中身が変わったら URL も変わるように、印を付ける
-    const version = crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, `${name}.mp4`))).digest('hex').slice(0, 8)
-    const [indexFile, scenes] = indexOf(name)
-    const index = { ...(fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : {}), [name]: { version, seconds, steps } }
-    fs.writeFileSync(indexFile, `${JSON.stringify(Object.fromEntries(Object.keys(scenes).flatMap((key) => (index[key] ? [[key, index[key]]] : []))), null, 2)}\n`)
-    console.log(`${name}: ${this.frames.length}枚 ${seconds}秒 ${sizes.join(' ')} 手順 ${steps.map(({ step, at }) => `${step}@${at}`).join(' ')}`)
+    const frames = this.frames.map(({ data, at }, i) => ({ data, ms: i + 1 < this.frames.length ? this.frames[i + 1].at - at : HOLD_MS }))
+    const steps = this.steps.map(({ step, at }) => ({ step, at: at - start }))
+    if (TOP_SCENES[name]) return saveClip(name, 'src/features/home/clips.json', frames, steps, Object.keys(TOP_SCENES))
+    // install は、iPhone の画面の録画から作る（scripts/iphone/install-clip.js）
+    return saveClip(name, 'src/features/guide/clips.json', frames, steps, [...Object.keys(GUIDE_SCENES), 'install'])
   }
 }
 
@@ -249,7 +219,6 @@ async function main() {
   const chosen = process.argv.slice(2)
   const unknown = chosen.filter((name) => !SCENES[name])
   if (unknown.length > 0) throw new Error(`知らない動画です: ${unknown.join('、')}（${Object.keys(SCENES).join('、')}）`)
-  fs.mkdirSync(OUT, { recursive: true })
   const prisma = new PrismaClient()
   const pictures = await preparePictures(fs.mkdtempSync(path.join(os.tmpdir(), 'guide-')))
   const video = prepareVideo(pictures.files)

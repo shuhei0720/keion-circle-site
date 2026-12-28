@@ -30,6 +30,10 @@
     stroke-linejoin: round;
   }
 
+  .step-list + .guide-clip {
+    margin-top: 14px;
+  }
+
   .step-list .hint {
     display: block;
     font-size: 13px;

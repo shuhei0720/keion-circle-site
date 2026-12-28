@@ -25,7 +25,7 @@ export function PushHelp({ status, last }: Props) {
           Safari の共有ボタン
           <ShareIcon />
           から「ホーム画面に追加」を選ぶ
-          <span className="hint">ボタンが見当たらないときは「…」の中の「共有」。「ホーム画面に追加」は、一覧の下のほうにあります。</span>
+          <span className="hint">ボタンが見当たらないときは「…」の中の「共有」。「ホーム画面に追加」は、「表示を増やす」を押すか一覧を下へ送ると出ます。</span>
         </li>
         <li>
           ホーム画面にできた「BOLD軽音」を開く

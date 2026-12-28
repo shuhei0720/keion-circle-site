@@ -112,7 +112,7 @@ src/
   - 担当の楽器: 画面では `src/components/InstrumentMark.tsx`、絵を入れられない所（貼る文・選択肢・AI）では `src/lib/instruments.ts` を必ず通す
   - 場所（📍）・写真（📷）・動画（🎬）は `src/components/Mark.tsx`、一覧のコメントの数（💬）は `src/components/CommentCount.tsx` を通す。どちらも読み上げ用の言葉が付く
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
-  （使い方のページと、ログインしていない人のトップの紹介の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
+  （使い方のページ・はじめの設定・ログインしていない人のトップに出す操作の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
   - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く（読み込みが終わらないときの知らせ `.slow-note` は、待つために使っているだけなので例外）
   - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
   - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう

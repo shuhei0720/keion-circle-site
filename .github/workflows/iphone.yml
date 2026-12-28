@@ -107,7 +107,7 @@ jobs:
       - name: Serve the site at its real address
         if: matrix.script == 'record-install'
         run: |
-          echo '127.0.0.1 bold-osaka-keion.fyi' | sudo tee -a /etc/hosts
+          printf '127.0.0.1 bold-osaka-keion.fyi\n::1 bold-osaka-keion.fyi\n' | sudo tee -a /etc/hosts
           cd "$RUNNER_TEMP"
           openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout site.key -out site.pem -subj '/CN=bold-osaka-keion.fyi' \
             -addext 'subjectAltName=DNS:bold-osaka-keion.fyi' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE'

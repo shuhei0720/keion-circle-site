@@ -10,7 +10,8 @@ const HOST = 'bold-osaka-keion.fyi'
 const [udid, out = 'iphone-result'] = process.argv.slice(2)
 
 // 本物のサイトを開いて操作しないように、住所が手元に向いているときだけ撮る
-if ((await dns.lookup(HOST)).address !== '127.0.0.1') throw new Error(`${HOST} が、手元のサイトに向いていません`)
+const addresses = await dns.lookup(HOST, { all: true })
+if (!addresses.every(({ address }) => ['127.0.0.1', '::1'].includes(address))) throw new Error(`${HOST} が、手元のサイトに向いていません`)
 
 const phone = await openSafari(udid, out, { 'appium:language': 'ja', 'appium:locale': 'ja_JP' })
 await phone.dismissWindow()
