@@ -420,7 +420,8 @@ test('ログインしていない人は使えない', async ({ page }) => {
   expect(response.status()).toBe(401)
 })
 
-test('答えを待つ間にほかの画面へ移っても、続きが届く', async ({ page }) => {
+test('答えを待つ間にほかの画面へ移っても、続きが届く。戻るたびに、最後の答えが見える所から始まる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 })
   await loginAsNewMember(page)
   await open(page)
   await ask(page, 'ゆっくり話して')
@@ -429,9 +430,21 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く', as
   await menu.getByRole('link', { name: '練習' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
   await menu.getByRole('link', { name: 'AIに頼む' }).click()
-  await expect(page.getByRole('button', { name: '中止' })).toBeHidden({ timeout: 30_000 })
-  await expect(log(page).getByText('ゆっくり話します。')).toHaveCount(1)
+  // 移った直後は「中止」がまだ出ていないので、答えの最後まで届いたことで待つ
+  const reply = log(page).getByText('ゆっくり話します。')
+  await expect(reply).toHaveText('ゆっくり話します。'.repeat(80), { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '中止' })).toBeHidden()
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
+  // 答えは画面より長い。サイトの中で移ったときは、Next が画面を先頭へ戻すので、そのあとで動かさないと、答えの終わりが下に隠れる
+  const end = () => reply.evaluate((element) => element.getBoundingClientRect().bottom)
+  expect((await reply.boundingBox())!.height).toBeGreaterThan(480)
+  expect(await end()).toBeLessThan(480)
+
+  await menu.getByRole('link', { name: 'ホーム' }).click()
+  await expect(reply).toBeHidden()
+  await menu.getByRole('link', { name: 'AIに頼む' }).click()
+  await expect(reply).toBeVisible()
+  await expect.poll(end).toBeLessThan(480)
 })
 
 test.describe('会話の中で写真と動画を選ぶ', () => {
@@ -536,6 +549,131 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(box).toBeInViewport({ ratio: 0.99 })
     await stop.click()
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  const length = async (page: Page) => (await log(page).innerText()).length
+  /** 続きが何行か届くまで待つ */
+  async function more(page: Page) {
+    const before = await length(page)
+    await expect.poll(() => length(page), { timeout: 15_000 }).toBeGreaterThan(before + 100)
+  }
+  /** 頼んで、返事が届く前に次を書き始める。戻り値で、止めていた返事を通す */
+  async function askAndWrite(page: Page, text: string) {
+    let answer = () => {}
+    const written = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/assistant', async (route) => {
+      await written
+      await route.continue()
+    })
+    await ask(page, text)
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    await box.click()
+    await box.pressSequentially('次は')
+    return answer
+  }
+
+  test('AIが答えている間に次の頼みを書いていても、書いている欄は動かない', async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize({ width: 390, height: 480 })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    const stop = page.getByRole('button', { name: '中止' })
+    const top = async () => (await box.boundingBox())!.y
+
+    // 返事が画面より長くなっても、返事が終わっても、同じ所にある
+    const answer = await askAndWrite(page, 'ゆっくり話して')
+    const place = await top()
+    answer()
+    await expect(log(page)).toContainText('ゆっくり話します。')
+    await expect(stop).toBeHidden({ timeout: 20_000 })
+    expect(await length(page)).toBeGreaterThan(700)
+    expect(Math.abs((await top()) - place)).toBeLessThan(3)
+
+    // 返事の終わりが画面の上に隠れていても、欄が見えていれば動かない
+    await box.fill('')
+    await (await askAndWrite(page, '長く話して'))()
+    const reply = log(page).getByText('長く話します。').last()
+    await expect(reply).toBeAttached()
+    await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    const upper = await top()
+    expect(upper).toBeLessThan(40)
+    await more(page)
+    expect(Math.abs((await top()) - upper)).toBeLessThan(3)
+
+    // 書きかけのまま上へ戻って読み返しているときは、読んでいる所を動かさない
+    await expect.poll(async () => (await reply.boundingBox())!.height, { timeout: 15_000 }).toBeGreaterThan(500)
+    await reply.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    await expect(box).not.toBeInViewport()
+    const reading = await page.evaluate(() => scrollY)
+    await more(page)
+    await expect(box).toBeFocused()
+    expect(Math.abs((await page.evaluate(() => scrollY)) - reading)).toBeLessThan(5)
+
+    await stop.click()
+    await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('iPhone でキーボードを出して次の頼みを書いていても、欄は上下に揺れない', async ({ page }) => {
+    // シミュレータで測った、キーボードが出ているときの値。Safari は、部品の位置を見えている範囲の上端から、offsetTop を画面の枠の上端から測る
+    await page.setViewportSize({ width: 402, height: 714 })
+    await page.addInitScript(() => {
+      const values = { height: () => 404, pageTop: () => scrollY, offsetTop: () => Math.min(310, scrollY) }
+      for (const [name, get] of Object.entries(values)) Object.defineProperty(visualViewport, name, { get })
+    })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    const answer = await askAndWrite(page, '長く話して')
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    await box.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 150))
+    expect((await box.boundingBox())!.y).toBeLessThan(200)
+    // 起点のずれが動くのは、枠の中で見えている範囲が下へ動ききる（310）まで
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(250)
+    // 描くたびに測り、いちばん大きくずれた量を残す
+    const seen = await box.evaluateHandle((element) => {
+      const from = element.getBoundingClientRect().top
+      const most = { moved: 0 }
+      const look = () => {
+        most.moved = Math.max(most.moved, Math.abs(element.getBoundingClientRect().top - from))
+        requestAnimationFrame(look)
+      }
+      look()
+      return most
+    })
+    answer()
+    await more(page)
+    await more(page)
+    expect(await seen.evaluate(({ moved }) => moved)).toBeLessThan(3)
+  })
+
+  test('iPhone で画面いっぱいの長い頼みを送っても、続く答えが見える', async ({ page }) => {
+    // Safari の visualViewport.pageTop は、画面を動かした直後だけ、動かす前の値のまま残る（シミュレータで約20ミリ秒）
+    await page.setViewportSize({ width: 402, height: 714 })
+    await page.addInitScript(() => {
+      let old = 0
+      const follow = () => {
+        old = scrollY
+        requestAnimationFrame(follow)
+      }
+      follow()
+      Object.defineProperty(visualViewport, 'pageTop', { get: () => old })
+    })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    await ask(page, 'ゆっくり話して')
+    const stop = page.getByRole('button', { name: '中止' })
+    await expect(stop).toBeVisible()
+    await expect(stop).toBeHidden({ timeout: 20_000 })
+    await page.getByRole('textbox', { name: '頼みたいこと' }).fill(['ゆっくり話して', ...Array.from({ length: 21 }, (_, i) => `${i + 1}行目`)].join('\n'))
+    // 頼んだ文が画面の上寄りに出て、少しだけ上へ動かせば全体が入る所
+    const first = log(page).getByText('ゆっくり話します。')
+    await first.evaluate((element) => scrollBy(0, element.getBoundingClientRect().bottom - 20))
+    await page.getByRole('button', { name: '頼む', exact: true }).click()
+    const reply = log(page).getByText('ゆっくり話します。').nth(1)
+    await expect(reply).toBeAttached()
+    await expect(stop).toBeHidden({ timeout: 20_000 })
+    const { y, height } = (await reply.boundingBox())!
+    expect(y + height).toBeLessThan(714)
   })
 
   test('返事が増えてボタンがずれていく途中でも、「中止」をゆっくり押せる', async ({ page }) => {

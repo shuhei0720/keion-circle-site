@@ -9,6 +9,7 @@ on:
       - 'scripts/iphone/**'
       - 'src/features/media/**'
       - 'src/features/assistant/components/FilePicker.tsx'
+      - 'src/features/assistant/components/useFollowChat.ts'
       - 'src/features/members/components/AvatarPicker.tsx'
 
 permissions:

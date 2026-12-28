@@ -164,6 +164,8 @@ export async function openSafari(udid, out) {
       ]),
     /** native の画面の座標を、軽く押す */
     tapAt: (x, y) => post('/execute/sync', { script: 'mobile: tap', args: [{ x, y }] }),
+    /** 画面の中の位置と、指で押す位置のずれを測り直す。Appium は前に測った値を使い回すので、画面が動いている間に測ったずれた値が残ることがある */
+    measure: () => phone.run('mobile: calibrateWebToRealCoordinatesTranslation'),
     /** 画面の中の部品。出てくるまで待つ */
     async element(css) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
@@ -204,11 +206,14 @@ export async function openSafari(udid, out) {
       await wait(1000)
       return true
     },
-    /** 部品を、上下のバーに隠れない所まで動かす。ページの端なら、動かせる所まで */
+    /**
+     * 部品を、上下のバーに隠れない所まで動かす。ページの端なら、動かせる所まで。
+     * 部品の位置の起点は、ページの先頭の位置から逆算する。visualViewport.offsetTop は、キーボードが出ている間、起点が違う
+     */
     async reveal(css) {
       const moved = await phone.run(`
         const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
-        const middle = top + height / 2 - visualViewport.offsetTop
+        const middle = top + height / 2 - (visualViewport.pageTop + document.documentElement.getBoundingClientRect().top)
         if (middle > 120 && middle < visualViewport.height - 120) return false
         scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
         return true`)

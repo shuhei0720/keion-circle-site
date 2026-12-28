@@ -12,7 +12,8 @@ export async function createTestUser(
   role: Role = 'member',
   options: { verified?: boolean; name?: string; passwordHash?: string | null; emailNotifications?: boolean } = {},
 ): Promise<Actor & { email: string }> {
-  const tag = randomBytes(6).toString('hex')
+  // 名前の終わりが数字だけだと、集金の欄で「名前 金額」と読まれる。英字から始める
+  const tag = `u${randomBytes(6).toString('hex')}`
   const email = `it-${tag}@integration.test`
   const user = await prisma.user.create({
     data: {

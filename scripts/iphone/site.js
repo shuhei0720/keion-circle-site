@@ -110,8 +110,9 @@ async function askWithKeyboard(text) {
 /** いちばん新しい部品が、キーボードに隠れていない範囲（visualViewport）に入っているか */
 async function expectVisible(css) {
   const { top, bottom, from, to } = await phone.run(`
-    const { top, bottom } = [...document.querySelectorAll('${css}')].at(-1).getBoundingClientRect()
-    return { top, bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height }`)
+    const { top, bottom } = [...document.querySelectorAll('${css}')].at(-1).getBoundingClientRect(), { pageTop, height } = visualViewport
+    const from = pageTop + document.documentElement.getBoundingClientRect().top
+    return { top, bottom, from, to: from + height }`)
   const result = `${css} ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}`
   if (top < from || bottom > to) throw new Error(result)
   return result
@@ -135,6 +136,44 @@ await check('AI: キーボードを出したまま頼んで答えを待つ間、
   if (!(await phone.run('return document.querySelector(".chat-reply") === null'))) throw new Error('答えが先に届いた')
   await answered()
   return `${asked} → ${await expectVisible('.chat-reply')}`
+})
+
+await check('AI: 答えている間に次の頼みを書いても、書いている欄は動かない', async () => {
+  await askWithKeyboard('ずっと話して')
+  // 話し始める前に書き始める。画面が動いている間に欄を押すと、押す位置の測り方がずれ、ずれた値が次の試しにも残る
+  await phone.reveal('.chat-form textarea')
+  await phone.typeWeb('.chat-form textarea', '次は')
+  if (await phone.run('return document.querySelector(".chat-reply") !== null')) throw new Error('書く前に話し始めた')
+  await phone.openKeyboard()
+  await phone.until('document.querySelector("[role=log]").innerText.includes("ずっと話します。")', 60_000)
+  const written = () => phone.run('return document.querySelector("[role=log]").innerText.length')
+  // 画面の上から測った、欄の上端と下端・キーボードの上のバーの上端。人に見える位置で確かめるので、画面の中ではなく iPhone の側で測る
+  const look = async () => {
+    await phone.native()
+    const [field] = await phone.find("type == 'XCUIElementTypeTextView' AND label == '頼みたいこと'")
+    const [done] = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 0 })
+    if (!field || !done) throw new Error(field ? 'キーボードが出ていない' : '欄が見えない')
+    const { y, height } = await phone.rect(field)
+    const { y: edge } = await phone.rect(done)
+    await phone.web()
+    return { top: y, bottom: y + height, edge }
+  }
+  // キーボードが出てくる途中では、欄の位置が決まっていない
+  await wait(1500)
+  const from = await written()
+  const places = []
+  for (let i = 0; i < 6; i++) {
+    places.push(await look())
+    await wait(500)
+  }
+  await phone.shot('ai-writing')
+  const added = (await written()) - from
+  // 打ち切られると、理由を見せるために画面が動く
+  if (await phone.run('return document.querySelector(".chat-form[data-busy]") === null')) throw new Error('測り終える前に、答えが終わった')
+  const result = `欄の上端 ${places.map(({ top }) => top).join('→')}、下端 ${places[0].bottom}、キーボードの上端 ${places[0].edge}、増えた字 ${added}`
+  // 1行は24px。答えが3行より増えても、欄は動かない
+  if (added < 100 || places.some(({ top, bottom, edge }) => top < 0 || bottom > edge || Math.abs(top - places[0].top) > 5)) throw new Error(result)
+  return result
 })
 
 await check('AI: 写真を1枚', async () => {
