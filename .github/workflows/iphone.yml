@@ -29,6 +29,8 @@ jobs:
         include:
           - name: Frames (iPhone simulator)
             script: frames
+          - name: Site (iPhone simulator)
+            script: site
     runs-on: macos-26
     timeout-minutes: 60
     env:

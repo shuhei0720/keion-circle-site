@@ -18,17 +18,21 @@ class FakeVideo extends EventTarget {
   videoHeight = 1080
   duration = DURATION
   readyState = 4
+  /** iPhone の Safari と同じく、load() を呼ぶまで、コマの絵が届かない */
+  loading = false
   set src(_url: string) {
     queueMicrotask(() => this.dispatchEvent(new Event('loadedmetadata')))
   }
   set currentTime(seconds: number) {
     const index = Math.floor((seconds / DURATION) * 24)
     asked.push(index)
-    if (silent && unreadable(index)) return
+    if (!this.loading || (silent && unreadable(index))) return
     queueMicrotask(() => this.dispatchEvent(new Event(unreadable(index) ? 'error' : 'seeked')))
   }
   removeAttribute() {}
-  load() {}
+  load() {
+    this.loading = true
+  }
 }
 
 const fakeCanvas = () => ({
