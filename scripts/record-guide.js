@@ -1,5 +1,5 @@
-// 使い方のページ（/guide）の動画を撮り直す。見本のデータを入れた手元のサイトを、実際に動かして撮る。
-// 動画は public/guide-clips/ に、どの手順が何秒から始まるかは src/features/guide/clips.json に書き出す。
+// 使い方のページ（/guide）と、ログインしていない人のトップの動画を撮り直す。見本のデータを入れた手元のサイトを、実際に動かして撮る。
+// 動画は public/guide-clips/ に、長さと、どの手順が何秒から始まるかは、それぞれの clips.json に書き出す。
 //
 // 使い方（動画の変換に ffmpeg を使うので、先に入れておく）:
 //   1. 撮影専用のデータベース keion_guide を手元に作り、DATABASE_URL と DIRECT_URL に指定して npx prisma db push
@@ -17,7 +17,8 @@ import dotenv from 'dotenv'
 import sharp from 'sharp'
 import { assertLocalDatabase } from './lib/assert-local-database.js'
 import { PASSWORD, preparePictures, prepareVideo, pushSubscription, resetData } from './lib/guide-data.js'
-import { SCENES } from './lib/guide-scenes.js'
+import { SCENES as GUIDE_SCENES } from './lib/guide-scenes.js'
+import { TOP_SCENES } from './lib/top-scenes.js'
 
 dotenv.config({ path: '.env.local', quiet: true })
 assertLocalDatabase(process.env.DATABASE_URL)
@@ -30,7 +31,9 @@ for (const name of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_R2_PUBLIC_URL', 'YO
 
 const SITE = 'http://localhost:3000'
 const OUT = 'public/guide-clips'
-const INDEX = 'src/features/guide/clips.json'
+const SCENES = { ...GUIDE_SCENES, ...TOP_SCENES }
+/** 動画の一覧を書き出す先と、そこに入れる動画 */
+const indexOf = (name) => (TOP_SCENES[name] ? ['src/features/home/clips.json', TOP_SCENES] : ['src/features/guide/clips.json', GUIDE_SCENES])
 const SIZE = { width: 375, height: 620 }
 /** スマホで見ても文字がぼやけない細かさ */
 const SCALE = 2
@@ -55,6 +58,8 @@ const OVERLAY = `
   #guide-tap { position: fixed; z-index: 99999; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
     background: rgba(226, 84, 60, 0.35); border: 3px solid #e2543c; pointer-events: none; opacity: 0; }
   #guide-tap.on { opacity: 1; transition: opacity 0.15s; }`
+/** トップの動画には、題名の帯とメニューを写さない */
+const BARE = '.site-header, .site-nav, .nav-string { display: none !important; }'
 
 class Recorder {
   constructor(page) {
@@ -131,8 +136,9 @@ class Recorder {
     const seconds = Math.round(shown.reduce((sum, ms) => sum + ms, 0) / 100) / 10
     // 中身が変わったら URL も変わるように、印を付ける
     const version = crypto.createHash('sha256').update(fs.readFileSync(path.join(OUT, `${name}.mp4`))).digest('hex').slice(0, 8)
-    const index = { ...(fs.existsSync(INDEX) ? JSON.parse(fs.readFileSync(INDEX, 'utf8')) : {}), [name]: { version, seconds, steps } }
-    fs.writeFileSync(INDEX, `${JSON.stringify(Object.fromEntries(Object.keys(SCENES).flatMap((key) => (index[key] ? [[key, index[key]]] : []))), null, 2)}\n`)
+    const [indexFile, scenes] = indexOf(name)
+    const index = { ...(fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : {}), [name]: { version, seconds, steps } }
+    fs.writeFileSync(indexFile, `${JSON.stringify(Object.fromEntries(Object.keys(scenes).flatMap((key) => (index[key] ? [[key, index[key]]] : []))), null, 2)}\n`)
     console.log(`${name}: ${this.frames.length}枚 ${seconds}秒 ${sizes.join(' ')} 手順 ${steps.map(({ step, at }) => `${step}@${at}`).join(' ')}`)
   }
 }
@@ -215,7 +221,8 @@ async function login(page, email) {
   await page.getByLabel('メールアドレス').fill(email)
   await page.getByLabel('パスワード', { exact: true }).fill(PASSWORD)
   await page.locator('main, .columns').getByRole('button', { name: 'ログイン', exact: true }).click()
-  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }).waitFor()
+  // トップの動画では、メニューを隠している
+  await page.locator('.site-nav').getByText('マイページ', { exact: true }).waitFor({ state: 'attached' })
 }
 
 /** 通知の部品を代役にする。撮影用のブラウザは、本物の配信元につながらない */
@@ -269,7 +276,7 @@ async function main() {
         const add = () => document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }))
         if (document.head) add()
         else document.addEventListener('DOMContentLoaded', add)
-      }, OVERLAY)
+      }, TOP_SCENES[name] ? OVERLAY + BARE : OVERLAY)
       /** 見えない所でログインし、撮っている画面をログイン済みにする */
       const signIn = async (email) => {
         const hidden = await browser.newContext(phone)
@@ -285,6 +292,8 @@ async function main() {
       await recorder.start()
       try {
         await wait(900)
+        // 紹介の動画には、手順の番号が無い
+        if (TOP_SCENES[name]) recorder.mark(1)
         await scene.play({ ...hands(page, recorder), signIn, step: (step) => recorder.mark(step) }, data)
       } finally {
         // 途中で失敗したときも、撮るのを止めてからブラウザを閉じる
