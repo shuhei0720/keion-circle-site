@@ -73,7 +73,7 @@ const TOP = 62
  * @param {string[]} next 押したあとに出る部品の名前
  * @param {number[]} shifts 試すずれ。先に書いたほうから
  */
-async function tap(step, names, next, shifts = [0, TOP]) {
+async function tap(step, names, next, shifts = [0]) {
   for (const shift of shifts) {
     const target = await visible(names, 20_000)
     if (!target) throw new Error(`「${names.join('・')}」が見えない`)
@@ -81,7 +81,8 @@ async function tap(step, names, next, shifts = [0, TOP]) {
     const event = { step, name: names[0], x: Math.round(x + width / 2), y: Math.round(y + height / 2) + shift, shift, time: Date.now() - from }
     await phone.press(event.x, event.y, 100)
     event.pressed = Date.now() - from
-    if (!(await visible(next, 20_000))) continue
+    // アプリが切り替わる間は、1回の問いかけに30秒近くかかる
+    if (!(await visible(next, 60_000))) continue
     events.push({ ...event, shown: Date.now() - from })
     await wait(2000)
     return phone.shot(`step-${events.length}`, { source: true })
