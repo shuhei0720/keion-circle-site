@@ -139,6 +139,13 @@
     scroll-margin-top: 72px;
   }
 
+  @media (max-width: 760px) {
+    /* この幅では、上のメニューが貼り付かない。空きを詰めて、iPhone の画面にも「答える」まで入れる */
+    .chat-questions {
+      scroll-margin-top: 12px;
+    }
+  }
+
   .chat-question {
     margin-bottom: 14px;
   }
