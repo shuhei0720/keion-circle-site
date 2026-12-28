@@ -7,6 +7,7 @@ import { AskButton } from '@/features/assistant/components/AskButton'
 import { FeeLinks } from '@/features/fees/components/FeeLinks'
 import { feeTotals, formatYen, ownUnsettled } from '@/features/fees/fees.logic'
 import { listFeeSheets } from '@/features/fees/fees.service'
+import { Features } from '@/features/home/components/Features'
 import { TodoNote } from '@/features/home/components/TodoNote'
 import { buildHomeView, todoCount, type HomeTodo } from '@/features/home/home.logic'
 import { HOME_REQUESTS } from '@/features/home/home.requests'
@@ -44,6 +45,7 @@ export default async function HomePage() {
       <>
         {/* リンクでトップに来たとき、本文ではなく帯の上端まで戻す（Next は本文の上端の位置だけを見て、戻すかどうかを決める） */}
         <span className="page-top" aria-hidden="true" />
+        <Features />
         {recentPosts}
       </>
     )

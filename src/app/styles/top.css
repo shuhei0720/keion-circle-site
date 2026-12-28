@@ -110,11 +110,6 @@
     outline-offset: 3px;
   }
 
-  /* 大きな帯のすぐ下は、見出しの上を空けない */
-  .page-top + .section-title {
-    margin-top: 0;
-  }
-
   .page-top {
     position: absolute;
     top: 0;

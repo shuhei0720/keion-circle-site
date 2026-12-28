@@ -1,0 +1,62 @@
+{
+  "top-poll": {
+    "version": "b9bb846f",
+    "seconds": 9.7,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  },
+  "top-attendance": {
+    "version": "8154ee8b",
+    "seconds": 8.1,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  },
+  "top-songs": {
+    "version": "29af7557",
+    "seconds": 14.3,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  },
+  "top-own": {
+    "version": "bea9a236",
+    "seconds": 9.9,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  },
+  "top-fees": {
+    "version": "b9cdc544",
+    "seconds": 8.4,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  },
+  "top-ai": {
+    "version": "49c45517",
+    "seconds": 13.3,
+    "steps": [
+      {
+        "step": 1,
+        "at": 0
+      }
+    ]
+  }
+}
