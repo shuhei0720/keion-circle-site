@@ -40,6 +40,8 @@ async function createSamples(prisma: PrismaClient): Promise<void> {
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'backup-' } } })
   // ログインせずに日程調整へ答えられる回数にも、1時間の上限がある
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'poll-guest:' } } })
+  // 曲名の候補（1人1日500回まで）
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'song-suggest:' } } })
 
   await deleteByTitle(prisma, { startsWith: `${E2E_PREFIX}見本` })
 

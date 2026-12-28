@@ -148,6 +148,28 @@ describe('弾いた人への知らせ', () => {
     expect(mails().map(({ to }) => to).sort()).toEqual([member.email, quiet.email].sort())
   })
 
+  it('担当が名字だけでも、その名字の人が1人なら届き、演奏のページにも出る。2人いれば、どちらにも届かない', async () => {
+    const [only, shared] = [randomBytes(3).toString('hex'), randomBytes(3).toString('hex')]
+    const [solo, first, second] = [`${only} 空`, `${shared} 陸`, `${shared} 海`]
+    const join = (name: string) => createTestUser('member', { name, emailNotifications: true })
+    const people = [await join(solo), await join(first), await join(second)]
+    const eventId = await newSchedule('event', '2037-05-01T18:00', [song('曲A', only), song('曲B', shared)])
+    const id = await newPost({ eventId })
+    await save(id, [at(5, '曲A'), at(90, '曲B')])
+    await notifySongsAdded(admin.id, id, ['曲A', '曲B'], NOW)
+    const sent = (send.mock.calls.flat(2) as { to: string; text: string }[]).filter(({ to }) => people.some(({ email }) => email === String(to)))
+    expect(sent.map(({ to }) => to)).toEqual([people[0].email])
+    expect(sent[0].text).toContain('弾いた曲の動画: 「曲A」')
+    const titlesOf = async (name: string) => (await listPerformances(name, NOW)).filter(({ event }) => event.id === eventId).flatMap(({ videos }) => videos.flatMap(({ songs }) => songs.map(({ title }) => title)))
+    expect(await titlesOf(solo)).toEqual(['曲A'])
+    for (const name of [first, second]) expect(await titlesOf(name)).toEqual([])
+    // だれにも届かなかった曲は、担当をフルネームに直して付け直すと届く
+    send.mockClear()
+    await prisma.event.update({ where: { id: eventId }, data: { songs: JSON.stringify([song('曲A', only), song('曲B', first)]) } })
+    await notifySongsAdded(admin.id, id, ['曲A', '曲B'], NOW)
+    expect((send.mock.calls.flat(2) as { to: string }[]).filter(({ to }) => people.some(({ email }) => email === String(to))).map(({ to }) => to)).toEqual([people[1].email])
+  })
+
   it('担当が空のうちに付けた曲も、担当を入れてから付け直すと届く', async () => {
     const eventId = await newSchedule('event', '2037-05-01T18:00', [song('曲A')])
     const id = await newPost({ eventId })

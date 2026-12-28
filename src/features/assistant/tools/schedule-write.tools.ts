@@ -1,7 +1,10 @@
 // 予定（活動・ライブ）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
 import { ValidationError } from '@/lib/errors'
+import { log } from '@/lib/logging/logger'
 import { oneLine } from '@/lib/text'
 import { isPastDay, toWallClockInput } from '@/lib/wallclock'
+import { listVideoTitles, renameVideoSongs } from '@/features/posts/post-songs.service'
+import { canRenameInVideos } from '@/features/schedule/event-songs.logic'
 import { announcedChange } from '@/features/schedule/notices.logic'
 import { KIND_LABEL, SONG_INSTRUMENTS, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
 import {
@@ -38,26 +41,37 @@ function songText(song: Song): string {
   return [`${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`, ...(song.sheetUrl ? [`楽譜 ${song.sheetUrl}`] : []), ...(song.youtubeUrl ? [`動画 ${song.youtubeUrl}`] : [])].join('\n')
 }
 
-const songItems = (songs: Song[]) => songs.map((song) => ({ key: song.title, text: songText(song) }))
+/** @param renamed もとの題名 → 直した題名。直した曲を「外す」と「足す」に分けずに、「変える」と出すため */
+const songItems = (songs: Song[], renamed = new Map<string, string>()) => songs.map((song) => ({ key: renamed.get(oneLine(song.title)) ?? song.title, text: songText(song) }))
 
 const isObjectList = (value: unknown): value is ToolInput[] => Array.isArray(value) && value.every((item) => typeof item === 'object' && item !== null)
 
+/** 曲ごとに、題名と、もとの題名（題名を直さない曲は同じ） */
+function titledSongs(value: ToolInput[]) {
+  return value.map((song) => {
+    const title = oneLine(song.title)
+    return { ...song, title, from: oneLine(song.renamed_from) || title }
+  })
+}
+
 /**
  * AI の入力（snake_case）を、保存する側の形にする。
- * 変更のときは、省かれた項目（担当と URL）に、いまの同じ題名の曲のものを使う。並べ替えただけで担当が消えるのを防ぐ。
+ * 変更のときは、省かれた項目（担当と URL）に、いまの同じ題名の曲のものを使う。並べ替えや題名の直しだけで担当が消えるのを防ぐ。
  * null は、省いたのではなく「空にする」
  */
 function toSongs(value: unknown, current: Song[] = []): unknown {
   if (value === undefined) return []
   // 形の違うものを空として扱うと、全曲や全員の担当を外すことになる
   if (!isObjectList(value)) throw new ValidationError('songs は、{ title } の一覧で指定してください')
-  const titled = value.map((song) => ({ ...song, title: oneLine(song.title) }))
-  return titled.map(({ title, sheet_url: sheetUrl, youtube_url: youtubeUrl, parts }: ToolInput) => {
+  const titled = titledSongs(value)
+  return titled.map(({ title, from, sheet_url: sheetUrl, youtube_url: youtubeUrl, parts }: ToolInput) => {
     if (parts !== undefined && parts !== null && !isObjectList(parts)) throw new ValidationError('parts は、{ instrument, player } の一覧で指定してください')
-    const same = current.filter((song) => oneLine(song.title) === title)
-    const twice = same.length > 1 || (same.length === 1 && titled.filter((song) => song.title === title).length > 1)
+    if (from && !title) throw new ValidationError(`「${from}」の新しい題名（title）を書いてください`)
+    const same = current.filter((song) => oneLine(song.title) === from)
+    if (from !== title && same.length === 0) throw new ValidationError(`「${from}」は課題曲にありません。renamed_from には、今の題名を書いてください`)
+    const twice = same.length > 1 || (same.length === 1 && titled.filter((song) => song.from === from).length > 1)
     if (twice && [sheetUrl, youtubeUrl, parts].includes(undefined)) {
-      throw new ValidationError(`「${title}」が2つあり、どちらか分かりません。この題名の曲は、sheet_url・youtube_url・parts を省かずに書いてください（無いものは空にする）`)
+      throw new ValidationError(`「${from}」が2つあり、どちらか分かりません。この題名の曲は、sheet_url・youtube_url・parts を省かずに書いてください（無いものは空にする）`)
     }
     const [before] = same
     return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts }
@@ -66,11 +80,12 @@ function toSongs(value: unknown, current: Song[] = []): unknown {
 
 const SONGS_SCHEMA = {
   type: 'array',
-  description: 'ライブの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる（並べなかった曲は外れる）。残す曲の sheet_url・youtube_url・parts は、省けば今のまま残る。題名を直す曲は、別の曲として扱うので、省かずに書く',
+  description: 'ライブの課題曲。kind が event のときだけ使える。変更のときは、残す曲も含めてすべて並べる（並べなかった曲は外れる）。残す曲の sheet_url・youtube_url・parts は、省けば今のまま残る。題名を直す曲は、renamed_from に今の題名を書く',
   items: {
     type: 'object',
     properties: {
       title: { type: 'string' },
+      renamed_from: { type: 'string', description: '題名を直す曲だけ、今の題名。曲を別の曲に替えるときは書かない' },
       sheet_url: { type: 'string' },
       youtube_url: { type: 'string', description: '新しく足す曲だけ、利用者が言っていなければ find_youtube_video で探して入れる。見つからなければ省く' },
       parts: {
@@ -124,6 +139,16 @@ function mergeSchedule(current: ScheduleDetail, input: ToolInput) {
   }
 }
 
+/** 題名を直す曲のうち、報告の動画に付いた曲も一緒に直せるもの（renames）と、ほかの曲と混ざるので直せないもの（stuck） */
+async function videoRenames(eventId: string, songs: unknown): Promise<{ renames: { from: string; to: string }[]; stuck: string[] }> {
+  if (!isObjectList(songs) || !songs.some((song) => song.renamed_from)) return { renames: [], stuck: [] }
+  const edited = titledSongs(songs).map(({ title, from }) => ({ title, was: from }))
+  const videoTitles = await listVideoTitles(eventId)
+  const attached = edited.filter(({ title, was }) => title !== was && videoTitles.includes(was))
+  const able = attached.filter((song) => canRenameInVideos(song, edited, videoTitles))
+  return { renames: able.map(({ was, title }) => ({ from: was, to: title })), stuck: [...new Set(attached.filter((song) => !able.includes(song)).map(({ was }) => was))] }
+}
+
 async function updatePlan(ctx: ToolContext, input: ToolInput) {
   const kind = requiredKind(input)
   const current = await getSchedule(ctx.actor, kind, requiredText(input, 'id'))
@@ -138,10 +163,13 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
       { label: '地図の URL', before: input.location_url === undefined ? '' : (current.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
       { label: '内容', before: current.content ?? '', after: next.content ?? '' },
     ]),
-    ...listRow('課題曲', songItems(current.songs), songItems(next.songs), true),
+    ...listRow('課題曲', songItems(current.songs, new Map(isObjectList(input.songs) ? titledSongs(input.songs).map(({ from, title }) => [from, title]) : [])), songItems(next.songs), true),
   ]
   if (rows.length === 0) throw new ValidationError('変わるところがありません')
-  return { current, raw, next, rows }
+  const { renames, stuck } = await videoRenames(current.id, input.songs)
+  if (renames.length > 0) rows.push({ label: '動画に付いた曲名', value: renames.map(({ from, to }) => `${from} → ${to}`).join('\n') })
+  const warnings = stuck.map((title) => `動画に付いた「${title}」の曲名は直りません。報告の「動画の曲を直す」で、外して付け直してください`)
+  return { current, raw, next, rows, renames, warnings }
 }
 
 export const scheduleWriteTools: AssistantTool[] = [
@@ -185,14 +213,22 @@ export const scheduleWriteTools: AssistantTool[] = [
     status: '予定の変更を準備中',
     writes: true,
     prepare: async (ctx, input) => {
-      const { current, raw, next, rows } = await updatePlan(ctx, input)
+      const { current, raw, next, rows, renames, warnings } = await updatePlan(ctx, input)
       return {
-        confirm: { title: `予定「${current.title}」を変更する`, rows, warnings: [...pastWarning(next, ctx.now), ...(announcedChange(current, next, ctx.now) ? [MAIL_WARNING] : [])] },
+        confirm: { title: `予定「${current.title}」を変更する`, rows, warnings: [...warnings, ...pastWarning(next, ctx.now), ...(announcedChange(current, next, ctx.now) ? [MAIL_WARNING] : [])] },
         run: async () => {
           const { change } = await updateScheduleAsAdmin(ctx.actor, current.id, raw, current.version, ctx.now)
           if (change) ctx.defer('schedule.notify', () => notifyScheduleChanged(ctx.actor.id, current.kind, current.id, change, ctx.now))
+          // 予定はもう保存してある。ここで止めると、AI には全部が失敗したように見え、やり直しても「変わるところがない」になる
+          const renamed = await renameVideoSongs(ctx.actor, current.id, renames).then(
+            () => true,
+            (err) => {
+              log.error('assistant.songs.rename', err, { scheduleId: current.id })
+              return false
+            }
+          )
           const path = schedulePath(current.kind, current.id)
-          return { result: { ok: true, path }, done: { label: `予定「${next.title}」を変更しました`, href: path } }
+          return { result: { ok: true, path, ...(renamed ? {} : { note: '動画に付いた曲名は直せなかった。報告の「動画の曲を直す」で、外して付け直すように伝える' }) }, done: { label: `予定「${next.title}」を変更しました${renamed ? '' : '（動画に付いた曲名は直せませんでした）'}`, href: path } }
         },
       }
     },

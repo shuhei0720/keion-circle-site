@@ -113,6 +113,8 @@
   /*
    * 出欠の ○△×（押すとすぐ送信されるボタン）。
    * 選んだ印の下地（::before）は1枚だけで、選び直すと横にすべる
+   * 選んだ答えは、中のボタンでなく枠に持たせる。長いページは途中まで届いた所で一度描かれるので、
+   * 中のボタンから決めると、答えたものを表示しただけですべることがある
    */
   .slide {
     position: relative;
@@ -136,20 +138,20 @@
     opacity: 0;
   }
 
-  .slide:has(.on.yes)::before {
+  .slide[data-chosen="yes"]::before {
     opacity: 1;
     background: var(--ok-on);
     box-shadow: inset 0 0 0 2px var(--ok-ring);
   }
 
-  .slide:has(.on.maybe)::before {
+  .slide[data-chosen="maybe"]::before {
     opacity: 1;
     transform: translateX(100%);
     background: var(--maybe-on);
     box-shadow: inset 0 0 0 2px var(--maybe-ring);
   }
 
-  .slide:has(.on.no)::before {
+  .slide[data-chosen="no"]::before {
     opacity: 1;
     transform: translateX(200%);
     background: var(--no-on);

@@ -78,7 +78,14 @@ export default async function MemberSongsPage({ params }: Props) {
       <h1 className="page-title">{title}</h1>
       {performances.length === 0 && (
         <p>
-          なし。{isSelf && <>ライブのページの課題曲で担当に入ると、ここに曲と動画が出ます。</>}
+          なし。
+          {isSelf && (
+            <>
+              ライブのページの課題曲で担当に入ると、ここに曲と動画が出ます。
+              <br />
+              担当に名字があるのに出ないときは、管理者がライブの編集で担当をフルネームに直すと出ます。
+            </>
+          )}
         </p>
       )}
       {performances.map((performance) => (

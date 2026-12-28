@@ -17,9 +17,9 @@ type Props = {
 function Buttons({ current, label }: Pick<Props, 'current' | 'label'>) {
   const { pending } = useFormStatus()
   return (
-    <span className="att slide" role="group" aria-label={`${label}の出欠`}>
+    <span className="att slide" data-chosen={current ?? undefined} role="group" aria-label={`${label}の出欠`}>
       {ATTENDANCE_STATUSES.map((status) => (
-        <button key={status} type="submit" name="status" value={status} disabled={pending} aria-pressed={current === status} className={current === status ? `on ${status}` : status}>
+        <button key={status} type="submit" name="status" value={status} disabled={pending} aria-pressed={current === status} className={current === status ? 'on' : undefined}>
           <span className="mark">{STATUS_MARK[status]}</span> {STATUS_LABEL[status]}
         </button>
       ))}

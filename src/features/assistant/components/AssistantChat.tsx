@@ -15,6 +15,7 @@ import type { Attachable } from './FilePicker'
 import { Reply } from './Reply'
 import { UsageMeter } from './UsageMeter'
 import { useFollowChat } from './useFollowChat'
+import { useFreeze } from './useFreeze'
 
 type Props = {
   userId: string
@@ -58,6 +59,13 @@ function Item({ item }: { item: ChatItem }) {
   }
 }
 
+/** サイトにつながるか。画面の印（icon）を取りに行って確かめる */
+const isOnline = () =>
+  fetch('/icon.svg', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) }).then(
+    ({ ok }) => ok,
+    () => false
+  )
+
 /** AI に頼みごとをする画面。会話はこのタブの中だけに置く */
 export function AssistantChat({ userId, examples, attachable, usage, children }: Props) {
   const router = useRouter()
@@ -68,7 +76,8 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
   const input = useRef<HTMLTextAreaElement>(null)
   // 会話はブラウザにしか無いので、サーバーで描くときは空にしておく
   const subscribe = useCallback((listener: () => void) => getChatStore(userId).subscribe(listener), [userId])
-  const snapshot = useSyncExternalStore(subscribe, () => getChatStore(userId).snapshot(), () => INITIAL_SNAPSHOT)
+  const latest = useSyncExternalStore(subscribe, () => getChatStore(userId).snapshot(), () => INITIAL_SNAPSHOT)
+  const { shown: snapshot, freeze, thaw } = useFreeze(latest)
   const { chat, streaming, status, acted } = snapshot
   // 画面を開いたときの量と、頼んだあとに届いた量の、新しいほうを出す
   const shown = snapshot.usage && snapshot.usage.at > usage.at ? snapshot.usage : usage
@@ -108,10 +117,19 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
 
   // サイドバーなど、いま出ている画面にも、行った結果を反映する
   const refreshed = useRef(0)
+  const here = useRef(false)
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+    }
+  }, [])
   useEffect(() => {
     if (busy || refreshed.current === acted) return
     refreshed.current = acted
-    router.refresh()
+    // 電波が切れているときに読み直すと、会話の画面ごと「表示できませんでした」に変わる
+    // 確かめている間にほかの画面へ移ったら、読み直さない
+    void isOnline().then((online) => online && here.current && router.refresh())
   }, [acted, busy, router])
 
   // 来たときに見えている所（確認の枠の先頭か、「中止」の行の下）に出す
@@ -122,7 +140,13 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
     if (held) tail.current?.scrollIntoView({ block: 'nearest' })
   }, [held, tail])
 
+  function stop() {
+    thaw()
+    getChatStore(userId).stop()
+  }
+
   function reset() {
+    thaw()
     discardFiles(attachable, getChatStore(userId).reset())
     setConversation((count) => count + 1)
     setWaiting(false)
@@ -169,7 +193,7 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
           {busy && (
             <>
               <SoundBars /> {status}…{' '}
-              <button type="button" className="linklike" onClick={() => getChatStore(userId).stop()}>
+              <button type="button" className="linklike" onPointerDown={freeze} onClick={stop}>
                 中止
               </button>
             </>

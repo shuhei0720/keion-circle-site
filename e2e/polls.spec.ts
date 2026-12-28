@@ -317,6 +317,37 @@ test.describe('日程調整', () => {
     await expect(time).toHaveValue('20:45')
   })
 
+  test('遅い回線で、画面の準備が終わる前に書き足した説明も失わない', async ({ page }) => {
+    await loginAsNewMember(page)
+    const title = uniqueTitle('説明を書き足す')
+    const pollUrl = await createPoll(page, title)
+    await page.goto(`${pollUrl}/edit`)
+    await page.getByLabel('説明').fill('持ち物: 楽譜')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(page).toHaveURL(pollUrl)
+
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
+    const description = page.getByLabel('説明')
+    await description.fill('持ち物: 楽譜と弦')
+    release()
+    // 日を押して候補が増えたら、準備は終わっている
+    const before = await candidateRows(page).count()
+    await expect(async () => {
+      if ((await candidateRows(page).count()) === before) await pressDay(page, dayLabel(12))
+      await expect(candidateRows(page)).toHaveCount(before + 1, { timeout: 500 })
+    }).toPass()
+    await expect(description).toHaveValue('持ち物: 楽譜と弦')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(page).toHaveURL(pollUrl)
+    await expect(page.getByText('持ち物: 楽譜と弦')).toBeVisible()
+  })
+
   test('候補を外したまま別のページへ行き、「戻る」で帰っても、時刻が別の日に付かない', async ({ page }) => {
     await loginAsNewMember(page)
     await page.goto('/polls/new')
@@ -564,6 +595,7 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '案内文をコピー' }).click()
     const byHand = page.getByLabel('コピーできませんでした')
     await expect(byHand).toHaveValue(new RegExp(`${title}[\\s\\S]*/answer/[0-9a-f]{32}$`))
+    await expect(byHand).toBeInViewport({ ratio: 1 })
     await byHand.focus()
     expect(await byHand.evaluate((area: HTMLTextAreaElement) => area.selectionEnd - area.selectionStart === area.value.length)).toBe(true)
     // もう一度押して成功したら、文面は消える

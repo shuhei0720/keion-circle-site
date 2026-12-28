@@ -118,7 +118,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             await prisma.user.create({
               data: {
                 email: user.email,
-                name: oneLine(user.name ?? '') || user.email.split('@')[0],
+                // 名前が無くても、メールアドレスからは作らない。ほかのメンバーに見えるため
+                name: oneLine(user.name ?? '') || null,
                 role: 'member',
                 emailVerified: new Date(), // Google認証済みなので検証済み
                 emailNotifications: true, // デフォルトで通知を有効化

@@ -5,6 +5,7 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { saveScheduleAction } from '../schedule.actions'
 import { KIND_LABEL } from '../schedule.logic'
@@ -87,7 +88,7 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
               <label htmlFor="schedule-content">内容</label>
             </th>
             <td>
-              <textarea id="schedule-content" name="content" rows={8} maxLength={10000} defaultValue={defaults.content} />
+              <TextArea id="schedule-content" name="content" rows={8} maxLength={10000} defaultValue={defaults.content} />
               <span className="hint">持ち物、集合時間など</span>
             </td>
           </tr>

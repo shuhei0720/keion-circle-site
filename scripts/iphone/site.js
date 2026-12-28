@@ -55,25 +55,33 @@ const recordTouches = () =>
       addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - from) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
 const touches = () => phone.run('return window.touches.filter((touch, i, all) => touch.split("@")[0] !== all[i - 1]?.split("@")[0]).slice(-14).join(" ")')
 
-// パスワードを入れたあと、キーボードをどう閉じても、ログインのボタンが1回で効くか。違うパスワードで試す
+/** 違うパスワードを入れ、キーボードをどうにかしてから、ログインを1回押す。断られたら、指の動きの記録を返す */
+async function pressSignIn(close, keyboard) {
+  await open('/auth/signin')
+  await phone.typeWeb('#signin-email', 'nobody@example.com')
+  await phone.typeWeb('#signin-password', 'wrong-password')
+  await recordTouches()
+  await close()
+  await phone.tapWeb('form .btn-primary', { keyboard })
+  const answered = await phone.until('document.querySelector("form [role=alert]") !== null', 20_000).catch(() => false)
+  const record = await touches()
+  // 送ったことも見る。前の回の断りの文が残っていただけのときに、できたことにしない
+  if (!answered || !record.includes('submit@')) throw new Error(record)
+  return record
+}
+
+// 起動した直後の1回目だけ、指がボタンに届くまで4秒かかり（ふだんは1秒まで）、離す合図とほぼ同時に届いて「押した」と扱われないことがあった。
+// 下の試しの前に、同じ操作を1度して iPhone を慣らす。うまくいかなくても先へ進む
+const warmedUp = phone.dismissWindow().then(() => pressSignIn(async () => {}, true))
+console.log(`慣らす | ${await warmedUp.catch((error) => `うまくいかなかった: ${error.message}`)}`)
+
+// パスワードを入れたあと、キーボードをどう閉じても、ログインのボタンが1回で効くか
 for (const [name, close, keyboard] of [
   ['キーボードを出したまま', async () => {}, true],
   ['「✓」でキーボードを閉じて', () => phone.closeKeyboard()],
   ['画面の側でキーボードを閉じて', () => phone.run('document.activeElement.blur()').then(() => wait(1500))],
 ]) {
-  for (const round of [1, 2]) {
-    await check(`ログインを1回押す: ${name}（${round}）`, async () => {
-      await open('/auth/signin')
-      await phone.typeWeb('#signin-email', 'nobody@example.com')
-      await phone.typeWeb('#signin-password', 'wrong-password')
-      await recordTouches()
-      await close()
-      await phone.tapWeb('form .btn-primary', { keyboard })
-      const answered = await phone.until('document.querySelector("form [role=alert]") !== null', 20_000).catch(() => false)
-      if (!answered) throw new Error(await touches())
-      return touches()
-    })
-  }
+  for (const round of [1, 2]) await check(`ログインを1回押す: ${name}（${round}）`, () => pressSignIn(close, keyboard))
 }
 
 await check('ログイン', async () => {

@@ -1,7 +1,8 @@
 // 活動報告の公開と、動画に曲が付いたことの知らせ。
 import { sendNotice, type Recipient } from '@/lib/notifications'
 import { claimOnce, rateLimitKey } from '@/lib/rate-limit'
-import { listNotificationRecipients } from '@/features/members/members.service'
+import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
+import { playerMatcher } from '@/features/schedule/event-songs.logic'
 import { listPlayers } from '@/features/schedule/event-songs.service'
 import { excerpt } from './post-digest'
 import { attachedSongs } from './post-songs.logic'
@@ -18,12 +19,18 @@ const claimSong = (postId: string, title: string, now: Date) => claimOnce(rateLi
  */
 async function withPlayedSongs(people: Recipient[], post: PostDetail, now: Date, titles?: string[]): Promise<Recipient[]> {
   const attached = attachedSongs(await findPostSongs(post.id), post).filter(({ title }) => !titles || titles.includes(title))
+  if (attached.length === 0) return people
+  // 知らせた印を付ける前に読む。あとで失敗すると、印だけが残って、二度と知らせない
+  const names = (await listActiveMembers()).map(({ name }) => name)
+  const isPlayer = playerMatcher(names)
   const played: Awaited<ReturnType<typeof listPlayers>> = []
   for (const song of await listPlayers([...new Map(attached.map((one) => [one.title, one])).values()])) {
-    if (song.players.length > 0 && (await claimSong(post.id, song.title, now))) played.push(song)
+    const known = song.players.some((player) => names.some((name) => isPlayer(player, name)))
+    if (known && (await claimSong(post.id, song.title, now))) played.push(song)
   }
+  if (played.length === 0) return people
   return people.map((person) => {
-    const own = played.filter(({ players }) => players.includes(person.name?.trim() ?? ''))
+    const own = played.filter(({ players }) => players.some((player) => isPlayer(player, person.name)))
     return own.length > 0 ? { ...person, lines: [`弾いた曲の動画: ${own.map(({ title }) => `「${title}」`).join('')}`] } : person
   })
 }
