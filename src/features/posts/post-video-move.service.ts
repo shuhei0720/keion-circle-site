@@ -8,12 +8,13 @@ import { claimOnce } from '@/lib/rate-limit'
 import type { Actor } from '@/lib/session'
 import { dayKey, instantToWallClock } from '@/lib/wallclock'
 import { filterMissingVideos, findStoredVideo, removeVideos } from '@/features/media/media.service'
+import { listVideoPhotos } from '@/features/youtube/thumbnail/thumbnail.service'
 import { cleanTitle, isSettling, isTrouble, isVideoId, videoTitle, watchUrl } from '@/features/youtube/youtube.logic'
 import { assertMovable, findMoves, forgetOriginals, moveConditions, moveToYouTube } from '@/features/youtube/youtube-move.service'
 import type { MoveStep, MovedVideo } from '@/features/youtube/youtube.types'
 import { extractYouTubeId, videoPlaces, youtubeIds } from './posts.logic'
 import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithAnyVideos, findPostsWithVideos, replacePostVideos } from './posts.repository'
-import { syncPostVideoTexts } from './posts.service'
+import { syncPostVideos } from './posts.service'
 import type { MovableVideo } from './posts.types'
 
 /** まだ移していない動画（管理者）。新しい報告の動画から並べる */
@@ -75,7 +76,7 @@ async function switchMovedVideos(now: Date): Promise<{ changed: number; waiting:
     if (done) {
       changed += count
       // 送ったあとに報告の題名が変わっていることがある。合わせられなくても、入れ替えは成功のままにする
-      await syncPostVideoTexts(post.id).catch((err) => log.error('post.syncMovedTexts', err, { postId: post.id }))
+      await syncPostVideos(post.id).catch((err) => log.error('post.syncMovedVideos', err, { postId: post.id }))
     }
     waiting += pending.length + (done && pending.length === 0 ? 0 : ready.length)
   }
@@ -97,14 +98,16 @@ export async function switchMovedVideosDaily(now: Date): Promise<void> {
 }
 
 /**
- * 入れ替えが済んだ動画の、元の動画を保存先から消す（管理者）。YouTube で再生できることを確かめてから消す
+ * 入れ替えが済んだ動画の、元の動画を保存先から消す（管理者）。
+ * YouTube で再生できることと、サムネ用の写真を取り終わっていること（元の動画から取るのがいちばんきれい）を確かめてから消す
  * @param ids 画面に出していた動画。画面を開いたあとに入れ替わった動画まで、確かめずに消さないため
  */
 export async function deleteMovedOriginals(actor: Actor, ids: unknown): Promise<void> {
   assertAdmin(actor)
   assertMovable()
-  const shown = new Set(Array.isArray(ids) ? ids.filter(isVideoId) : [])
-  const moves = (await findMoves()).filter((video) => shown.has(video.id))
+  const shown = await listVideoPhotos(Array.isArray(ids) ? ids.filter(isVideoId) : [])
+  const photographed = new Set(shown.filter(({ photoUrls }) => photoUrls.length > 0).map(({ id }) => id))
+  const moves = (await findMoves()).filter((video) => photographed.has(video.id))
   const unusedOriginals = new Set(await filterUnusedMedia(moves.map((video) => video.sourceUrl)))
   const unusedCopies = new Set(await filterUnusedYouTubeIds(moves.map((video) => video.id)))
   const switched = moves.filter(({ id, sourceUrl }) => unusedOriginals.has(sourceUrl) && !unusedCopies.has(id))

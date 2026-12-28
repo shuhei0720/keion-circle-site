@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page, type Request } from '@playwright/test'
+import sharp from 'sharp'
 import { withDatabase } from './database'
 import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
-import { attachOldVideo } from './old-video'
+import { attachOldVideo, keepOriginal } from './old-video'
 import { resetYouTube } from './youtube-state'
 
 // YouTube と Google の認証は、代役（node scripts/dev-storage.js）を使う。
@@ -18,6 +19,15 @@ const remoteVideos = async (page: Page): Promise<RemoteVideo[]> => (await page.r
 
 /** 中身は見られないので、ただのデータでよい。cut-once を含む名前は、代役が1回目の送信を途中で切る */
 const videoFile = (name: string) => ({ name, mimeType: 'video/mp4', buffer: Buffer.alloc(3 * 1024 * 1024, 7) })
+
+/** 本物の動画（使い方のページのもの）。どのブラウザでも、コマを取り出せる形 */
+const realVideo = (name: string) => fileURLToPath(new URL(`../public/guide-clips/${name}.webm`, import.meta.url))
+
+/** 代役の YouTube に付いた、サムネの画像。まだ無ければ null */
+async function thumbnailOf(page: Page, id: string): Promise<Buffer | null> {
+  const response = await page.request.get(`${YOUTUBE}/dev/thumbnails/${id}`)
+  return response.ok() ? response.body() : null
+}
 
 /** 20分ほどの動画。短い動画の「1秒の刻み」を 1/100 に書き換えて、長さだけを伸ばす */
 function longVideoFile(name: string) {
@@ -73,8 +83,9 @@ test.describe('YouTube の限定公開に動画を置く', () => {
 
     // 動画の管理から、報告へ行ける。報告に付いている動画は、ここからは消せない
     await page.goto('/posts/videos')
-    const row = page.getByRole('listitem').filter({ hasText: title })
-    await expect(row.getByText('1:05')).toBeVisible()
+    // 中身の無い動画なので、「サムネの無い動画」の一覧にも出る。長さが出るのは、YouTube の動画の一覧
+    const row = page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: '1:05' })
+    await expect(row).toBeVisible()
     await expect(row.getByRole('button')).toHaveCount(0)
     await row.getByRole('link', { name: `${title} を編集` }).click()
 
@@ -225,7 +236,13 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     expect((await remoteVideos(page)).find((video) => video.snippet.title === title)).toMatchObject({ status: { privacyStatus: 'unlisted' }, snippet: { description: `活動報告: ${postUrl}` } })
 
     // YouTube の処理が終わったことを画面が確かめ、報告を入れ替える。元の動画はまだ残っている
+    // サムネ用の写真を取り終わるまでは、消すボタンを出さない
+    const makeThumbnail = page.getByRole('button', { name: `${title} 動画 1 を付ける` })
     const removeOriginals = page.getByRole('button', { name: '元の動画を消す（1本）' })
+    await expect(makeThumbnail).toBeVisible({ timeout: 40_000 })
+    await expect(removeOriginals).toHaveCount(0)
+    await makeThumbnail.click()
+    await expect(page.getByText('付けました')).toBeVisible({ timeout: 45_000 })
     await expect(removeOriginals).toBeVisible({ timeout: 30_000 })
     expect((await page.request.get(originalUrl)).status()).toBe(200)
     await pressAndAgree(removeOriginals)
@@ -235,6 +252,142 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto(postUrl)
     await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
     await expect(page.getByRole('button', { name: '動画 1を再生する', exact: true })).toHaveCount(0)
+  })
+
+  test('動画を上げて公開すると、サムネが付く。写真を選び直すと、付け替わる', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    const title = uniqueTitle('サムネの動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(realVideo('attendance'))
+    await expect(page.getByText(/^送信済み/)).toBeVisible({ timeout: 45_000 })
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+
+    const find = async () => (await remoteVideos(page)).find((video) => video.snippet.title === title)?.id
+    await expect.poll(find, { timeout: 15_000 }).toBeTruthy()
+    const id = (await find())!
+    await expect.poll(() => thumbnailOf(page, id), { timeout: 20_000 }).not.toBeNull()
+    const first = (await thumbnailOf(page, id))!
+    expect(await sharp(first).metadata()).toMatchObject({ format: 'jpeg', width: 1920, height: 1080 })
+    // 下の帯は紫
+    const colorAt = async (left: number, top: number) => [...(await sharp(first).extract({ left, top, width: 1, height: 1 }).raw().toBuffer())]
+    const [red, green, blue] = await colorAt(1900, 1060)
+    expect([Math.abs(red - 109), Math.abs(green - 63), Math.abs(blue - 196)].every((gap) => gap < 8)).toBe(true)
+
+    await page.goto('/posts/videos')
+    const change = page.getByRole('link', { name: `${title} のサムネを変える` })
+    await expect(change).toBeVisible()
+    await expect(page.getByRole('button', { name: `${title} 動画 1 を付ける` })).toHaveCount(0)
+    await change.click()
+    const now = page.getByRole('img', { name: `いまのサムネ: ${title}` })
+    await expect(now).toHaveJSProperty('naturalWidth', 1920)
+    const before = await now.getAttribute('src')
+    await page.getByRole('button', { name: 'この動画の写真 3に変える' }).click()
+    await expect(page.getByText('変えました')).toBeInViewport({ ratio: 1, timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'この動画の写真 3（いまの写真）' })).toBeDisabled()
+    await expect(now).not.toHaveAttribute('src', before!)
+    expect((await thumbnailOf(page, id))!.equals(first)).toBe(false)
+  })
+
+  test('すでに YouTube にある動画にも、「動画の管理」からまとめて付けられる', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    // 1本は中身の無い動画（元の動画も無いので、YouTube のコマから取る）、もう1本は元の動画がサイトに残っている動画
+    const title = uniqueTitle('前からある動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await sendVideo(page, 'a.mp4')
+    await sendVideo(page, 'b.mp4')
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const ids = async () => (await remoteVideos(page)).filter((video) => video.snippet.title.startsWith(title)).map((video) => video.id)
+    await expect.poll(async () => (await ids()).length, { timeout: 15_000 }).toBe(2)
+    const [first, second] = await ids()
+    // 上げたばかりの動画は、YouTube のコマがまだ小さいので取らない
+    await withDatabase((prisma) => prisma.youTubeVideo.update({ where: { id: first }, data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) } }))
+    const original = await keepOriginal(second, realVideo('attendance'))
+
+    await page.goto('/posts/videos')
+    // 読み込みの途中で中止した分は、「途切れた」に数えない
+    await page.route(original, () => new Promise<void>(() => {}))
+    await page.getByRole('button', { name: `${title} 動画 2 を付ける` }).click()
+    await page.getByRole('button', { name: '中止', exact: true }).click()
+    // 元の動画の読み込みが、1回目は途切れる
+    await page.route(original, (route) => route.abort())
+    // 前のテストの動画も代役に残っているので、全部で何本かは決まらない
+    const rows = page.getByRole('listitem').filter({ hasText: `${title} の動画` })
+    await expect(rows).toHaveCount(2)
+    await page.getByRole('button', { name: /^すべて付ける（\d+本）$/ }).click()
+    await expect(rows.nth(0).getByText('付けました')).toBeVisible({ timeout: 45_000 })
+    await expect(rows.nth(1).getByText('元の動画を読み込めませんでした', { exact: false })).toBeVisible({ timeout: 20_000 })
+    await page.unroute(original)
+    // 写真を取ったあとで、YouTube に断られる
+    await page.request.post(`${YOUTUBE}/dev/refuse/${second}`)
+    await page.getByRole('button', { name: `${title} 動画 2 を付ける` }).click()
+    await expect(rows.nth(1).getByText('1日の上限', { exact: false })).toBeVisible({ timeout: 45_000 })
+    // 写真は取り終えているので、押し直しても、元の動画は読み直さない
+    await expect(page.getByRole('link', { name: `${title} 2 のサムネを変える` })).toBeVisible()
+    let reads = 0
+    await page.route(original, (route) => {
+      reads += 1
+      return route.continue()
+    })
+    await page.getByRole('button', { name: `${title} 動画 2 を付ける` }).click()
+    await expect(rows.nth(1).getByText('付けました')).toBeVisible({ timeout: 45_000 })
+    expect(reads).toBe(0)
+    for (const id of [first, second]) expect(await sharp((await thumbnailOf(page, id))!).metadata()).toMatchObject({ width: 1920, height: 1080 })
+    const photos = async (id: string) => withDatabase(async (prisma) => (await prisma.youTubeVideo.findUniqueOrThrow({ where: { id } })).photoUrls.length)
+    // YouTube のコマは3枚。元の動画からは6枚取れる
+    expect([await photos(first), await photos(second)]).toEqual([3, 6])
+    await page.reload()
+    await expect(page.getByRole('link', { name: `${title} 1 のサムネを変える` })).toBeVisible()
+    await expect(rows).toHaveCount(0)
+  })
+
+  test('サムネを付けている途中で電波や接続が切れても、画面は残り、残りの動画も元の動画から写真を取る', async ({ page }) => {
+    test.setTimeout(120_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    const title = uniqueTitle('途中で切れる動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) {
+      await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile(name))
+      await expect(page.getByText(/送信済み（3\.0MB）/)).toHaveCount(['a.mp4', 'b.mp4', 'c.mp4'].indexOf(name) + 1, { timeout: 30_000 })
+    }
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const ids = async () => (await remoteVideos(page)).filter((video) => video.snippet.title.startsWith(title)).map((video) => video.id)
+    await expect.poll(async () => (await ids()).length, { timeout: 15_000 }).toBe(3)
+    const mine = await ids()
+    // YouTube のコマからも取れるだけの時間が経っている
+    await withDatabase((prisma) => prisma.youTubeVideo.updateMany({ where: { id: { in: mine } }, data: { createdAt: new Date(Date.now() - 24 * 60 * 60 * 1000) } }))
+    for (const id of mine) await keepOriginal(id, realVideo('attendance'))
+
+    await page.goto('/posts/videos')
+    const rows = page.getByRole('listitem').filter({ hasText: `${title} の動画` })
+    await expect(rows).toHaveCount(3)
+    // 写真を渡すところで、電波が切れる
+    await page.route('**/api/youtube/uploads', async (route) => {
+      await page.context().setOffline(true)
+      await route.abort()
+    })
+    await page.getByRole('button', { name: `${title} 動画 1 を付ける` }).click()
+    await expect(rows.first().getByText('サーバーに接続できませんでした', { exact: false })).toBeVisible({ timeout: 45_000 })
+    await page.unroute('**/api/youtube/uploads')
+    await page.context().setOffline(false)
+
+    // 電波は戻ったが、YouTube との接続が切れた
+    await page.request.post(`${YOUTUBE}/dev/revoke`)
+    await page.getByRole('button', { name: /^すべて付ける（\d+本）$/ }).click()
+    for (const index of [0, 1, 2]) await expect(rows.nth(index).getByText('YouTube との接続が切れています', { exact: false })).toBeVisible({ timeout: 45_000 })
+    const videos = await withDatabase((prisma) => prisma.youTubeVideo.findMany({ where: { id: { in: mine } }, select: { photoUrls: true } }))
+    // YouTube のコマで済ませていれば、3枚になる
+    expect(videos.map(({ photoUrls }) => photoUrls.length)).toEqual([6, 6, 6])
   })
 
   test('動画を移している途中で読み込み直しても、続きから送る', async ({ page }) => {

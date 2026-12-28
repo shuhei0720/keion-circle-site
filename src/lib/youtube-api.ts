@@ -20,7 +20,7 @@ export class YouTubeApiError extends Error {
   }
 }
 
-type Endpoints = { consent: string; token: string; revoke: string; api: string; upload: string }
+type Endpoints = { consent: string; token: string; revoke: string; api: string; upload: string; thumbnail: string; stills: string }
 
 /** 開発・テストの代役（scripts/dev-storage.js）。間違って本番に設定しても、この端末以外は指せない */
 function devEndpoint(): string | null {
@@ -31,7 +31,15 @@ function devEndpoint(): string | null {
 function endpoints(): Endpoints {
   const dev = devEndpoint()
   if (dev) {
-    return { consent: `${dev}/consent`, token: `${dev}/token`, revoke: `${dev}/revoke`, api: `${dev}/v3`, upload: `${dev}/upload/v3/videos` }
+    return {
+      consent: `${dev}/consent`,
+      token: `${dev}/token`,
+      revoke: `${dev}/revoke`,
+      api: `${dev}/v3`,
+      upload: `${dev}/upload/v3/videos`,
+      thumbnail: `${dev}/upload/v3/thumbnails/set`,
+      stills: `${dev}/vi`,
+    }
   }
   return {
     consent: 'https://accounts.google.com/o/oauth2/v2/auth',
@@ -39,6 +47,8 @@ function endpoints(): Endpoints {
     revoke: 'https://oauth2.googleapis.com/revoke',
     api: 'https://www.googleapis.com/youtube/v3',
     upload: 'https://www.googleapis.com/upload/youtube/v3/videos',
+    thumbnail: 'https://www.googleapis.com/upload/youtube/v3/thumbnails/set',
+    stills: 'https://i.ytimg.com/vi',
   }
 }
 
@@ -314,4 +324,37 @@ export async function deleteVideo(token: string, id: string): Promise<void> {
   } catch (err) {
     if (!(err instanceof YouTubeApiError && err.status === 404)) throw err
   }
+}
+
+// ---------- サムネ ----------
+
+/** 動画にサムネを付ける。前のサムネは置き換わる */
+export async function setThumbnail(token: string, id: string, jpeg: Uint8Array<ArrayBuffer>): Promise<void> {
+  const response = await fetch(`${endpoints().thumbnail}?${new URLSearchParams({ videoId: id, uploadType: 'media' })}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' },
+    body: jpeg,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    cache: 'no-store',
+  })
+  if (!response.ok) throw await refusalOf(response)
+}
+
+/** YouTube が処理のあとに作る、動画の途中の3コマ。処理が終わるまでは空 */
+export async function getStills(id: string): Promise<Uint8Array<ArrayBuffer>[]> {
+  // 小さい動画には、大きいコマ（maxres）が無い
+  for (const size of ['maxres', 'hq']) {
+    const stills = await Promise.all(
+      [1, 2, 3].map(async (number) => {
+        const response = await fetch(`${endpoints().stills}/${id}/${size}${number}.jpg`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
+        if (response.ok) return new Uint8Array(await response.arrayBuffer())
+        // 混んでいるだけのときに、小さいコマで済ませない
+        if (response.status !== 404) throw new YouTubeApiError(response.status, 'still')
+        return null
+      })
+    )
+    const found = stills.filter((still) => still !== null)
+    if (found.length > 0) return found
+  }
+  return []
 }

@@ -76,9 +76,13 @@ export type PostVideo = {
 /** 保存先から YouTube へ移せる動画と、それが付いている報告 */
 export type MovableVideo = Omit<PostVideo, 'bytes'>
 
+/** YouTube の動画が付いた報告 */
+export type PostWithYouTube = { id: string; title: string; status: string; createdAt: Date; youtubeUrls: string[]; source: PostSource | null }
+
 /** YouTube に上げた動画と、付いている報告（どの報告にも付いていなければ null） */
 export type YouTubeVideo = ManagedVideo & {
-  post: { id: string; title: string } | null
+  /** number は、報告の YouTube の動画の中で何本目か */
+  post: { id: string; title: string; date: Date; number: number; published: boolean } | null
   /** 保存先から移した動画で、まだ元の動画を使っている報告 */
   replaces: { id: string; title: string } | null
   /** 保存先から移した動画の進み具合。移した動画でなければ null */

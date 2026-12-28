@@ -32,7 +32,7 @@ export function VideoMover({ videos, owner, waiting: initialWaiting, recheck }: 
   const jobs = useVideoJobs(videos, {
     failedText: FAILED,
     onFailure: 'stop',
-    run: async (url, options) => {
+    run: async ({ url }, options) => {
       const session = sessions.current.get(url) ?? savedMoveSession(url, owner)
       sessions.current.set(url, session)
       try {

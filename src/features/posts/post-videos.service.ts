@@ -7,7 +7,7 @@ import { findMoves } from '@/features/youtube/youtube-move.service'
 import { moveStage } from '@/features/youtube/youtube.logic'
 import { deleteSiteVideo, getVideoOverview } from '@/features/youtube/youtube.service'
 import type { VideoOverview } from '@/features/youtube/youtube.types'
-import { videoPlaces, youtubeIds } from './posts.logic'
+import { publishedFirst, videoPlaces, youtubeIds } from './posts.logic'
 import { filterUnusedMedia, filterUnusedYouTubeIds, findPostsWithVideos, findPostsWithYouTube } from './posts.repository'
 import type { PostVideo, YouTubeVideo } from './posts.types'
 
@@ -16,8 +16,12 @@ export async function listYouTubeVideos(actor: Actor, now: Date): Promise<Omit<V
   assertAdmin(actor)
   const overview = await getVideoOverview(actor)
   const [posts, stored] = await Promise.all([findPostsWithYouTube(), findPostsWithVideos()])
-  const places = new Map<string, { id: string; title: string }>()
-  for (const { id, title, youtubeUrls } of posts) for (const videoId of youtubeIds(youtubeUrls)) if (!places.has(videoId)) places.set(videoId, { id, title })
+  const places = new Map<string, NonNullable<YouTubeVideo['post']>>()
+  for (const { id, title, createdAt, youtubeUrls, status } of publishedFirst(posts)) {
+    youtubeIds(youtubeUrls).forEach((videoId, index) => {
+      if (!places.has(videoId)) places.set(videoId, { id, title, date: createdAt, number: index + 1, published: status === 'published' })
+    })
+  }
   const using = (url: string | null) => stored.find((post) => url !== null && post.videoUrls.includes(url))
   return {
     ...overview,

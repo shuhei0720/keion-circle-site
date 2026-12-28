@@ -3,7 +3,7 @@ type VideoMeta = { width: number | null; height: number | null; duration: number
 
 export const POSTER_WIDTH = 640
 
-async function blobToBase64(blob: Blob): Promise<string> {
+export async function blobToBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -37,6 +37,8 @@ export async function probeWithVideoElement(file: File): Promise<VideoMeta> {
     })
   try {
     video.src = url
+    // iPhone の Safari は、これを呼ばないと、大きさと長さしか読まない（絵が届かない）
+    video.load()
     if (!(await once('loadedmetadata', 8000))) return empty
     const meta: VideoMeta = { width: video.videoWidth || null, height: video.videoHeight || null, duration: Number.isFinite(video.duration) ? video.duration : null, poster: null }
     video.currentTime = Math.min(1, (meta.duration ?? 0) / 2)

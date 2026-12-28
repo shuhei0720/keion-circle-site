@@ -137,6 +137,7 @@ describe('画面に出す文', () => {
 
   it('断られた理由のうち、直し方の分かるものだけを出す', () => {
     expect(refusalMessage(403, 'quotaExceeded')).toContain('上限')
+    expect(refusalMessage(429, 'uploadRateLimitExceeded')).toContain('上限')
     expect(refusalMessage(403, 'insufficientPermissions')).toContain('つなぎ直して')
     expect(refusalMessage(401, '')).toContain('切れて')
     expect(refusalMessage(503, 'backendError')).toBeNull()

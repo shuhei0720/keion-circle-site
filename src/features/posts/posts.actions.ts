@@ -8,6 +8,7 @@ import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { notifyPostPublished } from './post-notices.service'
+import { chooseThumbnailPhoto } from './post-thumbnails.service'
 import { deleteMovedOriginals, switchMovedVideosAsAdmin } from './post-video-move.service'
 import { deleteUnusedYouTubeVideo, registerLightVideo } from './post-videos.service'
 import {
@@ -18,7 +19,7 @@ import {
   discardUnsavedMedia,
   removePostComment,
   setLike,
-  syncPostVideoTexts,
+  syncPostVideos,
   updatePostAsAdmin,
 } from './posts.service'
 
@@ -49,7 +50,7 @@ export async function savePostAction(_prev: FormState, formData: FormData): Prom
     // 外された写真・動画は、応答を返したあとで保存先から消す
     after(() => cleanUpPostMedia(removed).catch((err) => log.error('post.cleanUpMedia', err, { postId: saved.id })))
   }
-  after(() => syncPostVideoTexts(saved.id).catch((err) => log.error('post.syncVideos', err, { postId: saved.id })))
+  after(() => syncPostVideos(saved.id).catch((err) => log.error('post.syncVideos', err, { postId: saved.id })))
   if (saved.newlyPublished) {
     // お知らせメールは応答を返したあとに送る。失敗しても報告の保存は成功のままにする
     after(() => notifyPostPublished(actor.id, saved.id, new Date()).catch((err) => log.error('post.notify', err, { postId: saved.id })))
@@ -118,6 +119,20 @@ export async function deleteMovedOriginalsAction(ids: string[], _prev: FormState
   }
   refreshSite()
   return EMPTY_FORM_STATE
+}
+
+/** 動画のサムネの写真を選び直す（管理者） */
+export async function chooseThumbnailAction(videoId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const actor = await requireUser(`/posts/videos/${videoId}`)
+  try {
+    await chooseThumbnailPhoto(actor, videoId, formText(formData, 'photoUrl'))
+  } catch (err) {
+    // YouTube に付けられなくても、選んだ写真は残っている
+    refreshSite()
+    return actionError('post.thumbnail', err)
+  }
+  refreshSite()
+  return { error: null, saved: true }
 }
 
 export async function deletePostAction(id: string): Promise<void> {

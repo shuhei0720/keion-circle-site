@@ -18,9 +18,9 @@ export type VideoJob<T extends VideoTarget> = T & {
 
 type Outcome = { error?: string | null; newBytes?: number }
 
-type Options = {
+type Options<T> = {
   /** 1本を処理する。通信の失敗などは例外で、その動画だけの失敗は error で伝える */
-  run: (url: string, options: { signal: AbortSignal; onProgress: (progress: VideoUploadProgress) => void }) => Promise<Outcome>
+  run: (video: T, options: { signal: AbortSignal; onProgress: (progress: VideoUploadProgress) => void }) => Promise<Outcome>
   /** 理由の分からない失敗のときに出す文 */
   failedText: string
   /**
@@ -31,15 +31,20 @@ type Options = {
   onFailure: 'stop' | 'next'
 }
 
+const toJob = <T extends VideoTarget>(video: T): VideoJob<T> => ({ ...video, state: 'idle', progress: null, newBytes: null, error: null })
+
 const isUnfinished = ({ state }: { state: string }) => state === 'waiting' || state === 'working'
 
 /**
  * 保存済みの動画を、1本ずつ順番に処理する（同時に進めると、端末も通信も重くなって結局遅くなる）。
  * 途中でやめても、終わった分はそのまま残る。
  */
-export function useVideoJobs<T extends VideoTarget>(videos: T[], { run, failedText, onFailure }: Options) {
+export function useVideoJobs<T extends VideoTarget>(videos: T[], { run, failedText, onFailure }: Options<T>) {
   // 終わるとサーバー側の一覧からは消えるが、この画面では「終わった」と残して見せる
-  const [items, setItems] = useState<VideoJob<T>[]>(() => videos.map((video) => ({ ...video, state: 'idle', progress: null, newBytes: null, error: null })))
+  const [items, setItems] = useState<VideoJob<T>[]>(() => videos.map(toJob))
+  // 開いている間に増えた動画（YouTube へ移し終えたものなど）も並べる
+  const added = videos.filter(({ url }) => !items.some((item) => item.url === url))
+  if (added.length > 0) setItems([...items, ...added.map(toJob)])
   const running = useRef<AbortController | null>(null)
 
   const busy = items.some(isUnfinished)
@@ -50,15 +55,16 @@ export function useVideoJobs<T extends VideoTarget>(videos: T[], { run, failedTe
   /** 順番待ち・処理中の動画を、始める前の表示に戻す */
   const reset = () => setItems((current) => current.map((item) => (isUnfinished(item) ? { ...item, state: 'idle' } : item)))
 
-  async function start(targets: VideoTarget[]) {
+  async function start(targets: T[]) {
     const { signal } = (running.current = new AbortController())
     const urls = new Set(targets.map((target) => target.url))
     setItems((current) => current.map((item) => (urls.has(item.url) ? { ...item, state: 'waiting', error: null } : item)))
-    for (const { url } of targets) {
+    for (const video of targets) {
+      const { url } = video
       if (signal.aborted) return
       patch(url, { state: 'working', progress: null })
       try {
-        const { error = null, newBytes = null } = await run(url, { signal, onProgress: (progress) => patch(url, { progress }) })
+        const { error = null, newBytes = null } = await run(video, { signal, onProgress: (progress) => patch(url, { progress }) })
         // 「中止」と入れ違いに終わったときも、結果は見せる
         patch(url, error ? { state: 'failed', error } : { state: 'done', newBytes })
       } catch (err) {

@@ -99,6 +99,13 @@ export async function deleteVideoObject(key: string): Promise<void> {
   await r2Client.send(new DeleteObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }))
 }
 
+/** 小さいもの（サムネの写真など）を、まるごと読む */
+export async function readVideoObject(key: string): Promise<Uint8Array> {
+  const { Body } = await r2Client.send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }))
+  if (!Body) throw new Error('保存先から読み込めませんでした')
+  return Body.transformToByteArray()
+}
+
 /** 動画の一部分（start から end の手前まで）を読む */
 export async function readVideoRange(key: string, start: number, end: number): Promise<Uint8Array<ArrayBuffer>> {
   const { Body } = await r2Client.send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key, Range: `bytes=${start}-${end - 1}` }))

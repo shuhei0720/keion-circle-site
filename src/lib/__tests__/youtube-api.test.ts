@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { deleteVideo, getOwnChannel, getUploadState, revokeToken, sendChunk, startUpload, uploadEndpoints } from '../youtube-api'
+import { deleteVideo, getOwnChannel, getStills, getUploadState, revokeToken, sendChunk, setThumbnail, startUpload, uploadEndpoints } from '../youtube-api'
 
 const fetchMock = jest.fn<Promise<Response>, [string | URL, RequestInit?]>()
 const reply = (status: number, body: unknown = null, headers: Record<string, string> = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers })
@@ -49,6 +49,39 @@ describe('YouTube への通信', () => {
     await expect(deleteVideo('t', 'abc12345')).resolves.toBeUndefined()
     fetchMock.mockResolvedValueOnce(reply(403, { error: { errors: [{ reason: 'forbidden' }] } }))
     await expect(deleteVideo('t', 'abc12345')).rejects.toMatchObject({ status: 403, reason: 'forbidden' })
+  })
+
+  it('サムネは、画像をそのまま送る。断られたら、理由を伝える', async () => {
+    fetchMock.mockResolvedValueOnce(reply(200, {}))
+    await expect(setThumbnail('t', 'abc12345', new Uint8Array([1, 2]))).resolves.toBeUndefined()
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(String(url)).toBe('https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=abc12345&uploadType=media')
+    expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer t', 'Content-Type': 'image/jpeg' }, body: new Uint8Array([1, 2]) })
+    fetchMock.mockResolvedValueOnce(reply(403, { error: { errors: [{ reason: 'forbidden' }] } }))
+    await expect(setThumbnail('t', 'abc12345', new Uint8Array([1]))).rejects.toMatchObject({ status: 403, reason: 'forbidden' })
+  })
+
+  describe('動画の途中のコマ', () => {
+    /** 大きさごとの返事 */
+    const answer = (replies: Record<string, number>) => fetchMock.mockImplementation(async (url) => new Response('jpeg', { status: replies[/(maxres|hq)\d\.jpg$/.exec(String(url))![1]] }))
+
+    it('大きいコマがあれば、それだけを使う', async () => {
+      answer({ maxres: 200, hq: 200 })
+      await expect(getStills('abc12345')).resolves.toHaveLength(3)
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([1, 2, 3].map((number) => `https://i.ytimg.com/vi/abc12345/maxres${number}.jpg`))
+    })
+
+    it('大きいコマが無ければ、小さいコマを使う。どちらも無ければ空', async () => {
+      answer({ maxres: 404, hq: 200 })
+      await expect(getStills('abc12345')).resolves.toHaveLength(3)
+      answer({ maxres: 404, hq: 404 })
+      await expect(getStills('abc12345')).resolves.toEqual([])
+    })
+
+    it('混んでいて断られたときは、小さいコマで済ませずに、失敗にする', async () => {
+      answer({ maxres: 429, hq: 200 })
+      await expect(getStills('abc12345')).rejects.toMatchObject({ status: 429 })
+    })
   })
 
   it('鍵の取り消しを断られたら、失敗にする', async () => {

@@ -25,6 +25,10 @@ export type ManagedVideo = {
   condition: VideoCondition
   /** サイトの保存先から移した動画の、元の URL。元の動画が無ければ null */
   sourceUrl: string | null
+  /** サムネ用の写真を取ってあるか */
+  hasPhotos: boolean
+  /** YouTube にサムネを付けてあるか */
+  hasThumbnail: boolean
 }
 
 /** 保存先から移した動画の記録 */

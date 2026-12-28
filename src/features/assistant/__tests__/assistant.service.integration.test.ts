@@ -1360,7 +1360,7 @@ describe('サイトそのものの操作', () => {
       const { seen } = await openChat(admin).say('動画は再生できる？', [{ tools: [{ name: 'list_videos', input: {} }] }, { text: '分かりません' }])
       const [{ content, isError }] = lastResults(seen)
       expect(isError).toBe(false)
-      expect(JSON.parse(content)).toMatchObject({ youtube: 'つないでいない', videos: expect.arrayContaining([expect.objectContaining({ post: { title: 'AI動画の状態', path: expect.stringMatching(/^\/posts\//) } }), expect.objectContaining({ post: 'どの報告にも付いていない' })]) })
+      expect(JSON.parse(content)).toMatchObject({ youtube: 'つないでいない', videos: expect.arrayContaining([expect.objectContaining({ post: { title: 'AI動画の状態', path: expect.stringMatching(/^\/posts\//) }, thumbnail: expect.stringContaining('まだ無い') }), expect.objectContaining({ post: 'どの報告にも付いていない' })]) })
       expect(content).not.toContain('ひみつ')
     } finally {
       await prisma.youTubeVideo.deleteMany({ where: { id: { in: [used, unused] } } })

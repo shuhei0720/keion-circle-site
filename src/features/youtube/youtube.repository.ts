@@ -24,7 +24,7 @@ export async function removeConnection(refreshToken: string): Promise<void> {
   await prisma.youTubeConnection.deleteMany({ where: { id: MAIN, refreshToken } })
 }
 
-const VIDEO_SELECT = { id: true, channelId: true, title: true, link: true, createdAt: true, sourceUrl: true } as const
+const VIDEO_SELECT = { id: true, channelId: true, title: true, link: true, createdAt: true, sourceUrl: true, photoUrls: true, thumbnail: true } as const
 
 export function listVideoRecords() {
   return prisma.youTubeVideo.findMany({ orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: VIDEO_SELECT })
@@ -43,8 +43,40 @@ export async function setVideoText(id: string, title: string, link: string | nul
   await prisma.youTubeVideo.updateMany({ where: { id }, data: { title, link } })
 }
 
-export async function removeVideoRecord(id: string): Promise<void> {
-  await prisma.youTubeVideo.deleteMany({ where: { id } })
+/** @returns 消した動画の、サムネ用の写真 */
+export async function removeVideoRecord(id: string): Promise<string[]> {
+  const [rows] = await prisma.$transaction([prisma.youTubeVideo.findMany({ where: { id }, select: { photoUrls: true } }), prisma.youTubeVideo.deleteMany({ where: { id } })])
+  return rows.flatMap(({ photoUrls }) => photoUrls)
+}
+
+// ---------- サムネ ----------
+
+const PHOTO_SELECT = { id: true, channelId: true, createdAt: true, sourceUrl: true, photoUrls: true, photoBlurred: true, photoUrl: true, thumbnail: true } as const
+
+export function findVideoPhotos(ids: string[]) {
+  return prisma.youTubeVideo.findMany({ where: { id: { in: ids } }, select: PHOTO_SELECT })
+}
+
+/**
+ * 動画から取った写真に入れ替える。選び直してあった写真は、無くなるので外す
+ * @returns 入れ替えたか。before を読んだあとに、記録が消えた・ほかの写真に入れ替わったら false
+ */
+export async function replaceVideoPhotos(id: string, before: string[], photoUrls: string[], photoBlurred: boolean): Promise<boolean> {
+  const { count } = await prisma.youTubeVideo.updateMany({ where: { id, photoUrls: { equals: before } }, data: { photoUrls, photoBlurred, photoUrl: null } })
+  return count > 0
+}
+
+export async function setChosenPhoto(id: string, photoUrl: string): Promise<void> {
+  await prisma.youTubeVideo.updateMany({ where: { id }, data: { photoUrl } })
+}
+
+/** 消した写真を選んでいた動画を、選び直す前に戻す */
+export async function forgetChosenPhotos(photoUrls: string[]): Promise<void> {
+  await prisma.youTubeVideo.updateMany({ where: { photoUrl: { in: photoUrls } }, data: { photoUrl: null } })
+}
+
+export async function setThumbnailMark(id: string, thumbnail: string): Promise<void> {
+  await prisma.youTubeVideo.updateMany({ where: { id }, data: { thumbnail } })
 }
 
 // ---------- 保存先から移した動画 ----------

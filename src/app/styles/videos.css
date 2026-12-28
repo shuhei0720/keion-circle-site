@@ -55,6 +55,66 @@
     padding-left: 8px;
   }
 
+  .thumbnail-now {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    height: auto;
+    margin: 12px 0;
+    border: 1px solid var(--media-rule);
+    border-radius: 12px;
+    background: var(--shade);
+  }
+
+  .photo-choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 12px 0;
+  }
+
+  /* 写真そのものがボタン。サムネの写真の部分と同じ形（64:27）に切って見せる */
+  .photo-choice {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 3px solid transparent;
+    border-radius: 10px;
+    background: var(--shade);
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .photo-choice img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 64 / 27;
+    object-fit: cover;
+  }
+
+  .photo-choice:hover {
+    border-color: var(--rule);
+  }
+
+  .photo-choice:has(.photo-choice-mark) {
+    border-color: var(--accent);
+    cursor: default;
+  }
+
+  .photo-choice-mark {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 0 7px;
+    font-size: 12px;
+    line-height: 20px;
+    color: #ffffff;
+    background: rgb(0 0 0 / 70%);
+    border-radius: 6px;
+  }
+
   .setup-steps {
     margin: 8px 0 12px;
   }

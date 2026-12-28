@@ -4,6 +4,7 @@ import { formatDuration } from '@/features/media/media.logic'
 import { notifySongsAdded } from '@/features/posts/post-notices.service'
 import { parseStart, parseVideoSongs } from '@/features/posts/post-songs.logic'
 import { getSongChoices, listPostSongs, listPostVideos, savePostSongs } from '@/features/posts/post-songs.service'
+import { syncPostThumbnails } from '@/features/posts/post-thumbnails.service'
 import type { PlayableVideo, VideoSong } from '@/features/posts/post-songs.types'
 import { getPost } from '@/features/posts/posts.service'
 import { ID_SCHEMA, requiredText, type AssistantTool } from './tool'
@@ -67,6 +68,7 @@ export const postSongTools: AssistantTool[] = [
         run: async () => {
           const saved = await savePostSongs(ctx.actor, post.id, { songs, base })
           ctx.defer('post.songs.notify', () => notifySongsAdded(ctx.actor.id, post.id, saved.added, ctx.now))
+          ctx.defer('post.thumbnails', async () => void (await syncPostThumbnails(post.id)))
           return { result: { ok: true, path }, done: { label: `「${post.title}」の動画に曲を${added.length}つ付けました`, href: path } }
         },
       }

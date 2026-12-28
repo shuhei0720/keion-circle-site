@@ -178,6 +178,7 @@ export function refusalMessage(status: number, reason: string): string | null {
     case 'quotaExceeded':
     case 'dailyLimitExceeded':
     case 'uploadLimitExceeded':
+    case 'uploadRateLimitExceeded':
       return 'YouTube の1日の上限に達しました。明日やり直してください。'
     case 'youtubeSignupRequired':
     case 'channelNotFound':

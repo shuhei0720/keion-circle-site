@@ -5,6 +5,7 @@
 import { UploadError, isTemporary, withRetry } from '@/features/media/upload/upload-api'
 import { readVideoSeconds } from '@/features/media/upload/video-length'
 import type { VideoUploadProgress } from '@/features/media/upload/video-upload'
+import { takePhotos } from '../thumbnail/take-photos'
 import { fileProblem } from '../youtube.logic'
 
 const UNSTABLE = '通信が不安定で送信できませんでした。電波のよい場所でやり直してください。'
@@ -15,6 +16,8 @@ const GONE = '送信の期限が切れました。もう一度選び直してく
 const MAX_FAILURES = 8
 /** これだけ進みが無ければ、切れたとみなして送り直す */
 const STALL_MS = 60_000
+/** 動画を送り終えたあと、サムネ用の写真を渡し終わるのを待つ長さ */
+const PHOTOS_MS = 45_000
 
 type State = { state: 'sending'; next: number } | { state: 'done'; videoId: string } | { state: 'gone' }
 
@@ -143,6 +146,11 @@ export async function uploadToYouTube(file: File, { signal, onProgress }: { sign
   const problem = fileProblem(file.size)
   if (problem) throw new UploadError(problem)
   const startedAt = Date.now()
+  // 送っている間に、サムネ用の写真を取っておく
+  const extra = new AbortController()
+  signal.addEventListener('abort', () => extra.abort())
+  const taken = takePhotos(file, { signal: extra.signal }).catch(() => null)
+  let uploaded = ''
   const url = await runUpload(
     file.size,
     {
@@ -150,11 +158,22 @@ export async function uploadToYouTube(file: File, { signal, onProgress }: { sign
       send: (uploadUrl, from, s, onSent) => sendRest(file, uploadUrl, from, s, onSent),
       check: (uploadUrl, s) => callUploads({ action: 'check', uploadUrl, size: file.size }, s),
       // 上げた直後は、YouTube の一覧に出るまで時間がかかることがある。2分ほど待つ
-      register: (videoId, s) => callUploads({ action: 'register', videoId }, s, 9),
+      register: (videoId, s) => {
+        uploaded = videoId
+        return callUploads({ action: 'register', videoId }, s, 9)
+      },
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     },
     signal,
     (phase, sentBytes) => onProgress?.({ phase, ratio: sentBytes / file.size, sentBytes, elapsed: (Date.now() - startedAt) / 1000 })
-  )
+  ).catch((err) => {
+    extra.abort()
+    throw err
+  })
+  // 動画はもう上がっている。写真を渡せなくても失敗にしない（あとで、YouTube が作ったコマから取る）
+  const timer = setTimeout(() => extra.abort(), PHOTOS_MS)
+  const photos = await taken
+  if (photos) await callUploads({ action: 'photos', videoId: uploaded, ...photos }, extra.signal, 3).catch(() => {})
+  clearTimeout(timer)
   return { url, bytes: file.size }
 }

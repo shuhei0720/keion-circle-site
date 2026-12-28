@@ -20,7 +20,7 @@ const NOTES: Record<Exclude<VideoCondition['state'], 'blocked' | 'failed'>, stri
 export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVideo[]; canDelete: boolean; now: Date }) {
   return (
     <ul className="line-list video-list">
-      {videos.map(({ id, title, createdAt, duration, post, replaces, move, ...video }) => {
+      {videos.map(({ id, title, createdAt, duration, post, replaces, move, hasPhotos, ...video }) => {
         // 移した直後で、まだ YouTube の一覧に出ないだけのもの
         const condition: VideoCondition = move === 'waiting' && video.condition.state === 'missing' ? { state: 'processing' } : video.condition
         const note = 'reason' in condition ? condition.reason : NOTES[condition.state]
@@ -45,6 +45,13 @@ export function YouTubeVideoList({ videos, canDelete, now }: { videos: YouTubeVi
                   <Link href={`/posts/${post.id}/edit`} aria-label={`${post.title} を編集`}>
                     編集
                   </Link>
+                  {hasPhotos && condition.state !== 'other-channel' && (
+                    <div>
+                      <Link href={`/posts/videos/${id}`} aria-label={`${title} のサムネを変える`}>
+                        サムネを変える
+                      </Link>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div>
