@@ -28,6 +28,23 @@ async function open(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'AIに頼む' })).toBeVisible()
 }
 
+/**
+ * ボタンが出て、押せる見た目になった瞬間に押す（続けて2回押した指や、前にあったボタンを押すつもりの指が、入れかわったボタンに当たったとき）。
+ * 画面が描かれるのを待つと、描くのが遅いブラウザでは見逃す
+ */
+const pressOnceShown = (page: Page, name: string) =>
+  page.evaluate((text) => {
+    delete document.body.dataset.pressed
+    new MutationObserver((_, observer) => {
+      const shown = [...document.querySelectorAll('button')].find((button) => button.textContent === text && !button.disabled)
+      if (!shown) return
+      observer.disconnect()
+      shown.click()
+      document.body.dataset.pressed = text
+    }).observe(document.body, { childList: true, subtree: true, attributeFilter: ['disabled'] })
+  }, name)
+const pressed = (page: Page, name: string) => expect(page.locator('body')).toHaveAttribute('data-pressed', name)
+
 test('ホームの入力欄から頼むと、そのまま答えが返る。答えの中のリンクで移動できる', async ({ page }) => {
   await loginAsNewMember(page)
   await page.getByRole('textbox', { name: 'AIに頼みたいこと' }).fill('こんにちは')
@@ -144,7 +161,7 @@ test('例を押すと、そのまま頼む。AI の質問に、ボタンで答�
   const days = question(page, /候補の日は？/)
   const answer = page.getByRole('button', { name: '答える', exact: true })
   await expect(days).toBeInViewport({ ratio: 1 })
-  await expect(answer).toBeDisabled()
+  await expect(answer).toHaveAttribute('disabled', '')
   const day = days.getByRole('button', { name: /^\d+月\d+日/ })
   await day.first().click()
   await day.nth(1).click()
@@ -159,7 +176,7 @@ test('例を押すと、そのまま頼む。AI の質問に、ボタンで答�
   await expect(days.getByRole('button', { name: '2037年5月10日(日)' })).toHaveAttribute('aria-pressed', 'true')
   // 「足す」を押し忘れた日も、答えに入る
   await days.getByLabel('ほかの日').fill('2037-05-16')
-  await expect(answer).toBeDisabled()
+  await expect(answer).toHaveAttribute('disabled', '')
   const times = question(page, /何時から？/)
   await times.getByRole('button', { name: '10:00' }).click()
   await times.getByRole('button', { name: '13:00' }).click()
@@ -184,32 +201,90 @@ test('例を押すと、そのまま頼む。AI の質問に、ボタンで答�
   await expect(log(page).getByRole('link', { name: new RegExp(title) })).toBeVisible()
 })
 
-test('例を続けて2回押しても、「中止」に当たらない。欄に書いてあった文は、例と一緒に送る', async ({ page }) => {
+test('選択肢に無い答えは、その質問の欄に書く。書くと選んだものが外れ、選ぶと書いたものが消える', async ({ page }) => {
+  const title = uniqueTitle('欄に書いて作る')
+  await loginAsNewMember(page)
+  await open(page)
+  await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
+  const times = question(page, /何時から？/)
+  const time = times.getByRole('textbox')
+  const listed = times.getByRole('button', { name: '13:00' })
+  await time.fill('20:00')
+  await listed.click()
+  await expect(time).toHaveValue('')
+  await time.fill('18:30')
+  await expect(listed).toHaveAttribute('aria-pressed', 'false')
+
+  const days = question(page, /候補の日は？/)
+  await days.getByRole('button', { name: /^\d+月\d+日/ }).first().click()
+  // いくつも選べる質問では、選んだものも残る
+  await days.getByRole('textbox', { name: /ほかの答えを書く/ }).fill('2037年5月9日(土)')
+  await expect(days.getByRole('button', { name: /^\d+月\d+日/ }).first()).toHaveAttribute('aria-pressed', 'true')
+  // 質問が続くときは、Enter では送らない
+  await time.press('Enter')
+  await page.reload()
+  await expect(time).toHaveValue('18:30')
+
+  // 任意の質問は、空のまま送れる
+  await expect(question(page, /場所は？/)).toContainText('任意')
+  await page.getByRole('textbox', { name: 'ほかに伝えること' }).fill(`題名は「${title}」`)
+  await page.getByRole('button', { name: '答える', exact: true }).click()
+  await expect(log(page)).toContainText('何時から: 18:30')
+  await expect(log(page)).not.toContainText('場所は: ')
+  await expect(confirmBox(page)).toContainText('2037年5月9日(土) 18:30')
+  await page.getByRole('button', { name: '実行する' }).click()
+  await expect(log(page).getByRole('link', { name: new RegExp(title) })).toBeVisible()
+})
+
+test('任意の質問だけなら、何も答えずに送れる。「中止」を押すつもりの指が「答える」「実行する」に当たっても、進まない', async ({ page }) => {
+  const title = uniqueTitle('答えずに作る報告')
+  await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2026-11-08T19:00:00Z') } }))
+  await loginAsAdminRole(page)
+  await open(page)
+  await pressOnceShown(page, '答える')
+  await ask(page, `活動報告を作って「${title}」`)
+  await pressed(page, '答える')
+  await expect(question(page, /当日の様子は？/)).toBeVisible()
+  // パソコンで、空の欄に焦点が残ったまま Enter を押しても送らない
+  await page.getByRole('textbox', { name: 'ほかに伝えること' }).press('Enter')
+  await pressOnceShown(page, '実行する')
+  await page.getByRole('button', { name: '答える', exact: true }).click()
+  await expect(log(page).getByText('当日の様子は: なし')).toHaveCount(1)
+  await pressed(page, '実行する')
+  await expect(confirmBox(page).getByRole('button', { name: '実行する' })).toBeEnabled()
+  await expect(confirmBox(page)).toContainText(title)
+})
+
+test('例を続けて2回押した指が「中止」に当たっても、止まらない。欄に書いてあった文は、例と一緒に送る', async ({ page }) => {
   await loginAsNewMember(page)
   await open(page)
   await page.getByRole('textbox', { name: '頼みたいこと' }).fill('3月の土日で')
-  // 押した直後に「中止」の行が出た瞬間の、「中止」の真ん中に何があるかを見る
-  const hitsStop = await page.getByRole('button', { name: '日程調整を作って', exact: true }).evaluate(async (example: HTMLElement) => {
-    const findStop = () => [...document.querySelectorAll('button')].find((button) => button.textContent === '中止')
-    // 画面が描かれるのを待つと、描くのが遅いブラウザでは、返事が先に終わって「中止」を見逃す
-    const shown = new Promise<HTMLElement>((resolve) => {
-      const observer = new MutationObserver(() => {
-        const stop = findStop()
-        if (!stop) return
-        observer.disconnect()
-        resolve(stop)
-      })
-      observer.observe(document.body, { childList: true, subtree: true })
-    })
-    example.click()
-    const stop = await shown
-    const { left, top, width, height } = stop.getBoundingClientRect()
-    return document.elementFromPoint(left + width / 2, top + height / 2) === stop
-  })
-  expect(hitsStop).toBe(false)
+  await pressOnceShown(page, '中止')
+  await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
   await expect(question(page, /候補の日は？/)).toBeVisible()
+  await pressed(page, '中止')
+  // 質問が届いたとき、書いた欄のキーボードは閉じている
+  await expect(page.getByRole('textbox', { name: 'ほかに伝えること' })).not.toBeFocused()
   await expect(log(page)).toContainText('日程調整を作って\n3月の土日で')
   await expect(page.getByRole('textbox', { name: 'ほかに伝えること' })).toHaveValue('')
+})
+
+test('「頼む」を続けて2回押した指が「中止」に当たっても、止まらない。スマホでは、頼むとキーボードが閉じる', async ({ page }) => {
+  await loginAsNewMember(page)
+  await open(page)
+  const box = page.getByRole('textbox', { name: '頼みたいこと' })
+  await box.fill('ゆっくり話して')
+  const stopped = page.getByRole('main').getByRole('alert')
+  // iPhone は、ボタンを押しても欄から焦点が外れない。同じになるように、ボタンを介さずに送る
+  await pressOnceShown(page, '中止')
+  await box.evaluate((element: HTMLTextAreaElement) => element.form?.requestSubmit())
+  await pressed(page, '中止')
+  await expect(log(page)).toContainText('ゆっくり話します。')
+  await expect(stopped).toHaveCount(0)
+  const touch = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  expect(await box.evaluate((element) => element === document.activeElement)).toBe(!touch)
+  await page.getByRole('button', { name: '中止' }).click()
+  await expect(stopped).toContainText('中止しました')
 })
 
 test('写真を選んでいる間に、写真と関係のない質問が届いても、選んだ写真は消えない', async ({ page }) => {
@@ -253,6 +328,12 @@ test('1つ選べば済む質問は、押したらそのまま答えになる。�
   await expect(page.getByRole('alert').filter({ hasText: 'もう一度「答える」を押してください' })).toBeVisible()
   await expect(attend.getByRole('button', { name: '不参加' })).toHaveAttribute('aria-pressed', 'true')
   await page.unroute('**/api/assistant')
+  // 欄に書いてあれば、押しただけでは送らない（書いたものが、押し間違いで消えたまま送られるため）
+  const written = attend.getByRole('textbox')
+  await written.fill('参加。20時から')
+  await attend.getByRole('button', { name: '不参加' }).click()
+  await expect(written).toHaveValue('')
+  await expect(page.getByRole('button', { name: '答える', exact: true })).toBeEnabled()
   // 同じものをもう一度押しても、外れずに送られる
   await attend.getByRole('button', { name: '不参加' }).click()
   await expect(log(page)).toContainText('あなた: 不参加')
@@ -371,7 +452,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     const input = page.getByLabel('写真', { exact: true })
     await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg')])
     await page.getByLabel('動画', { exact: true }).setInputFiles(fixture('clip.mp4'))
-    await page.getByRole('textbox', { name: '答え' }).fill('新曲を通しで合わせた。')
+    await question(page, /当日の様子は？/).getByRole('textbox').fill('新曲を通しで合わせた。')
     await page.getByRole('button', { name: '答える', exact: true }).click()
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
     await expect(confirmBox(page)).toContainText('新曲を通しで合わせた。')
@@ -439,11 +520,15 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     }
     await expect.poll(async () => (await reply.boundingBox())?.height ?? 0, { timeout: 15_000 }).toBeGreaterThan(480)
     await expect(stop).toBeInViewport({ ratio: 1 })
+    // 返事の終わりは、画面の下に貼り付いた「中止」の行に隠れない
+    const lastLine = (await reply.boundingBox())!
+    expect(lastLine.y + lastLine.height).toBeLessThan((await stop.boundingBox())!.y)
 
     await reply.evaluate((element) => element.scrollIntoView({ block: 'start' }))
     const reading = await page.evaluate(() => scrollY)
     await more()
     expect(Math.abs((await page.evaluate(() => scrollY)) - reading)).toBeLessThan(5)
+    await expect(stop).toBeInViewport({ ratio: 1 })
 
     await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
     await more()
@@ -462,6 +547,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     const length = async () => (await log(page).innerText()).length
 
     // 押したままボタンの外へ動かして離すと、止まらない。止めていた返事の続きが、また出る
+    await expect(stop).toBeEnabled()
     await stop.hover()
     await page.mouse.down()
     const held = await length()

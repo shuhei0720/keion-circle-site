@@ -5,7 +5,7 @@ import { roleLabel } from '@/lib/roles'
 import { cutText } from '@/lib/text'
 import { formatInstant } from '@/lib/wallclock'
 import type { AssistantRequest, HistoryMessage } from './assistant.types'
-import { parseAnswers } from './questions.logic'
+import { parseAnswers, parseTyped } from './questions.logic'
 
 export const MAX_TEXT = 2000
 /** 送り返されてくるやり取りの大きさの上限（文字数）。長い会話ほど、1回ごとの費用が増えるため */
@@ -52,9 +52,11 @@ export function parseRequest(raw: unknown): AssistantRequest {
       const text = typeof raw.text === 'string' ? raw.text.trim() : ''
       const added = Number.isInteger(raw.added) && (raw.added as number) > 0 ? (raw.added as number) : 0
       if (text.length > MAX_TEXT) throw new ValidationError(`${MAX_TEXT}文字以内で入力してください`)
-      const answers = raw.type === 'answer' ? parseAnswers(raw.answers) : null
-      if (!text && added === 0 && !answers?.some((chosen) => chosen.length > 0)) throw new ValidationError(answers ? '答えを選んでください' : '頼みたいことを入力してください')
-      return answers ? { type: 'answer', answers, text, added } : { type: 'message', text, added }
+      const given = raw.type === 'answer' ? { answers: parseAnswers(raw.answers), typed: parseTyped(raw.typed) } : null
+      // 任意の質問だけなら、答えが全部空のことがある
+      if (given) return { type: 'answer', ...given, text, added }
+      if (!text && added === 0) throw new ValidationError('頼みたいことを入力してください')
+      return { type: 'message', text, added }
     }
     if (raw.type === 'decision' && typeof raw.approved === 'boolean' && typeof raw.digest === 'string') {
       return { type: 'decision', approved: raw.approved, digest: raw.digest }

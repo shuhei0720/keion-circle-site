@@ -1133,7 +1133,7 @@ describe('AI からの質問', () => {
   ]
   const askUser = { tools: [{ name: 'ask_user', input: { questions } }] }
 
-  it('質問をしたら止まる。答えると、選んだものと欄に書いた文が AI に届く', async () => {
+  it('質問をしたら止まる。答えると、選んだものと、書いた文が、どの質問への答えか分かる形で AI に届く', async () => {
     const chat = openChat(await createTestUser('member'))
     const asked = await chat.say('日程調整を作って', [askUser])
     expect(asked.events.filter((event) => event.type === 'question')).toEqual([
@@ -1145,11 +1145,19 @@ describe('AI からの質問', () => {
         ],
       },
     ])
-    const { seen } = await chat.send({ type: 'answer', answers: [['5月1日(土)', '5月2日(日)'], []], text: '13時から' }, [{ text: '分かりました' }])
+    const { seen } = await chat.send({ type: 'answer', answers: [['5月1日(土)', '5月2日(日)'], []], typed: ['5月の連休も', '駅前のスタジオ'], text: '13時から' }, [{ text: '分かりました' }])
     expect(JSON.parse(lastResults(seen)[0].content)).toEqual({
-      answers: [{ question: '候補の日は？', chosen: ['5月1日(土)', '5月2日(日)'] }, { question: '場所は？', chosen: [] }],
+      answers: [{ question: '候補の日は？', chosen: ['5月1日(土)', '5月2日(日)'], written: '5月の連休も' }, { question: '場所は？', chosen: [], written: '駅前のスタジオ' }],
       written: '13時から',
     })
+  })
+
+  it('選択肢の無い質問が1つだけのときは、下の欄に書いた文が、その質問への答えとして届く', async () => {
+    const chat = openChat(await createTestUser('member'))
+    await chat.say('曲を足して', [{ tools: [{ name: 'ask_user', input: { questions: [{ question: '曲名は？', options: [], optional: true }] } }] }])
+    // 「なし」を押したあとに書いたら、書いたほうが答え
+    const { seen } = await chat.send({ type: 'answer', answers: [['なし']], typed: [''], text: '朝焼けドライブ' }, [{ text: '分かりました' }])
+    expect(JSON.parse(lastResults(seen)[0].content)).toEqual({ answers: [{ question: '曲名は？', chosen: [], written: '朝焼けドライブ' }] })
   })
 
   it('答えと一緒に選んだ写真は、名前だけを AI に知らせる', async () => {

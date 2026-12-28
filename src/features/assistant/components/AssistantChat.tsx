@@ -88,7 +88,11 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
   const giveBack = useCallback((returned: string | null) => {
     if (returned) setText((written) => [returned, written].filter(Boolean).join('\n'))
   }, [])
-  const send = (request: AssistantRequest) => getChatStore(userId).send(request).then(giveBack)
+  function send(request: AssistantRequest) {
+    // スマホのキーボードを閉じる。開いたままだと、返事と「中止」がその下に隠れる
+    if (window.matchMedia('(pointer: coarse)').matches) input.current?.blur()
+    return getChatStore(userId).send(request).then(giveBack)
+  }
   /** 例を頼む。欄に書いてあれば、一緒に送る（残しておくと、次の質問の答えに混ざる） */
   function askExample(request: string) {
     const written = text.trim()
@@ -132,13 +136,13 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
     void isOnline().then((online) => online && here.current && router.refresh())
   }, [acted, busy, router])
 
-  // 来たときに見えている所（確認の枠の先頭か、「中止」の行の下）に出す
+  // 来たときに見えている所（確認の枠の先頭か、いましていることの行の下）に出す
   const heldNotice = held && <p role="status">前の頼みが途中です。終わってから「頼む」を押してください。</p>
-  const { log, box, questions, tail } = useFollowChat({ items: chat.items, confirm: chat.confirm ?? chat.question?.questions ?? null, streaming, busy })
+  const { log, box, questions, tail, showTail } = useFollowChat({ items: chat.items, confirm: chat.confirm ?? chat.question?.questions ?? null, streaming, busy })
   // 開いた直後の位置合わせのあとで出るので、もう一度、見える所まで動かす
   useEffect(() => {
-    if (held) tail.current?.scrollIntoView({ block: 'nearest' })
-  }, [held, tail])
+    if (held) showTail()
+  }, [held, showTail])
 
   function stop() {
     thaw()
@@ -188,14 +192,11 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
         )}
       </div>
       {chat.confirm && <ConfirmBox ref={box} confirm={chat.confirm} busy={busy} notice={heldNotice} onDecide={(approved) => chat.confirm && void send({ type: 'decision', approved, digest: chat.confirm.digest })} />}
-      <div ref={tail}>
+      <div ref={tail} className="chat-tail">
         <div role="status" className="chat-status">
           {busy && (
             <>
-              <SoundBars /> {status}…{' '}
-              <button type="button" className="linklike" onPointerDown={freeze} onClick={stop}>
-                中止
-              </button>
+              <SoundBars /> {status}…
             </>
           )}
         </div>
@@ -216,6 +217,8 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
         input={input}
         ready={ready}
         busy={busy}
+        onStopDown={freeze}
+        onStop={stop}
         waiting={waiting}
         onWaiting={setWaiting}
         attachable={attachable}
@@ -229,7 +232,7 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
         onAsk={(value) => {
           setHeld(false)
           const { question, tray } = getChatStore(userId).snapshot().chat
-          if (question) return void send({ type: 'answer', answers: answersOf(question), text: value })
+          if (question) return void send({ type: 'answer', ...answersOf(question), text: value })
           // 送信を待つ間に、選んだものも文章も無くなっていることがある
           if (value || tray.length > 0) void send({ type: 'message', text: value })
         }}

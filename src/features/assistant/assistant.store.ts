@@ -35,7 +35,7 @@ function spoken({ question }: Chat, said: Extract<AssistantRequest, { type: 'mes
   const { questions } = question
   // 質問が2つ以上なら、答えのほうに「質問: 答え」と並ぶ
   const asked: ChatItem[] = questions.length === 1 ? [{ kind: 'reply', text: questions[0].text }] : []
-  return [...asked, { kind: 'user', text: answerText(questions, said.answers, said.text), ...files }]
+  return [...asked, { kind: 'user', text: answerText(questions, said, picked.length > 0), ...files }]
 }
 
 type ChatStore = ReturnType<typeof createChatStore>
@@ -69,7 +69,7 @@ export function createChatStore(userId: string) {
     const items = before.items.filter((item) => item.kind !== 'error')
     const picked = said ? before.tray : []
     // 答えを送れなかったときに、質問と選んだものを戻す。質問に答えずに別のことを頼んだときは、戻さない
-    const question = request.type === 'answer' && before.question ? { questions: before.question.questions, given: request.answers } : null
+    const question = request.type === 'answer' && before.question ? { questions: before.question.questions, given: request.answers, typed: request.typed } : null
     if (said) {
       setChat({
         confirm: null,
@@ -163,8 +163,8 @@ export function createChatStore(userId: string) {
     snapshot: () => state,
     send,
     stop: () => running?.abort(),
-    /** 質問の答えを選ぶ。送るのは「答える」を押してから */
-    choose(chosen: Pick<PendingQuestion, 'given' | 'picked'>) {
+    /** 質問の答えを選ぶ・書く。送るのは「答える」を押してから */
+    choose(chosen: Pick<PendingQuestion, 'given' | 'picked' | 'typed'>) {
       if (state.chat.question) setChat({ question: { ...state.chat.question, ...chosen } })
     },
     /** 送り終えた写真・動画を、次の頼みに加える */

@@ -80,7 +80,7 @@ export const TOP_SCENES = {
     play: async ({ page, type, tap, show, wait }, { files }) => {
       await wait(400)
       await tap(page.getByRole('button', { name: '活動報告を作って', exact: true }), { after: 300 })
-      const text = page.getByLabel('答え', { exact: true })
+      const text = page.getByRole('group', { name: /当日の様子は？/ }).getByRole('textbox')
       await text.waitFor()
       await wait(700)
       await type(text, '新曲を通しで合わせた')

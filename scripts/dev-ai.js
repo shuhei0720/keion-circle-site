@@ -64,10 +64,10 @@ const dayLabel = (iso) => {
   return `${month}月${day}日(${WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]})`
 }
 
-/** ask_user の答え（質問の順に、選んだもの）と、欄に書かれた文 */
+/** ask_user の答え（質問の順に、選んだものと、その質問の欄に書かれた文）と、下の欄に書かれた文 */
 function answersIn(results) {
   const parsed = results.map((result) => JSON.parse(result.content)).find((content) => content.answers)
-  return parsed && { answers: parsed.answers.map(({ chosen }) => chosen), written: parsed.written ?? '' }
+  return parsed && { answers: parsed.answers.map(({ chosen, written }) => (written ? [...chosen, written] : chosen)), written: parsed.written ?? '' }
 }
 
 /** 会話から、次の返事を決める。戻り値は { text } か { tool: [名前, 入力] } */
@@ -145,8 +145,10 @@ function decide(messages) {
       return { tool: ['ask_user', { questions }] }
     }
     if (results.length > 2) return { text: '終わりました。' }
+    const [[story]] = told.answers
+    const content = [story === 'なし' ? '' : story, told.written].filter(Boolean).join('\n')
     const media = { photos: files.filter((name) => name.startsWith('写真')), videos: files.filter((name) => name.startsWith('動画')) }
-    return { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...(told.written ? { content: told.written } : {}), ...media, publish: true }] }
+    return { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...(content ? { content } : {}), ...media, publish: true }] }
   }
   // ホームの「AIに頼む」から来た頼み
   if (ask.includes('出欠を答えたい')) {

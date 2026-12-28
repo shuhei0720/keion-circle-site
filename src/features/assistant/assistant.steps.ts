@@ -115,7 +115,7 @@ export async function runTools(ctx: ToolContext, uses: BetaToolUseBlockParam[], 
       io.emit({ type: 'question', questions })
       return null
     }
-    asking.prepared = { run: async () => ({ result: answerResult(questions, request.answers, request.text) }) }
+    asking.prepared = { run: async () => ({ result: answerResult(questions, request) }) }
   }
 
   const items = steps.flatMap((step) => (step.prepared?.confirm ? [step.prepared.confirm] : []))

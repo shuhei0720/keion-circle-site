@@ -232,7 +232,7 @@
     ]
   },
   "assistant": {
-    "version": "8de2f9ca",
+    "version": "3cbf154f",
     "seconds": 6.1,
     "steps": [
       {
@@ -246,8 +246,8 @@
     ]
   },
   "assistant-report": {
-    "version": "71adf9ad",
-    "seconds": 13.7,
+    "version": "9f2dc11c",
+    "seconds": 15.2,
     "steps": [
       {
         "step": 1,
@@ -259,11 +259,11 @@
       },
       {
         "step": 3,
-        "at": 6.4
+        "at": 7.6
       },
       {
         "step": 4,
-        "at": 9.6
+        "at": 11.1
       }
     ]
   },

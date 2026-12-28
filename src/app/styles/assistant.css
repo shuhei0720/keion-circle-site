@@ -29,6 +29,7 @@
   }
 
   .ask-box input,
+  .chat-question > input,
   .chat-form textarea {
     border: 1px solid var(--field-rule);
     border-radius: 8px;
@@ -40,14 +41,41 @@
     font-family: inherit;
   }
 
+  .chat-question > input,
   .chat-form textarea {
     display: block;
     width: 100%;
     resize: vertical;
   }
 
+  /* 枠を無いものとして、中のものを .chat に直接並べる。貼り付く「中止」の行が、上のやり取りの所でも見えるようにするため
+     （貼り付くのは親の中だけ） */
   .chat-form {
-    margin: 16px 0;
+    display: contents;
+  }
+
+  .chat-form > :first-child {
+    margin-top: 16px;
+  }
+
+  /* 「頼む」「答える」「中止」は、同じ場所で入れかわる。幅が変わると、隣の「新しい会話」が指の下に来る */
+  .chat-form .button-row > :first-child {
+    min-width: 5.5em;
+  }
+
+  /* 答えている間は、返事が伸びても、上を読み返していても「中止」を押せるように、ボタンの行を画面の下に貼り付ける */
+  .chat-form[data-busy] .button-row {
+    position: sticky;
+    bottom: 0;
+    margin-block: 0;
+    background: var(--foot-bg);
+    padding-block: 12px 16px;
+    /* 左右の余白まで塗る */
+    box-shadow: -14px 0 var(--foot-bg), 14px 0 var(--foot-bg);
+  }
+
+  .chat-form[data-busy] textarea {
+    scroll-margin-bottom: 72px;
   }
 
   .chat-form label {
@@ -115,6 +143,18 @@
     margin-bottom: 14px;
   }
 
+  @media (max-width: 760px) {
+    /* この幅では、上のメニューが貼り付かない。空きを詰めて、iPhone の画面にも「答える」まで入れる。
+       画面が切りかわるときは中身が 14px 上がるので、その途中で届いてもはみ出さない分は残す */
+    .chat-questions {
+      scroll-margin-top: 16px;
+    }
+
+    .chat-question {
+      margin-bottom: 12px;
+    }
+  }
+
   .chat-question .btn[aria-pressed='true'] {
     border-color: var(--primary-rule);
     background: var(--primary);
@@ -156,17 +196,6 @@
   .chat-status {
     min-height: 1.7em;
     color: var(--ink-soft);
-  }
-
-  /* 「中止」は少し遅れて出す。例や選択肢を続けて2回押した指が、同じ場所に出た「中止」に当たるため */
-  .chat-status .linklike {
-    animation: chat-stop 0.5s step-end;
-  }
-
-  @keyframes chat-stop {
-    from {
-      visibility: hidden;
-    }
   }
 
   .confirm-item {

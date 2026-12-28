@@ -122,10 +122,10 @@ describe('AI からの質問', () => {
     expect(store.snapshot().chat.items.at(-1)).toEqual({ kind: 'user', text: 'どれにしますか: 参加\n場所は: スタジオ梅田', files: '写真1枚' })
   })
 
-  it('選んだものは、送る前に開き直しても残る', async () => {
+  it('選んだものと書いたものは、送る前に開き直しても残る', async () => {
     const store = await asked([attend, place])
-    store.choose({ given: [['参加'], []], picked: ['', '2027-01-20'] })
-    expect(createChatStore('u1').snapshot().chat.question).toEqual({ questions: [attend, place], given: [['参加'], []], picked: ['', '2027-01-20'] })
+    store.choose({ given: [['参加'], []], picked: ['', '2027-01-20'], typed: ['遅れる', ''] })
+    expect(createChatStore('u1').snapshot().chat.question).toEqual({ questions: [attend, place], given: [['参加'], []], picked: ['', '2027-01-20'], typed: ['遅れる', ''] })
   })
 
   it('質問に答えずに別のことを頼んで、届かなかったときは、質問ではなく頼みに戻す', async () => {
@@ -137,20 +137,29 @@ describe('AI からの質問', () => {
     expect(texts(store).at(-1)).toContain('もう一度「頼む」を押してください')
   })
 
-  it('届かなかったら、質問を選んだ状態で戻す。書いた文も返す', async () => {
+  it('届かなかったら、質問を、答えた状態で戻す。書いた文も返す', async () => {
     const store = await asked([attend])
-    const sending = store.send({ type: 'answer', answers: [['不参加']], text: '仕事です' })
+    const sending = store.send({ type: 'answer', answers: [[]], typed: ['夜だけ参加'], text: '仕事です' })
     mockSent[1].fail()
     await expect(sending).resolves.toBe('仕事です')
-    expect(store.snapshot().chat.question).toEqual({ questions: [attend], given: [['不参加']] })
+    expect(store.snapshot().chat.question).toEqual({ questions: [attend], given: [[]], typed: ['夜だけ参加'] })
     expect(texts(store)).toEqual(['出欠を答えたい', '通信が切れました。もう一度「答える」を押してください。'])
   })
 
-  it('送っている途中で読み込み直されたら、質問を選んだ状態で戻す', async () => {
+  it('何も答えずに送ると、やり取りには「なし」と出る。届かなかったら、何も選んでいない状態に戻す', async () => {
+    const store = await asked([place, { ...place, text: 'メモは？' }])
+    const sending = store.send({ type: 'answer', answers: [[], []], typed: ['', ''], text: '' })
+    expect(texts(store).at(-1)).toBe('場所は: なし\nメモは: なし')
+    mockSent[1].fail()
+    await sending
+    expect(store.snapshot().chat.question).toMatchObject({ given: [[], []], typed: ['', ''] })
+  })
+
+  it('送っている途中で読み込み直されたら、質問を、答えた状態で戻す', async () => {
     const store = await asked([attend])
-    void store.send({ type: 'answer', answers: [['不参加']], text: '仕事です' })
+    void store.send({ type: 'answer', answers: [[]], typed: ['夜だけ参加'], text: '仕事です' })
     const reopened = createChatStore('u1')
-    expect(reopened.snapshot().chat.question).toEqual({ questions: [attend], given: [['不参加']] })
+    expect(reopened.snapshot().chat.question).toEqual({ questions: [attend], given: [[]], typed: ['夜だけ参加'] })
     expect(reopened.takeUnsent()).toBe('仕事です')
     expect(texts(reopened)).toEqual(['出欠を答えたい', '送信の途中でページが読み込み直されました。もう一度「答える」を押してください。'])
   })
