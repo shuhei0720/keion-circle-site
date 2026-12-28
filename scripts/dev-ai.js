@@ -13,6 +13,7 @@
 //   やることある？                  → get_overview
 //   ゆっくり話して                  → 少しずつ長く返事をする（「止める」を試す）
 //   長く話して                      → スマホの画面に収まらない長さの返事を、少しずつする
+//   考えてから話して                → 15秒待ってから、あいさつを返す
 //   壊れて                          → エラーを返す
 //   それ以外                        → あいさつを返す
 //
@@ -178,7 +179,7 @@ function decide(messages) {
   }
   if (ask.includes('長く話して')) return { text: '長く話します。'.repeat(400), delayMs: 100 }
   if (ask.includes('ゆっくり')) return { text: 'ゆっくり話します。'.repeat(80), delayMs: 100 }
-  return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[練習の一覧](/activity-schedules) から見ることもできます。' }
+  return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[練習の一覧](/activity-schedules) から見ることもできます。', startMs: ask.includes('考えてから') ? 15_000 : 0 }
 }
 
 const server = http.createServer(async (req, res) => {
@@ -194,7 +195,8 @@ const server = http.createServer(async (req, res) => {
     if (body.messages.at(-1).role !== 'user') return fail(400, 'invalid_request_error', 'the conversation must end with a user message')
     if (JSON.stringify(body.messages.at(-1)).includes('壊れて')) return fail(400, 'invalid_request_error', 'broken on purpose')
 
-    const { text, tool, delayMs = 0 } = decide(body.messages)
+    const { text, tool, delayMs = 0, startMs = 0 } = decide(body.messages)
+    if (startMs) await wait(startMs)
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'request-id': id('req') })
     const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
     const usage = { input_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1 }
