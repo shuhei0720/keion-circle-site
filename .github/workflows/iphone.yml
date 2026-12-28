@@ -27,10 +27,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Photo picker (iPhone simulator)
-            script: probe
-          - name: Site (iPhone simulator)
-            script: site
+          - name: Frames (iPhone simulator)
+            script: frames
     runs-on: macos-26
     timeout-minutes: 60
     env:
