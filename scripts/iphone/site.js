@@ -1,6 +1,7 @@
 // iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
+import { createServer, request } from 'node:http'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -222,6 +223,34 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   await phone.shot('poll-answered')
   return place
 })
+
+// 画面のプログラムだけを届かなくできる、サイトの手前の受け口
+let cut = true
+const asked = []
+const doorway = createServer((req, res) => {
+  if (/^\/_next\/static\/.*\.js/.test(req.url)) {
+    if (cut) return void req.socket.destroy()
+    asked.push(req.url)
+  }
+  const inner = request(SITE + req.url, { method: req.method, headers: req.headers }, (answer) => {
+    res.writeHead(answer.statusCode, answer.headers)
+    answer.pipe(res)
+  })
+  inner.on('error', () => res.destroy())
+  req.pipe(inner)
+}).listen(3100)
+await check('プログラムを一度取りそこねても、「読み込み直す」で動くようになる', async () => {
+  await phone.go('http://localhost:3100/auth/signin')
+  const note = 'getComputedStyle(document.querySelector(".slow-note") ?? document.head).visibility === "visible"'
+  await phone.until(`document.querySelector(".slow-note") !== null && ${note}`, 60_000)
+  await phone.shot('slow-note')
+  cut = false
+  await phone.tapWeb('.slow-note a')
+  await phone.until('document.querySelector(".slow-note") === null && document.querySelector("#signin-email") !== null', 60_000)
+  return `取り直しの印を付けて届いたプログラム: ${asked.filter((url) => url.includes('retry=')).length} / ${asked.length}`
+})
+doorway.closeAllConnections()
+doorway.close()
 
 await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入る', async () => {
   await open('/songs/new')

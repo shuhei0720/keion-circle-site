@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
 import { SiteFrame } from '@/features/shell/components/SiteFrame'
+import { SCRIPT_RETRY } from '@/features/shell/script-retry'
 import { THEME_BOOT_SCRIPT } from '@/features/shell/shell.logic'
 
 // 題名と日付の数字に使う、太い看板のような書体。使う文字（BOLD 軽音・数字・年月日と曜日）だけを入れてあるので軽い。
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     // data-theme はブラウザ側（下のスクリプト）が付けるので、サーバーが描いた内容との違いを警告させない
     <html lang="ja" className={display.variable} suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_RETRY }} />
         {/* 覚えている配色を、ページを描く前に反映する */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

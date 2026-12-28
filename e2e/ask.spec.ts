@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import { withDatabase } from './database'
 import { askBox, loginAsAdminRole, loginAsNewMember, pressAndAgree, uniqueTitle } from './helpers'
 
-const CHUNKS = '**/_next/static/chunks/**/*.js'
+/** 取り直しの分（? が付く）も含む */
+const CHUNKS = '**/_next/static/chunks/**/*.js*'
 
 async function createSongPoll(name: string): Promise<{ title: string; url: string }> {
   const title = uniqueTitle(name)
@@ -75,15 +76,31 @@ test('入力欄のあるフォームの操作も、プログラムが届かな�
 })
 
 test('読み込み直しの知らせを押すと、同じ URL を ? のうしろも含めて開き直す', async ({ page }) => {
-  await page.route(CHUNKS, (route) => route.abort())
-  const url = '/auth/signin?callbackUrl=%2Fschedule'
-  await page.goto(url)
+  // ページを開き直したときに、電波が戻る
+  let opened = 0
+  page.on('request', (request) => {
+    if (request.isNavigationRequest()) opened++
+  })
+  await page.route(CHUNKS, (route) => (opened > 1 ? route.continue() : route.abort()))
+  await page.goto('/auth/signin?callbackUrl=%2Fschedule')
   await expect(slowNote(page)).toBeVisible({ timeout: 15_000 })
-  // 電波が戻った
-  await page.unroute(CHUNKS)
   await page.getByRole('link', { name: '読み込み直す' }).click()
   await expect(slowNote(page)).toHaveCount(0)
+  expect(opened).toBe(2)
   expect(page.url()).toMatch(/\/auth\/signin\?callbackUrl=%2Fschedule$/)
+})
+
+test('電波が戻ったら、読み込み直さなくても動くようになる', async ({ page }) => {
+  test.setTimeout(60_000)
+  let online = false
+  await page.route(CHUNKS, (route) => (online ? route.continue() : route.abort()))
+  await page.goto('/auth/signin')
+  await expect(slowNote(page)).toBeVisible({ timeout: 15_000 })
+  online = true
+  await expect(slowNote(page)).toHaveCount(0, { timeout: 30_000 })
+  // 押すと動く
+  await page.getByRole('button', { name: '表示', exact: true }).click()
+  await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
 })
 
 test('ボタンの操作がサーバーで失敗したら、エラーの画面を出す', async ({ page }) => {
