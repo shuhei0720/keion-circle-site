@@ -24,6 +24,8 @@ await wait(3000)
 await phone.dismissWindow()
 await phone.web()
 await phone.run('window.scrollTo(0, 0)')
+// 待ち時間を詰めると、波がちらつく。ほかの使い方の動画と同じように隠す
+await phone.run("document.querySelector('.header-wave').style.visibility = 'hidden'")
 await phone.native()
 await wait(1000)
 await phone.shot('before', { source: true })
@@ -62,7 +64,8 @@ async function settled(id) {
   throw new Error('押す所が動き続けている')
 }
 
-/** 画面の上の余白。Safari の外の部品（共有の一覧など）は、出す場所によって、位置がこの分だけ上にずれて伝わる */
+/** 共有の一覧の中の部品は、位置が、一覧の上の端から伝わる。その端の位置（iPhone 17。半分だけ開いているときと、いっぱいに開いたとき） */
+const HALF = 477
 const TOP = 62
 
 /**
@@ -79,10 +82,10 @@ async function tap(step, names, next, shifts = [0, TOP]) {
     const event = { step, name: names[0], x: Math.round(x + width / 2), y: Math.round(y + height / 2) + shift, shift, time: Date.now() - from }
     await phone.press(event.x, event.y, 100)
     event.pressed = Date.now() - from
-    if (!(await visible(next, 10_000))) continue
+    if (!(await visible(next, 20_000))) continue
     events.push({ ...event, shown: Date.now() - from })
     await wait(2000)
-    return phone.shot(`step-${events.length}`)
+    return phone.shot(`step-${events.length}`, { source: true })
   }
   throw new Error(`「${names.join('・')}」を押しても、「${next.join('・')}」が出ない`)
 }
@@ -92,8 +95,7 @@ try {
   // 新しい Safari は、共有が「…」の中にある
   if (!(await visible(SHARE, 1000))) await tap(1, ['その他', 'MoreMenuButton', 'さらに表示'], SHARE)
   await tap(1, SHARE, ['表示を増やす', ...INSTALL])
-  if (!(await visible(INSTALL, 1000))) await tap(2, ['表示を増やす'], INSTALL)
-  // ずれたまま押すと、1つ上の「ページを検索」が開いてしまう
+  if (!(await visible(INSTALL, 1000))) await tap(2, ['表示を増やす'], INSTALL, [HALF])
   await tap(2, INSTALL, ['追加'], [TOP])
   await tap(3, ['追加'], ICON)
   await tap(4, ICON, ['ログイン', 'マイページ'])
