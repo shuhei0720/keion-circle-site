@@ -5,17 +5,26 @@ import { assertAdmin } from '@/lib/authorize'
 import { isPreviewSite } from '@/lib/deployment'
 import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
-import { YouTubeApiError, getUploadState, getVideos, sendChunk, startUpload, uploadEndpoints } from '@/lib/youtube-api'
+import { YouTubeApiError, deleteVideo, getUploadState, getVideos, sendChunk, startUpload, uploadEndpoints } from '@/lib/youtube-api'
 import type { StoredVideo } from '@/features/media/media.types'
 import { withYouTube } from './youtube-connection.service'
 import { fileProblem, isUploadUrl, refusalMessage, siteVideoCondition, videoText } from './youtube.logic'
-import { addMovedVideo, findMovedVideos, forgetSources } from './youtube.repository'
+import { addMovedVideo, findMovedVideos, forgetSources, removeVideoRecord } from './youtube.repository'
 import type { MovedVideo, MoveStep, VideoCondition } from './youtube.types'
 
 /** 1回に送る量。YouTube の決まりで、256KiB の倍数にする */
 export const CHUNK_BYTES = 32 * 1024 * 1024
 /** 1回の依頼で送り続ける時間。画面に進み具合を返すため、短く区切る */
 const STEP_MS = 8_000
+
+type MoveRequest = {
+  /** 公開していない報告の動画なら、link は null */
+  text: { title: string; link: string | null }
+  /** 前の回に返した送信用 URL。はじめの回は null（受け口を作るだけで返す。続きを送るのに要るので、先に渡しておく） */
+  uploadUrl: unknown
+  /** その YouTube の動画が、どこにも使われていないか。2本目を消す直前に呼ぶ */
+  isUnused: (videoId: string) => Promise<boolean>
+}
 
 /** 確認用のサイトが本番と同じデータベースを見ていると、本番の活動報告が変わってしまう */
 export function assertMovable(): void {
@@ -33,13 +42,23 @@ function explain(err: unknown): unknown {
   return new ValidationError(`YouTube が受け付けませんでした（${err.status} ${err.reason}）。時間をおいてやり直しても同じなら、この番号をサイト管理者に伝えてください。`)
 }
 
+/** 2台で同時に移したときなどに、あとからできた1本を YouTube から消す。消せなくても「動画の管理」に残るので、移したことは成功のままにする */
+async function dropCopy(token: string, videoId: string, isUnused: MoveRequest['isUnused']): Promise<void> {
+  try {
+    if (!(await isUnused(videoId))) return
+    await deleteVideo(token, videoId)
+    await removeVideoRecord(videoId)
+    log.info('youtube.copyDeleted', { videoId })
+  } catch (err) {
+    log.error('youtube.dropCopy', err, { videoId })
+  }
+}
+
 /**
  * 保存先の動画を、YouTube へ少し送る（管理者）。終わるまで、画面が繰り返し呼ぶ。
  * 題名は、報告の動画を入れ替えたあとに合わせ直す（syncVideoTexts）。そのとき必ず直るように、記録には活動報告の URL を書かない
- * @param text 公開していない報告の動画なら、link は null
- * @param uploadUrl 前の回に返した送信用 URL。はじめの回は null（受け口を作るだけで返す。続きを送るのに要るので、先に渡しておく）
  */
-export async function moveToYouTube(actor: Actor, video: StoredVideo, text: { title: string; link: string | null }, uploadUrl: unknown): Promise<MoveStep> {
+export async function moveToYouTube(actor: Actor, video: StoredVideo, { text, uploadUrl, isUnused }: MoveRequest): Promise<MoveStep> {
   assertAdmin(actor)
   assertMovable()
   const { url, size, type } = video
@@ -58,8 +77,9 @@ export async function moveToYouTube(actor: Actor, video: StoredVideo, text: { ti
       }
       if (at.state === 'gone') return { state: 'gone' }
       if (at.state === 'sending') return { state: 'sending', uploadUrl, sent: at.next, size }
-      await addMovedVideo({ id: at.videoId, channelId, title: text.title, sourceUrl: url, createdById: actor.id })
-      log.info('youtube.moved', { userId: actor.id, videoId: at.videoId, bytes: size })
+      const kept = await addMovedVideo({ id: at.videoId, channelId, title: text.title, sourceUrl: url, createdById: actor.id })
+      if (kept !== at.videoId) await dropCopy(token, at.videoId, isUnused)
+      log.info('youtube.moved', { userId: actor.id, videoId: kept, bytes: size })
       return { state: 'done' }
     } catch (err) {
       throw explain(err)

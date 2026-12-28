@@ -39,7 +39,8 @@ export async function runMove({ step, wait }: Transport, session: MoveSession, s
     onProgress(result.sent, result.size)
     stuck = session.uploadUrl === null || result.sent > sent ? 0 : stuck + 1
     session.uploadUrl = result.uploadUrl
-    if (stuck >= MAX_STUCK) throw new UploadError(STUCK)
+    // 全部届いているなら、待てば終わる。はじめから送り直すと2本になる
+    if (stuck >= MAX_STUCK) throw new UploadError(STUCK, { retryable: result.sent >= result.size })
     if (stuck > 0) await wait(Math.min(30_000, 1000 * 2 ** stuck))
     sent = result.sent
   }

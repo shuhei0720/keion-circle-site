@@ -38,7 +38,7 @@ export async function movePostVideo(actor: Actor, url: unknown, uploadUrl: unkno
   const title = videoTitle(post.title, post.videoUrls.indexOf(url), post.videoUrls.length)
   // 下書きの題名は、YouTube に出さない
   const text = post.status === 'published' ? { title, link: `${siteBaseUrl()}/posts/${post.id}` } : { title: cleanTitle(''), link: null }
-  return moveToYouTube(actor, video, text, uploadUrl ?? null)
+  return moveToYouTube(actor, video, { text, uploadUrl: uploadUrl ?? null, isUnused: async (id) => (await filterUnusedYouTubeIds([id])).length > 0 })
 }
 
 /**

@@ -37,7 +37,7 @@ export type MoveStage = 'waiting' | 'kept' | 'switched' | 'broken'
 export type MoveStep = { state: 'sending'; uploadUrl: string; sent: number; size: number } | { state: 'gone' } | { state: 'done' }
 
 export type VideoOverview = {
-  connection: ConnectionInfo | null
+  connection: (ConnectionInfo & { channelId: string }) | null
   /** 15分を超える動画を上げられるか。YouTube に聞けなかったときは allowed */
   longUploads: LongUploads
   videos: ManagedVideo[]

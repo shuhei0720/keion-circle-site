@@ -9,7 +9,7 @@ import { ReloadButton } from './ReloadButton'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
 import { SlowNote } from './SlowNote'
-import { StopPush } from './StopPush'
+import { ClearDevice } from './ClearDevice'
 import { Strings } from './Strings'
 import { ThemeSwitch } from './ThemeSwitch'
 import { TopHeader } from './TopHeader'
@@ -46,7 +46,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
         />
       )}
       {/* データベースの不調でも、ログインしていない画面になる。そのときは止めない */}
-      {!user && !(await hasLoginCookie()) && <StopPush />}
+      {!user && !(await hasLoginCookie()) && <ClearDevice />}
       <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
       <SlowNote />
       <div className="columns">

@@ -1,4 +1,5 @@
 // YouTube の接続と、上げた動画の記録の読み書き。
+import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import type { MovedVideo } from './youtube.types'
 
@@ -56,12 +57,22 @@ export async function findMovedVideos(urls?: string[]): Promise<MovedVideo[]> {
 
 /**
  * 移した動画を記録する。「動画の管理」が先に見つけて記録していたら、元の URL を足す。
- * 同じ動画がもう移してあるときと、別の動画を移した記録があるときは、例外になる（id と sourceUrl は一意）
+ * その YouTube の動画に、別の動画を移した記録があるときは、例外になる
+ * @returns 記録にある動画の ID。同じ動画がもう移してあれば、先に移したほう
  */
-export async function addMovedVideo(video: { id: string; channelId: string; title: string; sourceUrl: string; createdById: string }): Promise<void> {
+export async function addMovedVideo(video: { id: string; channelId: string; title: string; sourceUrl: string; createdById: string }): Promise<string> {
   const { id, title, sourceUrl } = video
-  const { count } = await prisma.youTubeVideo.updateMany({ where: { id, OR: [{ sourceUrl: null }, { sourceUrl }] }, data: { title, sourceUrl } })
-  if (count === 0) await prisma.youTubeVideo.create({ data: video })
+  try {
+    const { count } = await prisma.youTubeVideo.updateMany({ where: { id, OR: [{ sourceUrl: null }, { sourceUrl }] }, data: { title, sourceUrl } })
+    if (count === 0) await prisma.youTubeVideo.create({ data: video })
+    return id
+  } catch (err) {
+    if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') throw err
+    const moves = await prisma.youTubeVideo.findMany({ where: { sourceUrl: { not: null }, OR: [{ id }, { sourceUrl }] }, select: { id: true, sourceUrl: true } })
+    const first = moves.find((move) => move.sourceUrl === sourceUrl)
+    if (!first || moves.some((move) => move.sourceUrl !== sourceUrl)) throw err
+    return first.id
+  }
 }
 
 /** 元の動画を消したあと、記録から元の URL を外す */

@@ -43,8 +43,13 @@ describe('保存した動画を YouTube へ移す', () => {
 
   it('進まないままなら、あきらめる', async () => {
     const { run, asked } = setup([sending(0)])
-    await expect(run()).rejects.toThrow('進みません')
+    await expect(run()).rejects.toMatchObject({ message: expect.stringContaining('進みません'), retryable: false })
     expect(asked).toHaveLength(9)
+  })
+
+  it('全部届いていれば、待てば終わる失敗にする。はじめから送り直させない', async () => {
+    await expect(setup([sending(SIZE - 1)]).run()).rejects.toMatchObject({ retryable: false })
+    await expect(setup([sending(SIZE)]).run()).rejects.toMatchObject({ retryable: true })
   })
 
   it('送信用 URL の期限が切れたら、はじめから送り直す。続けて切れたらあきらめる', async () => {
