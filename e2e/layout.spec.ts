@@ -15,7 +15,7 @@ test.describe('スマホの幅での表示', () => {
   test('どの画面も、横にはみ出さない', async ({ page }) => {
     // いちばん多くの操作が出る、サイト管理者で確かめる
     await loginAsSiteAdmin(page)
-    const paths = ['/', '/schedule', '/schedule?view=month', '/polls', '/polls/new', '/songs', '/songs/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/backup', '/profile', '/start', '/assistant', '/guide', '/terms', '/privacy']
+    const paths = ['/', '/activity-schedules', '/events', '/schedule', '/polls', '/polls/new', '/songs', '/songs/new', '/posts', '/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new', '/users', '/users/manage', '/backup', '/profile', '/start', '/assistant', '/guide', '/terms', '/privacy']
     for (const path of paths) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
@@ -23,7 +23,7 @@ test.describe('スマホの幅での表示', () => {
     }
 
     // 個別のページ（表や写真が入る）も確かめる
-    for (const list of ['/polls', '/schedule', '/posts']) {
+    for (const list of ['/polls', '/activity-schedules', '/events', '/posts']) {
       await page.goto(list)
       const first = page.locator('main a[href^="/polls/c"], main a[href^="/activity-schedules/c"], main a[href^="/events/c"], main a[href^="/posts/c"]').first()
       // 見本は準備（global-setup.ts）が1件ずつ作る。リンクが無いまま、空振りで通さない
@@ -75,7 +75,7 @@ test.describe('スマホの幅での表示', () => {
       return [`/fees/${fee.id}`, `/fees/${fee.id}/edit`, `/events/${event.id}`, `/events/${event.id}/edit`, `/posts/${post.id}`, `/polls/${poll.id}`, `/polls/${poll.id}/decide`, `/polls/${poll.id}?edit=new`, songPath, `${songPath}/edit`, `${songPath}/decide`, `${songPath}/candidates/${songPoll.candidates[0].id}`]
     })
     await loginAsSiteAdmin(page)
-    for (const path of [...paths, '/', '/schedule', '/schedule?view=month', '/polls', '/songs', '/fees', '/posts', `/posts?q=${encodeURIComponent(long.slice(0, 20))}`]) {
+    for (const path of [...paths, '/', '/events', '/schedule', '/polls', '/songs', '/fees', '/posts', `/posts?q=${encodeURIComponent(long.slice(0, 20))}`]) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)
@@ -110,7 +110,7 @@ test.describe('スマホの幅での表示', () => {
     })
     await page.setViewportSize({ width: 320, height: 640 })
     await loginAsSiteAdmin(page)
-    for (const path of ['/', '/schedule', '/posts', '/polls', `/polls/${poll.id}`, '/songs', '/fees', '/fees/new']) {
+    for (const path of ['/', '/activity-schedules', '/events', '/schedule', '/posts', '/polls', `/polls/${poll.id}`, '/songs', '/fees', '/fees/new']) {
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await expectNoSideScroll(page, path)

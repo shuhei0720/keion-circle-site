@@ -656,7 +656,7 @@ describe('確認の枠に出る内容', () => {
     const create = (kind: string, date?: string) => ({ tools: [{ name: 'create_schedule', input: { kind, title: 'AI任意なし', ...(date ? { date } : {}) } }] })
     const event = await openChat(admin).say('ライブを入れて', [create('event', '2027-05-01T19:00')])
     expect(event.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所'), none('課題曲')] }] })
-    // 活動には課題曲の欄が無いので、出さない
+    // 練習には課題曲の欄が無いので、出さない
     const activity = await openChat(admin).say('練習を入れて', [create('activity', '2027-05-01T19:00')])
     expect(activity.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所')] }] })
     const poll = await openChat(admin).say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: { ...pollInput('AI任意なし'), location: undefined } }] }])

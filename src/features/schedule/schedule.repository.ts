@@ -1,11 +1,12 @@
-// 予定（活動スケジュール・ライブ）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
+// 予定（練習・ライブ）のデータベース読み書き。2つのテーブルを同じ形にそろえて返す。
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
 import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
 
-type DateRange = { from?: Date; before?: Date }
+/** 読み出す予定。kind を渡さなければ、練習とライブの両方 */
+type ScheduleFilter = { from?: Date; before?: Date; kind?: ScheduleKind }
 
 const LIST_SELECT = {
   id: true,
@@ -66,12 +67,12 @@ function toSummary(kind: ScheduleKind, row: Row, viewerId: string | null, report
   }
 }
 
-/** 期間内の予定を、活動とライブを混ぜて返す（並び順は呼び出し側で決める） */
-export async function findSchedules(viewerId: string | null, range: DateRange = {}, limit = 300): Promise<ScheduleSummary[]> {
-  const where = range.from || range.before ? { date: { gte: range.from, lt: range.before } } : {}
+/** 当てはまる予定を、練習とライブを混ぜて返す（並び順は呼び出し側で決める） */
+export async function findSchedules(viewerId: string | null, { from, before, kind }: ScheduleFilter = {}, limit = 300): Promise<ScheduleSummary[]> {
+  const where = from || before ? { date: { gte: from, lt: before } } : {}
   const [activities, events] = await Promise.all([
-    prisma.activitySchedule.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, location: true } }),
-    prisma.event.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, locationName: true } }),
+    kind === 'event' ? [] : prisma.activitySchedule.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, location: true } }),
+    kind === 'activity' ? [] : prisma.event.findMany({ where, orderBy: { date: 'desc' }, take: limit, select: { ...LIST_SELECT, locationName: true } }),
   ])
   const reports = await findReports(activities.map((a) => a.id), events.map((e) => e.id))
   return [
@@ -213,7 +214,7 @@ export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promi
 export type ScheduleAnswers = { kind: ScheduleKind; id: string; title: string; date: Date | null; location: string | null; createdAt: Date; answeredUserIds: string[] }
 
 /** 期間内の予定と、出欠を答えた人（未定・不参加も含む）の ID。日付の近い順 */
-export async function findScheduleAnswers(range: Required<DateRange>): Promise<ScheduleAnswers[]> {
+export async function findScheduleAnswers(range: { from: Date; before: Date }): Promise<ScheduleAnswers[]> {
   const where = { date: { gte: range.from, lt: range.before } }
   const select = { id: true, title: true, date: true, createdAt: true, participants: { select: { userId: true } } }
   const activities = await prisma.activitySchedule.findMany({ where, select: { ...select, location: true } })

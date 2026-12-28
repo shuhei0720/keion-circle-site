@@ -44,8 +44,8 @@ paths:
 | 日程調整 / 候補の日時 / 回答 | `poll` / `option` / `response`・`answer` |
 | 登録していない人（日程調整の回答） | `guest` |
 | 曲の投票 / 候補 / 票 / 担当 | `songPoll` / `candidate` / `vote` / `part` |
-| 予定（活動とライブをまとめて） | `schedule` |
-| 活動 / ライブ | `activity`（テーブルは `ActivitySchedule`） / `event` |
+| 予定（練習とライブをまとめて） | `schedule` |
+| 練習 / ライブ | `activity`（テーブルは `ActivitySchedule`） / `event` |
 | 出欠 | `attendance` |
 | 予定の準備 / その担当 | `task` / `assignee` |
 | 活動報告 | `post` |

@@ -7,7 +7,7 @@ import { instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher } from './event-songs.logic'
-import { changeEventSongs, findEventsFrom, findEventsWithSongs, saveEventSongs, type EventSongsTx } from './event-songs.repository'
+import { changeEventSongs, findEventsFrom, findEventsWithSongs, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
 import { isSongInstrument } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
@@ -29,6 +29,11 @@ export async function addSongsToEvent(actor: Actor, tx: EventSongsTx, eventId: s
     return JSON.stringify(merged) === JSON.stringify(songs) ? null : merged
   })
   if (!found) throw new NotFoundError(EVENT_NOT_FOUND)
+}
+
+/** 渡したライブの課題曲（ライブの ID → 曲）。曲の無いライブは入らない */
+export function listSongsOf(eventIds: string[]): Promise<Map<string, Song[]>> {
+  return findSongsOf(eventIds)
 }
 
 /** 終わったライブで演奏した曲（今日のライブは含まない） */

@@ -270,7 +270,7 @@ model Poll {
   id                 String         @id @default(cuid())
   title              String
   description        String?
-  kind               String         @default("activity") // 確定時に作る予定の種類: activity（活動）, event（ライブ）
+  kind               String         @default("activity") // 確定時に作る予定の種類: activity（練習）, event（ライブ）
   location           String?
   locationUrl        String?
   deadline           DateTime? // 回答の締切

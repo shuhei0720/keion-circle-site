@@ -54,5 +54,5 @@ it('画面で日時か場所を変えたときと、予定を消したときに�
 
   expect(await edit({ content: '集合は10分前' })).toEqual({ path, subjects: [] })
   expect(await edit({ location: 'スタジオ梅田' })).toEqual({ path, subjects: ['【BOLD軽音】予定の変更「結合テストの画面」'] })
-  expect(await run(() => deleteScheduleAction('activity', id))).toEqual({ path: '/schedule', subjects: ['【BOLD軽音】予定の取り消し「結合テストの画面」'] })
+  expect(await run(() => deleteScheduleAction('activity', id))).toEqual({ path: '/activity-schedules', subjects: ['【BOLD軽音】予定の取り消し「結合テストの画面」'] })
 })

@@ -337,7 +337,7 @@ await check('予定: キーボードの改行では登録されない。日時�
   await open(await phone.run('return location.pathname'))
   await phone.tapWeb('form button.danger')
   await phone.tapWeb('.ask-cover:popover-open .btn-primary')
-  await phone.until('location.pathname === "/schedule"', 60_000)
+  await phone.until('location.pathname === "/activity-schedules"', 60_000)
   return `日時は ${date}`
 })
 

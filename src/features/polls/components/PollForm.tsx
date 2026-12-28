@@ -101,7 +101,7 @@ export function PollForm({ defaults, picker, places, cancelHref }: Props) {
               <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 18 }}>
                 <label className="check">
                   <input type="radio" name="kind" value="activity" defaultChecked={defaults.kind === 'activity'} />
-                  <span>活動（練習など）</span>
+                  <span>練習（合宿・ゲネプロも）</span>
                 </label>
                 <label className="check">
                   <input type="radio" name="kind" value="event" defaultChecked={defaults.kind === 'event'} />

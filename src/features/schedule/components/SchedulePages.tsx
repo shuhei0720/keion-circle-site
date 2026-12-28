@@ -1,4 +1,4 @@
-// 予定のページの中身。活動（/activity-schedules）とライブ（/events）で URL が分かれているので、
+// 予定のページの中身。練習（/activity-schedules）とライブ（/events）で URL が分かれているので、
 // 両方の page.tsx から同じ部品を呼ぶ。
 import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
@@ -11,7 +11,7 @@ import { PostForm } from '@/features/posts/components/PostForm'
 import { listVideoTitles } from '@/features/posts/post-songs.service'
 import { getReportDraft } from '@/features/posts/posts.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
-import { KIND_LABEL, carriedMapUrl, schedulePath } from '../schedule.logic'
+import { KIND_LABEL, carriedMapUrl, scheduleListPath, schedulePath } from '../schedule.logic'
 import { playerNames } from '../event-songs.logic'
 import { listRecentPlaces } from '../schedule-choices.service'
 import { getSchedule } from '../schedule.service'
@@ -61,13 +61,13 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
   const [base, choices] = await Promise.all([baseId ? orNotFound(getSchedule(user, kind, baseId)) : null, formChoices()])
   return (
     <>
-      <h1 className="page-title">{kind === 'event' ? 'ライブを登録する' : '活動の予定を登録する'}</h1>
+      <h1 className="page-title">{KIND_LABEL[kind]}を登録する</h1>
       {base && <p className="note">「{base.title}」の内容を入力済みです。日時を入れてください。</p>}
       <ScheduleForm
         // もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる）
         key={baseId}
         {...choices}
-        cancelHref={base ? schedulePath(kind, base.id) : '/schedule'}
+        cancelHref={base ? schedulePath(kind, base.id) : scheduleListPath(kind)}
         defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
       />
     </>

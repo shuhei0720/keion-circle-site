@@ -176,7 +176,7 @@ function decide(messages) {
   }
   if (ask.includes('長く話して')) return { text: '長く話します。'.repeat(400), delayMs: 100 }
   if (ask.includes('ゆっくり')) return { text: 'ゆっくり話します。'.repeat(80), delayMs: 100 }
-  return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[予定](/schedule) から見ることもできます。' }
+  return { text: 'こんにちは。予定・日程調整・活動報告のことを、お手伝いします。\n[練習の一覧](/activity-schedules) から見ることもできます。' }
 }
 
 const server = http.createServer(async (req, res) => {

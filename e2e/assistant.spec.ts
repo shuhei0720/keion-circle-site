@@ -34,8 +34,8 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   await page.getByRole('button', { name: 'AIに頼む', exact: true }).click()
   await page.waitForURL('/assistant')
   await expect(log(page)).toContainText('お手伝いします')
-  await log(page).getByRole('link', { name: '予定' }).click()
-  await page.waitForURL('/schedule')
+  await log(page).getByRole('link', { name: '練習の一覧' }).click()
+  await page.waitForURL('/activity-schedules')
   // 戻っても、会話は残っている。頼んだことが、もう一度送られることはない
   await page.goBack()
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
@@ -336,8 +336,8 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く', as
   await ask(page, 'ゆっくり話して')
   await expect(page.getByText('ゆっくり話します。').first()).toBeVisible()
   const menu = page.getByRole('navigation', { name: 'メニュー' })
-  await menu.getByRole('link', { name: '予定' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '予定' })).toBeVisible()
+  await menu.getByRole('link', { name: '練習' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
   await menu.getByRole('link', { name: 'AIに頼む' }).click()
   await expect(page.getByRole('button', { name: '中止' })).toBeHidden({ timeout: 30_000 })
   await expect(log(page).getByText('ゆっくり話します。')).toHaveCount(1)
@@ -499,8 +499,8 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(replies.last()).toBeInViewport({ ratio: 1 })
 
     // ほかの画面へ移ったら、元の動きに戻す
-    await page.getByRole('navigation').getByRole('link', { name: '予定', exact: true }).first().click()
-    await expect(page.getByRole('heading', { level: 1, name: /予定/ })).toBeVisible()
+    await page.getByRole('navigation').getByRole('link', { name: '練習', exact: true }).first().click()
+    await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
     expect(await page.evaluate(() => history.scrollRestoration)).toBe('auto')
   })
 

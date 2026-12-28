@@ -118,7 +118,7 @@ describe('buildContext', () => {
 })
 
 describe('isInternalPath', () => {
-  it.each(['/', '/polls', '/polls/abc123', '/posts/abc/edit', '/schedule?view=month', '/activity-schedules/x', '/events/x', '/users/x', '/profile', '/songs/x', '/songs/history', '/fees/x/edit', '/auth/forgot-password'])('サイトの中: %s', (href) => {
+  it.each(['/', '/polls', '/polls/abc123', '/posts/abc/edit', '/schedule?month=2027-01', '/activity-schedules', '/activity-schedules/x', '/events', '/events/x', '/users/x', '/profile', '/songs/x', '/songs/history', '/fees/x/edit', '/auth/forgot-password'])('サイトの中: %s', (href) => {
     expect(isInternalPath(href)).toBe(true)
   })
 

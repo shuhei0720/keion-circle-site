@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { withDatabase } from './database'
+import { deleteByTitle, withDatabase } from './database'
 import { copiedText, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { createTempMember } from './temp-users'
 import { E2E_PASSWORD, E2E_USERS } from './users'
@@ -16,6 +16,103 @@ async function createActivity(page: Page, title: string, date: string, kind: 'ac
   await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
   return page.url()
 }
+
+test.describe('練習とライブの一覧', () => {
+  test('練習のページには練習だけ、ライブのページにはライブだけが並ぶ。ライブには、演奏する曲と担当が出る', async ({ page, browser }) => {
+    const title = uniqueTitle('分ける')
+    const song = (name: string, ...players: string[]) => ({ title: name, sheetUrl: '', youtubeUrl: '', parts: players.map((player, i) => ({ instrument: ['vocal', 'bass'][i], player })) })
+    const songs = JSON.stringify([song('朝の歌', 'さくら', ''), song('夜の歌')])
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      await prisma.activitySchedule.create({ data: { title: `${title} 練習`, date: new Date('2031-05-20T19:00:00Z'), userId } })
+      await prisma.event.createMany({
+        data: [
+          { title: `${title} 次のライブ`, date: new Date('2031-05-25T18:00:00Z'), songs, userId },
+          { title: `${title} 日時の無いライブ`, date: null, songs, userId },
+          // 終わったライブの一覧の、いちばん上に出るように、日本時刻の昨日にする
+          { title: `${title} 前のライブ`, date: new Date(Date.now() + 9 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000), songs, userId },
+        ],
+      })
+    })
+    await loginAsAdminRole(page)
+    const menu = page.getByRole('navigation', { name: 'メニュー' })
+    const row = (name: string) => page.getByRole('main').getByRole('listitem').filter({ has: page.getByRole('link', { name: `${title} ${name}` }) })
+
+    await menu.getByRole('link', { name: '練習', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
+    await expect(menu.getByRole('link', { name: '練習', exact: true })).toHaveAttribute('aria-current', 'page')
+    await expect(row('練習')).toBeVisible()
+    await expect(page.getByRole('main').getByRole('link', { name: '練習を登録する' })).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(`${title} 次のライブ`)
+
+    await menu.getByRole('link', { name: 'ライブ', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'ライブ' })).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(`${title} 練習`)
+    for (const name of ['ライブを登録する', '曲の投票を作る']) await expect(page.getByRole('main').getByRole('link', { name })).toBeVisible()
+    await expect(row('日時の無いライブ')).toContainText('演奏する曲（2曲）')
+    // これからのライブでは、決まっていない担当も分かる
+    await expect(row('次のライブ')).toContainText('演奏する曲（2曲）')
+    await expect(row('次のライブ')).toContainText('ボーカル: さくら')
+    await expect(row('次のライブ')).toContainText('ベース: 未定')
+    await expect(row('次のライブ')).toContainText('担当: 未定')
+    // 終わったライブでは、決まらなかった担当は出さない
+    await expect(row('前のライブ')).toContainText('演奏した曲（2曲）')
+    await expect(row('前のライブ')).toContainText('ボーカル: さくら')
+    await expect(row('前のライブ')).not.toContainText('未定')
+    await expect(row('前のライブ').getByRole('link', { name: '報告を書く' })).toBeVisible()
+
+    // URL に余分な値が付いていても、ライブのページのまま（リンクを開いたアプリが付け足すことがある）
+    await page.goto('/events?kind=activity&ref=x')
+    await expect(page.getByRole('heading', { level: 1, name: 'ライブ' })).toBeVisible()
+    await expect(row('次のライブ')).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(`${title} 練習`)
+
+    // 月ごとの予定には、両方が並ぶ
+    await page.goto('/schedule?month=2031-05')
+    await expect(row('練習')).toBeVisible()
+    await expect(row('次のライブ')).toBeVisible()
+    await expect(row('前のライブ')).toHaveCount(0)
+    await page.goto('/schedule?month=2031-04')
+    await expect(page.getByRole('heading', { level: 1, name: '2031年4月の予定' })).toBeVisible()
+    await expect(page.getByRole('main')).not.toContainText(title)
+
+    // 登録と報告は、メンバーには出ない
+    const member = await newPageAs(browser, 'member')
+    await member.goto('/events')
+    await expect(member.getByRole('link', { name: `${title} 前のライブ` })).toBeVisible()
+    await expect(member.getByRole('main').getByRole('link', { name: '報告を書く' })).toHaveCount(0)
+    await expect(member.getByRole('main').getByRole('link', { name: 'ライブを登録する' })).toHaveCount(0)
+    await member.context().close()
+    // 近い日の予定と日時の無い予定は、ほかの試しのホームにも出るので消す
+    await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
+  })
+
+  test('月を選ばずに開くと、今月の練習とライブが出る。日付として扱えない月でも開ける', async ({ page }) => {
+    const title = uniqueTitle('今月')
+    // 日本時刻の今日
+    const today = new Date(Date.now() + 9 * 60 * 60 * 1000)
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      await prisma.activitySchedule.create({ data: { title: `${title} 練習`, date: today, userId } })
+      await prisma.event.create({ data: { title: `${title} ライブ`, date: today, userId } })
+    })
+    await loginAsAdminRole(page)
+    for (const path of ['/schedule', '/schedule?month=0000-01', '/schedule?month=9999-12']) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { level: 1, name: `${today.getUTCFullYear()}年${today.getUTCMonth() + 1}月の予定` })).toBeVisible()
+      for (const kind of ['練習', 'ライブ']) await expect(page.getByRole('main').getByRole('link', { name: `${title} ${kind}` })).toBeVisible()
+    }
+    await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
+  })
+
+  test('ログインしてから月ごとの予定に戻っても、開こうとした月が出る', async ({ page }) => {
+    await page.goto('/schedule?month=2031-05')
+    await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.member.email)
+    await page.getByLabel('パスワード').fill(E2E_PASSWORD)
+    await page.getByRole('button', { name: 'ログイン', exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '2031年5月の予定' })).toBeVisible()
+  })
+})
 
 test.describe('予定と出欠', () => {
   test('ホームで続けて出欠を答えても、答えた行がその場に残り、押す場所がずれない', async ({ page, browser }) => {
@@ -47,7 +144,7 @@ test.describe('予定と出欠', () => {
     await member.context().close()
     // 近い日の予定は、ほかの試しの画面にも出るので消す
     await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
-    await page.waitForURL(/\/schedule/)
+    await page.waitForURL('/events')
   })
 
   test('管理者が登録した予定に、メンバーが一覧から出欠を答えられる', async ({ page, browser }) => {
@@ -100,7 +197,7 @@ test.describe('予定と出欠', () => {
     await expect(page.getByRole('heading', { level: 1, name: `${title} 改` })).toBeVisible()
     await expect(page.getByText('2031年3月15日(土) 21:03').first()).toBeVisible()
     await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
-    await page.waitForURL('/schedule')
+    await page.waitForURL('/activity-schedules')
     const response = await page.goto(scheduleUrl)
     expect(response?.status()).toBe(404)
   })
@@ -315,7 +412,7 @@ test.describe('予定と出欠', () => {
     // 担当の決まっていない準備は、ほかの試しの管理者のホームにも出るので消す
     await page.goto(url)
     await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
-    await page.waitForURL(/\/schedule/)
+    await page.waitForURL('/activity-schedules')
   })
 
   test('担当を選ぶ間にほかの人が入ったら、そこだけがいまの担当に変わり、ほかの選択は残る', async ({ page }) => {
@@ -341,7 +438,7 @@ test.describe('予定と出欠', () => {
     await expect(page.getByText('担当を保存しました。')).toBeVisible()
     await expect(page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(`担当: ${first.name}`)
     await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
-    await page.waitForURL(/\/schedule/)
+    await page.waitForURL('/activity-schedules')
   })
 
   test('自動の催促の受け口は、だれが何度呼んでも、送ったかどうかを返さない', async ({ request }) => {

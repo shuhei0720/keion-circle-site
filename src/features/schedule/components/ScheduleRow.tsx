@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { formatWallClock, isPastYear, monthKey } from '@/lib/wallclock'
 import { DateTile } from '@/components/DateTile'
@@ -14,10 +15,12 @@ type Props = {
   answerable: boolean
   /** 管理者向けの「報告を書く」を出すか */
   showReportLink?: boolean
+  /** 1件の下に続けて出すもの（ライブの曲と担当） */
+  children?: ReactNode
 }
 
 /** 予定の一覧の1件 */
-export function ScheduleRow({ item, now, answerable, showReportLink = false }: Props) {
+export function ScheduleRow({ item, now, answerable, showReportLink = false, children }: Props) {
   const href = schedulePath(item.kind, item.id)
   const soon = item.date && soonLabel(item.date, now)
   return (
@@ -67,6 +70,7 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false }: P
       </div>
       {/* 日付の下に出る。右の欄に置くと、スマホでは折り返して1行使い、答えて消えたときに下の行がせり上がって、押す場所がずれる */}
       {answerable && item.myStatus === null && <span className="tag unanswered">未回答</span>}
+      {children}
     </li>
   )
 }

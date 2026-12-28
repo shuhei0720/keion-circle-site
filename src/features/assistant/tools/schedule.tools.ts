@@ -1,4 +1,4 @@
-// 予定（活動・ライブ）を調べる・出欠を答える道具。
+// 予定（練習・ライブ）を調べる・出欠を答える道具。
 import { ValidationError } from '@/lib/errors'
 import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
@@ -45,7 +45,7 @@ const describeSongs = (songs: Song[]) =>
 export const scheduleTools: AssistantTool[] = [
   readTool({
     name: 'list_schedules',
-    description: '予定（活動・ライブ）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。from か to を指定して period を省略すると、終わった予定も、日付の順に入る。',
+    description: '予定（練習・ライブ）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。from か to を指定して period を省略すると、終わった予定も、日付の順に入る。',
     properties: {
       period: { type: 'string', enum: ['upcoming', 'past'], description: '省略すると upcoming（from か to を指定したときは両方）' },
       from: { type: 'string', description: 'この日以降（例: 2027-01-01）' },

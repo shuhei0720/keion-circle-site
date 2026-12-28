@@ -141,10 +141,10 @@ test('届いた通知を出し、押すとそのページを開く', async ({ pa
 
   await deliver(message)
   expect(await shown()).toEqual([{ title: '通知をオンにしました', body: '新しい予定や日程調整が、この端末に届きます。', data: { path: '/profile' } }])
-  // 開くページが同じでも、前の知らせを消さずに並べる（予定の取り消しは、どれも予定の一覧を開く）
-  await deliver({ title: '予定の取り消し「練習」', body: '', path: '/schedule' })
-  await deliver({ title: '予定の取り消し「ライブ」', body: '', path: '/schedule' })
-  expect((await shown()).map(({ title }) => title).sort()).toEqual(['通知をオンにしました', '予定の取り消し「ライブ」', '予定の取り消し「練習」'].sort())
+  // 開くページが同じでも、前の知らせを消さずに並べる（練習の取り消しは、どれも練習の一覧を開く）
+  await deliver({ title: '予定の取り消し「1月練習」', body: '', path: '/activity-schedules' })
+  await deliver({ title: '予定の取り消し「2月練習」', body: '', path: '/activity-schedules' })
+  expect((await shown()).map(({ title }) => title).sort()).toEqual(['通知をオンにしました', '予定の取り消し「1月練習」', '予定の取り消し「2月練習」'].sort())
 
   // 押す操作はテストからはできないので、押したときに届くものを渡す
   const opened = await worker.evaluate(async () => {

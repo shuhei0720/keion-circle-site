@@ -9,8 +9,12 @@ test.describe('メンバーの権限', () => {
     await expect(page.getByRole('heading', { name: '管理メニュー' })).toHaveCount(0)
     await page.goto('/posts')
     await expect(page.getByRole('link', { name: '活動報告を書く' })).toHaveCount(0)
-    await page.goto('/schedule')
-    await expect(page.getByRole('link', { name: '活動の予定を登録する' })).toHaveCount(0)
+    await page.goto('/events')
+    await expect(page.getByRole('heading', { level: 1, name: 'ライブ' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'ライブを登録する' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: '曲の投票を作る' })).toHaveCount(0)
+    await page.goto('/activity-schedules')
+    await expect(page.getByRole('link', { name: '練習を登録する' })).toHaveCount(0)
     // 日程調整は、メンバーも作れる
     await expect(page.getByRole('link', { name: '日程調整から決める' })).toBeVisible()
 

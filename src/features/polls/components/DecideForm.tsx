@@ -50,7 +50,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             <th scope="row">種類</th>
             <td>
               <label style={{ marginRight: 16 }}>
-                <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} /> 活動
+                <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} /> 練習
               </label>
               <label>
                 <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} /> ライブ

@@ -13,7 +13,10 @@ export default function NotFound() {
           <Link href="/posts">活動報告の一覧へ</Link>
         </li>
         <li>
-          <Link href="/schedule">予定の一覧へ</Link>
+          <Link href="/activity-schedules">練習の一覧へ</Link>
+        </li>
+        <li>
+          <Link href="/events">ライブの一覧へ</Link>
         </li>
       </ul>
     </>
