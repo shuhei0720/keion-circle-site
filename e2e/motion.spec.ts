@@ -176,20 +176,24 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   await member.context().setOffline(false)
 
   // 選んであるものを表示しただけでは、動かない（動くのは、操作への返事のときだけ。題名の帯の音の波は別）
-  await member.addInitScript(() => {
+  // 新しい画面で開く。読み込み直すと、リンク先を前もって読む通信の「終わり」がまれに届かず、networkidle が来ない
+  const fresh = await member.context().newPage()
+  await fresh.addInitScript(() => {
     const seen: string[] = []
     Object.assign(window, { seen })
     for (const type of ['animationstart', 'transitionstart']) window.addEventListener(type, (event) => seen.push(`${type} ${(event.target as Element).className}`), true)
   })
-  await member.mouse.move(0, 0)
-  await member.reload()
-  await expect(like).toHaveAttribute('aria-pressed', 'true')
-  await member.waitForLoadState('networkidle')
-  expect(await member.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
-  await member.goto('/schedule?month=2031-05')
-  await expect(buttons.getByRole('button', { pressed: true })).toHaveText(/未定/)
-  await member.waitForLoadState('networkidle')
-  expect(await member.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+  await fresh.goto(member.url())
+  await expect(fresh.getByRole('button', { name: /いいね/ })).toHaveAttribute('aria-pressed', 'true')
+  await fresh.waitForLoadState('networkidle')
+  expect(await fresh.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+  await fresh.goto('/schedule?month=2031-05')
+  const answers = fresh.getByRole('group', { name: `${title}の出欠` })
+  await expect(answers.getByRole('button', { pressed: true })).toHaveText(/未定/)
+  // 答えたものの下に、色の印が出ている
+  expect(await answers.evaluate((group) => getComputedStyle(group, '::before').opacity)).toBe('1')
+  await fresh.waitForLoadState('networkidle')
+  expect(await fresh.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
 })
 
 /** 音の波の1行目の棒（幅に収まって、見せている棒）と、動いている棒の番号 */

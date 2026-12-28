@@ -7,6 +7,7 @@ import { cutText } from '@/lib/text'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { saveSongPollAction } from '../songs.actions'
 import { EventSelect, type EventChoice } from './EventSelect'
@@ -84,7 +85,7 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
               <label htmlFor="poll-description">説明</label>
             </th>
             <td>
-              <textarea id="poll-description" name="description" rows={4} maxLength={2000} defaultValue={defaults.description} />
+              <TextArea id="poll-description" name="description" rows={4} maxLength={2000} defaultValue={defaults.description} />
             </td>
           </tr>
           {carryOver && (

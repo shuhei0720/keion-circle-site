@@ -2,6 +2,7 @@
 
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { displayName, type PersonRef } from '@/features/members/members.types'
@@ -18,7 +19,7 @@ export function AddTasksForm({ action, empty }: { action: FormAction; empty: boo
       <form {...form}>
         <FormError message={state.error} />
         <label htmlFor="task-titles">準備（1行に1つ）</label>
-        <textarea id="task-titles" name="titles" rows={3} required defaultValue={empty ? USUAL_TASKS.join('\n') : ''} />
+        <TextArea id="task-titles" name="titles" rows={3} required defaultValue={empty ? USUAL_TASKS.join('\n') : ''} />
         <div className="button-row">
           <SubmitButton pendingLabel="保存中">足す</SubmitButton>
         </div>

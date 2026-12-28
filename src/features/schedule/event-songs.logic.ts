@@ -136,11 +136,34 @@ export function eventForDay(events: EventWithSongs[], dayStart: Date): EventWith
   return withSongs.findLast(({ date }) => date >= dayStart) ?? withSongs[0] ?? null
 }
 
-/** この名前の人が担当に入っている曲を、ライブごとにまとめる。1曲で2つ担当していれば、楽器を並べる */
-export function ownSongs(events: EventWithSongs[], player: string): OwnSongs[] {
+/** 名字だけの担当とみなす形。1文字の名字は、違う人に当たりやすいので入れない */
+const SURNAME = /^\p{Script=Han}{2,}$/u
+
+/**
+ * 担当に書かれた名前が、その人のことかを調べる関数を作る。担当は、名字だけで書かれていることがある。
+ * 同じ名前の人がいなければ、名字か名前が同じ人を探し、1人に決まるときだけ、その人とみなす
+ * @param names いまのメンバー全員の名前。一部だけを渡すと、同じ名字の人がいることに気づけない
+ */
+export function playerMatcher(names: (string | null)[]): (player: string, name: string | null) => boolean {
+  const people = new Map(names.map((name) => [plain(name ?? ''), evenWidth(name ?? '').toLowerCase().trim().split(/\s+/)]))
+  people.delete('')
+  const keyOf = (player: string): string | null => {
+    const key = plain(player)
+    if (people.has(key)) return key
+    // 空白のある担当は、名字だけではない
+    const surname = SURNAME.test(player.trim())
+    const found = [...people].filter(([name, words]) => (words.length > 1 ? words.includes(key) : surname && name.startsWith(key)))
+    return found.length === 1 ? found[0][0] : null
+  }
+  return (player, name) => plain(name ?? '') !== '' && keyOf(player) === plain(name ?? '')
+}
+
+/** その人が担当に入っている曲を、ライブごとにまとめる。1曲で2つ担当していれば、楽器を並べる */
+export function ownSongs(events: EventWithSongs[], isOwn: (player: string) => boolean): OwnSongs[] {
   return events.flatMap(({ songs, ...event }) => {
     const own = songs.flatMap(({ title, parts }) => {
-      const instruments = parts.filter((part) => part.player.trim() === player.trim()).map((part) => instrumentLabel(part.instrument))
+      // 名字とフルネームで2回入っていることがある
+      const instruments = [...new Set(parts.filter((part) => isOwn(part.player)).map((part) => instrumentLabel(part.instrument)))]
       return title && instruments.length > 0 ? [{ title, instruments }] : []
     })
     return own.length > 0 ? [{ event, songs: own }] : []

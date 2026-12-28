@@ -32,7 +32,7 @@ export function PlaceInput({ id, defaultValue, placeholder, places, map }: Props
   function retype(value: string) {
     const text = value.trim()
     if (picked.current && shownUrl.current?.value === picked.current) shownUrl.current.value = ''
-    setHiddenUrl(text === defaultValue ? map.defaultUrl : (places.find((place) => place.name === text)?.url ?? ''))
+    setHiddenUrl(text === defaultValue.trim() ? map.defaultUrl : (places.find((place) => place.name === text)?.url ?? ''))
   }
 
   return (

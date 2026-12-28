@@ -444,6 +444,28 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
   })
 
+  test('返事が増えてボタンがずれていく途中でも、「中止」をゆっくり押せる', async ({ page }) => {
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    await ask(page, '長く話して')
+    await expect(log(page)).toContainText('長く話します。')
+    const stop = page.getByRole('button', { name: '中止' })
+    const length = async () => (await log(page).innerText()).length
+
+    // 押したままボタンの外へ動かして離すと、止まらない。止めていた返事の続きが、また出る
+    await stop.hover()
+    await page.mouse.down()
+    const held = await length()
+    await page.mouse.move(5, 5)
+    await page.mouse.up()
+    await expect.poll(length).toBeGreaterThan(held)
+    await expect(stop).toBeVisible()
+
+    // 押してから離すまでの間に、返事が何行も増える
+    await stop.click({ delay: 1500 })
+    await expect(log(page).getByRole('alert')).toContainText('中止しました')
+  })
+
   test('頼みが届かなかったときは、長い頼みでも、理由が見える所に出る', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 480 })
     await loginAsNewMember(page, 'member')

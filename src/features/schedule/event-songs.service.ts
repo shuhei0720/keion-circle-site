@@ -4,8 +4,9 @@ import { NotFoundError, ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
 import { instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
+import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs } from './event-songs.logic'
+import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher } from './event-songs.logic'
 import { changeEventSongs, findEventsFrom, findEventsWithSongs, saveEventSongs, type EventSongsTx } from './event-songs.repository'
 import { isSongInstrument } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
@@ -47,7 +48,9 @@ export async function getSongsForReport(eventId: string | null, day: Date): Prom
 
 /** この名前の人が担当に入っている曲（新しいライブから）。だれが入れたかの記録は無いので、名前で見分ける */
 export async function listOwnSongs(name: string | null): Promise<OwnSongs[]> {
-  return name?.trim() ? ownSongs(await findEventsWithSongs(), name) : []
+  if (!name?.trim()) return []
+  const isPlayer = playerMatcher([...(await listActiveMembers()).map((member) => member.name), name])
+  return ownSongs(await findEventsWithSongs(), (player) => isPlayer(player, name))
 }
 
 /** 曲を担当した人の名前（曲ごと。同じ題名の曲が2つあれば、両方の人）。日時が未定になったライブの曲は、担当が分からないので空 */

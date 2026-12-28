@@ -6,6 +6,7 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { saveFeeSheetAction } from '../fees.actions'
 import { SPLIT_UNIT, addGuestNames } from '../fees.logic'
@@ -151,7 +152,7 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
                   </button>
                 </p>
               )}
-              <textarea ref={guests} id="fee-guests" name="guests" rows={3} maxLength={4000} defaultValue={defaults.guests} placeholder={'山田\n鈴木 1500'} />
+              <TextArea ref={guests} id="fee-guests" name="guests" rows={3} maxLength={4000} defaultValue={defaults.guests} placeholder={'山田\n鈴木 1500'} />
               <span className="hint">1行に1人。金額が違う人は、名前のあとに空白と金額を書きます。</span>
             </td>
           </tr>
@@ -169,7 +170,7 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
               <label htmlFor="fee-note">説明</label>
             </th>
             <td>
-              <textarea id="fee-note" name="note" rows={3} maxLength={2000} defaultValue={defaults.note} placeholder="例: 当日に現金で。PayPay でも可" />
+              <TextArea id="fee-note" name="note" rows={3} maxLength={2000} defaultValue={defaults.note} placeholder="例: 当日に現金で。PayPay でも可" />
             </td>
           </tr>
         </tbody>

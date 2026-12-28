@@ -6,6 +6,7 @@ import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { PlaceInput } from '@/features/schedule/components/PlaceInput'
 import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types'
@@ -90,7 +91,7 @@ export function PollForm({ defaults, picker, places, cancelHref }: Props) {
               <label htmlFor="poll-description">説明</label>
             </th>
             <td>
-              <textarea id="poll-description" name="description" rows={5} maxLength={5000} defaultValue={defaults.description} />
+              <TextArea id="poll-description" name="description" rows={5} maxLength={5000} defaultValue={defaults.description} />
               <span className="hint">内容や持ち物など。決まると予定の内容に入ります。</span>
             </td>
           </tr>

@@ -7,6 +7,7 @@ import { ask } from '@/components/ask'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { PhotoPicker } from '@/features/media/components/PhotoPicker'
 import { VideoPicker, type ExistingVideo } from '@/features/media/components/VideoPicker'
@@ -176,7 +177,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-content">本文</label>
             </th>
             <td>
-              <textarea id="post-content" name="content" rows={12} maxLength={20000} defaultValue={defaults.content} />
+              <TextArea id="post-content" name="content" rows={12} maxLength={20000} defaultValue={defaults.content} />
               <span className="hint">URL はリンクになります。</span>
             </td>
           </tr>
@@ -212,7 +213,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-youtube">YouTube の URL</label>
             </th>
             <td>
-              <textarea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
+              <TextArea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
               <span className="hint">すでに YouTube にある動画（1行に1つ）</span>
             </td>
           </tr>

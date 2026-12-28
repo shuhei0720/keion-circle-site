@@ -1,4 +1,4 @@
-import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, renamedSongs } from '../event-songs.logic'
+import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, playerMatcher, renamedSongs } from '../event-songs.logic'
 import type { EventWithSongs, Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
@@ -130,7 +130,45 @@ describe('ある日の活動・ある人の曲', () => {
   it('名前が担当に入っている曲だけを、ライブごとに出す。1曲で2つ担当していれば、楽器を並べる', () => {
     const both = song('曲A', { parts: [bass, { instrument: 'vocal', player: ' 太郎 ' }, drums] })
     const [live, other] = [event('ライブ', '2037-08-01', both, song('曲B', { parts: [drums] }), song('', { parts: [bass] })), event('ほか', '2037-03-01', song('曲C', { parts: [drums] }))]
-    expect(ownSongs([live, other], '太郎')).toEqual([{ event: { id: 'ライブ', title: 'ライブ', date: live.date }, songs: [{ title: '曲A', instruments: ['ベース', 'ボーカル'] }] }])
+    const isPlayer = playerMatcher(['太郎', '花子'])
+    expect(ownSongs([live, other], (player) => isPlayer(player, '太郎'))).toEqual([{ event: { id: 'ライブ', title: 'ライブ', date: live.date }, songs: [{ title: '曲A', instruments: ['ベース', 'ボーカル'] }] }])
+    // 名字とフルネームで、同じ楽器に2回入っているとき
+    const twice = event('ライブ', '2037-08-01', song('曲A', { parts: [{ instrument: 'bass', player: '相川' }, { instrument: 'bass', player: '相川空' }] }))
+    const named = playerMatcher(['相川空'])
+    expect(ownSongs([twice], (player) => named(player, '相川空'))[0].songs).toEqual([{ title: '曲A', instruments: ['ベース'] }])
+  })
+})
+
+describe('担当の名前が、だれのことか', () => {
+  /** 担当に書かれた名前 → 当てはまるメンバーの名前 */
+  const match = (names: (string | null)[], player: string) => names.filter((name) => playerMatcher(names)(player, name))
+
+  it('同じ名前の人。全角と半角、大文字と小文字、空白の違いは無視する', () => {
+    expect(match(['相川 空', '相川空太'], '相川空')).toEqual(['相川 空'])
+    expect(match(['Aiko'], 'ＡＩＫＯ')).toEqual(['Aiko'])
+    // 同じ名前のアカウントが2つあれば、両方
+    expect(match(['相川空', '相川 空'], ' 相川空 ')).toEqual(['相川空', '相川 空'])
+  })
+
+  it('名字だけなら、当てはまる人が1人のときだけ', () => {
+    expect(match(['相川空', '井上 海', null], '相川')).toEqual(['相川空'])
+    expect(match(['相川空', '井上 海'], '井上')).toEqual(['井上 海'])
+    expect(match(['井上 海', 'Rin Sato'], '海')).toEqual(['井上 海'])
+    expect(match(['Rin Sato'], 'rin')).toEqual(['Rin Sato'])
+    expect(match(['相川空', '相川 陸'], '相川')).toEqual([])
+    // その名前のままの人がいれば、その人だけ
+    expect(match(['相川', '相川空'], '相川')).toEqual(['相川'])
+  })
+
+  it('当てはまるとは言えない名前では、だれにもしない', () => {
+    expect(match(['東野空'], '東')).toEqual([])
+    expect(match(['佐々木 空'], '佐々')).toEqual([])
+    // 空白のある担当はフルネームなので、名前の途中まで同じ人には当てない
+    expect(match(['相川空太'], '相川 空')).toEqual([])
+    expect(match(['ひなた', 'Rintaro'], 'ひな')).toEqual([])
+    expect(match(['Rintaro'], 'Rin')).toEqual([])
+    expect(match(['相川空', null, ' '], '')).toEqual([])
+    expect(match(['相川空', null], '名前未設定')).toEqual([])
   })
 })
 

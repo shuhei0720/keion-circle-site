@@ -3,6 +3,7 @@
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
+import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { saveProfileAction } from '../members.actions'
 import { BIO_MAX, NAME_MAX } from '../members.logic'
@@ -52,7 +53,7 @@ export function ProfileForm({ profile }: Props) {
               <label htmlFor="profile-bio">自己紹介</label>
             </th>
             <td>
-              <textarea id="profile-bio" name="bio" rows={5} maxLength={BIO_MAX} defaultValue={profile.bio ?? ''} />
+              <TextArea id="profile-bio" name="bio" rows={5} maxLength={BIO_MAX} defaultValue={profile.bio ?? ''} />
               <span className="hint">好きなバンド、やりたい曲など（{BIO_MAX}文字まで）</span>
             </td>
           </tr>

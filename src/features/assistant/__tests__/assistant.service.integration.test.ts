@@ -582,6 +582,39 @@ describe('確認の枠に出る内容', () => {
     expect(saved).toMatchObject([{ title: 'AI曲2', parts: [{ player: 'AIベースの人' }] }, songs[0], { title: 'AI曲4', parts: [] }])
   })
 
+  it('課題曲の題名を直すと、担当と、報告の動画に付いた曲が残る。無い題名からは直せない', async () => {
+    const admin = await createTestUser('admin')
+    const songs = [{ title: 'AI誤字の曲', sheetUrl: '', youtubeUrl: 'https://youtu.be/bbbbbb', parts: [{ instrument: 'drums', player: 'AIドラムの人' }] }, { title: 'AIほかの曲', sheetUrl: '', youtubeUrl: '', parts: [] }]
+    const { id } = await prisma.event.create({ data: { title: 'AI改名のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const videoUrl = 'https://youtu.be/dddddddddd1'
+    const post = await prisma.post.create({ data: { title: 'AI改名の報告', content: '', status: 'published', youtubeUrls: [videoUrl], userId: admin.id, eventId: id, songs: { create: { title: 'AI誤字の曲', videoUrl, startSeconds: 5, eventId: id } } }, select: { id: true } })
+    const rename = (from: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI正しい曲', renamed_from: from }, { title: 'AIほかの曲' }] } }] })
+    const chat = openChat(admin)
+    const { confirm } = await chat.say('曲名を直して', [rename('AI誤字の曲')])
+    const [before, after] = ['AI誤字の曲', 'AI正しい曲'].map((title) => `${title}（ドラム: AIドラムの人）\n動画 https://youtu.be/bbbbbb`)
+    expect(confirm).toMatchObject({ items: [{ rows: [{ label: '課題曲', value: `変える前: ${before}\n変えた後: ${after}` }, { label: '動画に付いた曲名', value: 'AI誤字の曲 → AI正しい曲' }] }] })
+    await chat.approve(confirm, [{ text: '直しました' }])
+    const saved = JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs!)
+    expect(saved).toMatchObject([{ ...songs[0], title: 'AI正しい曲' }, songs[1]])
+    expect(await prisma.postSong.findMany({ where: { postId: post.id }, select: { title: true } })).toEqual([{ title: 'AI正しい曲' }])
+    // 動画に付いた曲と混ざるときは、動画の曲名が残ることを枠に出す
+    const swap = { tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AIほかの曲', renamed_from: 'AI正しい曲' }, { title: 'AI正しい曲', renamed_from: 'AIほかの曲' }] } }] }
+    const mixed = await openChat(admin).say('題名が逆だった', [swap])
+    expect(mixed.confirm).toMatchObject({ items: [{ rows: [{ label: '課題曲' }], warnings: ['動画に付いた「AI正しい曲」の曲名は直りません。報告の「動画の曲を直す」で、外して付け直してください'] }] })
+    const { seen } = await openChat(admin).say('もう一度', [rename('AI誤字の曲'), { text: 'ありません' }])
+    expect(lastResults(seen)).toMatchObject([{ isError: true, content: expect.stringContaining('課題曲にありません') }])
+    // 予定は保存できて、動画の曲名だけ直せなかったら、そのことを伝える
+    const back = openChat(admin)
+    const again = await back.say('元に戻して', [{ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI戻した曲', renamed_from: 'AI正しい曲' }, { title: 'AIほかの曲' }] } }] }])
+    const transaction = prisma.$transaction.bind(prisma) as (work: unknown) => Promise<unknown>
+    const failing = jest.spyOn(prisma, '$transaction').mockImplementation(((work: unknown) => (Array.isArray(work) ? Promise.reject(new Error('つながらない')) : transaction(work))) as never)
+    const { done } = await back.approve(again.confirm, [{ text: '直しました' }])
+    failing.mockRestore()
+    expect(done).toEqual(['予定「AI改名のライブ」を変更しました（動画に付いた曲名は直せませんでした）'])
+    const nameless = await openChat(admin).say('題名は？', [{ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ renamed_from: 'AI戻した曲' }] } }] }, { text: '題名は？' }])
+    expect(lastResults(nameless.seen)).toMatchObject([{ isError: true, content: expect.stringContaining('新しい題名') }])
+  })
+
   it('課題曲の URL と担当は、null や空なら消える。同じ題名が2つあって省かれたとき・形が違うときは、断る', async () => {
     const admin = await createTestUser('admin')
     const twice = ['AI前半の人', 'AI後半の人'].map((player) => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'drums', player }] }))
