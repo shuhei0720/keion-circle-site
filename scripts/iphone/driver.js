@@ -44,8 +44,11 @@ async function connect(options) {
   }
 }
 
-/** @param {string} out 画面の写真と、画面の部品の一覧を置く場所 */
-export async function openSafari(udid, out) {
+/**
+ * @param {string} out 画面の写真と、画面の部品の一覧を置く場所
+ * @param {object} more つなぐときの設定に足すもの（iPhone の言葉など）
+ */
+export async function openSafari(udid, out, more = {}) {
   fs.mkdirSync(out, { recursive: true })
   const { sessionId } = await connect({
     capabilities: {
@@ -68,6 +71,7 @@ export async function openSafari(udid, out) {
         // 押す前後に、画面の動きが止まるのを待つ長さ（秒。既定は10）。まれに、止まっていても「止まった」と伝わらなくなり、
         // 押すたびに20秒かかって60分の制限を超えた。画面が出るのを待つのは、試しの側で行っている
         'appium:waitForIdleTimeout': 2,
+        ...more,
       },
     },
   })
