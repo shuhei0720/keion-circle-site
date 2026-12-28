@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation'
+import type { Metadata } from 'next'
+import { ScheduleListPage, type ListSearchParams } from '@/features/schedule/components/ScheduleListPage'
 
-// 以前の一覧ページの URL。予定の一覧は /schedule にまとめた
-export default function Page() {
-  redirect('/schedule')
+export const metadata: Metadata = { title: '練習' }
+
+export default async function Page({ searchParams }: { searchParams: Promise<ListSearchParams> }) {
+  const { past } = await searchParams
+  return <ScheduleListPage kind="activity" past={past} />
 }

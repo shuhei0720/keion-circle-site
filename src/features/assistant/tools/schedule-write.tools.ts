@@ -1,4 +1,4 @@
-// 予定（活動・ライブ）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
+// 予定（練習・ライブ）を登録する・変える道具と、コメントを書く道具。どれも、実行の前に利用者の確認が入る。
 import { ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { oneLine } from '@/lib/text'
@@ -175,7 +175,7 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
 export const scheduleWriteTools: AssistantTool[] = [
   {
     name: 'create_schedule',
-    description: '予定（活動・ライブ）を登録する。これからの予定なら、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
+    description: '予定（練習・ライブ）を登録する。これからの予定なら、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
     properties: {
       kind: KIND_SCHEMA,
       title: { type: 'string', description: '100文字まで' },

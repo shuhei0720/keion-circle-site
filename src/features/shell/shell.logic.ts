@@ -31,16 +31,14 @@ export function shiftMonth(month: string, delta: number): string {
   return dayKey(shifted).slice(0, 7)
 }
 
+/** `2027-01` 形式の年月か。URL から来るので、日付として扱えない年（0000 や 9999 など）は通さない */
 export function isMonthKey(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+  return typeof value === 'string' && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(value)
 }
 
 /** ナビのどの項目が「いまいる場所」か */
 export function isCurrentSection(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/'
-  if (href === '/schedule') {
-    return pathname === '/schedule' || pathname.startsWith('/activity-schedules') || pathname.startsWith('/events')
-  }
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 

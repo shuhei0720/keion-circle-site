@@ -176,10 +176,10 @@ export const SCENES = {
   },
   'schedule-new': {
     as: ADMIN,
-    from: () => '/schedule',
+    from: () => '/activity-schedules',
     play: async ({ page, tap, type, step, wait }) => {
       step(1)
-      await tap(page.getByRole('link', { name: '活動の予定を登録する' }).first(), { after: 900 })
+      await tap(page.getByRole('link', { name: '練習を登録する' }).first(), { after: 900 })
       step(2)
       await type(page.getByLabel('題名'), monthlyPractice(70))
       const date = page.getByLabel('日時')

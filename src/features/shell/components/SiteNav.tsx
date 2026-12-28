@@ -18,10 +18,11 @@ const HOME_ITEM = { href: '/', label: 'ホーム' }
 /** ほかの項目の用事は、どれもここから頼める。だから先頭に置く */
 const AI_ITEM = { href: '/assistant', label: 'AIに頼む' }
 
-/** 使う順に並べる: 日程を決める → 予定に出欠を付ける → 演奏する曲を決める → 終わったら報告を読む → お金を集める */
+/** 使う順に並べる: 日程を決める → 練習とライブの出欠を答える → 演奏する曲を決める → 終わったら報告を読む → お金を集める */
 const MEMBER_ITEMS = [
   { href: '/polls', label: '日程調整' },
-  { href: '/schedule', label: '予定' },
+  { href: '/activity-schedules', label: '練習' },
+  { href: '/events', label: 'ライブ' },
   { href: '/songs', label: '曲' },
   { href: '/posts', label: '活動報告' },
   { href: '/fees', label: '集金' },

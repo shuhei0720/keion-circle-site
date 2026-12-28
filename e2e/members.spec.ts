@@ -29,7 +29,7 @@ test.describe('マイページ', () => {
   test('予定をカレンダーに登録する URL は、ログインなしで読める。作り直すと、前の URL は使えない', async ({ page, browserName }) => {
     // URL を作り直すので、このテスト専用の利用者を作る
     await loginAsNewMember(page)
-    await page.goto('/schedule')
+    await page.goto('/activity-schedules')
     await page.getByRole('link', { name: 'スマホのカレンダーに入れる' }).click()
     // 横の枠にも、同じ名前の見出しがある
     await expect(page.getByRole('main').getByRole('heading', { name: 'カレンダー', exact: true })).toBeInViewport()

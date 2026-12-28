@@ -39,7 +39,7 @@ type Props = {
   cancelHref: string
 }
 
-/** 予定（活動・ライブ）の登録・編集フォーム */
+/** 予定（練習・ライブ）の登録・編集フォーム */
 export function ScheduleForm({ defaults, places, members, videoTitles = [], cancelHref }: Props) {
   const [state, form] = useFormAction(saveScheduleAction, EMPTY_FORM_STATE)
   const editing = defaults.id !== null

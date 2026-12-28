@@ -12,7 +12,7 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
 import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
-import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, schedulePath, unansweredAttendance } from '../schedule.logic'
+import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, scheduleListPath, schedulePath, unansweredAttendance } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type AttendanceStatus, type ScheduleDetail } from '../schedule.types'
 import type { ScheduleTask } from '../tasks.types'
 import { AttendanceButtons } from './AttendanceButtons'
@@ -44,7 +44,7 @@ function Names({ people }: { people: PersonRef[] }) {
   )
 }
 
-/** 予定の個別ページの中身（活動・ライブ共通） */
+/** 予定の個別ページの中身（練習・ライブ共通） */
 export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }: Props) {
   const admin = isAdminRole(viewer.role)
   const path = schedulePath(schedule.kind, schedule.id)
@@ -219,7 +219,7 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
       )}
 
       <p style={{ marginTop: 24 }}>
-        <Link href="/schedule">« 予定の一覧へ</Link>
+        <Link href={scheduleListPath(schedule.kind)}>« {KIND_LABEL[schedule.kind]}の一覧へ</Link>
       </p>
     </article>
   )

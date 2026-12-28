@@ -200,7 +200,7 @@ export default async function HomePage() {
             ))}
           </ul>
           <p style={{ textAlign: 'right' }}>
-            <Link href="/schedule">予定の一覧 »</Link>
+            <Link href="/activity-schedules">練習の一覧 »</Link>　<Link href="/events">ライブの一覧 »</Link>
           </p>
         </>
       )}

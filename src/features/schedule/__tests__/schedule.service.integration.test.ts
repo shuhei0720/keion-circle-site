@@ -93,6 +93,26 @@ describe('出欠', () => {
     expect(others?.myStatus).toBeNull()
   })
 
+  it('種類を選ぶと、その種類の予定だけが返る。選ばなければ、練習とライブの両方が返る', async () => {
+    const admin = await createTestUser('admin')
+    const activity = await createScheduleAsAdmin(admin, input())
+    const event = await createScheduleAsAdmin(admin, input({ kind: 'event', title: '結合テストのライブ' }))
+    const found = async (kind?: ScheduleKind) => (await listSchedules(admin, { kind })).filter(({ id }) => [activity.id, event.id].includes(id)).map((s) => s.kind)
+    expect(await found('activity')).toEqual(['activity'])
+    expect(await found('event')).toEqual(['event'])
+    expect(await found()).toEqual(['activity', 'event'])
+  })
+
+  it('期間を渡すと、はじめの日の0時から、終わりの日の0時の手前までが返る（練習もライブも）', async () => {
+    const admin = await createTestUser('admin')
+    for (const kind of ['activity', 'event']) {
+      const ids: Record<string, string> = {}
+      for (const date of ['2037-02-28T23:59', '2037-03-01T00:00', '2037-03-31T23:59', '2037-04-01T00:00']) ids[(await createScheduleAsAdmin(admin, input({ kind, date }))).id] = date
+      const march = await listSchedules(admin, { from: new Date('2037-03-01T00:00:00Z'), before: new Date('2037-04-01T00:00:00Z') })
+      expect(march.flatMap(({ id }) => ids[id] ?? []).sort()).toEqual(['2037-03-01T00:00', '2037-03-31T23:59'])
+    }
+  })
+
   it('一覧には、はじめて答えた日時が入る。答えを変えても動かない', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
@@ -333,7 +353,7 @@ describe('予定の管理', () => {
 
     const changed = await received(() => notifyScheduleChanged(admin.id, 'activity', 'cschedule', { before, after: { ...before, location: 'スタジオ梅田' } }, BEFORE))
     expect(changed).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の変更「定期練習」' })])
-    expect(changed[0].text).toContain('活動の予定が変わりました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波 → スタジオ梅田\n出欠が変わる人は、直してください。')
+    expect(changed[0].text).toContain('練習の予定が変わりました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波 → スタジオ梅田\n出欠が変わる人は、直してください。')
     expect(changed[0].text).toContain('/activity-schedules/cschedule')
 
     // 過ぎた日へ直したときは、できない回答を頼まない
@@ -344,7 +364,7 @@ describe('予定の管理', () => {
     const cancelled = await received(() => notifyScheduleCancelled(admin.id, 'event', before))
     expect(cancelled).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の取り消し「定期練習」' })])
     expect(cancelled[0].text).toContain('ライブの予定が取り消されました。\n定期練習\n日時: 2027年6月5日(土) 19:00\n場所: スタジオ難波')
-    expect(cancelled[0].text).toContain('/schedule')
+    expect(cancelled[0].text).toMatch(/ライブの一覧を見る[\s\S]*\/events/)
   })
 
   it('カレンダーに入れるデータは、日本時間の日時で出る', async () => {

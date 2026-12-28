@@ -19,7 +19,7 @@ body:
     attributes:
       label: 再現の手順
       placeholder: |
-        1. 予定の一覧を開く
+        1. 練習の一覧を開く
         2. 「○」を押す
     validations:
       required: true

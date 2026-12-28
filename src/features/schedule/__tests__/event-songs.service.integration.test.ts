@@ -1,7 +1,7 @@
 import { NotFoundError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
-import { joinEventSong, leaveEventSong, listPlayedSongs } from '../event-songs.service'
+import { joinEventSong, leaveEventSong, listPlayedSongs, listSongsOf } from '../event-songs.service'
 import { createScheduleAsAdmin, getSchedule, updateScheduleAsAdmin } from '../schedule.service'
 
 // 日本時間 2037年6月4日 12:00
@@ -25,6 +25,15 @@ const songs = (...titles: string[]) => JSON.stringify(titles.map((title) => ({ t
 const raw = (date: string, list: string) => ({ kind: 'event', title: '夏のライブ', date, location: '', locationUrl: '', content: '', songs: list })
 const newEvent = async (date: string, list = songs('曲A', '曲B')) => (await createScheduleAsAdmin(admin, raw(date, list))).id
 const partsOf = async (id: string) => (await getSchedule(member, 'event', id)).songs.map((song) => song.parts.map((part) => `${part.instrument}:${part.player}`))
+
+it('渡したライブの課題曲だけを返す。日時が未定のライブも含み、曲の無いライブは入らない', async () => {
+  const [near, undated, other, empty] = [await newEvent('2037-07-01T18:00', songs('曲A')), await newEvent('2037-07-02T18:00', songs('曲B', '曲C')), await newEvent('2037-07-03T18:00'), await newEvent('2037-07-04T18:00', '[]')]
+  await prisma.event.update({ where: { id: undated }, data: { date: null } })
+  const found = await listSongsOf([near, undated, empty])
+  expect([...found].map(([id, list]) => [id, list.map(({ title }) => title)]).sort()).toEqual([[near, ['曲A']], [undated, ['曲B', '曲C']]].sort())
+  expect(found.has(other)).toBe(false)
+  expect(await listSongsOf([])).toEqual(new Map())
+})
 
 describe('課題曲の担当', () => {
   it('メンバーが自分で入れる・外れられる。ほかの人の担当は外せない', async () => {

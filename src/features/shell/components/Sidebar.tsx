@@ -42,7 +42,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
           <h2>管理メニュー</h2>
           <ul className="side-links">
             <li>
-              <Link href="/activity-schedules/new">活動の予定を登録する</Link>
+              <Link href="/activity-schedules/new">練習を登録する</Link>
             </li>
             <li>
               <Link href="/events/new">ライブを登録する</Link>
@@ -103,7 +103,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
               </ul>
             )}
             <p className="small" style={{ textAlign: 'right', marginTop: 4 }}>
-              <Link href="/schedule">予定の一覧 »</Link>
+              <Link href="/schedule">今月の予定 »</Link>
             </p>
           </section>
         </>

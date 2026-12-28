@@ -308,5 +308,5 @@ test('画面の準備が終わる前に「削除」を押しても、確認の�
   await remove.click()
   await expect(page.getByText('読み込みが終わっていないので')).toHaveCount(0)
   await askBox(page).getByRole('button', { name: '削除する' }).click()
-  await page.waitForURL(/\/schedule$/)
+  await page.waitForURL('/activity-schedules')
 })

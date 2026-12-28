@@ -17,6 +17,28 @@
     grid-area: 1 / 2 / span 2;
   }
 
+  /* ライブの一覧の、演奏する曲と担当。日付の下まで、枠の幅いっぱいに出す */
+  .live-songs {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .live-songs-title {
+    margin-bottom: 6px;
+    font-weight: bold;
+  }
+
+  .live-songs ol {
+    padding-left: 1.6em;
+    list-style: decimal;
+  }
+
+  .live-songs li + li {
+    margin-top: 8px;
+  }
+
   .schedule-info strong {
     font-size: 15px;
     color: var(--heading);

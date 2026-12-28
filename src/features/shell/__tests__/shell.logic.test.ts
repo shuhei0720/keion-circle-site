@@ -34,8 +34,8 @@ describe('shiftMonth', () => {
 })
 
 describe('isMonthKey', () => {
-  it.each(['2026-12', '2027-01'])('%s は年月', (v) => expect(isMonthKey(v)).toBe(true))
-  it.each(['2026-13', '2026-00', '2026-1', '202612', '', null, undefined, 202612])('%p は年月ではない', (v) => expect(isMonthKey(v)).toBe(false))
+  it.each(['2026-12', '2027-01', '1900-01', '2099-12'])('%s は年月', (v) => expect(isMonthKey(v)).toBe(true))
+  it.each(['2026-13', '2026-00', '2026-1', '202612', '0000-01', '1899-12', '2100-01', '9999-12', '', null, undefined, 202612])('%p は年月ではない', (v) => expect(isMonthKey(v)).toBe(false))
 })
 
 describe('isCurrentSection', () => {
@@ -53,10 +53,13 @@ describe('isCurrentSection', () => {
     expect(isCurrentSection('/postscript', '/posts')).toBe(false)
   })
 
-  it('予定の個別ページ（活動・ライブ）は「予定」を現在地にする', () => {
-    expect(isCurrentSection('/activity-schedules/a1', '/schedule')).toBe(true)
-    expect(isCurrentSection('/events/e1/edit', '/schedule')).toBe(true)
-    expect(isCurrentSection('/schedule', '/schedule')).toBe(true)
+  it.each([
+    ['/activity-schedules/a1', '/activity-schedules'],
+    ['/events/e1/edit', '/events'],
+    // 練習とライブの両方が並ぶ画面
+    ['/schedule', null],
+  ])('%s では、%s だけを現在地にする', (pathname, current) => {
+    expect(['/activity-schedules', '/events'].filter((href) => isCurrentSection(pathname, href))).toEqual(current ? [current] : [])
   })
 })
 

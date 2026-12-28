@@ -19,7 +19,7 @@ test.describe('未ログインの閲覧', () => {
     await expect(page.getByRole('heading', { level: 1, name: '活動報告' })).toBeVisible()
   })
 
-  for (const path of ['/schedule', '/polls', '/songs', '/users', '/profile', '/start', '/polls/new', '/songs/new', '/fees', '/fees/new']) {
+  for (const path of ['/activity-schedules', '/events', '/schedule', '/polls', '/songs', '/users', '/profile', '/start', '/polls/new', '/songs/new', '/fees', '/fees/new']) {
     test(`${path} は、ログイン画面へ送られる`, async ({ page }) => {
       await page.goto(path)
       await expect(page).toHaveURL(/\/auth\/signin\?callbackUrl=/)
@@ -30,13 +30,13 @@ test.describe('未ログインの閲覧', () => {
 
 test.describe('ログイン', () => {
   test('ログインすると、見ようとしていたページに戻る', async ({ page }) => {
-    await page.goto('/schedule')
+    await page.goto('/activity-schedules')
     await expect(page).toHaveURL(/\/auth\/signin/)
     await page.getByRole('textbox', { name: 'メールアドレス' }).fill(E2E_USERS.member.email)
     await page.getByLabel('パスワード').fill(E2E_PASSWORD)
     await page.getByRole('button', { name: 'ログイン', exact: true }).click()
-    await expect(page).toHaveURL('/schedule')
-    await expect(page.getByRole('heading', { level: 1, name: '予定' })).toBeVisible()
+    await expect(page).toHaveURL('/activity-schedules')
+    await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
   })
 
   test('パスワードが違うと、ログインできない', async ({ page }) => {
@@ -248,8 +248,8 @@ test.describe('パスワードの再設定', () => {
     // 別の端末で、前のパスワードのままログインしている
     const other = await (await browser.newContext()).newPage()
     await loginWith(other, user.email, E2E_PASSWORD)
-    await other.goto('/schedule')
-    await expect(other.getByRole('heading', { level: 1, name: '予定' })).toBeVisible()
+    await other.goto('/activity-schedules')
+    await expect(other.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
 
     await page.goto(`/auth/reset-password?token=${user.token}`)
     await page.getByLabel('新しいパスワード', { exact: true }).fill('renewed-pass-1')
@@ -267,7 +267,7 @@ test.describe('パスワードの再設定', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
 
     // 前からログインしていた端末は、ログインし直しになる
-    await other.goto('/schedule')
+    await other.goto('/activity-schedules')
     await expect(other).toHaveURL(/\/auth\/signin/)
     await other.context().close()
   })

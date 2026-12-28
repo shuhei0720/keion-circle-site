@@ -29,6 +29,13 @@ export async function findEventsWithSongs(before?: Date): Promise<EventWithSongs
   return rows.flatMap(({ date, songs, ...event }) => (date ? [{ ...event, date, songs: parseSongs(songs) }] : []))
 }
 
+/** 渡したライブの課題曲（ライブの ID → 曲） */
+export async function findSongsOf(eventIds: string[]): Promise<Map<string, Song[]>> {
+  if (eventIds.length === 0) return new Map()
+  const rows = await prisma.event.findMany({ where: { id: { in: eventIds }, songs: { not: null } }, select: { id: true, songs: true } })
+  return new Map(rows.map(({ id, songs }) => [id, parseSongs(songs)]))
+}
+
 /**
  * 課題曲を書き換える。読んでから書くまでの間、行を押さえる（同時に来た変更を、消さないため）。
  * @param change いまの課題曲（と、ライブの日時）から、新しい課題曲を作る。null を返したら、何も変えない

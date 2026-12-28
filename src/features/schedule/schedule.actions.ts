@@ -12,7 +12,7 @@ import { ownPartKey, renamedSongs } from './event-songs.logic'
 import { joinEventSong, leaveEventSong } from './event-songs.service'
 import { proxyResultText, type ProxyResult } from './proxy-attendance.logic'
 import { answerAttendanceForMany } from './proxy-attendance.service'
-import { instrumentLabel, schedulePath } from './schedule.logic'
+import { instrumentLabel, scheduleListPath, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
@@ -28,7 +28,7 @@ import type { JoinSongState, ProxyAttendanceState, ScheduleKind, SongRef } from 
 
 /** 予定の作成・更新（管理者） */
 export async function saveScheduleAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const actor = await requireUser('/schedule')
+  const actor = await requireUser(scheduleListPath(formText(formData, 'kind') === 'event' ? 'event' : 'activity'))
   const id = formText(formData, 'targetId')
   const raw = {
     kind: formText(formData, 'kind'),
@@ -62,12 +62,12 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
 }
 
 export async function deleteScheduleAction(kind: ScheduleKind, id: string): Promise<void> {
-  const actor = await requireUser('/schedule')
+  const actor = await requireUser(scheduleListPath(kind))
   await runButtonAction('schedule.delete', async () => {
     const cancelled = await deleteScheduleAsAdmin(actor, kind, id, new Date())
     if (cancelled) after(() => notifyScheduleCancelled(actor.id, kind, cancelled).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
   })
-  redirect('/schedule')
+  redirect(scheduleListPath(kind))
 }
 
 /** 出欠を答える。押したボタンの値（yes / maybe / no / clear）で決まる */

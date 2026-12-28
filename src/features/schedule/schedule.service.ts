@@ -8,7 +8,7 @@ import { isPastDay } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import type { PersonRef } from '@/features/members/members.types'
 import { announcedCancellation, announcedChange, changeText, headlineText, type ScheduleChange, type ScheduleHeadline } from './notices.logic'
-import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, schedulePath } from './schedule.logic'
+import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, scheduleListPath, schedulePath } from './schedule.logic'
 import {
   createSchedule,
   createScheduleComment,
@@ -30,9 +30,9 @@ import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, Sch
 
 type RawScheduleInput = Parameters<typeof parseScheduleInput>[0]
 
-/** すべての予定（見ている人の出欠つき）。並び順と振り分けは呼び出し側で決める */
-export function listSchedules(viewer: Actor, range: { from?: Date; before?: Date } = {}): Promise<ScheduleSummary[]> {
-  return findSchedules(viewer.id, range)
+/** 予定（見ている人の出欠つき）。kind を渡さなければ、練習とライブの両方。並び順と振り分けは呼び出し側で決める */
+export function listSchedules(viewer: Actor, filter: { from?: Date; before?: Date; kind?: ScheduleKind } = {}): Promise<ScheduleSummary[]> {
+  return findSchedules(viewer.id, filter)
 }
 
 export async function getSchedule(viewer: Actor, kind: ScheduleKind, id: string): Promise<ScheduleDetail> {
@@ -232,7 +232,7 @@ export async function notifyScheduleCancelled(actorId: string, kind: ScheduleKin
   await sendNotice(await listNotificationRecipients(actorId), {
     subject: `【BOLD軽音】予定の取り消し「${schedule.title}」`,
     lines: [`${KIND_LABEL[kind]}の予定が取り消されました。`, headlineText(schedule)],
-    linkLabel: '予定の一覧を見る',
-    path: '/schedule',
+    linkLabel: `${KIND_LABEL[kind]}の一覧を見る`,
+    path: scheduleListPath(kind),
   })
 }
