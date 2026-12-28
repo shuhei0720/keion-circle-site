@@ -1,6 +1,6 @@
 // AI アシスタントの型。画面とサーバーの両方で使う（サーバー専用の部品を import しない）。
 import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages'
-import type { Question } from './questions.logic'
+import type { Answers, Question } from './questions.logic'
 
 /** AI とのやり取り1つぶん。画面はこれをそのまま預かり、次に頼むときに送り返す（書き換えると API に断られる） */
 export type HistoryMessage = BetaMessageParam
@@ -22,8 +22,8 @@ export type ChatFile = { kind: 'photo' | 'video'; url: string }
 export type AssistantRequest =
   /** 新しい頼みごと。added は、一緒に選んだ写真・動画の数（要求に付ける一覧の、末尾の分） */
   | { type: 'message'; text: string; added?: number }
-  /** AI の質問への答え。answers は質問の順に、選んだもの。text は入力欄に書いたこと */
-  | { type: 'answer'; answers: string[][]; text: string; added?: number }
+  /** AI の質問への答え。text は、質問の下の入力欄に書いたこと */
+  | ({ type: 'answer'; text: string; added?: number } & Answers)
   /** 確認の枠への返事。digest は、枠に出ていた内容を表す値 */
   | { type: 'decision'; approved: boolean; digest: string }
   /** 途中で止まったところから続ける */

@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from 'react'
 import { Photo } from '@/features/media/components/Photo'
 import type { PendingConfirm } from '../assistant.client'
+import { LateButton } from './LateButton'
 
 type Props = {
   ref: Ref<HTMLElement>
@@ -57,9 +58,9 @@ export function ConfirmBox({ ref, confirm, busy, notice, onDecide }: Props) {
         </div>
       )}
       <div className="button-row">
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => onDecide(true)}>
+        <LateButton type="button" className="btn btn-primary" disabled={busy} onClick={() => onDecide(true)}>
           実行する
-        </button>
+        </LateButton>
         <button type="button" className="btn" disabled={busy} onClick={() => onDecide(false)}>
           キャンセル
         </button>

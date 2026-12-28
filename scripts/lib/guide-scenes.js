@@ -279,7 +279,7 @@ export const SCENES = {
     play: async ({ page, type, tap, show, step, wait }, { files }) => {
       step(1)
       await tap(page.getByRole('button', { name: '活動報告を作って', exact: true }), { after: 300 })
-      const text = page.getByLabel('答え', { exact: true })
+      const text = page.getByRole('group', { name: /当日の様子は？/ }).getByRole('textbox')
       await text.waitFor()
       step(2)
       await wait(900)

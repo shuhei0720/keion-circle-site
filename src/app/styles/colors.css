@@ -34,6 +34,7 @@
   --header-soft: #dcd5f2;
   --header-string: #a996e8;
   --nav-bg: #ffffff;
+  --foot-bg: #f2f0f8;
   --nav-string: #b7a6e2;
   --nav-ink: #4f4968;
   --nav-ink-hover: #1e1a2e;
@@ -108,6 +109,7 @@
   --header-string: #b79bff;
   /* 上に貼り付いたとき、後ろの文字が透けないようにする */
   --nav-bg: #171038;
+  --foot-bg: #2b1a5e;
   --nav-string: #8c6fd8;
   --nav-ink: #e6e0fa;
   --nav-ink-hover: #ffffff;

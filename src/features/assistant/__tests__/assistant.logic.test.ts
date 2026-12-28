@@ -57,10 +57,12 @@ describe('parseRequest', () => {
     for (const added of [0, -1, 1.5, '3', null]) expect(() => parseRequest({ type: 'message', text: '', added })).toThrow('頼みたいことを入力してください')
   })
 
-  it('質問への答えは、選んだもの・欄に書いた文・写真のどれかがあればよい', () => {
-    expect(parseRequest({ type: 'answer', answers: [['参加'], []], text: ' 遅れます ' })).toEqual({ type: 'answer', answers: [['参加'], []], text: '遅れます', added: 0 })
-    expect(parseRequest({ type: 'answer', answers: [[]], text: '', added: 1 })).toEqual({ type: 'answer', answers: [[]], text: '', added: 1 })
-    expect(() => parseRequest({ type: 'answer', answers: [[], []], text: ' ' })).toThrow('答えを選んでください')
+  it('質問への答えは、選んだもの・質問の欄か下の欄に書いた文・写真を受け取る。任意の質問だけなら、全部空でもよい', () => {
+    expect(parseRequest({ type: 'answer', answers: [['参加'], []], text: ' 遅れます ' })).toEqual({ type: 'answer', answers: [['参加'], []], typed: [], text: '遅れます', added: 0 })
+    expect(parseRequest({ type: 'answer', answers: [[]], text: '', added: 1 })).toEqual({ type: 'answer', answers: [[]], typed: [], text: '', added: 1 })
+    expect(parseRequest({ type: 'answer', answers: [[], []], typed: ['', ' 18:30 '], text: '' })).toEqual({ type: 'answer', answers: [[], []], typed: ['', '18:30'], text: '', added: 0 })
+    expect(parseRequest({ type: 'answer', answers: [[], []], typed: ['', ' '], text: ' ' })).toEqual({ type: 'answer', answers: [[], []], typed: ['', ''], text: '', added: 0 })
+    expect(() => parseRequest({ type: 'answer', answers: [['参加']], typed: '18:30', text: '' })).toThrow(ValidationError)
     expect(() => parseRequest({ type: 'answer', text: '参加' })).toThrow(ValidationError)
     expect(() => parseRequest({ type: 'answer', answers: [['参加']], text: 'あ'.repeat(2001) })).toThrow('2000文字以内')
   })

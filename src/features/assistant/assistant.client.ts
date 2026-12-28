@@ -11,8 +11,8 @@ export type ChatItem =
 
 export type PendingConfirm = { items: Confirmation[]; also: string[]; digest: string; changed: boolean }
 
-/** 答えを待っている質問。given は選択肢から選んだもの、picked は日付の欄に入れた値（どちらも質問の順）。ほかの画面へ移っても、読み込み直しても残る */
-export type PendingQuestion = { questions: Question[]; given?: string[][]; picked?: string[] }
+/** 答えを待っている質問。given は選択肢から選んだもの、picked は日付の欄に入れた値、typed は書いたもの（どれも質問の順）。ほかの画面へ移っても、読み込み直しても残る */
+export type PendingQuestion = { questions: Question[]; given?: string[][]; picked?: string[]; typed?: string[] }
 
 /** 選んで送り終えたもの。name は画面に出すだけで、サーバーには渡さない */
 export type PickedFile = ChatFile & { name: string }

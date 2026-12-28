@@ -2,10 +2,10 @@
 import { ValidationError } from '@/lib/errors'
 import { formatWallClock, parseWallClock } from '@/lib/wallclock'
 
-/** 利用者への質問1つ。選択肢のボタンで答える。選択肢に無いことは、入力欄に書いてもらう */
+/** 利用者への質問1つ。選択肢のボタンを押すか、書いて答える */
 export type Question = {
   text: string
-  /** 選択肢。無ければ、入力欄に書いてもらう */
+  /** 選択肢。無ければ、書いてもらう */
   options: string[]
   /** いくつでも選べるか */
   multiple: boolean
@@ -13,6 +13,14 @@ export type Question = {
   optional: boolean
   /** 選択肢のほかに、日付や日時を選べるようにするか */
   picker: 'date' | 'datetime' | null
+}
+
+/** 質問への答え（どちらも質問の順）。選択肢には、ほかの人が付けた題名が並ぶので、利用者が書いたものと混ぜない */
+export type Answers = {
+  /** 選んだもの */
+  answers: string[][]
+  /** 質問ごとの欄に書いたもの。書いていなければ空文字 */
+  typed?: string[]
 }
 
 /** 任意の質問に、答えの1つとして出す */
@@ -23,6 +31,8 @@ const MAX_OPTIONS = 20
 const MAX_QUESTION_CHARS = 200
 /** 題名（100文字まで）に、日付などを添えられる長さ */
 const MAX_OPTION_CHARS = 150
+/** 質問ごとの欄に書ける長さ。下の入力欄（MAX_TEXT）と同じ */
+export const MAX_TYPED_CHARS = 2000
 /** 1つの質問で選べる数。カレンダーから足した日も入る */
 const MAX_CHOSEN = 40
 
@@ -60,6 +70,21 @@ export function parseAnswers(raw: unknown): string[][] {
   })
 }
 
+/** 画面から届いた、質問ごとの欄に書いたもの。質問の順に並ぶ。前の版の画面からは届かない */
+export function parseTyped(raw: unknown): string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw) || raw.length > MAX_QUESTIONS || !raw.every((value) => typeof value === 'string')) throw new ValidationError('答えを読み取れませんでした。もう一度書いてください')
+  const typed = (raw as string[]).map((value) => value.trim())
+  if (typed.some((value) => value.length > MAX_TYPED_CHARS)) throw new ValidationError(`答えは、1つ${MAX_TYPED_CHARS}文字以内で書いてください`)
+  return typed
+}
+
+/** 選択肢（「なし」のほか）か、日付の欄がある質問か */
+export const hasChoices = ({ options, picker }: Question): boolean => options.length > 0 || picker !== null
+
+/** 質問ごとの書く欄を出すか。選択肢の無い質問が1つだけなら、下の入力欄がその答えの欄になる */
+export const hasOwnFields = (questions: Question[]): boolean => questions.length > 1 || questions.some(hasChoices)
+
 /** ほかの選択肢と、「なし」は一緒に選べない。1つだけの質問では、選び直しになる */
 export function choose(question: Question, chosen: string[], value: string): string[] {
   if (chosen.includes(value)) return chosen.filter((item) => item !== value)
@@ -73,19 +98,24 @@ export const asksForFiles = (questions: Question[]): boolean => questions.some((
 /** 押しただけで答えになるか。質問が1つで、1つだけ選ぶとき */
 export const answersAtOnce = (questions: Question[]): boolean => questions.length === 1 && !questions[0].multiple
 
-/** 送ってよいか。必須の質問にすべて答えたか、入力欄に何か書いたとき。選んだ写真や動画は、それを頼む質問（選択肢の無いもの）の答えに数える */
-export function canAnswer(questions: Question[], answers: string[][], { typed, attached }: { typed: boolean; attached: boolean }): boolean {
-  const answered = (question: Question, index: number) => (answers[index]?.length ?? 0) > 0 || (attached && question.options.length === 0 && asksForFiles([question]))
-  return typed || (questions.some(answered) && questions.every((question, index) => question.optional || answered(question, index)))
+/** 送る前の、質問の外側で伝えているもの。written は下の入力欄に何か書いたか、attached は写真や動画を選んだか */
+type Beside = { written: boolean; attached: boolean }
+
+const isGiven = ({ answers, typed = [] }: Answers, index: number): boolean => (answers[index]?.length ?? 0) > 0 || Boolean(typed[index])
+
+/** 送ってよいか。必須の質問にすべて答えたか、下の入力欄に何か書いたとき。選んだ写真や動画は、それを頼む質問（選択肢の無いもの）の答えに数える */
+export function canAnswer(questions: Question[], given: Answers, { written, attached }: Beside): boolean {
+  return written || questions.every((question, index) => question.optional || isGiven(given, index) || (attached && question.options.length === 0 && asksForFiles([question])))
 }
 
-/** やり取りに並べる、答えの文。質問が1つなら、答えだけ */
-export function answerText(questions: Question[], answers: string[][], text: string): string {
+/** やり取りに並べる、答えの文。質問が1つなら、答えだけ。何も答えずに送ったら、どれも「なし」と並べる（空のままだと、何を送ったのかが残らない） */
+export function answerText(questions: Question[], { answers, typed = [], text }: Answers & { text: string }, attached = false): string {
   const lines = questions.flatMap((question, index) => {
-    const chosen = answers[index] ?? []
-    if (chosen.length === 0) return []
-    return [questions.length === 1 ? chosen.join('、') : `${question.text.replace(/[？?。]+([（(].*[）)])?$/, '')}: ${chosen.join('、')}`]
+    const given = [...(answers[index] ?? []), ...(typed[index] ? [typed[index]] : [])].join('、')
+    if (!given) return []
+    return [questions.length === 1 ? given : `${question.text.replace(/[？?。]+([（(].*[）)])?$/, '')}: ${given}`]
   })
+  if (lines.length === 0 && !text && !attached) return answerText(questions, { answers: questions.map(() => [NONE]), text }, true)
   return [...lines, ...(text ? [text] : [])].join('\n')
 }
 
@@ -95,11 +125,14 @@ export function pickedLabel(value: string): string {
   return date ? formatWallClock(date, value.includes('T') ? 'full' : 'date') : ''
 }
 
-/** 質問の答え（質問の順）。日付の欄に入れた日は、「足す」を押していなくても答えに入れる */
-export function answersOf({ questions, given = [], picked = [] }: { questions: Question[]; given?: string[][]; picked?: string[] }): string[][] {
-  return questions.map((question, index) => {
-    const chosen = given[index] ?? []
-    const label = pickedLabel(picked[index] ?? '')
-    return label && !chosen.includes(label) ? choose(question, chosen, label) : chosen
-  })
+/** 質問の答え。日付の欄に入れた日は、「足す」を押していなくても答えに入れる */
+export function answersOf({ questions, given = [], picked = [], typed = [] }: { questions: Question[]; given?: string[][]; picked?: string[]; typed?: string[] }): Required<Answers> {
+  return {
+    answers: questions.map((question, index) => {
+      const chosen = given[index] ?? []
+      const label = pickedLabel(picked[index] ?? '')
+      return label && !chosen.includes(label) ? choose(question, chosen, label) : chosen
+    }),
+    typed: questions.map((_, index) => typed[index]?.trim() ?? ''),
+  }
 }
