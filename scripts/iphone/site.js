@@ -232,7 +232,7 @@ const doorway = createServer((req, res) => {
     if (cut) return void req.socket.destroy()
     asked.push(req.url)
   }
-  const inner = request(SITE + req.url, { method: req.method, headers: req.headers }, (answer) => {
+  const inner = request({ host: 'localhost', port: 3000, path: req.url, method: req.method, headers: req.headers }, (answer) => {
     res.writeHead(answer.statusCode, answer.headers)
     answer.pipe(res)
   })
