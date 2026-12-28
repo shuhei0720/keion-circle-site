@@ -137,6 +137,27 @@ await check('AI: キーボードを出したまま頼んで答えを待つ間、
   return `${asked} → ${await expectVisible('.chat-reply')}`
 })
 
+await check('AI: 答えている間に次の頼みを書いても、書いている欄は動かない', async () => {
+  await askWithKeyboard('ずっと話して')
+  await phone.typeWeb('.chat-form textarea', '次は')
+  await phone.openKeyboard()
+  // 見えている範囲（visualViewport）の中での、欄の位置
+  const look = () =>
+    phone.run(`
+      const { top, bottom } = document.querySelector('.chat-form textarea').getBoundingClientRect(), { offsetTop, height } = visualViewport
+      return { top: Math.round(top - offsetTop), bottom: Math.round(bottom - offsetTop), height: Math.round(height), inner: innerHeight, length: document.querySelector('[role=log]').innerText.length }`)
+  // キーボードが出てくる途中では、欄の位置が決まっていない
+  await wait(1500)
+  const before = await look()
+  await wait(3000)
+  const after = await look()
+  await phone.shot('ai-writing')
+  const result = `書き始め ${JSON.stringify(before)}、3秒後 ${JSON.stringify(after)}`
+  if (after.inner - after.height < 100) throw new Error(`キーボードが出ていない: ${result}`)
+  if (after.length < before.length + 100 || before.top < 0 || before.bottom > before.height || Math.abs(after.top - before.top) > 5) throw new Error(result)
+  return result
+})
+
 await check('AI: 写真を1枚', async () => {
   await open('/assistant')
   await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-1' })

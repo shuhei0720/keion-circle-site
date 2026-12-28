@@ -538,6 +538,67 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
   })
 
+  test('AIが答えている間に次の頼みを書いていても、書いている欄は動かない', async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize({ width: 390, height: 480 })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    const stop = page.getByRole('button', { name: '中止' })
+    const top = async () => (await box.boundingBox())!.y
+    const length = async () => (await log(page).innerText()).length
+    /** 続きが何行か届くまで待つ */
+    const more = async () => {
+      const before = await length()
+      await expect.poll(length, { timeout: 15_000 }).toBeGreaterThan(before + 100)
+    }
+    /** 頼んで、返事が届く前に次を書き始める。戻り値で、止めていた返事を通す */
+    const askAndWrite = async (text: string) => {
+      let answer = () => {}
+      const written = new Promise<void>((resolve) => (answer = resolve))
+      await page.route('**/api/assistant', async (route) => {
+        await written
+        await route.continue()
+      })
+      await ask(page, text)
+      await box.click()
+      await box.pressSequentially('次は')
+      return answer
+    }
+
+    // 返事が画面より長くなっても、返事が終わっても、同じ所にある
+    const answer = await askAndWrite('ゆっくり話して')
+    const place = await top()
+    answer()
+    await expect(log(page)).toContainText('ゆっくり話します。')
+    await expect(stop).toBeHidden({ timeout: 20_000 })
+    expect(await length()).toBeGreaterThan(700)
+    expect(Math.abs((await top()) - place)).toBeLessThan(3)
+
+    // 返事の終わりが画面の上に隠れていても、欄が見えていれば動かない
+    await box.fill('')
+    await (await askAndWrite('長く話して'))()
+    const reply = log(page).getByText('長く話します。').last()
+    await expect(reply).toBeAttached()
+    await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    const upper = await top()
+    expect(upper).toBeLessThan(40)
+    await more()
+    expect(Math.abs((await top()) - upper)).toBeLessThan(3)
+
+    // 書きかけのまま上へ戻って読み返しているときは、読んでいる所を動かさない
+    await expect.poll(async () => (await reply.boundingBox())!.height, { timeout: 15_000 }).toBeGreaterThan(500)
+    await reply.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+    await expect(box).not.toBeInViewport()
+    const reading = await page.evaluate(() => scrollY)
+    await more()
+    await expect(box).toBeFocused()
+    expect(Math.abs((await page.evaluate(() => scrollY)) - reading)).toBeLessThan(5)
+
+    await stop.click()
+    await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
   test('返事が増えてボタンがずれていく途中でも、「中止」をゆっくり押せる', async ({ page }) => {
     await loginAsNewMember(page, 'member')
     await open(page)
