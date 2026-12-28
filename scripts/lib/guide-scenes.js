@@ -1,11 +1,31 @@
 // 使い方のページの動画ごとの、だれの画面で・どこから始めて・何を押すか。撮る処理は scripts/record-guide.js。
 // step(n) は「ここから、n 番目の手順（src/features/guide/guide.content.ts の steps）」の印。使い方のページで、いまの手順に色を付けるのに使う
-import { ADMIN, MEMBER, addSongPoll, monthlyPractice, wallClock } from './guide-data.js'
+import { ADMIN, MEMBER, addFees, addLive, addLiveReport, addPastLive, addSongPoll, addTasks, makeSiteAdmin, monthlyPractice, wallClock } from './guide-data.js'
 
 /** 日時の入力欄に入れる形（`2027-01-16T13:00`） */
 const dateTime = (days, hour) => wallClock(days, hour).toISOString().slice(0, 16)
 
+const menu = (page, name) => page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name, exact: true })
+
 export const SCENES = {
+  start: {
+    newPhone: true,
+    // ホームの上には、実在の人の写真が出る
+    from: () => '/posts',
+    play: async ({ page, tap, point, step, wait, signIn }) => {
+      step(1)
+      await tap(menu(page, '新規登録'), { after: 1000 })
+      // この先は Google の画面。戻ってくると「はじめの設定」が出る
+      await point(page.getByRole('button', { name: 'Google で登録' }))
+      await signIn(MEMBER)
+      await page.goto('/start')
+      step(3)
+      await wait(900)
+      await tap(page.getByRole('button', { name: '設定する' }), { after: 1500 })
+      await page.getByText('設定が終わりました。').waitFor()
+      await wait(900)
+    },
+  },
   attendance: {
     as: MEMBER,
     from: () => '/',
@@ -91,6 +111,122 @@ export const SCENES = {
       await choose(page.getByRole('combobox', { name: '楽器' }), 'ボーカル')
       await tap(page.getByRole('button', { name: '担当に入れる' }), { after: 1300 })
       await wait(900)
+    },
+  },
+  'song-parts': {
+    as: MEMBER,
+    prepare: async (prisma, data) => {
+      await addLive(prisma, data)
+      await addPastLive(prisma, data)
+    },
+    from: () => '/events',
+    play: async ({ page, tap, choose, show, step, wait }) => {
+      step(1)
+      await tap(page.getByRole('link', { name: '春のライブ' }).first(), { after: 900 })
+      await choose(page.getByRole('combobox', { name: '担当に入る曲' }), '朝焼けドライブ')
+      await choose(page.getByRole('combobox', { name: '楽器' }), 'ボーカル')
+      await tap(page.getByRole('button', { name: '担当に入る', exact: true }), { after: 1200 })
+      step(2)
+      await show(page.getByRole('button', { name: '朝焼けドライブ のボーカルから外れる' }), 0.4)
+      await tap(page.getByRole('button', { name: '朝焼けドライブ のボーカルから外れる' }), { after: 1300 })
+      step(3)
+      await tap(menu(page, '曲'), { after: 900 })
+      await show(page.locator('.played-songs'), 0.3)
+      await wait(1500)
+    },
+  },
+  'own-songs': {
+    as: MEMBER,
+    prepare: (prisma, data) => addLiveReport(prisma, data, { 雨あがりの街: 2, 放課後メロディ: 14 }),
+    from: () => '/profile',
+    play: async ({ page, tap, step, wait }) => {
+      step(1)
+      await tap(page.getByRole('link', { name: '自分の演奏 »' }), { after: 1300 })
+      step(2)
+      await tap(page.getByRole('button', { name: /放課後メロディ/ }), { after: 3000 })
+      step(3)
+      await tap(menu(page, 'メンバー'), { after: 900 })
+      await tap(page.getByRole('link', { name: 'みなみ', exact: true }), { after: 900 })
+      await tap(page.getByRole('link', { name: 'みなみ さんの演奏 »' }), { after: 1300 })
+      await wait(600)
+    },
+  },
+  'own-tasks': {
+    as: MEMBER,
+    prepare: addTasks,
+    from: ({ practice }) => `/activity-schedules/${practice.id}`,
+    play: async ({ page, tap, show, step, wait }) => {
+      const tasks = page.locator('#tasks')
+      step(1)
+      await tap(tasks.getByRole('button', { name: '「スタジオの予約」の担当に入る' }), { after: 1100 })
+      await tap(tasks.getByRole('button', { name: '「写真の撮影」の担当に入る' }), { after: 1100 })
+      step(2)
+      await tap(tasks.getByRole('button', { name: '「スタジオの予約」を済みにする' }), { after: 1300 })
+      step(3)
+      await tap(menu(page, 'ホーム'), { after: 900 })
+      await show(page.getByText('写真の撮影').first(), 0.4)
+      await wait(1500)
+    },
+  },
+  fees: {
+    as: MEMBER,
+    prepare: addFees,
+    from: () => '/',
+    play: async ({ page, tap, show, step, wait }) => {
+      step(1)
+      const own = page.getByRole('link', { name: '定期練習のスタジオ代' }).first()
+      await show(own, 0.4)
+      await wait(1200)
+      await tap(own, { after: 1800 })
+      step(4)
+      await tap(menu(page, '集金'), { after: 1100 })
+      await show(page.locator('.fee-table'), 0.4)
+      await wait(1500)
+    },
+  },
+  calendar: {
+    as: MEMBER,
+    from: () => '/profile',
+    play: async ({ page, tap, show, point, step, wait }) => {
+      // 手元のサイトの URL を写さない
+      await page.getByLabel('カレンダーの URL').evaluate((input) => Object.assign(input, { value: 'https://bold-osaka-keion.fyi/api/calendar/（自分だけの文字）' }))
+      step(1)
+      await show(page.locator('#calendar h2'), 0.2)
+      await wait(900)
+      step(2)
+      await point(page.getByRole('link', { name: 'iPhone のカレンダーに登録' }))
+      step(3)
+      await tap(page.getByRole('button', { name: 'URL をコピー' }), { after: 1500 })
+      await wait(600)
+    },
+  },
+  push: {
+    as: MEMBER,
+    newPhone: true,
+    from: () => '/',
+    play: async ({ page, tap, show, step, wait }) => {
+      step(1)
+      await wait(600)
+      await tap(page.getByRole('button', { name: '設定する' }), { after: 1500 })
+      step(3)
+      await tap(menu(page, 'マイページ'), { after: 900 })
+      await show(page.getByRole('heading', { name: 'スマホの通知' }), 0.3)
+      await page.getByText('この端末: オン').waitFor()
+      await wait(1800)
+    },
+  },
+  invite: {
+    as: MEMBER,
+    from: () => '/users',
+    play: async ({ page, tap, show, step, wait }) => {
+      // 手元のサイトの QR コードを写さない（読む人がいるかもしれない）
+      await page.locator('.invite svg').evaluate((code) => (code.style.filter = 'blur(5px)'))
+      step(1)
+      await wait(500)
+      await tap(page.getByRole('button', { name: '招待の文面をコピー' }), { after: 1500 })
+      step(2)
+      await show(page.locator('.invite'), 0.35)
+      await wait(1800)
     },
   },
   posts: {
@@ -245,6 +381,99 @@ export const SCENES = {
       step(4)
       await tap(page.getByRole('button', { name: /公開/ }).first(), { after: 1800 })
       await wait(900)
+    },
+  },
+  'songs-decide': {
+    as: ADMIN,
+    prepare: async (prisma, data) => {
+      await addSongPoll(prisma, data)
+      await prisma.event.create({ data: { title: '夏のライブ', content: '', date: wallClock(150, 17), locationName: 'ライブハウス 心斎橋', userId: data.users[0].id } })
+    },
+    from: () => '/songs',
+    play: async ({ page, tap, choose, show, step, wait }) => {
+      step(1)
+      await tap(page.getByRole('link', { name: '曲の投票を作る' }), { after: 900 })
+      const live = page.getByRole('combobox', { name: 'ライブ' })
+      await choose(live, (await live.locator('option', { hasText: '夏のライブ' }).innerText()).trim())
+      const deadline = page.getByLabel('投票の締切')
+      await tap(deadline, { after: 200 })
+      await deadline.fill(dateTime(30, 0).slice(0, 10))
+      await wait(700)
+      await tap(page.getByRole('button', { name: '作成する' }), { after: 1300 })
+      step(4)
+      await tap(menu(page, '曲'), { after: 900 })
+      await tap(page.getByRole('link', { name: '春のライブの曲' }), { after: 900 })
+      await tap(page.getByRole('link', { name: '曲を決める' }), { after: 1000 })
+      await tap(page.getByRole('checkbox', { name: /雨あがりの街/ }), { after: 900 })
+      step(5)
+      await tap(page.getByRole('button', { name: 'この曲に決める' }), { after: 1500 })
+      // ライブのページに移り、課題曲に入っている
+      await show(page.getByRole('heading', { name: '課題曲' }), 0.3)
+      await wait(900)
+    },
+  },
+  video: {
+    as: ADMIN,
+    prepare: makeSiteAdmin,
+    // 動画の送り先を YouTube にしておく
+    setup: async (page) => {
+      await page.goto('/posts/videos')
+      await page.getByRole('button', { name: 'YouTube とつなぐ' }).click()
+      await page.getByText('YouTube とつなぎました').waitFor()
+    },
+    from: ({ report }) => `/posts/${report.id}/edit`,
+    play: async ({ page, point, show, tap, step, wait }) => {
+      step(1)
+      const input = page.getByLabel(/^動画を選ぶ（YouTube/)
+      await point(input, 0.15)
+      // 渡し終わるころには、もう送り始めている。渡している間は次の1枚が撮れないので、注意書きが薄いまま止まらないように、はじめから濃く出す
+      await page.addStyleTag({ content: '.note { animation: none !important; }' })
+      step(3)
+      await input.setInputFiles({ name: '通し練習.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(24 * 1024 * 1024, 7) })
+      const sent = page.getByText(/送信済み（/)
+      await sent.waitFor()
+      await show(sent, 0.4)
+      await wait(1300)
+      await tap(page.getByRole('button', { name: '更新する' }), { after: 1800 })
+      await show(page.getByRole('button', { name: /^YouTube の動画 1/ }), 0.4)
+      await wait(900)
+    },
+  },
+  'video-songs': {
+    as: ADMIN,
+    prepare: addLiveReport,
+    from: ({ report }) => `/posts/${report.id}`,
+    play: async ({ page, tap, show, step, wait }) => {
+      step(1)
+      await tap(page.getByRole('button', { name: '動画に曲を付ける' }), { after: 900 })
+      step(2)
+      await tap(page.getByRole('button', { name: '動画 1を再生する' }), { after: 2200 })
+      const editor = page.getByRole('group', { name: '動画 1 の曲' })
+      await tap(editor.getByRole('button', { name: '雨あがりの街', exact: true }), { after: 2500 })
+      step(3)
+      await tap(editor.getByRole('button', { name: '放課後メロディ', exact: true }), { after: 1200 })
+      const save = page.getByRole('button', { name: '曲を保存' })
+      await show(save, 0.6)
+      await tap(save, { after: 1500 })
+      await wait(600)
+    },
+  },
+  members: {
+    as: ADMIN,
+    prepare: makeSiteAdmin,
+    from: () => '/',
+    play: async ({ page, tap, show, choose, step, wait }) => {
+      step(1)
+      await tap(page.getByRole('link', { name: 'メンバーの管理' }), { after: 1100 })
+      await wait(900)
+      const row = page.getByRole('listitem').filter({ hasText: 'そうた' })
+      await choose(row.getByRole('combobox', { name: '役割:' }), '管理者')
+      await tap(row.getByRole('button', { name: '変更' }), { after: 1300 })
+      await show(row, 0.4)
+      await wait(700)
+      step(2)
+      await show(page.getByText('予定と活動報告の作成・編集'), 0.4)
+      await wait(1800)
     },
   },
 }

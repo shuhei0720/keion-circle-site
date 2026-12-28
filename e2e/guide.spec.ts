@@ -18,6 +18,9 @@ function attendanceClip(page: Page) {
   }
 }
 
+/** バーは0.5秒ずつ動く。動画の長さは、撮り直すたびに変わる */
+const onBar = (seconds: number) => String(Math.floor(seconds * 2) / 2)
+
 /** 動画のファイルが読めて、進んでいる */
 const expectMoving = (clip: Locator) => expect.poll(() => clip.locator('video').evaluate((video: HTMLVideoElement) => !video.paused && video.currentTime > 0)).toBe(true)
 
@@ -199,13 +202,13 @@ test.describe('使い方のページ', () => {
     const { clip, play, stop, bar } = attendanceClip(page)
     const video = clip.locator('video')
     const end = CLIPS.attendance.seconds
-    await bar.fill(String(end))
+    await bar.fill(onBar(end))
     await expect.poll(() => video.evaluate((element: HTMLVideoElement) => !element.seeking && element.currentTime)).toBeCloseTo(end, 0)
     await expect(play).toBeVisible()
     const movingFromStart = () => video.evaluate((element: HTMLVideoElement) => !element.paused && element.currentTime > 0.3 && element.currentTime < 5)
     await play.click()
     await expect.poll(movingFromStart).toBe(true)
-    await bar.fill(String(end - 1))
+    await bar.fill(onBar(end - 1))
     await expect.poll(movingFromStart).toBe(true)
     await expect(stop).toBeVisible()
   })
@@ -238,7 +241,7 @@ test.describe('使い方のページ', () => {
     await bar.fill('0')
     await expect(caption.getByText('ホームの「やること」に')).toBeVisible()
     const before = (await topic.boundingBox())!.height
-    await bar.fill(String(await bar.getAttribute('max')))
+    await bar.fill(onBar(CLIPS.attendance.seconds))
     await expect(caption.getByText('題名を押すと')).toBeVisible()
     await expect(caption.getByText('ホームの「やること」に')).toBeHidden()
     expect((await topic.boundingBox())!.height).toBe(before)
