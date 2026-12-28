@@ -166,10 +166,9 @@ export const SCENES = {
     from: ({ poll }) => `/polls/${poll.id}`,
     play: async ({ page, tap, show, step, wait }) => {
       step(1)
-      await show(page.locator('.board-table'), 0.15)
+      await show(page.locator('.poll-top'), 0.15)
       await wait(900)
-      await tap(page.getByRole('link', { name: '日程を決める' }), { after: 1200 })
-      await tap(page.getByRole('radio', { name: / 13:00/ }).nth(1), { after: 700 })
+      await tap(page.getByRole('link', { name: 'この日に決める »' }).first(), { after: 1500 })
       step(2)
       await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
       await wait(800)

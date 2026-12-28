@@ -46,7 +46,8 @@ test.describe('スマホの幅での表示', () => {
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 700 })
       await page.goto(`/answer/${shareKey}`)
-      await expect(page.locator('.board-table tbody tr')).toHaveCount(50)
+      // 候補の50行と、コメントの行
+      await expect(page.locator('.board-table tbody tr')).toHaveCount(51)
       await expectNoSideScroll(page, `/answer（幅 ${width}）`)
     }
   })

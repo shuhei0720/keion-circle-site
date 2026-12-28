@@ -26,6 +26,7 @@ import { PollForm } from './PollForm'
 import { GuestForm } from './GuestForm'
 import { PollBoard } from './PollBoard'
 import { PollHead } from './PollHead'
+import { PollTop } from './PollTop'
 
 const loadPoll = cache(getPoll)
 
@@ -82,9 +83,18 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
 
       {fresh && invite}
 
+      {open && (
+        <p className="button-row">
+          <Link href={`${path}#answer`} className={answered ? 'btn' : 'btn btn-primary'}>
+            {answered ? '自分の出欠を変更する' : '出欠を入力する'}
+          </Link>
+        </p>
+      )}
+      <PollTop poll={poll} people={people} now={now} decidePath={manage ? `${path}/decide` : null} />
+
       <section>
         <h2 className="section-title">日程</h2>
-        <PollBoard poll={poll} people={people} answerLabel={answered ? '自分の出欠を変更する' : '出欠を入力する'} answerHref={`${path}#answer`} />
+        <PollBoard poll={poll} people={people} />
         {manage && open && (
           <div className="button-row">
             <Link href={`${path}/decide`} className="btn">
@@ -248,13 +258,17 @@ export async function PollEditPage({ id }: { id: string }) {
   )
 }
 
-/** 確定ページ。選んだ候補で予定を作る前の確認 */
-export async function PollDecidePage({ id }: { id: string }) {
+/**
+ * 確定ページ。選んだ候補で予定を作る前の確認
+ * @param option はじめに選んでおく候補。無ければ、○ がいちばん多い候補
+ */
+export async function PollDecidePage({ id, option }: { id: string; option: string | undefined }) {
   const user = await requireUser(`/polls/${id}`)
   const poll = await pollOrNotFound(user, id)
   if (!canManagePoll(user, poll) || poll.status !== 'open') redirect(`/polls/${id}`)
   const tallies = tallyPoll(poll.options, allAnswers(poll))
-  const chosen = tallies.find((t) => t.best) ?? tallies[0]
+  // 開いている間に候補から外れた日なら、どれも選ばない。別の日が選ばれていると、気づかずに決めてしまう
+  const chosen = option ? tallies.find((t) => t.option.id === option) : (tallies.find((t) => t.best) ?? tallies[0])
   const early = earlyAnswerNote(await listActiveMembers(), poll)
   return (
     <>
@@ -268,11 +282,12 @@ export async function PollDecidePage({ id }: { id: string }) {
           </>
         )}
       </p>
+      {!chosen && <p className="note">選んだ日時は、候補から外れています。選び直してください。</p>}
       <DecideForm
         action={decidePollAction.bind(null, poll.id)}
         pollId={poll.id}
         version={poll.version}
-        defaultOptionId={chosen.option.id}
+        defaultOptionId={chosen?.option.id ?? null}
         defaultKind={poll.kind}
         defaultTitle={poll.title}
         defaultLocation={poll.location ?? ''}

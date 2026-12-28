@@ -44,14 +44,42 @@ type Mark = keyof typeof MARK_NAME
 /** 回答を保存するボタン（はじめて答えるときと、答え直すとき） */
 const SAVE = /^(入力する|変更する)$/
 
-/** 日程の表で、その人が答えた印（日程の順） */
+/** 日程の表の、日程の行。いちばん下にあるコメントの行は入れない */
+const dayRows = (page: Page) => page.locator('.board-table tbody tr').filter({ hasNot: page.getByRole('rowheader', { name: 'コメント' }) })
+
+/** 日程の表で、その人の答え（日程の順） */
 async function marksOf(page: Page, name: string): Promise<string[]> {
   const table = page.locator('.board-table')
   const names = await table.getByRole('columnheader').allTextContents()
-  const rows = await table.locator('tbody tr').all()
+  const rows = await dayRows(page).all()
   // 1つ目の列は日程の見出しなので、その分をずらす
   return Promise.all(rows.map((row) => row.getByRole('cell').nth(names.indexOf(name) - 1).innerText()))
 }
+
+/** 日程の表の、その人のコメント */
+async function commentOf(page: Page, name: string): Promise<string> {
+  const table = page.locator('.board-table')
+  const names = await table.getByRole('columnheader').allTextContents()
+  const cell = table.getByRole('row', { name: /^コメント/ }).getByRole('cell').nth(names.indexOf(name) - 1)
+  // Safari は、表の枠の文の終わりに改行を付ける
+  return (await cell.innerText()).trim()
+}
+
+/**
+ * 日程の表の縦書きの名前とコメントのうち、隣の人の列に重なっているもの。Safari は、縦書きの幅を列に数えないことがある。
+ * 箱の幅は CSS で決めているので、中の文を測る
+ */
+const overlapped = (page: Page) =>
+  page.locator('.board-person > *, .board-comment').evaluateAll((items) =>
+    items
+      .filter((item) => {
+        const text = document.createRange()
+        text.selectNodeContents(item)
+        const [inner, cell] = [text, item.closest('th, td')!].map((target) => target.getBoundingClientRect())
+        return inner.left < cell.left - 1 || inner.right > cell.right + 1
+      })
+      .map((item) => item.textContent),
+  )
 
 /** 候補ごとに ○△× を選んで回答する。marks は候補の並び順 */
 async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''): Promise<void> {
@@ -86,11 +114,11 @@ test.describe('日程調整', () => {
     // 全員の回答が集計されている
     await page.goto(pollUrl)
     await expect(page.getByText('回答者 3名')).toBeVisible()
-    const totals = page.locator('.board-table tbody tr')
+    const totals = dayRows(page)
     await expect(totals.nth(0)).toContainText('最多')
     await expect(totals.nth(0).locator('td.board-count')).toHaveText(['2', '0', '1'])
     await expect(totals.nth(1).locator('td.board-count')).toHaveText(['1', '1', '1'])
-    await expect(page.getByRole('list', { name: 'コメント' }).getByRole('listitem').filter({ hasText: E2E_USERS.member2.name })).toContainText('20時から参加します')
+    await expect.poll(() => commentOf(page, E2E_USERS.member2.name)).toBe('20時から参加します')
     await expect(page.getByText(/未回答（\d+名）/)).toBeVisible()
 
     // 作成者が、2つ目の候補で確定する
@@ -379,9 +407,96 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '入力する', exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeVisible()
 
-    await expect.poll(() => marksOf(page, me.name)).toEqual(['○', '×'])
+    await expect.poll(() => marksOf(page, me.name)).toEqual(['参加', '不参加'])
     await page.locator('.board-table').getByRole('link', { name: me.name }).click()
     await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
+  })
+
+  test('スマホの幅でも、10人の答えとコメントが横に送らずに見える。長いコメントは、続きを押すと開く', async ({ page }) => {
+    const names = ['相川', '井上', '上田', '江口', '小野', '加藤', '木村', '久保', '小林', '佐々木 太郎（見学）']
+    const day = addDays(instantToWallClock(new Date()), 10).toISOString().slice(0, 10)
+    const poll = await withDatabase((prisma) =>
+      prisma.poll.create({ data: { title: uniqueTitle('10人の表'), options: { create: [10, 13, 16].map((hour) => ({ startsAt: new Date(`${day}T${hour}:00:00.000Z`) })) } }, select: { id: true, options: { orderBy: { startsAt: 'asc' } } } }),
+    )
+    const long = `${'長い用事があります。'.repeat(29)}終わりの一言です。`
+    await withDatabase(async (prisma) => {
+      for (const [index, name] of names.entries())
+        await prisma.pollGuest.create({ data: { pollId: poll.id, name, comment: index === 0 ? long : index % 2 ? '17日は13:00から。その前は仕事' : null, answers: { create: poll.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+    })
+    await loginAsNewMember(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(`/polls/${poll.id}`)
+    const table = page.locator('.board-table')
+    await table.scrollIntoViewIfNeeded()
+    for (const name of names) await expect(table.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 0.9 })
+    // コメントは表の中の、いちばん下の行。見出しだけでなく、1つずつ見える
+    await expect(page.locator('.board-table tbody tr').last().getByRole('rowheader', { name: 'コメント' })).toBeVisible()
+    const comments = table.getByText('17日は13:00から。その前は仕事')
+    await expect(comments).toHaveCount(5)
+    for (const comment of await comments.all()) await expect(comment).toBeInViewport({ ratio: 0.9 })
+    expect(await overlapped(page)).toEqual([])
+    const whole = page.getByRole('dialog', { name: '相川 さんのコメント' })
+    await expect(whole).toBeHidden()
+    await table.getByRole('button', { name: '相川 さんのコメントの続き' }).click()
+    await expect(whole.getByText('終わりの一言です。')).toBeInViewport()
+    await whole.getByRole('button', { name: '閉じる' }).click()
+    await expect(whole).toBeHidden()
+
+    // 短いコメントを長く直して保存しても、読み込み直さずに収まる
+    for (const comment of ['短い', '17日は仕事のあとに行くので、19時を過ぎると思います。先に始めてください']) {
+      await page.getByLabel('コメント', { exact: true }).fill(comment)
+      await page.getByRole('button', { name: SAVE }).click()
+      await expect(table.locator('.board-comment').filter({ hasText: comment })).toBeVisible()
+      expect(await overlapped(page)).toEqual([])
+    }
+
+    // いちばん狭い iPhone の幅。表だけが横に動き、ページははみ出さない
+    await page.setViewportSize({ width: 320, height: 568 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  })
+
+  test('○ の多い日が、来られない人の名前と一緒に上に出る。「この日に決める」で、その日を選んだ画面が開く', async ({ page, browser }) => {
+    const title = uniqueTitle('多い日')
+    const author = await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, title)
+    const top = (viewer: Page) => viewer.getByRole('region', { name: '集まれる人が多い日' })
+    // 1人だけでは出さない
+    await answer(page, pollUrl, ['no', 'yes'], '後ろの日がいいです')
+    await expect(top(page)).toHaveCount(0)
+    const other = await newPageAs(browser, 'member2')
+    await answer(other, pollUrl, ['yes', 'yes'])
+    const rows = top(other).getByRole('listitem')
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(0)).toContainText(`${dayLabel(17, 'slash').split(' ')[0]} 19:00`)
+    await expect(rows.nth(0)).toContainText('2人')
+    await expect(rows.nth(0)).toContainText('来られない人: なし（答えた2人のうち）')
+    await expect(rows.nth(1)).toContainText(`来られない人: ${author.name}`)
+    // あとから足した候補に答えていない人も、名前が出る
+    const [pollId, added] = [pollUrl.split('/').pop()!, addDays(instantToWallClock(new Date()), 30)]
+    await withDatabase((prisma) => prisma.pollOption.create({ data: { pollId, startsAt: added } }))
+    await answer(other, pollUrl, ['yes', 'yes', 'yes'])
+    await expect(rows.nth(2)).toContainText(`未回答の人: ${author.name}`)
+    await expect(rows.nth(2)).not.toContainText('来られない人')
+    // 作った人でも管理者でもなければ、決めるリンクは出ない。ログインしていない人にも出ない
+    await expect(top(other).getByRole('link')).toHaveCount(0)
+    const outside = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const guest = await outside.newPage()
+    await guest.goto(await answerUrl(pollUrl))
+    await expect(top(guest).getByRole('listitem')).toHaveCount(3)
+    await expect(top(guest).getByRole('link')).toHaveCount(0)
+
+    // ○ がいちばん多い日でなくても、押した日が選ばれている
+    await page.goto(pollUrl)
+    await top(page).getByRole('listitem').nth(1).getByRole('link', { name: 'この日に決める »' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(10))} 19:00`) })).toBeChecked()
+    // 開いている間に候補から外れた日なら、どれも選ばれていない
+    await page.goto(`${pollUrl}/decide?option=removed`)
+    await expect(page.getByText('選んだ日時は、候補から外れています。')).toBeVisible()
+    await expect(page.getByRole('radio', { name: / 19:00/ }).first()).not.toBeChecked()
+    await expect(page.getByRole('radio', { name: / 19:00/ }).nth(1)).not.toBeChecked()
+    await outside.close()
+    await other.context().close()
   })
 
   test('回答のある候補を外すと、消える回答の数が保存の前に出る。戻すこともできる', async ({ page }) => {
@@ -470,7 +585,7 @@ test.describe('日程調整', () => {
     await guest.goto(guestUrl)
     await expect(guest.getByRole('heading', { level: 1, name: title })).toBeVisible()
     await expect(guest.getByText('新曲を合わせます')).toBeVisible()
-    await expect.poll(() => marksOf(guest, author.name)).toEqual(['○', '×'])
+    await expect.poll(() => marksOf(guest, author.name)).toEqual(['参加', '不参加'])
     // ログインしている人にだけ見せるものは出ない
     await expect(guest.getByText('未回答')).toHaveCount(0)
     await expect(guest.getByText('に作成')).toHaveCount(0)
@@ -487,8 +602,8 @@ test.describe('日程調整', () => {
     await guest.getByLabel('コメント').fill('ベースを持って行きます')
     await guest.getByRole('button', { name: SAVE }).click()
     await expect(guest.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeInViewport()
-    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['×', '○'])
-    await expect(guest.getByRole('list', { name: 'コメント' })).toContainText('ベースを持って行きます')
+    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['不参加', '参加'])
+    expect(await commentOf(guest, '体験の佐藤')).toBe('ベースを持って行きます')
     // 欄は、次の人のために空に戻る。同じ名前では入れられない
     await expect(guest.getByLabel('名前')).toHaveValue('')
     await guest.getByLabel('名前').fill('体験の佐藤')
@@ -501,7 +616,7 @@ test.describe('日程調整', () => {
     await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '未定', exact: true }).check()
     await guest.getByRole('button', { name: SAVE }).click()
-    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['△', '○'])
+    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['未定', '参加'])
 
     // メンバーが、登録していない人の分を足して、消す
     await page.goto(pollUrl)
@@ -509,7 +624,7 @@ test.describe('日程調整', () => {
     await page.getByRole('link', { name: '登録していない人の分を入力する »' }).click()
     await page.getByLabel('名前').fill('間違えた名前')
     await page.getByRole('button', { name: SAVE }).click()
-    await expect.poll(() => marksOf(page, '間違えた名前')).toEqual(['×', '×'])
+    await expect.poll(() => marksOf(page, '間違えた名前')).toEqual(['不参加', '不参加'])
     await page.getByRole('link', { name: '間違えた名前' }).click()
     await pressAndAgree(page.getByRole('button', { name: 'この回答を削除' }))
     await expect(page).toHaveURL(pollUrl)
@@ -541,7 +656,7 @@ test.describe('日程調整', () => {
     await guest.getByLabel('名前').fill(me.name)
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true }).check()
     await guest.getByRole('button', { name: SAVE }).click()
-    await expect.poll(() => marksOf(guest, me.name)).toEqual(['○', '×'])
+    await expect.poll(() => marksOf(guest, me.name)).toEqual(['参加', '不参加'])
 
     // ログインして開くと、その回答が入っている。変更すると自分の回答になり、2人に増えない
     await page.goto(guestUrl)
@@ -552,7 +667,7 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: SAVE }).click()
     await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeVisible()
     await expect(page.getByText('回答者 1名')).toBeVisible()
-    await expect.poll(() => marksOf(page, me.name)).toEqual(['○', '△'])
+    await expect.poll(() => marksOf(page, me.name)).toEqual(['参加', '未定'])
 
     // 登録している人の回答は、ログインしていない人には直せない。消えた回答を直す URL を開くと、新しく入力する欄になる
     await guest.goto(`${guestUrl}?edit=unknown`)
@@ -579,7 +694,7 @@ test.describe('日程調整', () => {
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true }).check()
     await guest.getByRole('button', { name: SAVE }).click()
     await expect(guest.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeVisible()
-    expect(await marksOf(guest, '急ぐ人')).toEqual(['○', '×'])
+    expect(await marksOf(guest, '急ぐ人')).toEqual(['参加', '不参加'])
 
     // 断られたときは、選んだものが残らない。気づかずに全部 × で送らないように、選んでいない状態で出る
     await guest.getByLabel('名前').fill('急ぐ人')

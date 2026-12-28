@@ -169,76 +169,195 @@
     min-height: 38px;
   }
 
-  /* 日程の表。候補が50個あっても、1行を低くして縦に送りやすくする */
-  .board-table th,
-  .board-table td {
-    padding: 5px 6px;
+  /* ○ △ × の印。○ を太く濃く、× を薄くして、行ける人がひと目で分かるようにする */
+  .status-mark {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    vertical-align: middle;
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .status-mark.yes {
+    stroke: var(--ok-ring);
+    stroke-width: 3.6;
+  }
+
+  .status-mark.maybe {
+    stroke: var(--maybe-ring);
+  }
+
+  .status-mark.no {
+    stroke: var(--disabled-ink);
+    stroke-width: 2.2;
+  }
+
+  .day-label {
+    font-weight: bold;
     white-space: nowrap;
   }
 
-  .board-table .board-count {
-    min-width: 28px;
-    text-align: center;
+  .day-label small {
+    font-size: 12px;
   }
 
-  .board-table .board-person {
-    min-width: 48px;
-    max-width: 6em;
-    font-size: 12px;
-    font-weight: normal;
-    line-height: 1.3;
-    text-align: center;
-    white-space: normal;
+  .day-label.sun {
+    color: var(--sun);
+  }
+
+  .day-label.sat {
+    color: var(--sat);
+  }
+
+  /* ○ の多い日 */
+  .poll-top {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .poll-top li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 12px;
+    border-bottom: 1px solid var(--rule-soft);
+    padding: 8px 0;
+  }
+
+  .poll-top strong {
+    font-size: 17px;
+  }
+
+  .poll-top-count {
+    font-weight: bold;
+  }
+
+  .poll-top a {
+    margin-left: auto;
+    padding: 4px 0;
+  }
+
+  .poll-top-names {
+    flex-basis: 100%;
+    color: var(--ink-soft);
+    font-size: 14px;
     overflow-wrap: anywhere;
   }
 
-  .board-person a {
+  .poll-top-names > span {
     display: block;
-    padding: 8px 0;
-    font-weight: bold;
   }
 
-  .board-table .board-mark {
-    font-size: 16px;
-    font-weight: bold;
+  /* 読み上げ用の隠した文字は absolute なので、ここを基準にしないと、表が横に長いときページごとはみ出す */
+  .board-scroll {
+    position: relative;
+  }
+
+  /* 日程の表。--day は日付の列の幅（時刻の列を、その右に止める） */
+  .board-table {
+    --day: 78px;
+    min-width: 100%;
+    overflow: clip;
+  }
+
+  .board-table .board-day {
+    min-width: var(--day);
+  }
+
+  .board-table th,
+  .board-table td {
+    border-color: var(--rule-soft);
+    padding: 5px 6px;
     text-align: center;
+    white-space: nowrap;
+  }
+
+  /* 日の変わり目 */
+  .board-table tbody:not(:last-child) > tr:last-child > *,
+  .board-table thead th,
+  .board-table tbody:not(:last-child) .board-day {
+    border-bottom-color: var(--rule);
+  }
+
+  .board-table .board-time {
+    font-weight: normal;
+    text-align: right;
+  }
+
+  .board-table .board-person {
+    min-width: 40px;
+    font-size: 13px;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .board-person > * {
+    display: inline-block;
+    max-width: 6em;
+    padding: 8px 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* 答えた人のコメント。その人の列に入れる */
+  .board-comments td {
+    vertical-align: top;
+  }
+
+  .board-comment {
+    display: block;
+    max-width: 10em;
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .board-more {
+    padding: 6px 0;
+    font-size: 12px;
+    white-space: nowrap;
   }
 
   .board-table .cell-no {
     background: none;
-    font-weight: normal;
-    opacity: 0.6;
   }
 
-  /* ○ が最多の日と、決まった日。左の列は横に送っても残るので、そこに印を付ける */
-  .cell-best th {
-    box-shadow: inset 4px 0 0 var(--accent);
+  /* ○ が最多の日と、決まった日 */
+  .board-table .cell-best .board-time,
+  .board-table .cell-best .board-count.yes {
+    background: var(--primary);
+    color: var(--soon-ink);
+    font-weight: bold;
   }
 
   .board-best {
-    margin-left: 6px;
-    color: var(--accent);
-    font-size: 12px;
+    margin-left: 5px;
+    font-size: 11px;
   }
 
-  /* 表が長くても、入力欄へ移るボタンが見えているようにする。表を過ぎたら、表の下に止まる */
-  .board-answer {
+  /* 横に送っても、どの日の回答かが分かるように、日程の列を残す */
+  .board-table tr > :is(.board-day, .board-time),
+  .board-table :is(thead, .board-comments) th:first-child {
     position: sticky;
-    bottom: 0;
-    z-index: 2;
-    margin: 0;
-    padding: 12px 0;
-    text-align: center;
-    pointer-events: none;
+    left: 0;
+    z-index: 1;
+    background: var(--nav-bg);
   }
 
-  .answer-send .btn,
-  .board-answer .btn {
+  .board-table .board-time {
+    left: var(--day);
+  }
+
+  .answer-send .btn {
     min-width: 220px;
     border-radius: 999px;
     padding: 11px 24px;
     font-weight: bold;
-    pointer-events: auto;
   }
 
   /* 上の余白を残して止める */
@@ -260,6 +379,7 @@
     max-width: 480px;
   }
 
+  /* 日程調整の答えと、ほかの人の出欠を入れる一覧 */
   .answer-list {
     max-width: 480px;
     margin: 0;
@@ -321,15 +441,90 @@
     background: var(--no-bg);
   }
 
-  /* 横に送っても、どの日の回答かが分かるように、日程の列を残す */
-  .board-table {
-    overflow: clip;
-  }
+  /* スマホでは、名前を縦書きにして列を細くする。10人までは、横に送らずに全員が見える */
+  @media (max-width: 560px) {
+    .board-scroll {
+      width: calc(100% + 20px);
+      max-width: none;
+      margin: 0 -10px;
+    }
 
-  .board-table th:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--nav-bg);
+    .board-table th,
+    .board-table td {
+      padding: 4px 2px;
+    }
+
+    .board-table .board-count:not(.yes) {
+      display: none;
+    }
+
+    .board-table {
+      --day: 42px;
+    }
+
+    .board-table .day-label {
+      font-size: 13px;
+    }
+
+    .board-day small {
+      display: block;
+    }
+
+    .board-table .board-best {
+      display: block;
+      margin: 0;
+      line-height: 1.1;
+    }
+
+    .board-table .board-person {
+      min-width: 20px;
+      padding: 4px 0;
+      vertical-align: bottom;
+    }
+
+    .board-person > * {
+      max-width: none;
+      max-height: 14em;
+      overflow: hidden;
+      padding: 4px 1px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      writing-mode: vertical-rl;
+    }
+
+    .board-table .board-comments td {
+      padding: 6px 1px;
+    }
+
+    .board-comment {
+      /* 幅を決めておかないと、Safari では、2行目からが隣の列に重なる */
+      width: calc(var(--lines) * 1.15em);
+      max-width: none;
+      height: var(--line);
+      margin: 0 auto;
+      line-height: 1.15;
+      word-break: break-all;
+      writing-mode: vertical-rl;
+    }
+
+    /* 立てて並べる2けたの数字。text-combine-upright だと、Safari でコピーしたときに数字が「￼」に化ける。幅は1行の幅と同じ */
+    .board-comment > span {
+      display: inline-block;
+      width: calc(1.15em / 0.9);
+      font-size: 0.9em;
+      line-height: 1.1;
+      text-align: center;
+      white-space: nowrap;
+      writing-mode: horizontal-tb;
+    }
+
+    .board-table .board-mark {
+      padding: 4px 1px;
+    }
+
+    .board-table .status-mark {
+      width: 18px;
+      height: 18px;
+    }
   }
 }
