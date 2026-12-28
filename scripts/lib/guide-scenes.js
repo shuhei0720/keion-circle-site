@@ -125,14 +125,14 @@ export const SCENES = {
   assistant: {
     as: MEMBER,
     from: () => '/',
-    play: async ({ page, type, tap, step, wait }) => {
+    play: async ({ page, tap, step, wait }) => {
       step(1)
       await tap(page.getByRole('button', { name: 'AIに頼む: まだ答えていない予定の出欠を答えたい' }).first(), { after: 300 })
-      await page.getByText('どれにしますか。').waitFor()
+      const attend = page.getByRole('button', { name: '参加', exact: true })
+      await attend.waitFor()
       await wait(900)
       step(3)
-      await type(page.getByLabel('頼みたいこと'), '参加で')
-      await tap(page.getByRole('button', { name: '頼む', exact: true }), { after: 300 })
+      await tap(attend, { after: 300 })
       await page.getByText('終わりました。').waitFor()
       await wait(1500)
     },
@@ -140,25 +140,20 @@ export const SCENES = {
   'assistant-report': {
     as: ADMIN,
     from: () => '/assistant',
-    play: async ({ page, type, tap, show, step, wait }, { files, past }) => {
+    play: async ({ page, type, tap, show, step, wait }, { files }) => {
       step(1)
-      const text = page.getByLabel('頼みたいこと')
-      const ask = page.getByRole('button', { name: '頼む', exact: true })
-      await tap(page.getByRole('button', { name: '〇〇の活動報告を作って' }), { after: 900 })
-      // 〇〇 が選ばれているので、打つと置き換わる
-      await page.keyboard.type(past.title, { delay: 90 })
-      await wait(500)
-      await tap(ask, { after: 300 })
-      await page.getByText('当日の様子と、写真・動画をください。').waitFor()
+      await tap(page.getByRole('button', { name: '活動報告を作って', exact: true }), { after: 300 })
+      const text = page.getByLabel('答え', { exact: true })
+      await text.waitFor()
       step(2)
       await wait(900)
+      await type(text, '新曲を通しで合わせた')
       const input = page.getByLabel('写真', { exact: true })
       await show(input)
       await input.setInputFiles(files.slice(0, 2))
       await wait(1500)
-      await type(text, 'これで公開して')
       step(3)
-      await tap(ask, { after: 300 })
+      await tap(page.getByRole('button', { name: '答える', exact: true }), { after: 300 })
       await page.getByRole('region', { name: '実行する前の確認' }).waitFor()
       await wait(1200)
       step(4)

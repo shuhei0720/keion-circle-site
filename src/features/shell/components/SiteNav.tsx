@@ -14,9 +14,12 @@ type Props = {
   aiEnabled: boolean
 }
 
+const HOME_ITEM = { href: '/', label: 'ホーム' }
+/** ほかの項目の用事は、どれもここから頼める。だから先頭に置く */
+const AI_ITEM = { href: '/assistant', label: 'AIに頼む' }
+
 /** 使う順に並べる: 日程を決める → 予定に出欠を付ける → 演奏する曲を決める → 終わったら報告を読む → お金を集める */
 const MEMBER_ITEMS = [
-  { href: '/', label: 'ホーム' },
   { href: '/polls', label: '日程調整' },
   { href: '/schedule', label: '予定' },
   { href: '/songs', label: '曲' },
@@ -25,10 +28,9 @@ const MEMBER_ITEMS = [
   { href: '/users', label: 'メンバー' },
   { href: '/profile', label: 'マイページ' },
 ]
-const AI_ITEM = { href: '/assistant', label: 'AIに頼む' }
 
 const GUEST_ITEMS = [
-  { href: '/', label: 'ホーム' },
+  HOME_ITEM,
   { href: '/posts', label: '活動報告' },
   { href: '/auth/signin', label: 'ログイン' },
   { href: '/auth/signup', label: '新規登録' },
@@ -41,7 +43,7 @@ const ONE_STRING = [2]
 /** 題名の下に並ぶメニュー。いまいる場所には印を付ける。印は、押した項目へすべって移る */
 export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
   const pathname = usePathname()
-  const items = loggedIn ? (aiEnabled ? [...MEMBER_ITEMS, AI_ITEM] : MEMBER_ITEMS) : GUEST_ITEMS
+  const items = loggedIn ? [HOME_ITEM, ...(aiEnabled ? [AI_ITEM] : []), ...MEMBER_ITEMS] : GUEST_ITEMS
   const waiting = useSyncExternalStore(subscribeWaiting, currentWaiting, noWaiting)
   // 移動の途中は、行き先の項目に印を付ける（着くのを待たずに、押せたことが分かる）
   const target = waiting ? waiting.href.split('?')[0] : pathname

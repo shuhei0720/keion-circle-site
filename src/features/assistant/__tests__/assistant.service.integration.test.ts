@@ -93,7 +93,7 @@ function openChat(actor: Actor, origin: Origin = { device: null, address: 'unkno
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていません')
     return send({ type: 'decision', approved, digest: confirm.digest }, turns, options)
   }
-  return { history, deferred, send, say, approve: decide(true), decline: decide(false) }
+  return { history, files, deferred, send, say, approve: decide(true), decline: decide(false) }
 }
 
 /** 最後に AI へ返した、道具の結果 */
@@ -134,6 +134,24 @@ describe('自分の出欠', () => {
     expect(JSON.stringify(seen[1].messages)).toContain('AI出欠の練習')
     expect(events.at(-1)).toMatchObject({ type: 'history', message: { role: 'assistant' } })
     expect(chat.history).toHaveLength(6)
+  })
+
+  it('「やること」には、答えたばかりの予定を入れない（ホームの画面には、しばらく残る）', async () => {
+    const admin = await createTestUser('admin')
+    const member = await createTestUser('member')
+    // 答えた時刻は本物の時計で付くので、頼む時刻も合わせる。予定は、ほかのものが混じっても近い3件に入る近さにする
+    const at = new Date()
+    const later = (hours: number) => new Date(at.getTime() + hours * 3_600_000).toISOString()
+    const answered = await createActivity(admin, 'AI答えた練習', later(10))
+    const open = await createActivity(admin, 'AI答えていない練習', later(11))
+    const chat = openChat(member)
+    await chat.say('参加で', [{ tools: [{ name: 'answer_attendance', input: { kind: 'activity', id: answered.id, status: 'yes' } }] }, { text: '答えました' }], [], { at })
+    const { seen } = await chat.say('ほかに答えてないのは？', [{ tools: [{ name: 'get_overview', input: {} }] }, { text: 'これです' }], [], { at })
+    const { attendance_to_answer: asked, next_schedules: next } = JSON.parse(lastResults(seen)[0].content)
+    const ids = (items: { id: string }[]) => items.map((item) => item.id)
+    expect(ids(asked)).toContain(open.id)
+    expect(ids(asked)).not.toContain(answered.id)
+    expect(ids(next)).toContain(answered.id)
   })
 
   it('終わった予定は変えられず、理由が AI に返る', async () => {
@@ -319,7 +337,7 @@ describe('権限', () => {
     const all = await tools('site_admin')
     expect(all).toEqual(expect.arrayContaining(['get_backup', 'take_backup', 'create_report', 'set_my_avatar']))
     // 書き込む道具は、ここに挙げたものだけ。足すときは、消したり外したりするものでないかを確かめる（プラン013）
-    const read = /^(list|get|search|copy|find)_/
+    const read = /^(list|get|search|copy|find|ask)_/
     expect(all.filter((name) => !read.test(name)).sort()).toEqual(WRITE_TOOLS)
   })
 
@@ -610,6 +628,11 @@ describe('確認の枠に出る内容', () => {
     expect(activity.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所')] }] })
     const poll = await openChat(admin).say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: { ...pollInput('AI任意なし'), location: undefined } }] }])
     expect(poll.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([none('締切'), none('場所')]) }] })
+
+    // お知らせメールが届くのは、これからの予定だけ
+    expect(activity.confirm).toMatchObject({ items: [{ warnings: ['メンバー全員にお知らせメールが届きます'] }] })
+    const past = await openChat(admin).say('先月の練習を登録して', [create('activity', '2020-05-01T19:00')])
+    expect(past.confirm).toMatchObject({ items: [{ warnings: ['過ぎた日付です'] }] })
 
     const undated = await openChat(admin).say('練習を入れて', [create('activity'), { text: '日時をください' }])
     expect(undated.confirm).toBeUndefined()
@@ -1037,6 +1060,92 @@ describe('止まり方', () => {
     const next = await chat.send({ type: 'continue' }, [{ text: '終わりました' }])
     expect(next.unused).toBe(0)
     await expect(chat.send({ type: 'continue' }, [])).rejects.toThrow(ValidationError)
+  })
+})
+
+describe('AI からの質問', () => {
+  const questions = [
+    { question: '候補の日は？', options: ['5月1日(土)', '5月2日(日)'], multiple: true, picker: 'date' },
+    { question: '場所は？', options: ['スタジオ梅田'], optional: true },
+  ]
+  const askUser = { tools: [{ name: 'ask_user', input: { questions } }] }
+
+  it('質問をしたら止まる。答えると、選んだものと欄に書いた文が AI に届く', async () => {
+    const chat = openChat(await createTestUser('member'))
+    const asked = await chat.say('日程調整を作って', [askUser])
+    expect(asked.events.filter((event) => event.type === 'question')).toEqual([
+      {
+        type: 'question',
+        questions: [
+          { text: '候補の日は？', options: ['5月1日(土)', '5月2日(日)'], multiple: true, optional: false, picker: 'date' },
+          { text: '場所は？', options: ['スタジオ梅田'], multiple: false, optional: true, picker: null },
+        ],
+      },
+    ])
+    const { seen } = await chat.send({ type: 'answer', answers: [['5月1日(土)', '5月2日(日)'], []], text: '13時から' }, [{ text: '分かりました' }])
+    expect(JSON.parse(lastResults(seen)[0].content)).toEqual({
+      answers: [{ question: '候補の日は？', chosen: ['5月1日(土)', '5月2日(日)'] }, { question: '場所は？', chosen: [] }],
+      written: '13時から',
+    })
+  })
+
+  it('答えと一緒に選んだ写真は、名前だけを AI に知らせる', async () => {
+    const chat = openChat(await createTestUser('admin'))
+    await chat.say('活動報告を作って', [{ tools: [{ name: 'ask_user', input: { questions: [{ question: '写真を選んでください', options: [], optional: true }] } }] }])
+    chat.files.push({ kind: 'photo', url: `${imagePublicBase()}/event-reports/1766620800000-000000000001.jpg` })
+    const { seen } = await chat.send({ type: 'answer', answers: [[]], text: '', added: 1 }, [{ text: '分かりました' }])
+    const sent = JSON.stringify(seen[0].messages.at(-1))
+    expect(sent).toContain('いま選んだもの: 写真1')
+    expect(sent).not.toContain('event-reports')
+  })
+
+  it('質問と一緒に選ばれた書き込みは、答えを見るまで行わない', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createActivity(admin, 'AI質問と同時の練習')
+    const chat = openChat(admin)
+    const together = { tools: [{ name: 'ask_user', input: { questions: [{ question: '参加しますか？', options: ['参加', '不参加'] }] } }, { name: 'answer_attendance', input: { kind: 'activity', id, status: 'yes' } }] }
+    const { events, done } = await chat.say('次の練習の出欠を答えたい', [together])
+    expect(events.at(-1)?.type).toBe('question')
+    expect(done).toEqual([])
+    const answered = await chat.send({ type: 'answer', answers: [['不参加']], text: '' }, [{ text: '分かりました' }])
+    expect(answered.done).toEqual([])
+    expect(lastResults(answered.seen)[1]).toEqual({ content: expect.stringContaining('答えを見てから'), isError: true })
+    expect(await prisma.activityParticipant.count({ where: { activityScheduleId: id } })).toBe(0)
+  })
+
+  it('質問が読めずに出せないときも、一緒に選ばれた書き込みは行わない', async () => {
+    const admin = await createTestUser('admin')
+    const { id } = await createActivity(admin, 'AI読めない質問と同時の練習')
+    const together = { tools: [{ name: 'answer_attendance', input: { kind: 'activity', id, status: 'yes' } }, { name: 'ask_user', input: { questions: [{ question: '参加しますか？', options: ['あ'.repeat(200)] }] } }] }
+    const { seen, done } = await openChat(admin).say('次の練習の出欠を答えたい', [together, { text: '参加しますか' }])
+    expect(done).toEqual([])
+    expect(lastResults(seen).map(({ isError }) => isError)).toEqual([true, true])
+    expect(await prisma.activityParticipant.count({ where: { activityScheduleId: id } })).toBe(0)
+  })
+
+  it('質問の道具が2つ選ばれたら、1つ目だけを聞く', async () => {
+    const chat = openChat(await createTestUser('member'))
+    const ask = (question: string) => ({ name: 'ask_user', input: { questions: [{ question, options: ['a', 'b'] }] } })
+    const { events } = await chat.say('日程調整を作って', [{ tools: [ask('1つ目は？'), ask('2つ目は？')] }])
+    expect(events.flatMap((event) => (event.type === 'question' ? event.questions.map(({ text }) => text) : []))).toEqual(['1つ目は？'])
+    const { seen } = await chat.send({ type: 'answer', answers: [['a']], text: '' }, [{ text: '分かりました' }])
+    const [first, second] = lastResults(seen)
+    expect(JSON.parse(first.content).answers).toEqual([{ question: '1つ目は？', chosen: ['a'] }])
+    expect(second).toEqual({ content: expect.stringContaining('答えを見てから'), isError: true })
+  })
+
+  it('質問に答えずに別のことを頼んでも、会話は続く', async () => {
+    const chat = openChat(await createTestUser('member'))
+    await chat.say('日程調整を作って', [askUser])
+    const { seen } = await chat.say('やっぱりやめる', [{ text: '分かりました' }])
+    expect(JSON.stringify(seen[0].messages.at(-1))).toContain('利用者が質問に答えずに、次のことを頼んだ')
+  })
+
+  it('読めない質問は、画面に出さずに AI に直させる', async () => {
+    const chat = openChat(await createTestUser('member'))
+    const { events, seen } = await chat.say('日程調整を作って', [{ tools: [{ name: 'ask_user', input: { questions: [] } }] }, { text: 'いつにしますか' }])
+    expect(events.some((event) => event.type === 'question')).toBe(false)
+    expect(lastResults(seen)[0]).toEqual({ content: 'questions は1〜5個で渡してください', isError: true })
   })
 })
 

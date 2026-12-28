@@ -3,28 +3,27 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { flushSync } from 'react-dom'
 import { canResume, takeAsk, type ChatItem } from '../assistant.client'
 import { INITIAL_SNAPSHOT, getChatStore } from '../assistant.store'
 import type { AssistantRequest, Usage } from '../assistant.types'
+import { answersOf } from '../questions.logic'
 import { SoundBars } from '@/components/SoundBars'
 import { AskForm } from './AskForm'
 import { ConfirmBox } from './ConfirmBox'
-import { ExampleList, type ExampleTopic } from './ExampleList'
 import { discardFiles } from './discard-files'
 import type { Attachable } from './FilePicker'
 import { Reply } from './Reply'
 import { UsageMeter } from './UsageMeter'
-import { focusBlank } from './focus-blank'
 import { useFollowChat } from './useFollowChat'
 
 type Props = {
   userId: string
-  examples: ExampleTopic[]
+  /** 頼み方の例 */
+  examples: string[]
   attachable: Attachable
   /** 画面を開いたときの使用量 */
   usage: Usage
-  /** 送る前に読んでもらう注意。例文が長いので、その下ではなく入力欄のすぐ下に出す */
+  /** 送る前に読んでもらう注意 */
   children: ReactNode
 }
 
@@ -81,6 +80,12 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
     if (returned) setText((written) => [returned, written].filter(Boolean).join('\n'))
   }, [])
   const send = (request: AssistantRequest) => getChatStore(userId).send(request).then(giveBack)
+  /** 例を頼む。欄に書いてあれば、一緒に送る（残しておくと、次の質問の答えに混ざる） */
+  function askExample(request: string) {
+    const written = text.trim()
+    setText('')
+    void send({ type: 'message', text: written ? `${request}\n${written}` : request })
+  }
 
   /** ホームから来た頼みを、前の頼みが途中だったので送らずに、入力欄へ入れたか */
   const [held, setHeld] = useState(false)
@@ -90,7 +95,7 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
     const ask = takeAsk(userId)
     const store = getChatStore(userId)
     const unsent = store.takeUnsent()
-    // 返事の最中は送れない。確認の枠や「再試行」が出ているときに送ると、途中の操作が取り消される
+    // 返事の最中は送れない。確認の枠や「再試行」が出ているときに送ると、途中の操作が取り消される。質問には、答えずに次を頼める
     const { chat, status } = store.snapshot()
     const unfinished = status !== null || chat.confirm !== null || canResume(chat)
     const sent = ask && !unfinished && !unsent ? store.send({ type: 'message', text: ask }) : Promise.resolve(ask)
@@ -111,7 +116,7 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
 
   // 来たときに見えている所（確認の枠の先頭か、「中止」の行の下）に出す
   const heldNotice = held && <p role="status">前の頼みが途中です。終わってから「頼む」を押してください。</p>
-  const { log, box, tail } = useFollowChat({ items: chat.items, confirm: chat.confirm, streaming, busy })
+  const { log, box, questions, tail } = useFollowChat({ items: chat.items, confirm: chat.confirm ?? chat.question?.questions ?? null, streaming, busy })
   // 開いた直後の位置合わせのあとで出るので、もう一度、見える所まで動かす
   useEffect(() => {
     if (held) tail.current?.scrollIntoView({ block: 'nearest' })
@@ -122,6 +127,9 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
     setConversation((count) => count + 1)
     setWaiting(false)
     setHeld(false)
+    // 押し間違えて止めた例は、欄の先頭に戻っている。もう一度、例から選べるので消す
+    const [first, ...written] = text.split('\n')
+    if (examples.includes(first)) setText(written.join('\n'))
   }
   useEffect(() => {
     if (conversation > 0) input.current?.focus()
@@ -130,7 +138,19 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
   return (
     <div className="chat">
       {chat.items.length === 0 && (
-        <p>{attachable.photos === 'post' ? '予定の登録・日程調整・活動報告などができます。報告の写真と動画も、ここで選べます。' : '予定の確認・出欠の回答・日程調整などができます。'}削除はできません。</p>
+        <>
+          <p>押すと、そのまま頼みます。日付や場所は、あとでAIが聞きます。削除はできません。</p>
+          <ul className="chat-examples" aria-label="例">
+            {examples.map((request) => (
+              <li key={request}>
+                {/* 写真・動画の送信を待っている頼みがあるときは、先に送ってしまわないようにする */}
+                <button type="button" className="btn" disabled={!ready || busy || waiting} onClick={() => askExample(request)}>
+                  {request}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <div ref={log} role="log" aria-label="やり取り" className="chat-log" data-live={busy || undefined}>
@@ -177,12 +197,17 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
         attachable={attachable}
         tray={chat.tray}
         sent={chat.files}
+        question={chat.question}
+        questionRef={questions}
         onPick={(file) => getChatStore(userId).pick(file)}
         onUnpick={(url) => discardFiles(attachable, getChatStore(userId).unpick(url))}
+        onChoose={(chosen) => getChatStore(userId).choose(chosen)}
         onAsk={(value) => {
           setHeld(false)
+          const { question, tray } = getChatStore(userId).snapshot().chat
+          if (question) return void send({ type: 'answer', answers: answersOf(question), text: value })
           // 送信を待つ間に、選んだものも文章も無くなっていることがある
-          if (value || getChatStore(userId).snapshot().chat.tray.length > 0) void send({ type: 'message', text: value })
+          if (value || tray.length > 0) void send({ type: 'message', text: value })
         }}
       >
         {chat.items.length > 0 && (
@@ -193,21 +218,6 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
       </AskForm>
       <UsageMeter usage={shown} />
       {children}
-
-      <ExampleList
-        // 会話が始まったら畳み、新しい会話でまた開く
-        key={chat.items.length === 0 ? 'new' : 'talking'}
-        open={chat.items.length === 0}
-        topics={examples}
-        // 写真・動画の送信を待っている頼みの文章を、書き換えてしまわないようにする
-        disabled={!ready || waiting}
-        onChoose={(request) => {
-          setHeld(false)
-          // 入力欄に入ってからでないと、書き換えるところを選べない
-          flushSync(() => setText(request))
-          focusBlank(input.current)
-        }}
-      />
     </div>
   )
 }

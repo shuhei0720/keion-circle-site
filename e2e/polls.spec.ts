@@ -608,9 +608,9 @@ test.describe('日程調整', () => {
     await expect(notice).toHaveCount(0)
   })
 
-  test('上のメニューは、使う順に並ぶ', async ({ page }) => {
+  test('上のメニューは、ホームと「AIに頼む」のあとに、使う順に並ぶ', async ({ page }) => {
     await loginAsNewMember(page)
     const labels = await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link').allTextContents()
-    expect(labels.slice(0, 6)).toEqual(['ホーム', '日程調整', '予定', '曲', '活動報告', '集金'])
+    expect(labels.slice(0, 7)).toEqual(['ホーム', 'AIに頼む', '日程調整', '予定', '曲', '活動報告', '集金'])
   })
 })

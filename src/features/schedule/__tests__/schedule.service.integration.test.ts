@@ -15,6 +15,7 @@ import {
   listSchedules,
   notifyScheduleCancelled,
   notifyScheduleChanged,
+  notifyScheduleCreated,
   removeScheduleComment,
   updateScheduleAsAdmin,
 } from '../schedule.service'
@@ -323,6 +324,12 @@ describe('予定の管理', () => {
       expect(to).not.toContain(off.email)
       return mails.filter((mail) => mail.to === member.email)
     }
+
+    const created = (date: string) => received(() => notifyScheduleCreated(admin.id, 'activity', 'cschedule', { ...before, date: new Date(date) }, BEFORE))
+    const [today] = await created('2027-06-01T00:00:00.000Z')
+    expect(today.text).toContain('出欠の回答をお願いします。')
+    // あとから記録のために登録した予定では、送らない
+    expect(await created('2027-05-31T23:59:00.000Z')).toEqual([])
 
     const changed = await received(() => notifyScheduleChanged(admin.id, 'activity', 'cschedule', { before, after: { ...before, location: 'スタジオ梅田' } }, BEFORE))
     expect(changed).toEqual([expect.objectContaining({ subject: '【BOLD軽音】予定の変更「定期練習」' })])

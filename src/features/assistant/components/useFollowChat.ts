@@ -1,19 +1,21 @@
 import { useEffect, useRef } from 'react'
 import type { ChatItem, PendingConfirm } from '../assistant.client'
+import type { Question } from '../questions.logic'
 
 /** これくらいのずれなら、見えている扱いにする（位置は 1px より細かい値になる） */
 const SLACK_PX = 4
 
-type Shown = { items: ChatItem[]; confirm: PendingConfirm | null; streaming: string; busy: boolean }
+type Shown = { items: ChatItem[]; /** 確認の枠か、質問 */ confirm: PendingConfirm | Question[] | null; streaming: string; busy: boolean }
 
 /**
  * 答えや確認の枠を、見える所まで動かす。どれも入力欄より上に増えるので、そのままでは画面の外に出ることがある。
  * 返事が書かれている途中は、続きを追っている人の画面だけを動かす（上を読み返している人と、次の頼みを書いている人は、引き戻さない）。
- * @returns log はやり取り、box は確認の枠、tail はその下の「中止」「再試行」に付ける
+ * @returns log はやり取り、box は確認の枠、questions は質問、tail はその下の「中止」「再試行」に付ける
  */
 export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
   const log = useRef<HTMLDivElement>(null)
   const box = useRef<HTMLElement>(null)
+  const questions = useRef<HTMLDivElement>(null)
   const tail = useRef<HTMLDivElement>(null)
   const last = useRef<Shown & { end: number }>({ items: [], confirm: null, streaming: '', busy: false, end: 0 })
 
@@ -43,7 +45,9 @@ export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
     const readingBack = before.items.length > 0 && position > window.innerHeight + SLACK_PX
 
     if (confirm && confirm !== before.confirm && newest?.kind !== 'error') {
-      box.current?.scrollIntoView({ block: 'start' })
+      ;(box.current ?? questions.current)?.scrollIntoView({ block: 'start' })
+      // キーボードで押した例や選択肢は、消えるとページの先頭から Tab で戻ることになるので、質問から続けられるようにする
+      if (document.activeElement === document.body) questions.current?.focus({ preventScroll: true })
     } else if (asked || (added && newest?.kind === 'error') || ((added || started) && !readingBack)) {
       log.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
       // 確認の枠があるときは、枠より上に出たエラーのほうを見せる
@@ -53,5 +57,5 @@ export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
     }
   }, [items, confirm, streaming, busy])
 
-  return { log, box, tail }
+  return { log, box, questions, tail }
 }

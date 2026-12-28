@@ -7,6 +7,7 @@ import { claimOnce, claimedKeys, clearRateLimit, rateLimitKey } from '@/lib/rate
 import { cutText } from '@/lib/text'
 import type { AssistantEvent, AssistantRequest, Confirmation } from './assistant.types'
 import { toolsFor } from './tools'
+import { ANSWERED_LATER, ASK_TOOL, answerResult } from './tools/ask.tools'
 import type { AssistantTool, Prepared, ToolContext, ToolInput } from './tools/tool'
 
 /** AI に返す結果の長さの上限（文字数） */
@@ -100,6 +101,21 @@ export async function runTools(ctx: ToolContext, uses: BetaToolUseBlockParam[], 
       if (step.tool) io.emit({ type: 'status', text: step.tool.status })
       steps.push(step)
     }
+  }
+
+  // 一緒に選ばれた書き込みと2つ目の質問は、答えを見てから選び直してもらう。質問の書き方が悪くて出せないときも、書き込みは行わない
+  const asking = steps.find((step) => step.use.name === ASK_TOOL)
+  for (const step of steps) {
+    if (asking && step !== asking && (step.tool?.writes || step.use.name === ASK_TOOL)) Object.assign(step, { prepared: null, error: ANSWERED_LATER })
+  }
+  const questions = asking?.prepared?.ask
+  if (asking && questions) {
+    // 答えが届くまで止まる
+    if (request?.type !== 'answer') {
+      io.emit({ type: 'question', questions })
+      return null
+    }
+    asking.prepared = { run: async () => ({ result: answerResult(questions, request.answers, request.text) }) }
   }
 
   const items = steps.flatMap((step) => (step.prepared?.confirm ? [step.prepared.confirm] : []))
