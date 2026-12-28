@@ -169,14 +169,14 @@ export async function SongPollDetailPage({ id }: { id: string }) {
               <Link href={`/songs/${poll.id}/edit`}>編集</Link>
             ) : (
               <ActionForm action={reopenSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-                <SubmitButton className="linklike" confirm={'投票の受付を再開しますか？\nライブに入れた課題曲は、そのまま残ります。'}>
+                <SubmitButton className="linklike" confirm={{ text: '投票の受付を再開しますか？\nライブに入れた課題曲は、そのまま残ります。', yes: '再開する' }}>
                   受付を再開する
                 </SubmitButton>
               </ActionForm>
             )}
             <span className="sep">|</span>
             <ActionForm action={deleteSongPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-              <SubmitButton className="linklike danger" confirm={'この曲の投票を削除しますか？\n候補と票も消えます。ライブに入れた課題曲は残ります。'}>
+              <SubmitButton className="linklike danger" confirm={{ text: 'この曲の投票を削除しますか？\n候補と票も消えます。ライブに入れた課題曲は残ります。', yes: '削除する' }}>
                 この投票を削除
               </SubmitButton>
             </ActionForm>

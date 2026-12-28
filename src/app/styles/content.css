@@ -124,11 +124,18 @@
 
   .entry-footer {
     margin-top: 12px;
-    padding-top: 8px;
+    padding-top: 2px;
     border-top: 1px solid var(--rule-soft);
     font-size: 13px;
     color: var(--ink-soft);
     text-align: right;
+  }
+
+  /* 「編集」「この報告を削除」など。指で押せる高さ（44px 前後）にする */
+  .entry-footer > a,
+  .entry-footer .linklike {
+    display: inline-block;
+    padding: 11px 4px;
   }
 
   .rich-text {

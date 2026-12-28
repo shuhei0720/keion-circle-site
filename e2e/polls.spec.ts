@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { loginAsAdminRole, acceptDialogs, copiedText, loginAsNewMember, newPageAs, replaceClipboard, uniqueTitle } from './helpers'
+import { copiedText, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -177,14 +177,12 @@ test.describe('日程調整', () => {
     const groups = page.getByRole('radiogroup')
     await expect(groups.nth(0).getByRole('radio', { name: '不参加', exact: true })).toBeChecked()
     await expect(groups.nth(1).getByRole('radio', { name: '未定', exact: true })).toBeChecked()
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: '回答を取り消す' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '回答を取り消す' }))
     await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
 
     // 保存してすぐ取り消しても、「保存しました」は残らない
     await answer(page, pollUrl, ['yes', 'yes'])
-    await page.getByRole('button', { name: '回答を取り消す' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '回答を取り消す' }))
     await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
     await expect(page.getByText('回答を保存しました')).toHaveCount(0)
   })
@@ -193,16 +191,15 @@ test.describe('日程調整', () => {
     const title = uniqueTitle('中止と再開')
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
-    acceptDialogs(page)
 
-    await page.getByRole('button', { name: '中止する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '中止する' }))
     await expect(page.getByRole('button', { name: '受付を再開する' })).toBeVisible()
     await expect(page.getByRole('button', { name: SAVE })).toHaveCount(0)
 
     await page.getByRole('button', { name: '受付を再開する' }).click()
     await expect(page.getByRole('button', { name: '入力する', exact: true })).toBeVisible()
 
-    await page.getByRole('button', { name: 'この日程調整を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程調整を削除' }))
     await page.waitForURL('/polls')
     await expect(page.getByRole('link', { name: title })).toHaveCount(0)
     const response = await page.goto(pollUrl)
@@ -514,8 +511,7 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: SAVE }).click()
     await expect.poll(() => marksOf(page, '間違えた名前')).toEqual(['×', '×'])
     await page.getByRole('link', { name: '間違えた名前' }).click()
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この回答を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この回答を削除' }))
     await expect(page).toHaveURL(pollUrl)
     await expect(page.getByText('回答者 2名')).toBeVisible()
 

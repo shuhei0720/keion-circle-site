@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, request, test } from '@playwright/test'
-import { acceptDialogs, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin } from './helpers'
+import { askBox, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -47,9 +47,7 @@ test.describe('マイページ', () => {
     expect(feed.status()).toBe(200)
     expect(feed.headers()['content-type']).toBe('text/calendar; charset=utf-8')
     expect(await feed.text()).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/)
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'URL を作り直す' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'URL を作り直す' }))
     await expect(page.getByRole('status').filter({ hasText: 'URL を作り直しました' })).toBeVisible()
     await expect(iphone).not.toHaveAttribute('href', first)
     await expect(page.getByLabel('カレンダーの URL')).toHaveValue((await address()).replace(/^webcal:/, 'http:'))
@@ -59,7 +57,7 @@ test.describe('マイページ', () => {
 
     // 返事だけが届かないと、作り直しが済んだか分からない。前の URL を使い続けないように知らせる
     await cutActions(page, '**/profile')
-    await page.getByRole('button', { name: 'URL を作り直す' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'URL を作り直す' }))
     await expect(page.getByRole('alert').filter({ hasText: 'URL が変わっていることがあります。ページを読み込み直してください' })).toBeVisible()
   })
 
@@ -74,9 +72,9 @@ test.describe('マイページ', () => {
     // 通信が切れても、エラー画面に変わらず、書きかけの自己紹介も残る
     await page.getByLabel('自己紹介').fill('書きかけ')
     await cutActions(page, '**/profile')
-    const [notice] = await Promise.all([page.waitForEvent('dialog'), remove.click({ noWaitAfter: true })])
-    expect(notice.message()).toContain('写真を削除できませんでした')
-    await notice.accept()
+    await remove.click()
+    await expect(askBox(page)).toContainText('写真を削除できませんでした')
+    await askBox(page).getByRole('button', { name: '閉じる' }).click()
     await expect(page.getByLabel('自己紹介')).toHaveValue('書きかけ')
     await page.unroute('**/profile')
     // 最後に消して、元の状態に戻す
@@ -178,8 +176,7 @@ test.describe('メンバーの管理（サイト管理者）', () => {
     await page.goto('/users/manage')
     const row = page.getByRole('listitem').filter({ hasText: email })
     await expect(row).toContainText('メール未確認')
-    acceptDialogs(page)
-    await row.getByRole('button', { name: 'このユーザーを削除' }).click()
+    await pressAndAgree(row.getByRole('button', { name: 'このユーザーを削除' }))
     await expect(page.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)
     await page.reload()
     await expect(page.getByRole('listitem').filter({ hasText: email })).toHaveCount(0)

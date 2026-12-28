@@ -30,7 +30,7 @@ function ConnectForm({ label }: { label: string }) {
 function DisconnectForm() {
   return (
     <ActionForm action={disconnectYouTubeAction}>
-      <SubmitButton className="linklike danger" confirm={'YouTube との接続を切りますか？\n上げた動画は残りますが、サイトから消したり題名を変えたりできなくなります。'}>
+      <SubmitButton className="linklike danger" confirm={{ text: 'YouTube との接続を切りますか？\n上げた動画は残りますが、サイトから消したり題名を変えたりできなくなります。', yes: '接続を切る' }}>
         接続を切る
       </SubmitButton>
     </ActionForm>

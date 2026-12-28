@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { acceptDialogs, cutActions, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
+import { askBox, cutActions, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 test.describe('活動報告を探す', () => {
@@ -90,9 +90,7 @@ test.describe('活動報告', () => {
     await page.getByRole('button', { name: '更新する' }).click()
     await page.waitForURL(postUrl)
     await expect(page.getByText('書き直しました')).toBeVisible()
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
     expect((await page.goto(postUrl))?.status()).toBe(404)
   })
@@ -161,14 +159,13 @@ test.describe('活動報告', () => {
 
   test('書きかけは、「最初から書く」と「キャンセル」で消せる。編集では、保存した内容に戻る', async ({ page }) => {
     const title = uniqueTitle('書きかけを消す')
-    acceptDialogs(page)
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
     const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-post:')).length)
     await page.getByLabel('題名').fill('消す題名')
     await expect.poll(kept).toBe(1)
     await page.reload()
-    await page.getByRole('button', { name: '最初から書く' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '最初から書く' }))
     await expect(page.getByLabel('題名')).toHaveValue('')
     expect(await kept()).toBe(0)
 
@@ -183,12 +180,22 @@ test.describe('活動報告', () => {
     await expect.poll(kept).toBe(1)
     await page.reload()
     await expect(page.getByLabel('本文')).toHaveValue('直しかけ')
-    await page.getByRole('button', { name: '保存した内容に戻す' }).click()
+    // 確認の窓でやめると、画面も書きかけも残る
+    const declines = async (button: Locator, no: string, body: string) => {
+      await button.click()
+      await askBox(page).getByRole('button', { name: no }).click()
+      await expect(askBox(page)).toHaveCount(0)
+      await expect(page.getByLabel('本文')).toHaveValue(body)
+      expect(await kept()).toBe(1)
+    }
+    await declines(page.getByRole('button', { name: '保存した内容に戻す' }), 'キャンセル', '直しかけ')
+    await pressAndAgree(page.getByRole('button', { name: '保存した内容に戻す' }))
     await expect(page.getByLabel('本文')).toHaveValue('保存した本文')
 
     await page.getByLabel('本文').fill('やめる直し')
     await expect.poll(kept).toBe(1)
-    await page.getByRole('link', { name: 'キャンセル' }).click()
+    await declines(page.getByRole('link', { name: 'キャンセル' }), '書き続ける', 'やめる直し')
+    await pressAndAgree(page.getByRole('link', { name: 'キャンセル' }))
     await page.waitForURL(postUrl)
     expect(await kept()).toBe(0)
   })
@@ -229,13 +236,12 @@ test.describe('活動報告', () => {
     await expect.poll(kept).toContain('/storage/')
 
     const other = await context.newPage()
-    acceptDialogs(other)
     const discards: string[] = []
     other.on('request', (request) => {
       if (request.method() === 'POST' && request.url().endsWith('/posts/new')) discards.push(request.url())
     })
     await other.goto('/posts/new')
-    await other.getByRole('button', { name: '最初から書く' }).click()
+    await pressAndAgree(other.getByRole('button', { name: '最初から書く' }))
     await expect(other.getByLabel('題名')).toHaveValue('')
     // 何も書いていないタブを触っても、もとのタブの書きかけは消えない
     await page.getByLabel('本文').fill('続き')
@@ -329,7 +335,6 @@ test.describe('活動報告', () => {
 
   test('通信が切れても、エラー画面に変わらず、書いた内容は消えない。つながれば、そのまま保存・削除できる', async ({ page }) => {
     await loginAsAdminRole(page)
-    acceptDialogs(page)
     const title = uniqueTitle('通信が切れる')
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
@@ -346,12 +351,12 @@ test.describe('活動報告', () => {
     // 結果を返さないボタン（削除など）も同じ。書きかけのコメントも残る
     await page.getByLabel('コメント').fill('書きかけ')
     await cutActions(page, '**/posts/c*')
-    const notice = page.waitForEvent('dialog', (dialog) => dialog.type() === 'alert')
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
-    expect((await notice).message()).toContain('通信が切れて')
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
+    await expect(askBox(page)).toContainText('通信が切れて')
+    await askBox(page).getByRole('button', { name: '閉じる' }).click()
     await expect(page.getByLabel('コメント')).toHaveValue('書きかけ')
     await page.unroute('**/posts/c*')
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
   })
 

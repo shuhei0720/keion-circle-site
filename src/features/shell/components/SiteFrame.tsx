@@ -8,6 +8,7 @@ import { PageMotion } from './PageMotion'
 import { ReloadButton } from './ReloadButton'
 import { Sidebar } from './Sidebar'
 import { SiteNav } from './SiteNav'
+import { SlowNote } from './SlowNote'
 import { StopPush } from './StopPush'
 import { Strings } from './Strings'
 import { ThemeSwitch } from './ThemeSwitch'
@@ -47,6 +48,7 @@ export async function SiteFrame({ children }: { children: React.ReactNode }) {
       {/* データベースの不調でも、ログインしていない画面になる。そのときは止めない */}
       {!user && !(await hasLoginCookie()) && <StopPush />}
       <SiteNav loggedIn={user !== null} userName={user?.name ?? null} aiEnabled={isAiConfigured()} />
+      <SlowNote />
       <div className="columns">
         <PageMotion>{children}</PageMotion>
         <aside className="side" aria-label="サイドバー">

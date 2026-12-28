@@ -18,7 +18,7 @@ export function DeleteOriginals({ action, count }: { action: FormAction; count: 
       <SubmitButton
         className="linklike danger"
         pendingLabel="削除中…"
-        confirm={`元の動画${count}本をサイトから消しますか？\n元に戻せません。撮ったままの画質の動画は、サイトからも YouTube からも取り出せなくなります。`}
+        confirm={{ text: `元の動画${count}本をサイトから消しますか？\n元に戻せません。撮ったままの画質の動画は、サイトからも YouTube からも取り出せなくなります。`, yes: '消す' }}
       >
         元の動画を消す（{count}本）
       </SubmitButton>

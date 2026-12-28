@@ -1,11 +1,10 @@
 'use client'
 
-import type { FormAction, FormState } from '@/lib/form-state'
 import { CopyButton } from '@/components/CopyButton'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
-import { lostResponseMessage } from '@/components/keepPageOnFailure'
 import { useFormAction } from '@/components/useFormAction'
+import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 
 type Props = {
   /** その人だけの URL */
@@ -15,17 +14,8 @@ type Props = {
 
 /** サイトの予定を、カレンダーアプリに登録する */
 export function CalendarSubscribe({ url, renewAction }: Props) {
-  const [state, form] = useFormAction<FormState>(
-    async (prev, formData) => {
-      try {
-        return await renewAction(prev, formData)
-      } catch (err) {
-        // サーバーでは作り直しが済んでいると、出ている URL はもう使えない
-        return { error: lostResponseMessage(err, '通信が切れました。URL が変わっていることがあります。ページを読み込み直してください。') }
-      }
-    },
-    { error: null }
-  )
+  // サーバーでは作り直しが済んでいると、出ている URL はもう使えない
+  const [state, form] = useFormAction(renewAction, EMPTY_FORM_STATE, { lostMessage: '通信が切れました。URL が変わっていることがあります。ページを読み込み直してください。' })
   return (
     <section id="calendar">
       <h2 className="section-title">カレンダー</h2>
@@ -68,7 +58,7 @@ export function CalendarSubscribe({ url, renewAction }: Props) {
           </p>
         )}
         この URL を知っている人は、ログインしなくても予定を見られます。ほかの人に渡さないでください。{' '}
-        <SubmitButton className="linklike" confirm={'URL を作り直しますか？\n前の URL で登録したカレンダーは、更新されなくなります。登録し直してください。'}>
+        <SubmitButton className="linklike" confirm={{ text: 'URL を作り直しますか？\n前の URL で登録したカレンダーは、更新されなくなります。登録し直してください。', yes: '作り直す' }}>
           URL を作り直す
         </SubmitButton>
       </form>

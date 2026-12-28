@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { acceptDialogs, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
+import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 投票と候補を、データベースに直接用意する */
@@ -143,7 +143,6 @@ test.describe('曲の投票', () => {
   test('表をまとめて貼れる。もうある曲はとばす。出した人は、直したり消したりできる', async ({ page, browser }) => {
     const path = await seedPoll(uniqueTitle('表から足す'), ['もうある曲'])
     await loginAsMember(page)
-    acceptDialogs(page)
     await page.goto(path)
     await page.getByText('まとめて貼る').click()
     await page.getByLabel(/1行に1曲/).fill('曲名\tアーティスト\n貼った曲A\t仮のバンド\nもうある曲\t\n貼った曲B')
@@ -167,7 +166,7 @@ test.describe('曲の投票', () => {
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(row(page, '直した曲A')).toBeVisible()
     await page.getByRole('button', { name: '貼った曲B の担当と投票した人' }).click()
-    await page.getByRole('button', { name: '候補から消す' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '候補から消す' }))
     await expect(row(page, '貼った曲B')).toHaveCount(0)
     await expect(page.locator('.songs > li')).toHaveCount(2)
   })

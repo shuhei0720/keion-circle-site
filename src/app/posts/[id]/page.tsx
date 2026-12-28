@@ -100,7 +100,7 @@ export default async function PostPage({ params }: Props) {
             <Link href={`/posts/${post.id}/edit`}>編集</Link>
             <span className="sep">|</span>
             <ActionForm action={deletePostAction.bind(null, post.id)} style={{ display: 'inline' }}>
-              <SubmitButton className="linklike danger" confirm={`この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。${youtube ? `\n${removalNote(youtube)}。` : ''}`}>
+              <SubmitButton className="linklike danger" confirm={{ text: `この活動報告を削除しますか？\n写真・動画・コメント・いいねも消えます。元に戻せません。${youtube ? `\n${removalNote(youtube)}。` : ''}`, yes: '削除する' }}>
                 この報告を削除
               </SubmitButton>
             </ActionForm>

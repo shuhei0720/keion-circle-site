@@ -258,11 +258,15 @@ await check('曲の投票: 削除のボタンが、指を置く長さによら�
     await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), ms)
     await wait(1500)
     await phone.shot(`song-delete-${ms}`)
-    const asked = await pressIfShown(['Cancel', 'キャンセル'], 5000)
-    seen.push(`${ms}ミリ秒: 確認が${asked ? '出た' : '出ない'}、選ばれた文字「${await phone.run('return getSelection().toString()')}」、${await touches()}`)
+    await phone.web()
+    const asked = await phone.run('return document.querySelector(".ask-cover:popover-open") !== null')
+    if (asked) await phone.tapWeb('.ask-cover:popover-open .btn:last-child')
+    const line = `${ms}ミリ秒: 確認が${asked ? '出た' : '出ない'}、選ばれた文字「${await phone.run('return getSelection().toString()')}」、${await touches()}`
+    seen.push(line)
+    if (!asked) throw new Error(seen.join('\n  '))
   }
   await phone.tapWeb('.entry-footer button.danger')
-  if (!(await pressIfShown(['OK'], 10_000))) throw new Error(['削除の確認が出ない', ...seen].join('\n  '))
+  await phone.tapWeb('.ask-cover:popover-open .btn-primary')
   await phone.until('location.pathname === "/songs"', 60_000)
   return seen.join('\n  ')
 })
@@ -293,9 +297,8 @@ await check('予定: キーボードの改行では登録されない。日時�
   await phone.shot('ics', { source: true })
   await pressIfShown(['Cancel', 'Close', 'Done', 'キャンセル', '閉じる'], 2000)
   await open(await phone.run('return location.pathname'))
-  // 「削除しますか」の確認は、iPhone の側の画面に出る
   await phone.tapWeb('form button.danger')
-  if (!(await pressIfShown(['OK'], 10_000))) throw new Error('削除の確認が出ない')
+  await phone.tapWeb('.ask-cover:popover-open .btn-primary')
   await phone.until('location.pathname === "/schedule"', 60_000)
   return `日時は ${date}`
 })

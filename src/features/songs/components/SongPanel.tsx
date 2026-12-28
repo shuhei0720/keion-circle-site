@@ -101,7 +101,7 @@ export function SongPanel({ pollId, open, candidate, viewer, members, usual, par
           </Link>
           <span className="sep">|</span>
           <ActionForm action={deleteCandidateAction.bind(null, pollId, candidate.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={`「${label}」を候補から消しますか？\n票と担当も消えます。`}>
+            <SubmitButton className="linklike danger" confirm={{ text: `「${label}」を候補から消しますか？\n票と担当も消えます。`, yes: '候補から消す' }}>
               候補から消す
             </SubmitButton>
           </ActionForm>

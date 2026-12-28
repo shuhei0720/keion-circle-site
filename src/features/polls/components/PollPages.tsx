@@ -113,7 +113,7 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
               />
               {answered && (
                 <ActionForm action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
-                  <SubmitButton className="linklike danger" confirm="回答を取り消しますか？">
+                  <SubmitButton className="linklike danger" confirm={{ text: '回答を取り消しますか？', yes: '取り消す', no: '取り消さない' }}>
                     回答を取り消す
                   </SubmitButton>
                 </ActionForm>
@@ -165,7 +165,7 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
               <Link href={`/polls/${poll.id}/edit`}>編集</Link>
               <span className="sep">|</span>
               <ActionForm action={cancelPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-                <SubmitButton className="linklike" confirm="この日程調整を中止しますか？（あとで再開できます）">
+                <SubmitButton className="linklike" confirm={{ text: 'この日程調整を中止しますか？（あとで再開できます）', yes: '中止する', no: '中止しない' }}>
                   中止する
                 </SubmitButton>
               </ActionForm>
@@ -181,7 +181,7 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
             </>
           )}
           <ActionForm action={deletePollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={'この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。'}>
+            <SubmitButton className="linklike danger" confirm={{ text: 'この日程調整を削除しますか？\n回答も消えます。作成済みの予定は残ります。', yes: '削除する' }}>
               この日程調整を削除
             </SubmitButton>
           </ActionForm>

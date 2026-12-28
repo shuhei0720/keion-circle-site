@@ -25,7 +25,7 @@ export function DeleteYouTubeVideo({ action, title, recent, missing }: Props) {
         className="linklike danger"
         pendingLabel="削除中…"
         ariaLabel={`${title} を${missing ? '一覧から外す' : ' YouTube から消す'}`}
-        confirm={missing ? undefined : warning}
+        confirm={missing ? undefined : { text: warning, yes: '消す' }}
       >
         {label}
       </SubmitButton>
