@@ -90,24 +90,39 @@ test('読み込み直しの知らせを押すと、同じ URL を ? のうしろ
   expect(page.url()).toMatch(/\/auth\/signin\?callbackUrl=%2Fschedule$/)
 })
 
-// 電波が悪いときは、しばらく待ってから失敗する
-for (const delay of [0, 700])
-  test(`電波が戻ったら、読み込み直さなくても動くようになる（失敗するまで ${delay} ミリ秒）`, async ({ page }) => {
-    test.setTimeout(60_000)
-    let online = false
-    await page.route(CHUNKS, async (route) => {
-      if (online) return route.continue()
-      await new Promise((resolve) => setTimeout(resolve, delay))
-      await route.abort()
-    })
-    await page.goto('/auth/signin')
-    await expect(slowNote(page)).toBeVisible({ timeout: 15_000 })
-    online = true
-    await expect(slowNote(page)).toHaveCount(0, { timeout: 30_000 })
-    // 押すと動く
-    await page.getByRole('button', { name: '表示', exact: true }).click()
-    await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
+test('電波が戻ったら、読み込み直さなくても動くようになる', async ({ page }) => {
+  test.setTimeout(60_000)
+  let online = false
+  await page.route(CHUNKS, (route) => (online ? route.continue() : route.abort()))
+  await page.goto('/auth/signin')
+  await expect(slowNote(page)).toBeVisible({ timeout: 15_000 })
+  online = true
+  await expect(slowNote(page)).toHaveCount(0, { timeout: 30_000 })
+  // 押すと動く
+  await page.getByRole('button', { name: '表示', exact: true }).click()
+  await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
+})
+
+test('しばらく待ってから失敗したプログラムも、電波が戻ったら動くようになる', async ({ page }) => {
+  test.setTimeout(60_000)
+  // 最初に動く分だけは届く。残りを待っている Next.js が、失敗を2回聞いてあきらめないかを見る
+  const html = await (await page.request.get('/auth/signin')).text()
+  const first = html.match(/"otherChunks":\[[^\]]*\]/)?.[0]
+  expect(first).toBeTruthy()
+  const isFirst = (url: string) => url.includes('/turbopack-') || first!.includes(new URL(url).pathname.replace('/_next/', ''))
+  let online = false
+  await page.route(CHUNKS, async (route) => {
+    if (online || isFirst(route.request().url())) return route.continue()
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    await route.abort()
   })
+  await page.goto('/auth/signin')
+  await expect(slowNote(page)).toBeVisible({ timeout: 15_000 })
+  online = true
+  await expect(slowNote(page)).toHaveCount(0, { timeout: 30_000 })
+  await page.getByRole('button', { name: '表示', exact: true }).click()
+  await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
+})
 
 test('CSS より先にプログラムが届かなかったときも、読み込み直さなくても動くようになる', async ({ page }) => {
   // Chrome は、CSS が届くまで <head> のスクリプトを動かさない。CSS が届くころに、電波が戻る

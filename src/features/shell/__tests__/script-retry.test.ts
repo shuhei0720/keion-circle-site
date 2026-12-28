@@ -65,6 +65,15 @@ it('画面が動きだしたあとに頼まれたプログラムには、手を�
   expect(asked).toEqual([])
 })
 
+it('画面が動きだすまでは、Next.js があとから頼んだプログラムも頼み直す', () => {
+  document.body.innerHTML = '<div class="slow-note"></div>'
+  addScript(CHUNK, false)
+  fail()
+  jest.advanceTimersByTime(0)
+  expect(asked).toHaveLength(1)
+  document.body.innerHTML = ''
+})
+
 it('画面が動きだすまでは、取り直しが残っている失敗を Next.js に聞かせない', () => {
   const told = jest.fn()
   const failHeard = () => {
