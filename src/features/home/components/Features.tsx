@@ -42,7 +42,7 @@ export function Features() {
         </p>
       </section>
       <section className="feature-end">
-        <p>部員は、Googleのアカウントで登録できます。</p>
+        <p>Googleのアカウントで登録できます。</p>
         <div className="top-links">
           <Link href="/auth/signup" className="top-login">
             新規登録

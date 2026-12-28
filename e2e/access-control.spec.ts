@@ -71,3 +71,19 @@ test.describe('メールアドレスの扱い', () => {
     expect(await page.content()).not.toContain('admin-role@example.com')
   })
 })
+
+test('ほかのサイトに埋め込めない。画面・API・ファイルの返事に、埋め込みを断る設定が付く', async ({ page }) => {
+  const check = async (path: string, status: number) => {
+    const response = await page.request.get(path)
+    expect(response.status(), path).toBe(status)
+    expect(response.headers(), path).toMatchObject({ 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' })
+  }
+  await check('/', 200)
+  await loginAsMember(page)
+  await check('/', 200)
+  await check('/posts', 200)
+  await check('/api/auth/session', 200)
+  await check('/icon.svg', 200)
+  // メンバーには「見つからない」と出る画面
+  await check('/users/manage', 404)
+})

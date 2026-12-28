@@ -7,7 +7,7 @@ on:
     branches: [main, develop]
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '24'
 
 jobs:
   lint:
@@ -196,7 +196,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
       
+      # ふだんは1分かからないが、部品の配布元が遅い日がある（10分かかって成功した回もある）。それより長いときは失敗にして、やり直せるようにする
       - name: Install Playwright Browsers
+        timeout-minutes: 20
         run: npx playwright install --with-deps ${{ matrix.browsers }}
       
       - name: Generate Prisma Client
