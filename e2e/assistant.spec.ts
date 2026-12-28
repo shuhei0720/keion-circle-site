@@ -430,11 +430,10 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く。�
   await menu.getByRole('link', { name: '練習' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
   await menu.getByRole('link', { name: 'AIに頼む' }).click()
-  const stop = page.getByRole('button', { name: '中止' })
-  await expect(stop).toBeVisible()
-  await expect(stop).toBeHidden({ timeout: 30_000 })
+  // 移った直後は「中止」がまだ出ていないので、答えの最後まで届いたことで待つ
   const reply = log(page).getByText('ゆっくり話します。')
-  await expect(reply).toHaveCount(1)
+  await expect(reply).toHaveText('ゆっくり話します。'.repeat(80), { timeout: 30_000 })
+  await expect(page.getByRole('button', { name: '中止' })).toBeHidden()
   await expect(page.getByRole('main').getByRole('alert')).toHaveCount(0)
   // 答えは画面より長い。サイトの中で移ったときは、Next が画面を先頭へ戻すので、そのあとで動かさないと、答えの終わりが下に隠れる
   const end = () => reply.evaluate((element) => element.getBoundingClientRect().bottom)
