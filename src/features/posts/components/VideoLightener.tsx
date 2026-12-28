@@ -21,7 +21,7 @@ export function VideoLightener({ videos }: { videos: LightenTarget[] }) {
   const jobs = useVideoJobs(videos, {
     failedText: FAILED,
     onFailure: 'next',
-    run: async (url, { signal, onProgress }) => {
+    run: async ({ url }, { signal, onProgress }) => {
       const light = sent.current.get(url) ?? (await reconvertVideo(url, { signal, onProgress }))
       sent.current.set(url, light)
       const { error } = await withRetry(

@@ -58,7 +58,7 @@ const mediaOf = (id: string) => prisma.post.findUniqueOrThrow({ where: { id }, s
 const songsOf = (postId: string) => prisma.postSong.findMany({ where: { postId }, orderBy: { startSeconds: 'desc' }, select: { title: true, videoUrl: true, startSeconds: true } })
 
 /** 移し終えて、まだ報告を入れ替えていない動画 */
-async function moved(sourceUrl: string, over: { createdAt?: Date } = {}): Promise<string> {
+async function moved(sourceUrl: string, over: { createdAt?: Date; photoUrls?: string[] } = {}): Promise<string> {
   const id = newId()
   await prisma.youTubeVideo.create({ data: { id, channelId: CHANNEL, title: '9月練習', sourceUrl, createdAt: NOW, ...over } })
   return id
@@ -439,20 +439,24 @@ describe('報告の動画を入れ替える', () => {
 })
 
 describe('元の動画を片付ける', () => {
-  it('画面に出ていて、入れ替わって、YouTube で再生できるものだけを消す。消せなかった分は、もう一度消せる', async () => {
+  it('画面に出ていて、入れ替わって、YouTube で再生でき、サムネ用の写真を取ってあるものだけを消す。消せなかった分は、もう一度消せる', async () => {
     const admin = await connect()
     // 本番には、拡張子が大文字の動画もある
     const [fine, stuck, blocked, unswitched, unseen] = [newVideoUrl('MP4'), newVideoUrl(), newVideoUrl(), newVideoUrl(), newVideoUrl()]
-    const [fineId, stuckId, blockedId, unswitchedId, unseenId] = [await moved(fine), await moved(stuck), await moved(blocked), await moved(unswitched), await moved(unseen)]
-    const shown = [fineId, stuckId, blockedId, unswitchedId]
-    await createPost(admin.id, [unswitched], { youtubeUrls: [fineId, stuckId, blockedId, unseenId].map(watchUrl) })
+    const taken = { photoUrls: [`${videoPublicBase()}/thumbnails/x.jpg`] }
+    const [fineId, stuckId, blockedId, unswitchedId, unseenId] = [await moved(fine, taken), await moved(stuck, taken), await moved(blocked, taken), await moved(unswitched, taken), await moved(unseen, taken)]
+    // サムネ用の写真を、まだ取っていない動画
+    const bare = newVideoUrl()
+    const bareId = await moved(bare)
+    const shown = [fineId, stuckId, blockedId, unswitchedId, bareId]
+    await createPost(admin.id, [unswitched], { youtubeUrls: [fineId, stuckId, blockedId, unseenId, bareId].map(watchUrl) })
     setRemote({ [blockedId]: { blockedIn: ['JP'] } })
     jest.mocked(deleteVideoObject).mockImplementation(async (key) => {
       if (key === keyOf(stuck)) throw new Error('timeout')
     })
     await expect(deleteMovedOriginals(admin, shown)).rejects.toThrow('もう一度押してください')
     expect(deletedKeys()).toContain(keyOf(fine))
-    for (const kept of [blocked, unswitched, unseen]) expect(deletedKeys()).not.toContain(keyOf(kept))
+    for (const kept of [blocked, unswitched, unseen, bare]) expect(deletedKeys()).not.toContain(keyOf(kept))
 
     jest.mocked(deleteVideoObject).mockReset()
     await deleteMovedOriginals(admin, shown)
@@ -465,7 +469,7 @@ describe('元の動画を片付ける', () => {
   it('名前の形が違って消せない動画は、消したことにしない', async () => {
     const admin = await connect()
     const url = `${videoPublicBase()}/videos/${newId()}.mov`
-    const id = await moved(url)
+    const id = await moved(url, { photoUrls: [`${videoPublicBase()}/thumbnails/x.jpg`] })
     await createPost(admin.id, [], { youtubeUrls: [watchUrl(id)] })
     await expect(deleteMovedOriginals(admin, [id])).rejects.toThrow('消せなかった動画があります')
     expect((await prisma.youTubeVideo.findUniqueOrThrow({ where: { id } })).sourceUrl).toBe(url)

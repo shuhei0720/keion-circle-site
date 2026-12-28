@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT, type PersonRef } from '@/features/members/members.types'
 import { youtubeIds } from './posts.logic'
-import type { DraftSummary, MonthCount, PostDetail, PostInput, PostNeighbors, PostSource, PostStatus, PostSummary } from './posts.types'
+import type { DraftSummary, MonthCount, PostDetail, PostInput, PostNeighbors, PostSource, PostStatus, PostSummary, PostWithYouTube } from './posts.types'
 
 const SUMMARY_SELECT = {
   id: true,
@@ -230,12 +230,13 @@ export async function replacePostVideos(post: { id: string; updatedAt: Date }, v
 }
 
 /** YouTube の動画が付いた活動報告（下書きを含む）を、新しい順に返す */
-export async function findPostsWithYouTube(): Promise<{ id: string; title: string; status: string; youtubeUrls: string[] }[]> {
-  return prisma.post.findMany({
+export async function findPostsWithYouTube(): Promise<PostWithYouTube[]> {
+  const rows = await prisma.post.findMany({
     where: { youtubeUrls: { isEmpty: false } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-    select: { id: true, title: true, status: true, youtubeUrls: true },
+    select: { id: true, title: true, status: true, createdAt: true, youtubeUrls: true, eventId: true, activityScheduleId: true },
   })
+  return rows.map(({ eventId, activityScheduleId, ...row }) => ({ ...row, source: sourceOf({ eventId, activityScheduleId }) }))
 }
 
 /** 渡した YouTube の動画 ID のうち、どの活動報告（下書きを含む）にも付いていないもの。URL の書き方の違いは、同じ動画として扱う */

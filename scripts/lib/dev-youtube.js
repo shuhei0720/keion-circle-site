@@ -5,10 +5,15 @@
 //   POST /youtube/token・/revoke         鍵の発行・取り消し
 //   /youtube/v3/channels|playlistItems|videos|search（search は、探した言葉を題名にした動画を返す）
 //   POST・PUT /youtube/upload/v3/videos  再開できるアップロード
+//   POST /youtube/upload/v3/thumbnails/set  サムネを付ける
+//   GET  /youtube/vi/<動画>/<名前>.jpg   動画の途中のコマ（YouTube が処理のあとに作るもの）
 //   GET  /youtube/dev/videos             いまある動画（テストで確かめる用）
+//   GET  /youtube/dev/thumbnails/<動画>  付けたサムネ（テストで確かめる用）
+//   POST /youtube/dev/refuse/<動画>      次の1回だけ、サムネを1日の上限で断る（テスト用）
 //   POST /youtube/dev/revoke             鍵をすべて無効にする（テスト用）
 //   POST /youtube/dev/long-uploads/<値>  15分を超える動画を上げられるか（allowed・eligible など。テスト用）
 import crypto from 'node:crypto'
+import sharp from 'sharp'
 
 const CHANNEL = { id: 'UCdevchannel0000000000000', title: '開発用チャンネル' }
 /** これを名前に含むファイルは、1回目の送信を途中で切る（続きから送れるかを試すため） */
@@ -22,6 +27,9 @@ export function createDevYouTube(base) {
   const accessTokens = new Set()
   const videos = new Map()
   const uploads = new Map()
+  const thumbnails = new Map()
+  /** 次の1回だけ、サムネを断る動画 */
+  const refused = new Set()
   let longUploadsStatus = 'allowed'
 
   const token = (prefix) => `${prefix}-${crypto.randomBytes(12).toString('hex')}`
@@ -32,11 +40,12 @@ export function createDevYouTube(base) {
   }
   const refuse = (res, status, reason, headers) => json(res, status, { error: { code: status, errors: [{ reason }] } }, headers)
 
-  async function readText(req) {
+  async function readBytes(req) {
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
-    return Buffer.concat(chunks).toString()
+    return Buffer.concat(chunks)
   }
+  const readText = async (req) => (await readBytes(req)).toString()
 
   async function issueTokens(req, res) {
     const params = new URLSearchParams(await readText(req))
@@ -99,6 +108,31 @@ export function createDevYouTube(base) {
     return json(res, 200, upload.video, cors)
   }
 
+  async function setThumbnail(req, res, url) {
+    if (!authorized(req)) return refuse(res, 401, 'authError')
+    const id = url.searchParams.get('videoId')
+    if (!videos.has(id)) return refuse(res, 404, 'videoNotFound')
+    const bytes = await readBytes(req)
+    if (refused.delete(id)) return refuse(res, 403, 'quotaExceeded')
+    thumbnails.set(id, bytes)
+    return json(res, 200, { items: [{}] })
+  }
+
+  /** 3つのコマ。番号ごとに色の違う、市松模様の絵にする */
+  async function sendStill(res, id, name) {
+    const number = /^maxres([1-3])\.jpg$/.exec(name)?.[1]
+    if (!number || !videos.has(id)) return refuse(res, 404, 'notFound')
+    const colors = { 1: '#c33', 2: '#3a3', 3: '#36c' }
+    const cells = Array.from({ length: 72 }, (_, i) => `<rect x="${(i % 12) * 107}" y="${Math.floor(i / 12) * 120 + ((i % 2) * 60)}" width="53" height="60" fill="${colors[number]}"/>`).join('')
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#ddd"/>${cells}</svg>`
+    return sendJpeg(res, await sharp(Buffer.from(svg)).jpeg().toBuffer())
+  }
+
+  function sendJpeg(res, bytes) {
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': bytes.length })
+    res.end(bytes)
+  }
+
   const authorized = (req) => accessTokens.has((req.headers.authorization ?? '').replace('Bearer ', ''))
 
   async function handleApi(req, res, url, resource) {
@@ -142,6 +176,16 @@ export function createDevYouTube(base) {
       return json(res, 200, {})
     }
     if (path === 'upload/v3/videos') return handleUpload(req, res, url)
+    if (path === 'upload/v3/thumbnails/set' && req.method === 'POST') return setThumbnail(req, res, url)
+    if (path.startsWith('vi/')) return sendStill(res, ...path.split('/').slice(1))
+    if (path.startsWith('dev/thumbnails/')) {
+      const bytes = thumbnails.get(path.split('/').at(-1))
+      return bytes ? sendJpeg(res, bytes) : refuse(res, 404, 'notFound')
+    }
+    if (path.startsWith('dev/refuse/') && req.method === 'POST') {
+      refused.add(path.split('/').at(-1))
+      return json(res, 200, {})
+    }
     if (path === 'dev/videos') return json(res, 200, [...videos.values()])
     if (path === 'dev/revoke' && req.method === 'POST') {
       refreshTokens.clear()

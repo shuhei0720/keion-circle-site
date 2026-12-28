@@ -22,7 +22,8 @@ import {
 } from '@/lib/youtube-api'
 import { connectionInfo, withYouTube } from './youtube-connection.service'
 import { SITE_TAG, cleanTitle, fileProblem, isLongVideo, isUploadUrl, isVideoId, longVideoProblem, parseDuration, siteVideoCondition, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
-import { addVideoRecord, findVideoRecords, listVideoRecords, removeVideoRecord, setVideoText } from './youtube.repository'
+import { forgetVideo } from './thumbnail/thumbnail.service'
+import { addVideoRecord, findVideoRecords, listVideoRecords, setVideoText } from './youtube.repository'
 import type { VideoOverview } from './youtube.types'
 
 // ---------- 上げる ----------
@@ -112,13 +113,15 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
     problem = err instanceof ValidationError ? err.message : 'YouTube から動画の状態を取得できませんでした。時間をおいて開き直してください。'
   }
   const connection = await connectionInfo()
-  const videos = records.map(({ id, title, createdAt, channelId, sourceUrl }) => {
+  const videos = records.map(({ id, title, createdAt, channelId, sourceUrl, photoUrls, thumbnail }) => {
     const video = remote?.get(id)
     return {
       id,
       title,
       createdAt,
       sourceUrl,
+      hasPhotos: photoUrls.length > 0,
+      hasThumbnail: thumbnail !== null,
       duration: video ? parseDuration(video.duration) : null,
       condition: !remote || !connection ? ({ state: 'unknown' } as const) : siteVideoCondition({ channelId }, video, connection.channelId),
     }
@@ -168,7 +171,7 @@ export async function removeSiteVideos(ids: string[], isUnused: (id: string) => 
       try {
         if (!(await isUnused(record.id))) continue
         await deleteVideo(token, record.id)
-        await removeVideoRecord(record.id)
+        await forgetVideo(record.id)
         if (record.sourceUrl) originals.push(record.sourceUrl)
       } catch (err) {
         if (err instanceof YouTubeDisconnectedError) throw err
@@ -195,7 +198,7 @@ export async function deleteSiteVideo(actor: Actor, id: string, assertUnused: ()
     await assertUnused()
     if (!forgetOnly) await deleteVideo(token, id)
     else if (videoCondition((await getVideos(token, [id]))[0]).state !== 'missing') throw new ValidationError('YouTube にまだある動画でした。ページを開き直してください。')
-    await removeVideoRecord(id)
+    await forgetVideo(id)
   })
   log.info(forgetOnly ? 'youtube.forgotten' : 'youtube.deleted', { userId: actor.id, videoId: id })
   return true

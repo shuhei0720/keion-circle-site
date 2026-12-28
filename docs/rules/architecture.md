@@ -47,7 +47,7 @@ src/
   3. service の関数を1つ呼ぶ
   4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
 - 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
-- `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`、`/api/youtube/uploads`）、YouTube とつなぐときの戻り先（`/api/youtube/callback`）、
+- `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`、`/api/youtube/uploads`、サムネの画像 `/api/youtube/thumbnails/<動画>`）、YouTube とつなぐときの戻り先（`/api/youtube/callback`）、
   カレンダー用ファイル（`/api/schedule/ics`）、カレンダーアプリが読みに来る予定（`/api/schedule/calendar/<鍵>.ics`。ログインなしで読めるので、題名・日時・場所と予定のページの URL のほかは載せない）、曲の検索（`/api/songs/suggest`、`/api/youtube/search`。Server Action は1つずつ順に流れるので、打っている途中に聞くと、投票の保存などを待たせるため）、返事を少しずつ流す AI アシスタント（`/api/assistant`）、定時実行（`/api/cron/*`。だれでも呼べるので、何度呼ばれても困らない作りにし、中身を返さない）。画面の更新のために `route.ts` を増やさない
 - メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
 - barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する

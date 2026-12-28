@@ -7,9 +7,10 @@ import { log } from '@/lib/logging/logger'
 import type { Actor } from '@/lib/session'
 import { YouTubeApiError, deleteVideo, getUploadState, getVideos, sendChunk, startUpload, uploadEndpoints } from '@/lib/youtube-api'
 import type { StoredVideo } from '@/features/media/media.types'
+import { forgetVideo } from './thumbnail/thumbnail.service'
 import { withYouTube } from './youtube-connection.service'
 import { fileProblem, isUploadUrl, refusalMessage, siteVideoCondition, videoText } from './youtube.logic'
-import { addMovedVideo, findMovedVideos, forgetSources, removeVideoRecord } from './youtube.repository'
+import { addMovedVideo, findMovedVideos, forgetSources } from './youtube.repository'
 import type { MovedVideo, MoveStep, VideoCondition } from './youtube.types'
 
 /** 1回に送る量。YouTube の決まりで、256KiB の倍数にする */
@@ -47,7 +48,7 @@ async function dropCopy(token: string, videoId: string, isUnused: MoveRequest['i
   try {
     if (!(await isUnused(videoId))) return
     await deleteVideo(token, videoId)
-    await removeVideoRecord(videoId)
+    await forgetVideo(videoId)
     log.info('youtube.copyDeleted', { videoId })
   } catch (err) {
     log.error('youtube.dropCopy', err, { videoId })

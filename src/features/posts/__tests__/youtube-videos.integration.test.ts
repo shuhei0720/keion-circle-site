@@ -10,7 +10,7 @@ import { beginConnection, disconnectYouTube, finishConnection, keepYouTubeConnec
 import { checkYouTubeUpload, registerYouTubeVideo, startYouTubeUpload } from '@/features/youtube/youtube.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { deleteUnusedYouTubeVideo, listYouTubeVideos } from '../post-videos.service'
-import { cleanUpPostMedia, deletePostAsAdmin, discardUnsavedMedia, listPostEntries, syncPostVideoTexts, updatePostAsAdmin } from '../posts.service'
+import { cleanUpPostMedia, deletePostAsAdmin, discardUnsavedMedia, listPostEntries, syncPostVideos, updatePostAsAdmin } from '../posts.service'
 
 // YouTube には出ていかない（どの動画に何を頼んだかだけを確かめる）
 jest.mock('@/lib/youtube-api', () => ({
@@ -332,12 +332,12 @@ describe('活動報告に合わせた片付け', () => {
     const admin = await connect()
     const [broken, fine] = [await recorded(), await recorded()]
     const draft = await createPost(admin.id, [broken, fine].map(watchUrl), 'まだ秘密のライブ', 'draft')
-    await syncPostVideoTexts(draft.id)
+    await syncPostVideos(draft.id)
     expect(updateVideoText).not.toHaveBeenCalled()
 
     await prisma.post.update({ where: { id: draft.id }, data: { status: 'published' } })
     jest.mocked(updateVideoText).mockRejectedValueOnce(new YouTubeApiError(404, 'videoNotFound'))
-    await syncPostVideoTexts(draft.id)
+    await syncPostVideos(draft.id)
     const titles = new Map((await prisma.youTubeVideo.findMany({ where: { id: { in: [broken, fine] } } })).map((video) => [video.id, video.title]))
     expect(titles.get(broken)).toBe('IMG_0001')
     expect(titles.get(fine)).toBe('まだ秘密のライブ 2')
@@ -355,10 +355,10 @@ describe('活動報告に合わせた片付け', () => {
     const admin = await connect()
     const [first, second] = [await recorded(), await recorded()]
     const post = await createPost(admin.id, [first, newId(), second].map(watchUrl), '9月練習')
-    await syncPostVideoTexts(post.id)
+    await syncPostVideos(post.id)
     expect(jest.mocked(updateVideoText).mock.calls.map(([, id, text]) => [id, text.title])).toEqual([[first, '9月練習 1'], [second, '9月練習 2']])
     expect(jest.mocked(updateVideoText).mock.calls[0][2]).toMatchObject({ description: expect.stringContaining(`/posts/${post.id}`), tags: [SITE_TAG] })
-    await syncPostVideoTexts(post.id)
+    await syncPostVideos(post.id)
     expect(updateVideoText).toHaveBeenCalledTimes(2)
   })
 })

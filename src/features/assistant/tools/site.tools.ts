@@ -58,7 +58,7 @@ export const siteTools: AssistantTool[] = [
   },
   readTool({
     name: 'list_videos',
-    description: 'サイトから YouTube に上げた動画の状態（再生できるか、どの活動報告に付いているか）と、YouTube との接続を調べる。',
+    description: 'サイトから YouTube に上げた動画の状態（再生できるか、どの活動報告に付いているか、サムネが付いているか）と、YouTube との接続を調べる。サムネを付ける・写真を選び直せるのは manage_path の画面だけ。',
     properties: {},
     adminOnly: true,
     status: '動画を確認中',
@@ -70,10 +70,12 @@ export const siteTools: AssistantTool[] = [
         problem,
         total: videos.length,
         // 報告に付く前の題名はファイル名なので、題名は渡さない
-        videos: videos.slice(0, LIST_LIMIT).map(({ condition, post }) => ({
+        videos: videos.slice(0, LIST_LIMIT).map(({ condition, post, hasThumbnail, hasPhotos, sourceUrl }) => ({
           state: VIDEO_STATE[condition.state],
           ...('reason' in condition ? { reason: condition.reason } : {}),
           post: post ? { title: post.title, path: `/posts/${post.id}` } : 'どの報告にも付いていない',
+          // 公開していない報告の動画・YouTube に無い動画・前につないでいたチャンネルの動画には付かない
+          ...(post?.published && condition.state !== 'missing' && condition.state !== 'other-channel' ? { thumbnail: hasThumbnail ? '付いている' : hasPhotos || !sourceUrl ? 'まだ無い（毎朝の処理で自動で付く）' : 'まだ無い（manage_path の「サムネの無い動画」で付ける）' } : {}),
         })),
       }
     },

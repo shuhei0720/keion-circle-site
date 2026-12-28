@@ -8,6 +8,7 @@ on:
       - '.github/workflows/iphone.yml'
       - 'scripts/iphone/**'
       - 'src/features/media/**'
+      - 'src/features/youtube/thumbnail/**'
       - 'src/features/assistant/components/FilePicker.tsx'
       - 'src/features/assistant/components/useFollowChat.ts'
       - 'src/features/members/components/AvatarPicker.tsx'

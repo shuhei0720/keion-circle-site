@@ -415,6 +415,28 @@ await check('YouTube の動画を1回押して再生', async () => {
   await phone.shot('youtube')
 })
 
+// サイト全体の動画の送り先が変わるので、最後に試す
+await check('YouTube につないで動画を付けると、Safari が動画から写真を取り、サムネになる', async () => {
+  await open('/posts/videos')
+  await phone.tapWeb('form .btn-primary')
+  await phone.until('document.querySelector("main").innerText.includes("YouTube とつなぎました")', 60_000)
+  await open('/posts/new')
+  await phone.typeWeb('#post-title', 'サムネの試し')
+  await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'thumbnail-video', kinds: ['Video'] })
+  await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 120_000)
+  await phone.tapWeb('button[value=publish]')
+  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await open('/posts/videos')
+  await open(await phone.until('document.querySelector(".video-list a[href^=\\"/posts/videos/\\"]")?.getAttribute("href")', 30_000))
+  await phone.until('document.querySelector(".thumbnail-now")?.naturalWidth === 1920', 60_000)
+  await phone.shot('thumbnail')
+  // YouTube のコマから取ると3枚。Safari が動画から取れていれば6枚になる
+  const count = await phone.run('return document.querySelectorAll(".photo-choice").length')
+  if (count !== 6) throw new Error(`写真が${count}枚`)
+  await phone.tapWeb('.photo-choices li:nth-child(2) button')
+  await phone.until('document.querySelector("main").innerText.includes("変えました")', 60_000)
+})
+
 await phone.close()
 console.log(`\n${results.filter(([ok]) => ok).length} / ${results.length} 件できた`)
 process.exit(results.every(([ok]) => ok) ? 0 : 1)

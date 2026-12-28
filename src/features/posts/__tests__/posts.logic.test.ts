@@ -1,7 +1,8 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, splitMediaByStore } from '../posts.logic'
+import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, publishedFirst, splitMediaByStore, videosWithoutThumbnail } from '../posts.logic'
+import type { YouTubeVideo } from '../posts.types'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -209,5 +210,53 @@ describe('splitMediaByStore', () => {
 
   it('保存先が未設定のときは、何も一致させない', () => {
     expect(splitMediaByStore(['/videos/a.mp4', 'https://x.example/a.jpg'], { imageBase: '', videoBase: '' })).toEqual({ images: [], videos: [] })
+  })
+})
+
+describe('publishedFirst', () => {
+  it('公開中を先にし、その中の順は変えない', () => {
+    const posts = [['a', 'draft'], ['b', 'published'], ['c', 'draft'], ['d', 'published']].map(([id, status]) => ({ id, status }))
+    expect(publishedFirst(posts).map(({ id }) => id)).toEqual(['b', 'd', 'a', 'c'])
+  })
+})
+
+describe('videosWithoutThumbnail', () => {
+  const post = (day: number, number: number, published = true) => ({ id: `post-${day}`, title: `${day}日の報告`, date: new Date(Date.UTC(2026, 8, day)), number, published })
+  const video = (id: string, over: Partial<YouTubeVideo> = {}): YouTubeVideo => ({
+    id,
+    title: id,
+    createdAt: new Date(Date.UTC(2026, 8, 1)),
+    duration: 60,
+    condition: { state: 'ready' },
+    sourceUrl: null,
+    hasPhotos: false,
+    hasThumbnail: false,
+    post: post(1, 1),
+    replaces: null,
+    move: null,
+    ...over,
+  })
+
+  it('新しい報告から、報告の中の順に並べる。元の動画が残っていれば、その URL も渡す', () => {
+    const videos = [video('old', { post: post(1, 1) }), video('second', { post: post(13, 2) }), video('first', { post: post(13, 1), sourceUrl: 'https://media/first.mp4' })]
+    const [first, ...rest] = videosWithoutThumbnail(videos)
+    expect(first).toEqual({ id: 'first', url: 'https://www.youtube.com/watch?v=first', original: 'https://media/first.mp4', postId: 'post-13', postTitle: '13日の報告', postDate: post(13, 1).date, number: 1 })
+    expect(rest.map(({ id }) => id)).toEqual(['second', 'old'])
+  })
+
+  it('写真を取ったあと、YouTube に付けられなかった動画も出す。元の動画は読み直させない', () => {
+    expect(videosWithoutThumbnail([video('a', { hasPhotos: true, sourceUrl: 'https://media/a.mp4' })])).toMatchObject([{ id: 'a', original: null }])
+  })
+
+  it.each<[string, Partial<YouTubeVideo>, number]>([
+    ['再生できない動画も、付けておく', { condition: { state: 'blocked', reason: '権利の理由' } }, 1],
+    ['状態が分からなくても、出す', { condition: { state: 'unknown' } }, 1],
+    ['もう付いている', { hasPhotos: true, hasThumbnail: true }, 0],
+    ['どの報告にも付いていない', { post: null }, 0],
+    ['下書きの動画', { post: post(1, 1, false) }, 0],
+    ['YouTube に無い', { condition: { state: 'missing' } }, 0],
+    ['前につないでいたチャンネルの動画', { condition: { state: 'other-channel' } }, 0],
+  ])('%s', (_name, over, count) => {
+    expect(videosWithoutThumbnail([video('a', over)])).toHaveLength(count)
   })
 })

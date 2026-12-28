@@ -7,6 +7,7 @@ import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { notifySongsAdded } from './post-notices.service'
 import { savePostSongs } from './post-songs.service'
+import { syncPostThumbnails } from './post-thumbnails.service'
 
 function parseJson(text: string): unknown {
   try {
@@ -16,7 +17,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** 報告の動画に付けた曲を保存する（管理者）。新しく曲が付いたら、弾いた人に知らせる */
+/** 報告の動画に付けた曲を保存する（管理者）。新しく曲が付いたら、弾いた人に知らせる。曲名は、動画のサムネにも入る */
 export async function savePostSongsAction(postId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser(`/posts/${postId}`)
   let added: string[]
@@ -26,6 +27,7 @@ export async function savePostSongsAction(postId: string, _prev: FormState, form
     return actionError('post.songs', err)
   }
   after(() => notifySongsAdded(actor.id, postId, added, new Date()).catch((err) => log.error('post.songs.notify', err, { postId })))
+  after(() => syncPostThumbnails(postId).catch((err) => log.error('post.thumbnails', err, { postId })))
   refreshSite()
   return { error: null, saved: true }
 }

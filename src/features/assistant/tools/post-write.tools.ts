@@ -6,7 +6,7 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { notifyPostPublished } from '@/features/posts/post-notices.service'
 import { extractYouTubeId, parsePostInput } from '@/features/posts/posts.logic'
-import { createPostAsAdmin, getPost, getReportDraft, syncPostVideoTexts, updatePostAsAdmin } from '@/features/posts/posts.service'
+import { createPostAsAdmin, getPost, getReportDraft, syncPostVideos, updatePostAsAdmin } from '@/features/posts/posts.service'
 import type { PostDetail, PostInput } from '@/features/posts/posts.types'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { pickFiles } from '../assistant.files'
@@ -125,7 +125,7 @@ export const postWriteTools: AssistantTool[] = [
         ...(publishing ? { confirm: await publishConfirmation(ctx, post) } : { also: `活動報告の下書き「${post.title}」を作る` }),
         run: async () => {
           const { id, newlyPublished } = await createPostAsAdmin(actor, raw)
-          ctx.defer('post.syncVideos', () => syncPostVideoTexts(id))
+          ctx.defer('post.syncVideos', () => syncPostVideos(id))
           if (newlyPublished) ctx.defer('post.notify', () => notifyPostPublished(actor.id, id, ctx.now))
           return {
             result: { ok: true, id, path: postPath(id), edit_path: editPath(id) },
@@ -185,7 +185,7 @@ export const postWriteTools: AssistantTool[] = [
             },
         run: async () => {
           const saved = await updatePostAsAdmin(actor, current.id, raw, now, current.version)
-          defer('post.syncVideos', () => syncPostVideoTexts(saved.id))
+          defer('post.syncVideos', () => syncPostVideos(saved.id))
           if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id, now))
           return { result: { ok: true, path: postPath(saved.id) }, done: { label: `活動報告「${next.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
         },

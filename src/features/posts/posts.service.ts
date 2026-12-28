@@ -13,6 +13,7 @@ import { thumbnailUrl } from '@/features/youtube/youtube.logic'
 import { findMoves } from '@/features/youtube/youtube-move.service'
 import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
 import { searchPosts, type PostHit } from './post-search'
+import { syncPostThumbnails } from './post-thumbnails.service'
 import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
 import {
   addLike,
@@ -216,12 +217,14 @@ export async function cleanUpPostMedia(urls: string[]): Promise<void> {
 }
 
 /**
- * サイトから上げた動画の、YouTube 側の題名を、報告の題名に合わせる。
+ * サイトから上げた動画の、YouTube 側の題名とサムネを、報告に合わせる。
  * 下書きの間は合わせない（公開中の報告にも付いている動画だと、下書きの題名がだれにでも見えてしまう）
  */
-export async function syncPostVideoTexts(id: string): Promise<void> {
+export async function syncPostVideos(id: string): Promise<void> {
   const post = await findPostForEdit(id)
-  if (post?.status === 'published') await syncVideoTexts(youtubeIds(post.youtubeUrls), { title: post.title, path: `/posts/${id}` })
+  if (post?.status !== 'published') return
+  await syncVideoTexts(youtubeIds(post.youtubeUrls), { title: post.title, path: `/posts/${id}` })
+  await syncPostThumbnails(id)
 }
 
 /**

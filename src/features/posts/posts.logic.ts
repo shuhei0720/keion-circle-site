@@ -5,7 +5,8 @@ import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallc
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { isScheduleKind, partText } from '@/features/schedule/schedule.logic'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import type { MovableVideo, PostInput, PostSource, PostStatus } from './posts.types'
+import { watchUrl } from '@/features/youtube/youtube.logic'
+import type { MovableVideo, PostInput, PostSource, PostStatus, YouTubeVideo } from './posts.types'
 
 /** YouTube の URL から動画 ID を取り出す。YouTube の URL でなければ null */
 export function extractYouTubeId(url: string): string | null {
@@ -136,6 +137,20 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; con
     content: lines.join('\n'),
     participantIds: going.map((a) => a.user.id),
   }
+}
+
+/** 公開中の報告を先にする。その中の順は変えない */
+export const publishedFirst = <T extends { status: string }>(posts: T[]): T[] => [...posts.filter(({ status }) => status === 'published'), ...posts.filter(({ status }) => status !== 'published')]
+
+/** サムネの付いていない動画。新しい報告から、報告の中の順に並べる。下書きの動画は、公開してから付ける。写真を取ってあれば、元の動画は渡さない（読み直さずに付ける） */
+export function videosWithoutThumbnail(videos: YouTubeVideo[]): (MovableVideo & { id: string; original: string | null })[] {
+  return videos
+    .flatMap(({ id, post, hasPhotos, hasThumbnail, condition, sourceUrl }) =>
+      post?.published && !hasThumbnail && condition.state !== 'missing' && condition.state !== 'other-channel'
+        ? { id, url: watchUrl(id), original: hasPhotos ? null : sourceUrl, postId: post.id, postTitle: post.title, postDate: post.date, number: post.number }
+        : []
+    )
+    .sort((a, b) => b.postDate.getTime() - a.postDate.getTime() || a.number - b.number)
 }
 
 /** 部のチャットなどに貼る文面 */
