@@ -538,6 +538,27 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
   })
 
+  const length = async (page: Page) => (await log(page).innerText()).length
+  /** 続きが何行か届くまで待つ */
+  async function more(page: Page) {
+    const before = await length(page)
+    await expect.poll(() => length(page), { timeout: 15_000 }).toBeGreaterThan(before + 100)
+  }
+  /** 頼んで、返事が届く前に次を書き始める。戻り値で、止めていた返事を通す */
+  async function askAndWrite(page: Page, text: string) {
+    let answer = () => {}
+    const written = new Promise<void>((resolve) => (answer = resolve))
+    await page.route('**/api/assistant', async (route) => {
+      await written
+      await route.continue()
+    })
+    await ask(page, text)
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    await box.click()
+    await box.pressSequentially('次は')
+    return answer
+  }
+
   test('AIが答えている間に次の頼みを書いていても、書いている欄は動かない', async ({ page }) => {
     test.setTimeout(60_000)
     await page.setViewportSize({ width: 390, height: 480 })
@@ -546,44 +567,25 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     const box = page.getByRole('textbox', { name: '頼みたいこと' })
     const stop = page.getByRole('button', { name: '中止' })
     const top = async () => (await box.boundingBox())!.y
-    const length = async () => (await log(page).innerText()).length
-    /** 続きが何行か届くまで待つ */
-    const more = async () => {
-      const before = await length()
-      await expect.poll(length, { timeout: 15_000 }).toBeGreaterThan(before + 100)
-    }
-    /** 頼んで、返事が届く前に次を書き始める。戻り値で、止めていた返事を通す */
-    const askAndWrite = async (text: string) => {
-      let answer = () => {}
-      const written = new Promise<void>((resolve) => (answer = resolve))
-      await page.route('**/api/assistant', async (route) => {
-        await written
-        await route.continue()
-      })
-      await ask(page, text)
-      await box.click()
-      await box.pressSequentially('次は')
-      return answer
-    }
 
     // 返事が画面より長くなっても、返事が終わっても、同じ所にある
-    const answer = await askAndWrite('ゆっくり話して')
+    const answer = await askAndWrite(page, 'ゆっくり話して')
     const place = await top()
     answer()
     await expect(log(page)).toContainText('ゆっくり話します。')
     await expect(stop).toBeHidden({ timeout: 20_000 })
-    expect(await length()).toBeGreaterThan(700)
+    expect(await length(page)).toBeGreaterThan(700)
     expect(Math.abs((await top()) - place)).toBeLessThan(3)
 
     // 返事の終わりが画面の上に隠れていても、欄が見えていれば動かない
     await box.fill('')
-    await (await askAndWrite('長く話して'))()
+    await (await askAndWrite(page, '長く話して'))()
     const reply = log(page).getByText('長く話します。').last()
     await expect(reply).toBeAttached()
     await box.evaluate((element) => element.scrollIntoView({ block: 'start' }))
     const upper = await top()
     expect(upper).toBeLessThan(40)
-    await more()
+    await more(page)
     expect(Math.abs((await top()) - upper)).toBeLessThan(3)
 
     // 書きかけのまま上へ戻って読み返しているときは、読んでいる所を動かさない
@@ -591,12 +593,42 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await reply.evaluate((element) => element.scrollIntoView({ block: 'start' }))
     await expect(box).not.toBeInViewport()
     const reading = await page.evaluate(() => scrollY)
-    await more()
+    await more(page)
     await expect(box).toBeFocused()
     expect(Math.abs((await page.evaluate(() => scrollY)) - reading)).toBeLessThan(5)
 
     await stop.click()
     await expect(log(page).getByRole('alert')).toBeInViewport({ ratio: 1 })
+  })
+
+  test('iPhone でキーボードを出して次の頼みを書いていても、欄は上下に揺れない', async ({ page }) => {
+    // シミュレータで測った、キーボードが出ているときの値。Safari は、部品の位置を見えている範囲の上端から、offsetTop を画面の枠の上端から測る
+    await page.setViewportSize({ width: 402, height: 714 })
+    await page.addInitScript(() => {
+      const values = { height: () => 404, pageTop: () => scrollY, offsetTop: () => Math.min(310, scrollY) }
+      for (const [name, get] of Object.entries(values)) Object.defineProperty(visualViewport, name, { get })
+    })
+    await loginAsNewMember(page, 'member')
+    await open(page)
+    const answer = await askAndWrite(page, 'ゆっくり話して')
+    const box = page.getByRole('textbox', { name: '頼みたいこと' })
+    await box.evaluate((element) => scrollBy(0, element.getBoundingClientRect().top - 150))
+    expect((await box.boundingBox())!.y).toBeLessThan(200)
+    // 描くたびに測り、いちばん大きくずれた量を残す
+    const seen = await box.evaluateHandle((element) => {
+      const from = element.getBoundingClientRect().top
+      const most = { moved: 0 }
+      const look = () => {
+        most.moved = Math.max(most.moved, Math.abs(element.getBoundingClientRect().top - from))
+        requestAnimationFrame(look)
+      }
+      look()
+      return most
+    })
+    answer()
+    await more(page)
+    await more(page)
+    expect(await seen.evaluate(({ moved }) => moved)).toBeLessThan(3)
   })
 
   test('返事が増えてボタンがずれていく途中でも、「中止」をゆっくり押せる', async ({ page }) => {

@@ -206,11 +206,14 @@ export async function openSafari(udid, out) {
       await wait(1000)
       return true
     },
-    /** 部品を、上下のバーに隠れない所まで動かす。ページの端なら、動かせる所まで */
+    /**
+     * 部品を、上下のバーに隠れない所まで動かす。ページの端なら、動かせる所まで。
+     * 部品の位置の起点は、ページの先頭の位置から逆算する。visualViewport.offsetTop は、キーボードが出ている間、起点が違う
+     */
     async reveal(css) {
       const moved = await phone.run(`
         const { top, height } = document.querySelector(${JSON.stringify(css)}).getBoundingClientRect()
-        const middle = top + height / 2 - visualViewport.offsetTop
+        const middle = top + height / 2 - (visualViewport.pageTop + document.documentElement.getBoundingClientRect().top)
         if (middle > 120 && middle < visualViewport.height - 120) return false
         scrollBy({ top: middle - visualViewport.height / 2, behavior: 'instant' })
         return true`)

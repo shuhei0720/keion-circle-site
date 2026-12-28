@@ -9,6 +9,7 @@ on:
       - 'scripts/iphone/**'
       - 'src/features/media/**'
       - 'src/features/assistant/components/FilePicker.tsx'
+      - 'src/features/assistant/components/useFollowChat.ts'
       - 'src/features/members/components/AvatarPicker.tsx'
 
 permissions:
@@ -25,8 +26,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Writing (iPhone simulator)
-            script: writing
+          - name: Photo picker (iPhone simulator)
+            script: probe
+          - name: Site (iPhone simulator)
+            script: site
     runs-on: macos-26
     timeout-minutes: 60
     env:

@@ -110,8 +110,9 @@ async function askWithKeyboard(text) {
 /** いちばん新しい部品が、キーボードに隠れていない範囲（visualViewport）に入っているか */
 async function expectVisible(css) {
   const { top, bottom, from, to } = await phone.run(`
-    const { top, bottom } = [...document.querySelectorAll('${css}')].at(-1).getBoundingClientRect()
-    return { top, bottom, from: visualViewport.offsetTop, to: visualViewport.offsetTop + visualViewport.height }`)
+    const { top, bottom } = [...document.querySelectorAll('${css}')].at(-1).getBoundingClientRect(), { pageTop, height } = visualViewport
+    const from = pageTop + document.documentElement.getBoundingClientRect().top
+    return { top, bottom, from, to: from + height }`)
   const result = `${css} ${Math.round(top)}〜${Math.round(bottom)}、見える範囲 ${Math.round(from)}〜${Math.round(to)}`
   if (top < from || bottom > to) throw new Error(result)
   return result
@@ -145,20 +146,31 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
   if (await phone.run('return document.querySelector(".chat-reply") !== null')) throw new Error('書く前に話し始めた')
   await phone.openKeyboard()
   await phone.until('document.querySelector("[role=log]").innerText.includes("ずっと話します。")', 60_000)
-  // 見えている範囲（visualViewport）の中での、欄の位置。length という名前の値を返すと、Appium が配列とみなして、中身を全部 null にする
-  const look = () =>
-    phone.run(`
-      const { top, bottom } = document.querySelector('.chat-form textarea').getBoundingClientRect(), { offsetTop, height } = visualViewport
-      return { top: Math.round(top - offsetTop), bottom: Math.round(bottom - offsetTop), height: Math.round(height), inner: innerHeight, written: document.querySelector('[role=log]').innerText.length }`)
+  const written = () => phone.run('return document.querySelector("[role=log]").innerText.length')
+  // 画面の上から測った、欄の上端と下端・キーボードの上のバーの上端。人に見える位置で確かめるので、画面の中ではなく iPhone の側で測る
+  const look = async () => {
+    await phone.native()
+    const [field] = await phone.find("type == 'XCUIElementTypeTextView' AND label == '頼みたいこと'")
+    const [done] = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 0 })
+    if (!field || !done) throw new Error(field ? 'キーボードが出ていない' : '欄が見えない')
+    const { y, height } = await phone.rect(field)
+    const { y: edge } = await phone.rect(done)
+    await phone.web()
+    return { top: y, bottom: y + height, edge }
+  }
   // キーボードが出てくる途中では、欄の位置が決まっていない
   await wait(1500)
-  const before = await look()
-  await wait(3000)
-  const after = await look()
+  const from = await written()
+  const places = []
+  for (let i = 0; i < 6; i++) {
+    places.push(await look())
+    await wait(500)
+  }
   await phone.shot('ai-writing')
-  const result = `書き始め ${JSON.stringify(before)}、3秒後 ${JSON.stringify(after)}`
-  if (after.inner - after.height < 100) throw new Error(`キーボードが出ていない: ${result}`)
-  if (after.written < before.written + 100 || before.top < 0 || before.bottom > before.height || Math.abs(after.top - before.top) > 5) throw new Error(result)
+  const added = (await written()) - from
+  const result = `欄の上端 ${places.map(({ top }) => top).join('→')}、下端 ${places[0].bottom}、キーボードの上端 ${places[0].edge}、増えた字 ${added}`
+  // 1行は24px。答えが3行より増えても、欄は動かない
+  if (added < 100 || places.some(({ top, bottom, edge }) => top < 0 || bottom > edge || Math.abs(top - places[0].top) > 5)) throw new Error(result)
   return result
 })
 

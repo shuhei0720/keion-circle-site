@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { ChatItem, PendingConfirm } from '../assistant.client'
 import type { Question } from '../questions.logic'
 
@@ -9,11 +9,15 @@ const FOOT_PX = 72
 
 /**
  * いま見えている範囲。getBoundingClientRect と同じ起点で測る。start は、その起点がページの先頭からどれだけ下か。
- * キーボードが出ている iPhone では、見えている範囲だけが縮み、起点から下へずれる
+ * 起点は、Chrome では画面の枠の上端、iPhone の Safari ではキーボードの上に見えている範囲の上端になる。
+ * visualViewport.offsetTop は、どちらでも枠の上端から測るので使わない（使うと iPhone で、書いている欄が1行ごとに上下した）
  */
 function visible() {
-  const { offsetTop, pageTop, height } = window.visualViewport ?? { offsetTop: 0, pageTop: window.scrollY, height: window.innerHeight }
-  return { bottom: offsetTop + height, floor: offsetTop + height - FOOT_PX, start: pageTop - offsetTop }
+  const { pageTop, height } = window.visualViewport ?? { pageTop: window.scrollY, height: window.innerHeight }
+  const start = -document.documentElement.getBoundingClientRect().top
+  // iPhone の pageTop は、動かした直後だけ、動かす前の値のまま残る
+  const bottom = Math.max(0, pageTop - start) + height
+  return { bottom, floor: bottom - FOOT_PX, start }
 }
 
 type Shown = { items: ChatItem[]; /** 確認の枠か、質問 */ confirm: PendingConfirm | Question[] | null; streaming: string; busy: boolean; input: RefObject<HTMLTextAreaElement | null> }
@@ -52,7 +56,8 @@ export function useFollowChat({ items, confirm, streaming, busy, input }: Shown)
     }
   }, [])
 
-  useEffect(() => {
+  // 描いたあとに動かすと、欄が1行ぶん下がって戻るのが見えるので、描く前に動かす
+  useLayoutEffect(() => {
     const before = last.current
     const bottom = tail.current?.getBoundingClientRect().bottom ?? 0
     const { bottom: edge, floor, start } = visible()
