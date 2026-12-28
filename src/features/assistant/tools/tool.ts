@@ -2,6 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import type { ChatFile, Confirmation } from '../assistant.types'
+import type { Question } from '../questions.logic'
 
 export type ToolInput = Record<string, unknown>
 
@@ -25,6 +26,8 @@ export type ToolOutcome = {
 export type Prepared = {
   /** 実行する前に利用者へ見せる内容。保存される項目は、すべてここに出す。無ければ、確かめずに実行する */
   confirm?: Confirmation
+  /** 利用者への質問。答えが届くまで止まる */
+  ask?: Question[]
   /** 確認の要らない書き込みの説明。確認の要る操作と一緒に選ばれたとき、枠に「一緒に実行する操作」として出す */
   also?: string
   run: () => Promise<ToolOutcome>

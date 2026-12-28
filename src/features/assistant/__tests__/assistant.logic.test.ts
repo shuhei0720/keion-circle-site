@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ValidationError } from '@/lib/errors'
-import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, exampleTopics, isInternalPath, nextBlank, parseHistory, parseReplyLine, parseRequest, pendingToolUses, toHistoryContent } from '../assistant.logic'
+import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, exampleRequests, isInternalPath, parseHistory, parseReplyLine, parseRequest, pendingToolUses, toHistoryContent } from '../assistant.logic'
 import type { HistoryMessage } from '../assistant.types'
 
 const user = (text: string) => ({ role: 'user', content: [{ type: 'text', text }] })
@@ -55,6 +55,14 @@ describe('parseRequest', () => {
   it('写真や動画を選んでいれば、文章が無くてもよい。数でないものは、選んでいないものとして扱う', () => {
     expect(parseRequest({ type: 'message', text: '', added: 3 })).toEqual({ type: 'message', text: '', added: 3 })
     for (const added of [0, -1, 1.5, '3', null]) expect(() => parseRequest({ type: 'message', text: '', added })).toThrow('頼みたいことを入力してください')
+  })
+
+  it('質問への答えは、選んだもの・欄に書いた文・写真のどれかがあればよい', () => {
+    expect(parseRequest({ type: 'answer', answers: [['参加'], []], text: ' 遅れます ' })).toEqual({ type: 'answer', answers: [['参加'], []], text: '遅れます', added: 0 })
+    expect(parseRequest({ type: 'answer', answers: [[]], text: '', added: 1 })).toEqual({ type: 'answer', answers: [[]], text: '', added: 1 })
+    expect(() => parseRequest({ type: 'answer', answers: [[], []], text: ' ' })).toThrow('答えを選んでください')
+    expect(() => parseRequest({ type: 'answer', text: '参加' })).toThrow(ValidationError)
+    expect(() => parseRequest({ type: 'answer', answers: [['参加']], text: 'あ'.repeat(2001) })).toThrow('2000文字以内')
   })
 
   it('確認への返事は、はい・いいえがはっきりしたものだけ', () => {
@@ -149,50 +157,15 @@ describe('parseReplyLine', () => {
   })
 })
 
-describe('exampleTopics', () => {
-  const requestsOf = (isAdmin: boolean) => exampleTopics(isAdmin).flatMap(({ requests }) => requests)
-
-  it('メンバーには、管理者だけの頼みと、頼めるものの無い見出しを出さない', () => {
-    expect(exampleTopics(true).map(({ topic }) => topic)).toEqual(['日程調整', '予定', '曲', '活動報告', '集金'])
-    expect(exampleTopics(false).map(({ topic }) => topic)).toEqual(['日程調整', '曲'])
-    expect(requestsOf(false)).toContain('〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って')
-    expect(requestsOf(false)).not.toContain('〇〇の活動報告を作って')
-    expect(requestsOf(true)).toEqual(expect.arrayContaining([...requestsOf(false), '〇〇の活動報告を作って']))
+describe('exampleRequests', () => {
+  it('メンバーには、管理者だけの頼みを出さない', () => {
+    expect(exampleRequests(false)).toEqual(['日程調整を作って'])
+    expect(exampleRequests(true)).toEqual(expect.arrayContaining([...exampleRequests(false), '活動報告を作って']))
   })
 
-  it('同じ文を2つ置かない。書き換えるところは、どれも順に選べる', () => {
-    const all = requestsOf(true)
+  it('押すとそのまま送るので、書き換えるところを残さない。同じ文を2つ置かない', () => {
+    const all = exampleRequests(true)
     expect(new Set(all).size).toBe(all.length)
-    for (const request of all) {
-      let filled = request
-      for (let blank = nextBlank(filled); blank; blank = nextBlank(filled)) filled = `${filled.slice(0, blank.start)}1${filled.slice(blank.end)}`
-      expect(filled).not.toMatch(/[〇○◯]/)
-    }
-  })
-})
-
-describe('nextBlank', () => {
-  const blankAt = (text: string, from?: number) => {
-    const blank = nextBlank(text, from)
-    return blank && [blank.start, text.slice(blank.start, blank.end)]
-  }
-
-  it('from より後ろの、書き換えるところを返す。後ろに無ければ先頭に戻る', () => {
-    const text = '〇月〇日の〇時から、〇〇で'
-    expect(blankAt(text)).toEqual([0, '〇月〇日'])
-    expect(blankAt(text, 4)).toEqual([5, '〇'])
-    expect(blankAt(text, 6)).toEqual([10, '〇〇'])
-    expect(blankAt(text, 12)).toEqual([0, '〇月〇日'])
-  })
-
-  it('月と日の片方だけを書き換えても、残りに当てる', () => {
-    for (const text of ['1月〇日の13時から', '１月〇日の１３時から']) expect(blankAt(text)).toEqual([2, '〇'])
-    for (const text of ['〇月9日の13時から', '〇月９日の１３時から']) expect(blankAt(text)).toEqual([0, '〇'])
-  })
-
-  it('回答の丸には当てない。無ければ null', () => {
-    expect(nextBlank('土曜は〇、日曜は×で答えて')).toBeNull()
-    expect(nextBlank('土〇日×、10日〇')).toBeNull()
-    expect(nextBlank('')).toBeNull()
+    for (const request of all) expect(request).not.toMatch(/[〇○◯]/)
   })
 })

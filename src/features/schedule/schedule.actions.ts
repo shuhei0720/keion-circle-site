@@ -48,10 +48,11 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
       path = schedulePath(kind, id)
       if (change) after(() => notifyScheduleChanged(actor.id, kind, id, change, now).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
     } else {
+      const now = new Date()
       const created = await createScheduleAsAdmin(actor, raw)
       path = schedulePath(created.kind, created.id)
       // お知らせメールは応答を返したあとに送る。失敗しても予定の登録は成功のままにする
-      after(() => notifyScheduleCreated(actor.id, created.kind, created.id, created.input).catch((err) => log.error('schedule.notify', err, { scheduleId: created.id })))
+      after(() => notifyScheduleCreated(actor.id, created.kind, created.id, created.input, now).catch((err) => log.error('schedule.notify', err, { scheduleId: created.id })))
     }
   } catch (err) {
     return actionError('schedule.save', err)

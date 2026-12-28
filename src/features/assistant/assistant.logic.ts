@@ -5,6 +5,7 @@ import { roleLabel } from '@/lib/roles'
 import { cutText } from '@/lib/text'
 import { formatInstant } from '@/lib/wallclock'
 import type { AssistantRequest, HistoryMessage } from './assistant.types'
+import { parseAnswers } from './questions.logic'
 
 export const MAX_TEXT = 2000
 /** 送り返されてくるやり取りの大きさの上限（文字数）。長い会話ほど、1回ごとの費用が増えるため */
@@ -47,12 +48,13 @@ export function parseHistory(raw: unknown, maxChars = MAX_HISTORY_CHARS): Histor
 
 export function parseRequest(raw: unknown): AssistantRequest {
   if (isRecord(raw)) {
-    if (raw.type === 'message') {
+    if (raw.type === 'message' || raw.type === 'answer') {
       const text = typeof raw.text === 'string' ? raw.text.trim() : ''
       const added = Number.isInteger(raw.added) && (raw.added as number) > 0 ? (raw.added as number) : 0
-      if (!text && added === 0) throw new ValidationError('頼みたいことを入力してください')
       if (text.length > MAX_TEXT) throw new ValidationError(`${MAX_TEXT}文字以内で入力してください`)
-      return { type: 'message', text, added }
+      const answers = raw.type === 'answer' ? parseAnswers(raw.answers) : null
+      if (!text && added === 0 && !answers?.some((chosen) => chosen.length > 0)) throw new ValidationError(answers ? '答えを選んでください' : '頼みたいことを入力してください')
+      return answers ? { type: 'answer', answers, text, added } : { type: 'message', text, added }
     }
     if (raw.type === 'decision' && typeof raw.approved === 'boolean' && typeof raw.digest === 'string') {
       return { type: 'decision', approved: raw.approved, digest: raw.digest }
@@ -89,51 +91,24 @@ export function buildContext(actor: { name: string | null; role: string }, now: 
 
 // ---------- 頼み方の例 ----------
 
-type Example = string | { admin: string }
-
 /**
- * 頼み方の例。新しく作るときと、まとめて直すときの入り口にする。
- * 回答や出欠のような、画面で1回押せば済むものは置かない。
- * 毎回変わるところは 〇〇（日付は 〇月〇日）にして、書き換えて使ってもらう。admin は、管理者だけができる頼み
+ * 頼み方の例。押すと、そのまま送る。日付・場所・曲名のような毎回変わるものは文に入れず、AI があとで聞く。
+ * 新しく作るときと、まとめて直すときの入り口だけにする（回答や出欠は、画面で1回押せば済む）。admin は、管理者だけができる頼み
  */
-const EXAMPLES: { topic: string; requests: Example[] }[] = [
-  {
-    topic: '日程調整',
-    requests: ['〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って', '来月の土日祝の10時・13時・16時で、練習の日程調整を作って', { admin: '日程調整から予定を作って' }],
-  },
-  {
-    topic: '予定',
-    requests: [{ admin: '〇月〇日の〇時から、〇〇で練習の予定を作って' }, { admin: '〇月〇日の〇時から、〇〇でライブの予定を作って' }, { admin: '〇月〇日の予定の準備に、〇〇と〇〇を足して' }],
-  },
-  {
-    topic: '曲',
-    requests: [{ admin: '〇〇と〇〇と〇〇で、曲の投票を作って' }, '曲の投票に、〇〇と〇〇を出して', { admin: '曲の投票を、上から〇曲で決めて' }, { admin: '〇月〇日のライブの曲に、〇〇と〇〇を足して' }],
-  },
-  {
-    topic: '活動報告',
-    requests: [{ admin: '〇〇の活動報告を作って' }, { admin: '〇月〇日の活動報告を作って。やったことは、〇〇' }, { admin: '〇月〇日の活動報告に、写真を足して' }],
-  },
-  {
-    topic: '集金',
-    requests: [{ admin: '〇月〇日のスタジオ代〇円を、来た人で割って集める表を作って' }, { admin: '〇〇を1人〇円で、全員から集める表を作って' }],
-  },
+const EXAMPLES: (string | { admin: string })[] = [
+  '日程調整を作って',
+  { admin: '日程調整から予定を作って' },
+  { admin: 'ライブの予定を作って' },
+  { admin: '曲の投票を作って' },
+  { admin: '投票で曲を決めて' },
+  { admin: '活動報告を作って' },
+  { admin: '活動報告に写真を足して' },
+  { admin: '集金の表を作って' },
 ]
 
 /** その人の権限でできる頼み方の例 */
-export function exampleTopics(isAdmin: boolean): { topic: string; requests: string[] }[] {
-  return EXAMPLES.map(({ topic, requests }) => ({
-    topic,
-    requests: requests.flatMap((request) => (typeof request === 'string' ? [request] : isAdmin ? [request.admin] : [])),
-  })).filter(({ requests }) => requests.length > 0)
-}
-
-/** 書き換えるところ。月と日は、片方だけ残っていても当てる。「土曜は〇」「土〇日×」のような、回答の丸には当てない */
-const BLANK = /〇月〇日|〇〇|〇(?=[時円曲])|〇(?=月[\d０-９])|[\d０-９]月〇(?=日)/g
-
-/** from より後ろの、次に書き換えるところ。後ろに無ければ先頭から探す */
-export function nextBlank(text: string, from = 0): { start: number; end: number } | null {
-  const blanks = [...text.matchAll(BLANK)].map(({ index, 0: found }) => ({ start: index + found.indexOf('〇'), end: index + found.length }))
-  return blanks.find(({ start }) => start >= from) ?? blanks[0] ?? null
+export function exampleRequests(isAdmin: boolean): string[] {
+  return EXAMPLES.flatMap((request) => (typeof request === 'string' ? [request] : isAdmin ? [request.admin] : []))
 }
 
 // ---------- 返事の文章 ----------

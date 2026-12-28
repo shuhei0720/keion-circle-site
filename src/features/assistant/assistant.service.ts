@@ -70,20 +70,21 @@ async function proceed(actor: Actor, { request, files, history, pending }: Sent,
     io.emit({ type: 'history', message })
   }
 
+  const added = request.type === 'message' || request.type === 'answer' ? Math.min(request.added ?? 0, files.length) : 0
+  const filesNote = added > 0 ? [buildFilesNote(files, added)] : []
   if (request.type === 'message') {
     // 確認の枠に答えずに次のことを頼んだときは、待っていた操作をやめたものとして進める
     const skipped = pending.map((use) => ({
       type: 'tool_result' as const,
       tool_use_id: use.id,
-      content: '利用者が確認の枠に答えずに、次のことを頼んだ。この操作は行っていないはずだが、必要なら調べて確かめること',
+      content: `利用者が${use.name === 'ask_user' ? '質問' : '確認の枠'}に答えずに、次のことを頼んだ。この操作は行っていないはずだが、必要なら調べて確かめること`,
     }))
-    const added = Math.min(request.added ?? 0, files.length)
-    const said = [buildContext(actor, now), ...(added > 0 ? [buildFilesNote(files, added)] : []), ...(request.text ? [request.text] : [])]
+    const said = [buildContext(actor, now), ...filesNote, ...(request.text ? [request.text] : [])]
     add({ role: 'user', content: [...skipped, ...said.map((text) => ({ type: 'text' as const, text }))] })
   } else if (pending.length > 0) {
     const results = await runTools(ctx, pending, request, io)
     if (!results) return
-    add({ role: 'user', content: results })
+    add({ role: 'user', content: [...results, ...filesNote.map((text) => ({ type: 'text' as const, text }))] })
   }
 
   for (let step = 0; step < MAX_STEPS; step++) {

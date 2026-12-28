@@ -1,6 +1,7 @@
 // 道具の一覧。
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
+import { askTools } from './ask.tools'
 import { eventSongTools } from './event-song.tools'
 import { feeTools } from './fee.tools'
 import { generalTools } from './general.tools'
@@ -19,6 +20,7 @@ import { songWriteTools } from './song-write.tools'
 import type { AssistantTool } from './tool'
 
 const ALL: AssistantTool[] = [
+  ...askTools,
   ...generalTools,
   ...shareTools,
   ...scheduleTools,

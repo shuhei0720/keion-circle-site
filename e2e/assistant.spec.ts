@@ -110,40 +110,144 @@ test('「再試行」が残っているときにホームから頼んでも、�
   await expect(page.getByRole('button', { name: '再試行' })).toBeVisible()
 })
 
-test('例文を押すと、書き換えるところが順に選ばれる。会話の途中では畳み、開けばまた使える', async ({ page }) => {
+/** AI からの質問1つ分 */
+const question = (page: Page, name: RegExp) => page.getByRole('group', { name })
+
+test('管理者の画面でも、例と入力欄が、開いてすぐ見える。日を聞かれている間は、写真の欄を出さない', async ({ page }) => {
+  await loginAsAdminRole(page)
+  await open(page)
+  await expect(page.getByRole('list', { name: '例' })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toBeInViewport()
+  await expect(page.getByLabel('写真', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
+  await expect(question(page, /候補の日は？/)).toBeInViewport({ ratio: 1 })
+  // 質問から「答える」までが、1つの画面に入る
+  await expect(page.getByRole('button', { name: '答える', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(page.getByLabel('写真', { exact: true })).toBeHidden()
+})
+
+test('例を押すと、そのまま頼む。AI の質問に、ボタンで答えて登録できる', async ({ page }) => {
+  const title = uniqueTitle('質問に答えて作る')
   await loginAsNewMember(page)
   await open(page)
-  const box = page.getByRole('textbox', { name: '頼みたいこと' })
-  // 例文が並んでいても、入力欄は開いてすぐの画面に見える
-  await expect(box).toBeInViewport({ ratio: 1 })
-  const example = page.getByRole('button', { name: '〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って' })
-  const next = page.getByRole('button', { name: '次の〇〇へ' })
-  await expect(next).toHaveCount(0)
-  await example.click()
-  await expect(box).toBeFocused()
-  await expect(box).toBeInViewport({ ratio: 1 })
-  await expect(page.getByText('頼みたいこと', { exact: true })).toBeInViewport({ ratio: 1 })
-  // 選ばれているので、打つだけで置き換わる
-  await page.keyboard.type('1月9日')
-  await expect(box).toHaveValue('1月9日から〇月〇日の土日の〇時で、練習の日程調整を作って')
-  await next.click()
-  await expect(box).toBeFocused()
-  await page.keyboard.type('1月31日')
-  await next.click()
-  await page.keyboard.type('13')
-  await expect(box).toHaveValue('1月9日から1月31日の土日の13時で、練習の日程調整を作って')
-  await expect(next).toHaveCount(0)
+  const examples = page.getByRole('list', { name: '例' })
+  // 例は入力欄の上に並ぶ。入力欄も、開いてすぐの画面に見える
+  await expect(examples).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toBeInViewport({ ratio: 1 })
   // 管理者だけができる頼みは出ない
-  await expect(page.getByRole('button', { name: '〇〇の活動報告を作って' })).toHaveCount(0)
+  await expect(examples.getByRole('button', { name: '活動報告を作って' })).toHaveCount(0)
+  await examples.getByRole('button', { name: '日程調整を作って', exact: true }).click()
+  await expect(log(page)).toContainText('あなた: 日程調整を作って')
+  await expect(examples).toHaveCount(0)
 
-  await ask(page, 'こんにちは')
-  await expect(log(page)).toContainText('お手伝いします')
-  await expect(example).toBeHidden()
-  await page.getByText('例文', { exact: true }).click()
-  await example.click()
-  await expect(box).toHaveValue('〇月〇日から〇月〇日の土日の〇時で、練習の日程調整を作って')
-  await page.getByRole('button', { name: '新しい会話' }).click()
-  await expect(example).toBeVisible()
+  // 質問は見える所に出る。必須のものを答えるまで、送れない
+  const days = question(page, /候補の日は？/)
+  const answer = page.getByRole('button', { name: '答える', exact: true })
+  await expect(days).toBeInViewport({ ratio: 1 })
+  await expect(answer).toBeDisabled()
+  const day = days.getByRole('button', { name: /^\d+月\d+日/ })
+  await day.first().click()
+  await day.nth(1).click()
+  await expect(day.first()).toHaveAttribute('aria-pressed', 'true')
+  // 選択肢に無い日は、カレンダーから足す
+  await days.getByLabel('ほかの日').fill('2037-05-09')
+  await days.getByRole('button', { name: '足す' }).click()
+  await expect(days.getByRole('button', { name: '2037年5月9日(土)' })).toHaveAttribute('aria-pressed', 'true')
+  // 日付の欄の Enter は「足す」と同じ。まだ送らない
+  await days.getByLabel('ほかの日').fill('2037-05-10')
+  await days.getByLabel('ほかの日').press('Enter')
+  await expect(days.getByRole('button', { name: '2037年5月10日(日)' })).toHaveAttribute('aria-pressed', 'true')
+  // 「足す」を押し忘れた日も、答えに入る
+  await days.getByLabel('ほかの日').fill('2037-05-16')
+  await expect(answer).toBeDisabled()
+  const times = question(page, /何時から？/)
+  await times.getByRole('button', { name: '10:00' }).click()
+  await times.getByRole('button', { name: '13:00' }).click()
+  await expect(times.getByRole('button', { name: '10:00' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(answer).toBeEnabled()
+
+  // 読み込み直しても、質問と選んだものは残る
+  await page.reload()
+  await expect(day.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(days.getByRole('button', { name: '2037年5月9日(土)' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(times.getByRole('button', { name: '13:00' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(days.getByLabel('ほかの日')).toHaveValue('2037-05-16')
+  await question(page, /場所は？/).getByRole('button', { name: 'なし' }).click()
+  await page.getByRole('textbox', { name: 'ほかに伝えること' }).fill(`題名は「${title}」`)
+  await answer.click()
+  await expect(log(page)).toContainText('何時から: 13:00')
+  await expect(confirmBox(page)).toContainText('2037年5月9日(土) 13:00')
+  await expect(confirmBox(page)).toContainText('2037年5月10日(日) 13:00')
+  await expect(confirmBox(page)).toContainText('2037年5月16日(土) 13:00')
+  await expect(days).toHaveCount(0)
+  await confirmBox(page).getByRole('button', { name: '実行する' }).click()
+  await expect(log(page).getByRole('link', { name: new RegExp(title) })).toBeVisible()
+})
+
+test('例を続けて2回押しても、「中止」に当たらない。欄に書いてあった文は、例と一緒に送る', async ({ page }) => {
+  await loginAsNewMember(page)
+  await open(page)
+  await page.getByRole('textbox', { name: '頼みたいこと' }).fill('3月の土日で')
+  // 押した直後に「中止」の行が出た瞬間の、「中止」の真ん中に何があるかを見る
+  const hitsStop = await page.getByRole('button', { name: '日程調整を作って', exact: true }).evaluate(async (example: HTMLElement) => {
+    const findStop = () => [...document.querySelectorAll('button')].find((button) => button.textContent === '中止')
+    example.click()
+    while (!findStop()) await new Promise(requestAnimationFrame)
+    const stop = findStop()!
+    const { left, top, width, height } = stop.getBoundingClientRect()
+    return document.elementFromPoint(left + width / 2, top + height / 2) === stop
+  })
+  expect(hitsStop).toBe(false)
+  await expect(question(page, /候補の日は？/)).toBeVisible()
+  await expect(log(page)).toContainText('日程調整を作って\n3月の土日で')
+  await expect(page.getByRole('textbox', { name: 'ほかに伝えること' })).toHaveValue('')
+})
+
+test('写真を選んでいる間に、写真と関係のない質問が届いても、選んだ写真は消えない', async ({ page }) => {
+  await loginAsAdminRole(page)
+  await open(page)
+  const opened = page.waitForEvent('filechooser')
+  await page.getByLabel('写真', { exact: true }).click()
+  const chooser = await opened
+  await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
+  await expect(question(page, /候補の日は？/)).toBeVisible()
+  await chooser.setFiles(fixture('photo.jpg'))
+  await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+})
+
+test('質問が出ている間にホームから頼むと、質問の答えにせず、新しい頼みとして送る', async ({ page }) => {
+  await withDatabase((prisma) => prisma.poll.create({ data: { title: uniqueTitle('ホームから頼む'), kind: 'activity', options: { create: [{ startsAt: new Date('2037-01-11T13:00:00Z') }] } } }))
+  await loginAsNewMember(page)
+  await open(page)
+  await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
+  await question(page, /何時から？/).getByRole('button', { name: '13:00' }).click()
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ホーム' }).click()
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない日程調整に答えたい', exact: true }).click()
+  await page.waitForURL('/assistant')
+  await expect(log(page)).toContainText('あなた: まだ答えていない日程調整に答えたい')
+  await expect(question(page, /何時から？/)).toHaveCount(0)
+  await expect(log(page)).not.toContainText('13:00')
+})
+
+test('1つ選べば済む質問は、押したらそのまま答えになる。通信が切れたら、質問に戻って押し直せる', async ({ page }) => {
+  const title = uniqueTitle('押すだけの出欠')
+  await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2037-02-07T13:00:00Z') } }))
+  await loginAsNewMember(page)
+  await page.goto('/')
+  await page.getByRole('button', { name: 'AIに頼む: まだ答えていない予定の出欠を答えたい' }).first().click()
+  await page.waitForURL('/assistant')
+  const attend = question(page, /参加・未定・不参加/)
+  await expect(attend).toBeInViewport({ ratio: 1 })
+
+  await page.route('**/api/assistant', (route) => route.abort('connectionreset'))
+  await attend.getByRole('button', { name: '不参加' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'もう一度「答える」を押してください' })).toBeVisible()
+  await expect(attend.getByRole('button', { name: '不参加' })).toHaveAttribute('aria-pressed', 'true')
+  await page.unroute('**/api/assistant')
+  // 同じものをもう一度押しても、外れずに送られる
+  await attend.getByRole('button', { name: '不参加' }).click()
+  await expect(log(page)).toContainText('あなた: 不参加')
+  await expect(log(page)).toContainText('終わりました。')
 })
 
 test('作る前に内容を見せる。「キャンセル」なら作らず、「実行する」なら作る', async ({ page }) => {
@@ -251,15 +355,17 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2026-11-07T19:00:00Z'), location: 'スタジオ梅田', userId: user.id } })
     })
     await open(page)
-    await ask(page, `報告を書いて「${title}」`)
-    await expect(log(page)).toContainText('当日の様子と、写真・動画をください。')
+    await ask(page, `活動報告を作って「${title}」`)
+    await expect(question(page, /当日の様子は？/)).toBeVisible()
 
-    // 送り終わるのを待たずに「頼む」を押せる。終わったら、そのまま頼む
+    // 送り終わるのを待たずに「答える」を押せる。終わったら、そのまま送る
     const input = page.getByLabel('写真', { exact: true })
     await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg')])
     await page.getByLabel('動画', { exact: true }).setInputFiles(fixture('clip.mp4'))
-    await ask(page, `公開して「${title}」`)
+    await page.getByRole('textbox', { name: '答え' }).fill('新曲を通しで合わせた。')
+    await page.getByRole('button', { name: '答える', exact: true }).click()
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
+    await expect(confirmBox(page)).toContainText('新曲を通しで合わせた。')
     // 入力欄より上に出るので、画面の外に出たままにしない
     await expect(confirmBox(page).getByText('この内容で実行しますか？')).toBeInViewport()
     await expect(confirmBox(page).getByRole('button', { name: '実行する' })).toBeInViewport()
@@ -416,14 +522,11 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     })
     await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
     await ask(page, '前の会話の頼み')
-    await expect(page.getByText('送信が終わったら頼みます')).toBeVisible()
-    // 待っている頼みの文章を、例文で書き換えてしまわない
-    await page.getByText('例文', { exact: true }).click()
-    await expect(page.getByRole('button', { name: '日程調整から予定を作って' })).toBeDisabled()
+    await expect(page.getByText('送信が終わったら送ります')).toBeVisible()
     await page.getByRole('button', { name: '新しい会話' }).click()
     await expect(page.getByRole('button', { name: '日程調整から予定を作って' })).toBeEnabled()
     release()
-    await expect(page.getByText('送信が終わったら頼みます')).toBeHidden()
+    await expect(page.getByText('送信が終わったら送ります')).toBeHidden()
     await ask(page, 'こんばんは')
     await expect(log(page)).toContainText('お手伝いします')
     await expect(log(page)).not.toContainText('前の会話の頼み')

@@ -107,7 +107,7 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
         </SubmitButton>
         <Link href={cancelHref}>キャンセル</Link>
       </div>
-      <p className="meta">{editing ? 'これからの予定の日時か場所を変えると、メンバーにお知らせメールが届きます。' : '登録するとメンバーにお知らせメールが届きます。'}</p>
+      <p className="meta">{editing ? 'これからの予定の日時か場所を変えると、メンバーにお知らせメールが届きます。' : 'これからの予定を登録すると、メンバーにお知らせメールが届きます。'}</p>
     </form>
   )
 }

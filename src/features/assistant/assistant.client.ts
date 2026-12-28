@@ -1,5 +1,6 @@
 // 画面側の通信と、会話の一時保存（ブラウザのタブの中だけ。サーバーには残さない）。
 import type { AssistantEvent, AssistantRequest, ChatFile, Confirmation, HistoryMessage } from './assistant.types'
+import type { Question } from './questions.logic'
 
 export type ChatItem =
   /** files は、一緒に選んだもの（例: 写真12枚・動画1本） */
@@ -10,6 +11,9 @@ export type ChatItem =
 
 export type PendingConfirm = { items: Confirmation[]; also: string[]; digest: string; changed: boolean }
 
+/** 答えを待っている質問。given は選択肢から選んだもの、picked は日付の欄に入れた値（どちらも質問の順）。ほかの画面へ移っても、読み込み直しても残る */
+export type PendingQuestion = { questions: Question[]; given?: string[][]; picked?: string[] }
+
 /** 選んで送り終えたもの。name は画面に出すだけで、サーバーには渡さない */
 export type PickedFile = ChatFile & { name: string }
 
@@ -17,6 +21,7 @@ export type Chat = {
   history: HistoryMessage[]
   items: ChatItem[]
   confirm: PendingConfirm | null
+  question: PendingQuestion | null
   /** この会話で AI に渡した写真と動画（選んだ順。「写真1」のような名前は、この順番で決まる） */
   files: ChatFile[]
   /** 選んだが、まだ頼んでいないもの */
@@ -24,10 +29,10 @@ export type Chat = {
   /** 途中で切れた頼みがあるか。サーバーではまだ動いていて、選んだものがこれから使われるかもしれない */
   cut: boolean
   /** 送ったが、まだ受け付けられていない頼み。読み込み直したときに、文章と選んだものを戻すのに使う */
-  asking: { text: string; files: PickedFile[] } | null
+  asking: { text: string; files: PickedFile[]; question: PendingQuestion | null; items: ChatItem[] } | null
 }
 
-export const EMPTY_CHAT: Chat = { history: [], items: [], confirm: null, files: [], tray: [], cut: false, asking: null }
+export const EMPTY_CHAT: Chat = { history: [], items: [], confirm: null, question: null, files: [], tray: [], cut: false, asking: null }
 
 const STORE_PREFIX = 'bold-assistant:'
 const ASK_KEY = 'bold-assistant-ask'
@@ -47,7 +52,8 @@ export function loadChat(userId: string): Chat {
     // 頼んだ直後に読み込み直された。選んだものを、頼む前の状態に戻す（文章は、画面が asking から入力欄へ戻す）
     return {
       ...chat,
-      items: [...chat.items.slice(0, -1), { kind: 'error', text: '送信の途中でページが読み込み直されました。もう一度「頼む」を押してください。' }],
+      items: [...chat.asking.items, { kind: 'error', text: `送信の途中でページが読み込み直されました。もう一度「${chat.asking.question ? '答える' : '頼む'}」を押してください。` }],
+      question: chat.asking.question,
       files: chat.files.slice(0, chat.files.length - chat.asking.files.length),
       tray: [...chat.asking.files, ...chat.tray],
     }
@@ -104,7 +110,7 @@ export function takeAsk(userId: string, now = Date.now()): string | null {
 /** 最後の要求が、答えの途中で止まっているか（「再試行」で続きから進められる） */
 export function canResume(chat: Chat): boolean {
   const last = chat.history.at(-1)
-  if (!last || chat.confirm) return false
+  if (!last || chat.confirm || chat.question) return false
   return last.role === 'user' || (Array.isArray(last.content) && last.content.some((block) => block.type === 'tool_use'))
 }
 

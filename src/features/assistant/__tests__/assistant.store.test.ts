@@ -88,6 +88,74 @@ it('確認の返事が届いたか分からないときは、枠を戻して、�
   expect(texts(store).at(-1)).toContain('ボタンをもう一度押してください')
 })
 
+describe('AI からの質問', () => {
+  const questionCall: AssistantEvent = { type: 'history', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_q', name: 'ask_user', input: {} }] } }
+  const attend = { text: 'どれにしますか？', options: ['参加', '不参加'], multiple: false, optional: false, picker: null }
+  const place = { text: '場所は？', options: ['スタジオ梅田'], multiple: false, optional: true, picker: null }
+
+  /** 頼んで、質問が出た所まで進める */
+  async function asked(questions: (typeof attend)[]) {
+    const store = createChatStore('u1')
+    const first = store.send({ type: 'message', text: '出欠を答えたい' })
+    for (const event of [userTurn('出欠を答えたい'), questionCall, { type: 'question', questions }] as AssistantEvent[]) mockSent[0].emit(event)
+    mockSent[0].finish()
+    await first
+    return store
+  }
+
+  it('答えを送ると質問は消え、やり取りに質問と答えが並ぶ。開き直しても質問は残っている', async () => {
+    await asked([attend])
+    const store = createChatStore('u1')
+    expect(store.snapshot().chat.question).toEqual({ questions: [attend] })
+    void store.send({ type: 'answer', answers: [['参加']], text: '' })
+    expect(mockSent[1].request).toEqual({ type: 'answer', answers: [['参加']], text: '', added: 0 })
+    expect(store.snapshot().chat.question).toBeNull()
+    expect(texts(store)).toEqual(['出欠を答えたい', 'どれにしますか？', '参加'])
+  })
+
+  it('質問が2つ以上なら、答えのほうに何への答えかを付ける。選んだ写真も一緒に送る', async () => {
+    const store = await asked([attend, place])
+    store.pick({ kind: 'photo', url: 'https://img.example/1.jpg', name: 'IMG_1.jpg' })
+    void store.send({ type: 'answer', answers: [['参加'], ['スタジオ梅田']], text: '' })
+    expect(mockSent[1].request).toMatchObject({ added: 1 })
+    expect(mockSent[1].files).toEqual([{ kind: 'photo', url: 'https://img.example/1.jpg' }])
+    expect(store.snapshot().chat.items.at(-1)).toEqual({ kind: 'user', text: 'どれにしますか: 参加\n場所は: スタジオ梅田', files: '写真1枚' })
+  })
+
+  it('選んだものは、送る前に開き直しても残る', async () => {
+    const store = await asked([attend, place])
+    store.choose({ given: [['参加'], []], picked: ['', '2027-01-20'] })
+    expect(createChatStore('u1').snapshot().chat.question).toEqual({ questions: [attend, place], given: [['参加'], []], picked: ['', '2027-01-20'] })
+  })
+
+  it('質問に答えずに別のことを頼んで、届かなかったときは、質問ではなく頼みに戻す', async () => {
+    const store = await asked([attend])
+    const sending = store.send({ type: 'message', text: '次の練習は？' })
+    mockSent[1].fail()
+    await expect(sending).resolves.toBe('次の練習は？')
+    expect(store.snapshot().chat.question).toBeNull()
+    expect(texts(store).at(-1)).toContain('もう一度「頼む」を押してください')
+  })
+
+  it('届かなかったら、質問を選んだ状態で戻す。書いた文も返す', async () => {
+    const store = await asked([attend])
+    const sending = store.send({ type: 'answer', answers: [['不参加']], text: '仕事です' })
+    mockSent[1].fail()
+    await expect(sending).resolves.toBe('仕事です')
+    expect(store.snapshot().chat.question).toEqual({ questions: [attend], given: [['不参加']] })
+    expect(texts(store)).toEqual(['出欠を答えたい', '通信が切れました。もう一度「答える」を押してください。'])
+  })
+
+  it('送っている途中で読み込み直されたら、質問を選んだ状態で戻す', async () => {
+    const store = await asked([attend])
+    void store.send({ type: 'answer', answers: [['不参加']], text: '仕事です' })
+    const reopened = createChatStore('u1')
+    expect(reopened.snapshot().chat.question).toEqual({ questions: [attend], given: [['不参加']] })
+    expect(reopened.takeUnsent()).toBe('仕事です')
+    expect(texts(reopened)).toEqual(['出欠を答えたい', '送信の途中でページが読み込み直されました。もう一度「答える」を押してください。'])
+  })
+})
+
 it('区切られたら自動で続きを送る。3回続いたら、利用者に任せる', async () => {
   const store = createChatStore('u1')
   const sending = store.send({ type: 'message', text: '長い頼み' })

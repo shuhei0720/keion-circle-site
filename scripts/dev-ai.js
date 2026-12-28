@@ -3,11 +3,11 @@
 //
 // 「題名」は、頼みごとの文の 「」 の中から取る。無ければ、前の頼みごとの題名を使う。
 //   日程調整を作って「題名」        → create_poll
+//   日程調整を作って                → ask_user（候補の日・時刻・場所）→ create_poll
 //   出欠を参加にして「題名」        → list_schedules → answer_attendance
-//   出欠を答えたい                  → 参加・未定・不参加のどれかを聞く
-//   参加で                          → list_schedules → answer_attendance（まだ答えていない予定）
+//   出欠を答えたい                  → ask_user（参加・未定・不参加）→ list_schedules → answer_attendance（まだ答えていない予定）
 //   下書き「題名」                  → list_schedules → create_report
-//   〈題名〉の活動報告を作って      → 当日の様子と写真・動画を聞く（報告を書いて「題名」も同じ）
+//   活動報告を作って                → list_schedules → ask_user（当日の様子・写真と動画）→ create_report（公開）。題名があれば、その予定
 //   公開して「題名」                → list_schedules → create_report（一緒に選んだ写真と動画を付けて公開）
 //   アイコンにして                  → set_my_avatar（一緒に選んだ写真）
 //   やることある？                  → get_overview
@@ -57,6 +57,19 @@ function daysLater(days, time) {
   return `${new Date(Date.now() + 9 * 3600_000 + days * 86400_000).toISOString().slice(0, 10)}T${time}`
 }
 
+const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土']
+/** `1月9日(土)` の形 */
+const dayLabel = (iso) => {
+  const [year, month, day] = iso.slice(0, 10).split('-').map(Number)
+  return `${month}月${day}日(${WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]})`
+}
+
+/** ask_user の答え（質問の順に、選んだもの）と、欄に書かれた文 */
+function answersIn(results) {
+  const parsed = results.map((result) => JSON.parse(result.content)).find((content) => content.answers)
+  return parsed && { answers: parsed.answers.map(({ chosen }) => chosen), written: parsed.written ?? '' }
+}
+
 /** 会話から、次の返事を決める。戻り値は { text } か { tool: [名前, 入力] } */
 function decide(messages) {
   // 最後の頼みごとと、そのあとに返ってきた道具の結果
@@ -67,12 +80,15 @@ function decide(messages) {
   for (const message of messages) {
     if (message.role !== 'user') continue
     const texts = message.content.filter((b) => b.type === 'text').map((b) => b.text)
-    if (texts.length > 0) {
+    const chosen = texts.find((text) => text.startsWith('<files>'))?.match(/(写真|動画)\d+(〜(写真|動画)\d+)?/g)
+    // 質問に答えるときは、<files> だけが付く
+    if (texts.some((text) => !text.startsWith('<files>'))) {
       ask = texts.filter((text) => !/^<(context|files)>/.test(text)).at(-1) ?? ''
-      title = (ask.match(/「(.+?)」/) ?? ask.match(/^(.+)の活動報告を作って/))?.[1] ?? title
-      files = texts.find((text) => text.startsWith('<files>'))?.match(/(写真|動画)\d+(〜(写真|動画)\d+)?/g) ?? []
+      title = ask.match(/「(.+?)」/)?.[1] ?? title
+      files = chosen ?? []
       results = []
     } else {
+      files = chosen ?? files
       results.push(...message.content.filter((b) => b.type === 'tool_result'))
     }
   }
@@ -82,20 +98,68 @@ function decide(messages) {
 
   const findSchedule = () => {
     const { schedules = [] } = JSON.parse(results[0].content)
-    // 題名の無い頼み（ホームの「AIに頼む」）は、まだ答えていない予定のことにする
-    return schedules.find((s) => (title ? s.title === title : s.my_attendance === '未回答'))
+    return schedules.find((s) => s.title === title)
   }
 
+  const told = answersIn(results)
+  if (ask.includes('日程調整を作って') && !ask.includes('「')) {
+    const days = [29, 30, 31, 32].map((later) => daysLater(later, ''))
+    if (!told) {
+      const places = ['スタジオ梅田', 'スタジオ難波']
+      return {
+        tool: [
+          'ask_user',
+          {
+            questions: [
+              { question: '候補の日は？', options: days.map(dayLabel), multiple: true, picker: 'date' },
+              { question: '何時から？', options: ['10:00', '13:00', '19:00'] },
+              { question: '場所は？', options: places, optional: true },
+            ],
+          },
+        ],
+      }
+    }
+    if (results.length > 1) return { text: '作りました。' }
+    const [chosenDays, [time], [location]] = told.answers
+    // カレンダーで選んだ日は、年も付いて届く
+    const dates = chosenDays.map((label) => {
+      const [, year, month, date] = label.match(/^(?:(\d+)年)?(\d+)月(\d+)日/)
+      return year ? `${year}-${month.padStart(2, '0')}-${date.padStart(2, '0')}T` : days.find((iso) => dayLabel(iso) === label)
+    })
+    return { tool: ['create_poll', { title: told.written.match(/「(.+?)」/)?.[1] ?? '練習の日程調整', kind: 'activity', options: dates.map((date) => `${date}${time}`), ...(!location || location === 'なし' ? {} : { location }) }] }
+  }
   if (ask.includes('日程調整を作って')) {
     if (last) return { text: '作りました。' }
     return { tool: ['create_poll', { title, kind: 'activity', options: [daysLater(30, '13:00'), daysLater(31, '13:00')], location: 'スタジオ（AI）' }] }
   }
-  if (/報告を(書いて|作って)/.test(ask)) return { text: '当日の様子と、写真・動画をください。無ければ「なし」で。' }
-  // ホームの「AIに頼む」から来た頼み。返事は「参加で」
-  if (ask.includes('出欠を答えたい')) return { text: '参加・未定・不参加の、どれにしますか。' }
+  if (ask.includes('活動報告を作って')) {
+    if (results.length === 0) return { tool: ['list_schedules', { period: 'past' }] }
+    const { schedules = [] } = JSON.parse(results[0].content)
+    const schedule = schedules.find((s) => (ask.includes('「') ? s.title === title : s.report === 'まだ書かれていない'))
+    if (!schedule) return { text: '見つかりませんでした。' }
+    if (!told) {
+      const questions = [
+        { question: `「${schedule.title}」の当日の様子は？`, options: [], optional: true },
+        { question: '写真・動画を、下の「写真」「動画」から選んでください', options: [], optional: true },
+      ]
+      return { tool: ['ask_user', { questions }] }
+    }
+    if (results.length > 2) return { text: '終わりました。' }
+    const media = { photos: files.filter((name) => name.startsWith('写真')), videos: files.filter((name) => name.startsWith('動画')) }
+    return { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...(told.written ? { content: told.written } : {}), ...media, publish: true }] }
+  }
+  // ホームの「AIに頼む」から来た頼み
+  if (ask.includes('出欠を答えたい')) {
+    if (!told) return { tool: ['ask_user', { questions: [{ question: '参加・未定・不参加の、どれにしますか？', options: ['参加', '未定', '不参加'] }] }] }
+    if (results.length === 1) return { tool: ['list_schedules', {}] }
+    if (results.length > 2) return { text: '終わりました。' }
+    const schedule = JSON.parse(results[1].content).schedules?.find((s) => s.my_attendance === '未回答')
+    if (!schedule) return { text: '見つかりませんでした。' }
+    return { tool: ['answer_attendance', { kind: schedule.kind, id: schedule.id, status: { 参加: 'yes', 未定: 'maybe', 不参加: 'no' }[told.answers[0][0]] ?? 'yes' }] }
+  }
   if (ask.includes('アイコンにして')) return last ? { text: '変えました。' } : { tool: ['set_my_avatar', { photo: files[0] ?? '写真1' }] }
   const reporting = ask.includes('下書き') || ask.includes('公開して')
-  if (ask.includes('出欠を参加にして') || ask === '参加で' || reporting) {
+  if (ask.includes('出欠を参加にして') || reporting) {
     if (results.length === 0) return { tool: ['list_schedules', reporting ? { period: 'past' } : {}] }
     if (results.length > 1) return { text: '終わりました。' }
     const schedule = findSchedule()

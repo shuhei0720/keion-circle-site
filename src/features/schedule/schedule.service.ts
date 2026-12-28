@@ -199,8 +199,9 @@ export async function removeScheduleComment(actor: Actor, commentId: string): Pr
   await deleteComment(commentId)
 }
 
-/** 新しい予定のお知らせメールを送る。作成した本人には送らない */
-export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>): Promise<void> {
+/** 新しい予定のお知らせメールを送る。作成した本人には送らない。過ぎた予定（あとから記録のために入れたもの）は、もう出欠を答えられないので送らない */
+export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>, now: Date): Promise<void> {
+  if (input.date && isPastDay(input.date, now)) return
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,

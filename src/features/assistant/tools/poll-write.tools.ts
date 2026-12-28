@@ -69,7 +69,7 @@ export const pollWriteTools: AssistantTool[] = [
     description:
       '日程調整を作る。作るとメンバー全員にお知らせメールが届く。同じ用件の候補日は、1つの日程調整にまとめる。作った人も、あとで自分の都合を答える必要がある。実行の前に、画面で利用者の確認が入る。',
     properties: {
-      title: { type: 'string', description: '100文字まで' },
+      title: { type: 'string', description: '100文字まで。例: 1月の練習。受付中のほかの日程調整と、同じ題名にしない' },
       options: OPTIONS_SCHEMA,
       kind: { ...KIND_SCHEMA, description: '日程が決まったときに作る予定の種類。activity = 活動（練習・合宿など）、event = ライブ' },
       deadline: DEADLINE_SCHEMA,

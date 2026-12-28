@@ -44,8 +44,6 @@
     display: block;
     width: 100%;
     resize: vertical;
-    /* 例文を押して入力欄へ動いたときに、画面の端にくっつかず、上の見出しも見える所で止める */
-    scroll-margin: 36px 0 12px;
   }
 
   .chat-form {
@@ -94,31 +92,33 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* 「次の〇〇へ」。入力欄にくっつけない */
-  .chat-form textarea + .btn {
-    margin-top: 8px;
+  /* 頼み方の例。押すと、そのまま送る */
+  .chat-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0;
   }
 
-  .chat-examples summary {
-    cursor: pointer;
-    font-weight: bold;
-  }
-
-  .chat-examples h2 {
-    margin: 16px 0 4px;
-    color: var(--ink-soft);
+  /* スマホの幅でも、横に2つ並ぶ大きさ */
+  .chat-examples .btn {
+    padding: 8px 9px;
     font-size: 14px;
   }
 
-  .chat-examples li {
-    border-top: 1px solid var(--rule-soft);
+  /* AI からの質問。見える所まで送ったとき、上に貼り付いたメニューに隠れないようにする */
+  .chat-questions {
+    scroll-margin-top: 72px;
   }
 
-  .chat-examples .linklike {
-    width: 100%;
-    padding: 9px 0;
-    text-align: left;
-    text-decoration: none;
+  .chat-question {
+    margin-bottom: 14px;
+  }
+
+  .chat-question .btn[aria-pressed='true'] {
+    border-color: var(--primary-rule);
+    background: var(--primary);
+    color: #ffffff;
   }
 
   .chat-log > * {
@@ -156,6 +156,17 @@
   .chat-status {
     min-height: 1.7em;
     color: var(--ink-soft);
+  }
+
+  /* 「中止」は少し遅れて出す。例や選択肢を続けて2回押した指が、同じ場所に出た「中止」に当たるため */
+  .chat-status .linklike {
+    animation: chat-stop 0.5s step-end;
+  }
+
+  @keyframes chat-stop {
+    from {
+      visibility: hidden;
+    }
   }
 
   .confirm-item {

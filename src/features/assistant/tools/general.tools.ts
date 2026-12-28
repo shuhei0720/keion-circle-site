@@ -29,7 +29,8 @@ export const generalTools: AssistantTool[] = [
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
       const [schedules, polls, songPolls, fees, openTasks, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), listFeeSheets(actor), listOpenTasks(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
-      const { todo, next } = buildHomeView(schedules, polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
+      // ホームは、答えたばかりの予定を同じ場所に残す（myAnsweredAt）。AI には、まだ答えていないものだけを渡す
+      const { todo, next } = buildHomeView(schedules.map((item) => ({ ...item, myAnsweredAt: null })), polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
       const describeFees = (sheets: typeof fees) => sheets.map((sheet) => describeFeeSheet(sheet, actor.id, now))
       const describeTarget = ({ kind, id, title, date }: OpenTask['schedule']) => ({ kind, id, path: schedulePath(kind, id), schedule: title, date: dateLabel(date) })
       return {
@@ -78,7 +79,7 @@ export const generalTools: AssistantTool[] = [
     status: 'YouTube で動画を検索中',
     read: async ({ actor, now }, input) => {
       const found = await searchSongVideos(actor, input.query, now)
-      if ('searchPage' in found) return { found: false, note: 'いまは動画を探せない（探す設定が無いか、YouTube の不調）。ほかの曲でも探さず、動画なしで進める。候補に出したあとの曲には、曲の投票の画面で動画を付けられる' }
+      if ('searchPage' in found) return { found: false, note: 'いまは動画を探せない（探す設定が無いか、YouTube の不調）。ほかの曲でも探さず、動画なしで進める。動画は、あとから曲の投票の画面か、ライブの編集の画面で付けられる' }
       const [first] = found.videos
       return first ? { found: true, url: first.url } : { found: false }
     },

@@ -90,6 +90,8 @@ const SONGS_SCHEMA = {
 }
 
 const pastWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? [PAST_WARNING] : [])
+/** 過ぎた予定を登録したときは、お知らせメールは届かない */
+const createWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? PAST_WARNING : MAIL_WARNING)
 
 /**
  * 任意の項目のうち、AI が聞くことにしているもの（場所と課題曲）は、無いことも見せる。入れ忘れに気づけるようにする
@@ -145,7 +147,7 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
 export const scheduleWriteTools: AssistantTool[] = [
   {
     name: 'create_schedule',
-    description: '予定（活動・ライブ）を登録する。登録するとメンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
+    description: '予定（活動・ライブ）を登録する。これからの予定なら、メンバー全員にお知らせメールが届く。実行の前に、画面で利用者の確認が入る。',
     properties: {
       kind: KIND_SCHEMA,
       title: { type: 'string', description: '100文字まで' },
@@ -164,10 +166,10 @@ export const scheduleWriteTools: AssistantTool[] = [
       const raw = { kind: input.kind, title: input.title, date: input.date, location: input.location, locationUrl: input.location_url, content: input.content, songs: toSongs(input.songs ?? undefined) }
       const parsed = parseScheduleInput(raw)
       return {
-        confirm: { title: '予定を登録する', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [...pastWarning(parsed, now), MAIL_WARNING] },
+        confirm: { title: '予定を登録する', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [createWarning(parsed, now)] },
         run: async () => {
           const created = await createScheduleAsAdmin(actor, raw)
-          defer('schedule.notify', () => notifyScheduleCreated(actor.id, created.kind, created.id, created.input))
+          defer('schedule.notify', () => notifyScheduleCreated(actor.id, created.kind, created.id, created.input, now))
           const path = schedulePath(created.kind, created.id)
           return { result: { ok: true, kind: created.kind, id: created.id, path }, done: { label: `予定「${created.input.title}」を登録しました`, href: path } }
         },
