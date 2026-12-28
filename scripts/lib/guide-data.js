@@ -1,4 +1,6 @@
 // 使い方のページの動画を撮るための、見本のデータと絵。実在の人の名前・写真は使わない。
+import { execFileSync } from 'node:child_process'
+import { createECDH, randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import bcrypt from 'bcryptjs'
@@ -62,6 +64,26 @@ export async function preparePictures(outDir) {
   return { urls, files }
 }
 
+/** 見本のライブの動画（36秒。見本の写真を12秒ずつ）を、保存先の代役に置く。動画と、再生する前の絵の URL を返す */
+export function prepareVideo(pictureFiles) {
+  const folder = path.join(process.env.DEV_STORAGE_DIR || '.dev-storage', 'r2', process.env.R2_BUCKET_NAME || 'dev-videos', 'videos')
+  fs.mkdirSync(folder, { recursive: true })
+  const inputs = pictureFiles.flatMap((file) => ['-loop', '1', '-t', '12', '-i', file])
+  // 止まった絵だと、再生しているかが分からないので、ゆっくり横に動かす
+  const moving = pictureFiles.map((_, i) => `[${i}]crop=960:540:'t*20':'180',scale=640:360,fps=15[v${i}]`)
+  const joined = `${pictureFiles.map((_, i) => `[v${i}]`).join('')}concat=n=${pictureFiles.length}`
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', [...moving, joined].join(';'), '-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-row-mt', '1', path.join(folder, 'guide-live.webm')])
+  fs.copyFileSync(pictureFiles[0], path.join(folder, 'guide-live.jpg'))
+  const url = `${process.env.NEXT_PUBLIC_R2_PUBLIC_URL}/videos/guide-live`
+  return { url: `${url}.webm`, posterUrl: `${url}.jpg`, seconds: 12 * pictureFiles.length }
+}
+
+/** 通知を受け取る端末の、見本の送り先 */
+export function pushSubscription() {
+  const keys = createECDH('prime256v1')
+  return { endpoint: `${process.env.PUSH_DEV_ENDPOINT}/guide`, expirationTime: null, keys: { p256dh: keys.generateKeys().toString('base64url'), auth: randomBytes(16).toString('base64url') } }
+}
+
 /** 中身を消して、見本のデータだけにする。使う人（みんな）は作り直さない */
 export async function resetData(prisma, pictureUrls) {
   await prisma.poll.deleteMany()
@@ -70,6 +92,10 @@ export async function resetData(prisma, pictureUrls) {
   await prisma.post.deleteMany()
   await prisma.activitySchedule.deleteMany()
   await prisma.event.deleteMany()
+  await prisma.videoAsset.deleteMany()
+  await prisma.youTubeConnection.deleteMany()
+  await prisma.youTubeVideo.deleteMany()
+  await prisma.pushDevice.deleteMany()
   await prisma.rateLimit.deleteMany()
 
   const password = await bcrypt.hash(PASSWORD, 4)
@@ -134,3 +160,53 @@ export async function addSongPoll(prisma, { users }) {
     await prisma.songVote.createMany({ data: rows })
   }
 }
+
+const song = (title, parts) => ({ title, sheetUrl: '', youtubeUrl: '', parts: Object.entries(parts).map(([instrument, player]) => ({ instrument, player })) })
+
+/** これからのライブ。課題曲の担当は、まだそろっていない */
+export async function addLive(prisma, { users }) {
+  const songs = [song('朝焼けドライブ', { vocal: '', bass: 'みなみ', drums: 'そうた' }), song('スタートライン', { vocal: 'はな', bass: '', drums: 'りく' })]
+  return prisma.event.create({ data: { title: '春のライブ', content: '', date: wallClock(60, 17), locationName: 'ライブハウス 心斎橋', userId: users[0].id, songs: JSON.stringify(songs) } })
+}
+
+/** 終わったライブ */
+export async function addPastLive(prisma, { users }) {
+  const songs = [song('雨あがりの街', { vocal: 'さくら', bass: 'みなみ', drums: 'そうた' }), song('放課後メロディ', { vocal: 'さくら', keyboard: 'はな', drums: 'りく' })]
+  return prisma.event.create({ data: { title: '秋のライブ', content: '', date: wallClock(-30, 17), locationName: 'ライブハウス 心斎橋', userId: users[0].id, songs: JSON.stringify(songs) } })
+}
+
+/** 終わったライブの、動画の付いた報告。songs は、動画のどこからどの曲が始まるか */
+export async function addLiveReport(prisma, data, songs = {}) {
+  const { users, pictureUrls, video } = data
+  const live = await addPastLive(prisma, data)
+  await prisma.videoAsset.create({ data: { url: video.url, posterUrl: video.posterUrl, width: 640, height: 360, duration: video.seconds } })
+  const report = await prisma.post.create({
+    data: { title: '秋のライブ', content: '来てくれたみなさん、ありがとうございました。', images: pictureUrls, videoUrls: [video.url], youtubeUrls: [], eventId: live.id, userId: users[0].id, createdAt: new Date(Date.now() - 29 * 86400_000) },
+  })
+  await prisma.postSong.createMany({ data: Object.entries(songs).map(([title, startSeconds]) => ({ postId: report.id, eventId: live.id, videoUrl: video.url, title, startSeconds })) })
+  data.report = report
+}
+
+/** 担当の決まっていない準備 */
+export async function addTasks(prisma, { practice }) {
+  await prisma.scheduleTask.createMany({ data: ['スタジオの予約', '写真の撮影'].map((title, i) => ({ activityScheduleId: practice.id, title, createdAt: new Date(Date.now() + i) })) })
+}
+
+/** 払っていない人のいる集金 */
+export async function addFees(prisma, { users }) {
+  const [admin, ...people] = users
+  const paid = [people[1].id, people[2].id]
+  await prisma.feeSheet.create({
+    data: {
+      title: '定期練習のスタジオ代',
+      direction: 'collect',
+      note: '当日、けんたに現金で渡してください。',
+      deadline: wallClock(6, 0),
+      userId: admin.id,
+      entries: { create: people.map(({ id, name }) => ({ userId: id, name, amount: 1500, ...(paid.includes(id) && { settledAt: new Date(), settledById: admin.id }) })) },
+    },
+  })
+}
+
+/** けんたを、メンバーの管理ができる「サイト管理者」にする */
+export const makeSiteAdmin = (prisma) => prisma.user.update({ where: { email: ADMIN }, data: { role: 'site_admin' } })
