@@ -103,6 +103,41 @@ test('電波が戻ったら、読み込み直さなくても動くようにな�
   await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
 })
 
+test('CSS より先にプログラムが届かなかったときも、読み込み直さなくても動くようになる', async ({ page }) => {
+  // Chrome は、CSS が届くまで <head> のスクリプトを動かさない。CSS が届くころに、電波が戻る
+  let failed = 0
+  let online = false
+  await page.route(CHUNKS, (route) => {
+    if (online) return route.continue()
+    failed++
+    return route.abort()
+  })
+  await page.route('**/_next/static/**/*.css*', async (route) => {
+    await expect.poll(() => failed).toBeGreaterThan(0)
+    online = true
+    await route.continue()
+  })
+  await page.goto('/auth/signin')
+  await expect(slowNote(page)).toHaveCount(0, { timeout: 15_000 })
+  await page.getByRole('button', { name: '表示', exact: true }).click()
+  await expect(page.getByRole('button', { name: '隠す', exact: true })).toBeVisible()
+})
+
+test('開いたあとに要るプログラムが届かなければ、エラーの画面を出す。電波が戻って読み込み直すと動く', async ({ page }) => {
+  await loginAsAdminRole(page)
+  // はじめのページのプログラムだけを通す
+  const first = await (await page.request.get('/')).text()
+  let online = false
+  await page.route(CHUNKS, (route) => (online || first.includes(new URL(route.request().url()).pathname) ? route.continue() : route.abort()))
+  await page.goto('/')
+  await expect(slowNote(page)).toHaveCount(0)
+  await page.getByRole('link', { name: 'AIに頼む', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: '表示できませんでした' })).toBeVisible({ timeout: 15_000 })
+  online = true
+  await page.getByRole('button', { name: '読み込み直す' }).click()
+  await expect(page.getByLabel('頼みたいこと')).toBeVisible({ timeout: 15_000 })
+})
+
 test('ボタンの操作がサーバーで失敗したら、エラーの画面を出す', async ({ page }) => {
   const { email } = await loginAsNewMember(page, 'admin')
   const changeRole = (role: string) => withDatabase((prisma) => prisma.user.update({ where: { email }, data: { role } }))

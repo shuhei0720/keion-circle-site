@@ -25,8 +25,10 @@ afterEach(() => {
 
 /** いちばん新しいスクリプトの読み込みを、失敗させる */
 const fail = () => [...document.querySelectorAll('script')].at(-1)!.dispatchEvent(new Event('error'))
-function addScript(src: string) {
+/** ページと一緒に来るプログラムには、async が付いている */
+function addScript(src: string, page = true) {
   const script = document.createElement('script')
+  script.toggleAttribute('async', page)
   script.setAttribute('src', src)
   document.head.append(script)
 }
@@ -54,6 +56,39 @@ it('間をあけて5回まで頼む。同じ URL は2度使わない', () => {
   fail()
   jest.advanceTimersByTime(60_000)
   expect(new Set(asked).size).toBe(5)
+})
+
+it('画面が動きだしたあとに頼まれたプログラムには、手を出さない', () => {
+  addScript(CHUNK, false)
+  fail()
+  jest.advanceTimersByTime(60_000)
+  expect(asked).toEqual([])
+})
+
+describe('このスクリプトより先に終わった読み込み', () => {
+  const [HEARD, LOST] = ['/_next/static/chunks/heard.js', '/_next/static/chunks/lost.js']
+  function finishPage() {
+    addScript(HEARD)
+    document.scripts[0].dispatchEvent(new Event('load'))
+    addScript(LOST)
+    window.dispatchEvent(new Event('load'))
+  }
+
+  it('画面が動きださないまま3秒たったら、結果を聞いていないものだけを頼み直す', () => {
+    document.body.innerHTML = '<div class="slow-note"></div>'
+    finishPage()
+    jest.advanceTimersByTime(2999)
+    expect(asked).toEqual([])
+    jest.advanceTimersByTime(2)
+    expect(asked).toEqual([expect.stringContaining(`${LOST}?retry=`)])
+  })
+
+  it('画面が動いていれば、何もしない', () => {
+    document.body.innerHTML = ''
+    finishPage()
+    jest.advanceTimersByTime(60_000)
+    expect(asked).toEqual([])
+  })
 })
 
 it.each(['https://example.com/_next/static/chunks/a.js', '/other.js'])('サイトのプログラムでなければ、何もしない: %s', (src) => {

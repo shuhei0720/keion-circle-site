@@ -224,12 +224,13 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   return place
 })
 
-// 画面のプログラムだけを届かなくできる、サイトの手前の受け口
-let cut = true
+// 画面のプログラムだけが届かない、サイトの手前の受け口。ページを開き直すと、届くようになる
+let opened = 0
 const asked = []
 const doorway = createServer((req, res) => {
+  if (req.headers['sec-fetch-dest'] === 'document' || req.headers.accept?.startsWith('text/html')) opened++
   if (/^\/_next\/static\/.*\.js/.test(req.url)) {
-    if (cut) return void req.socket.destroy()
+    if (opened < 2) return void req.socket.destroy()
     asked.push(req.url)
   }
   const inner = request({ host: 'localhost', port: 3000, path: req.url, method: req.method, headers: req.headers }, (answer) => {
@@ -240,13 +241,13 @@ const doorway = createServer((req, res) => {
   req.pipe(inner)
 }).listen(3100)
 await check('プログラムを一度取りそこねても、「読み込み直す」で動くようになる', async () => {
-  await phone.go('http://localhost:3100/auth/signin')
+  await phone.go('http://localhost:3100/guide')
   const note = 'getComputedStyle(document.querySelector(".slow-note") ?? document.head).visibility === "visible"'
   await phone.until(`document.querySelector(".slow-note") !== null && ${note}`, 60_000)
   await phone.shot('slow-note')
-  cut = false
   await phone.tapWeb('.slow-note a')
-  await phone.until('document.querySelector(".slow-note") === null && document.querySelector("#signin-email") !== null', 60_000)
+  await phone.until('document.querySelector(".slow-note") === null && document.querySelector("main h1") !== null', 60_000)
+  if (opened !== 2) throw new Error(`ページを開いた回数: ${opened}`)
   return `取り直しの印を付けて届いたプログラム: ${asked.filter((url) => url.includes('retry=')).length} / ${asked.length}`
 })
 doorway.closeAllConnections()
