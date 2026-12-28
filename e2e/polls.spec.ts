@@ -60,7 +60,9 @@ async function marksOf(page: Page, name: string): Promise<string[]> {
 async function commentOf(page: Page, name: string): Promise<string> {
   const table = page.locator('.board-table')
   const names = await table.getByRole('columnheader').allTextContents()
-  return table.getByRole('row', { name: /^コメント/ }).getByRole('cell').nth(names.indexOf(name) - 1).innerText()
+  const cell = table.getByRole('row', { name: /^コメント/ }).getByRole('cell').nth(names.indexOf(name) - 1)
+  // Safari は、表の枠の文の終わりに改行を付ける
+  return (await cell.innerText()).trim()
 }
 
 /**

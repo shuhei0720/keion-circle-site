@@ -507,8 +507,15 @@
       writing-mode: vertical-rl;
     }
 
+    /* 立てて並べる2けたの数字。text-combine-upright だと、Safari でコピーしたときに数字が「￼」に化ける。幅は1行の幅と同じ */
     .board-comment > span {
-      text-combine-upright: all;
+      display: inline-block;
+      width: calc(1.15em / 0.9);
+      font-size: 0.9em;
+      line-height: 1.1;
+      text-align: center;
+      white-space: nowrap;
+      writing-mode: horizontal-tb;
     }
 
     .board-table .board-mark {
