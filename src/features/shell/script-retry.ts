@@ -7,6 +7,8 @@
  *
  * 画面が動きだしたあとに頼まれるプログラム（async が付かない）は、Next.js がやり直し、だめなら失敗を画面に伝える。
  * ここで取り直すと、Next.js は失敗し終わった <script> を待ち続け、押しても何も起きなくなるので、手を出さない。
+ * 反対に、画面が動きだすまで（.slow-note があるうち）は、取り直しが残っている失敗を Next.js に聞かせない。
+ * 聞くと2回であきらめてしまい、そのあとに届いても画面が動かない。
  *
  * Chrome は、CSS が届くまでこのスクリプトを動かさない。その前の失敗は聞けないので、画面が動きださないまま
  * 読み込みが終わって3秒たったら、結果を聞いていないものを頼み直す（同じプログラムが2回届いても、動くのは1回）
@@ -35,6 +37,7 @@ if(own(event.target))heard.add(event.target.src)
 document.addEventListener('error',function(event){
 if(!own(event.target))return
 heard.add(event.target.src)
+if(document.querySelector('.slow-note')&&Number(event.target.dataset.retry||0)<5)event.stopImmediatePropagation()
 retry(event.target)
 },true)
 addEventListener('load',function(){

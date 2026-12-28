@@ -65,6 +65,23 @@ it('画面が動きだしたあとに頼まれたプログラムには、手を�
   expect(asked).toEqual([])
 })
 
+it('画面が動きだすまでは、取り直しが残っている失敗を Next.js に聞かせない', () => {
+  const told = jest.fn()
+  const failHeard = () => {
+    document.scripts[document.scripts.length - 1].addEventListener('error', told)
+    fail()
+    jest.advanceTimersByTime(16_000)
+    return told.mock.calls.length
+  }
+  document.body.innerHTML = '<div class="slow-note"></div>'
+  addScript(CHUNK)
+  expect([1, 2, 3, 4, 5].map(failHeard)).toEqual([0, 0, 0, 0, 0])
+  expect(failHeard()).toBe(1)
+  document.body.innerHTML = ''
+  addScript(CHUNK)
+  expect(failHeard()).toBe(2)
+})
+
 describe('このスクリプトより先に終わった読み込み', () => {
   const [HEARD, LOST] = ['/_next/static/chunks/heard.js', '/_next/static/chunks/lost.js']
   function finishPage() {
