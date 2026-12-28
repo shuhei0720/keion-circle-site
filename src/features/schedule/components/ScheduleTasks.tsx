@@ -73,7 +73,7 @@ function TaskButtons({ target, task, viewer }: { target: ScheduleTarget; task: S
       )}
       {viewer.isAdmin && (
         <ActionForm action={deleteTaskAction.bind(null, target, id)}>
-          <SubmitButton className="linklike danger" confirm={`「${title}」を削除しますか？`} ariaLabel={`「${title}」を削除`}>
+          <SubmitButton className="linklike danger" confirm={{ text: `「${title}」を削除しますか？`, yes: '削除する' }} ariaLabel={`「${title}」を削除`}>
             削除
           </SubmitButton>
         </ActionForm>

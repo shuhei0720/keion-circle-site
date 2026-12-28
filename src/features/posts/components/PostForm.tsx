@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { ask } from '@/components/ask'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -92,6 +94,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
   const defaults = unsaved ? { ...saved, ...unsaved } : saved
   const [photosPending, setPhotosPending] = useState(0)
   const [videosPending, setVideosPending] = useState(0)
+  const router = useRouter()
   const [checked, setChecked] = useState(() => new Set(defaults.participantIds.filter((id) => members.some((member) => member.id === id))))
   // 送ったのに使わなかった写真・動画を、保存先に残さない。同じ書きかけをほかのタブで開いていれば、そちらで使うので残す
   const discardMedia = useCallback(
@@ -120,16 +123,18 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
     if (post) void discardMedia([...notIn(saved.images, post.images), ...notIn(urlsOf(saved.videos), urlsOf(post.videos))])
   }
 
-  function cancel(event: MouseEvent) {
+  async function cancel(event: MouseEvent) {
     // 新しいタブで開くときは、この画面が残る
     if (event.metaKey || event.ctrlKey || event.shiftKey) return
     if (!written()) return keep()
-    if (!window.confirm('書きかけを消して戻りますか？')) return event.preventDefault()
+    event.preventDefault()
+    if (!(await ask({ text: '書きかけを消して戻りますか？', yes: '消して戻る', no: '書き続ける' }))) return
     discard()
+    router.push(cancelHref)
   }
 
-  function startOver() {
-    if (!window.confirm(saved.id ? '書きかけを消して、保存した内容に戻しますか？' : '書きかけを消しますか？')) return
+  async function startOver() {
+    if (!(await ask(saved.id ? { text: '書きかけを消して、保存した内容に戻しますか？', yes: '戻す' } : { text: '書きかけを消しますか？', yes: '消す' }))) return
     discard()
     onStartOver()
   }

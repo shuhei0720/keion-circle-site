@@ -12,6 +12,13 @@ type FormProps = {
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }
 
+type Options = {
+  /** 保存できて、ほかのページへ移るときに呼ばれる。返事を待たずにほかのページへ移っていても呼ばれる */
+  onRedirect?: (path: string) => void
+  /** 通信が切れて、返事が届かなかったときの文 */
+  lostMessage?: string
+}
+
 /** 保存のあとの `redirect()` は、例外の形で届く。その行き先（ほかの失敗なら null） */
 function redirectPath(err: unknown): string | null {
   const digest = err instanceof Error && 'digest' in err ? String(err.digest) : ''
@@ -28,13 +35,14 @@ function redirectPath(err: unknown): string | null {
  * 「題名を入れ忘れた」だけで、書いた本文がすべて消える。そこで送信を自前で行い、
  * 入力欄を戻すのは保存に成功したときだけにする。
  *
- * @param onRedirect 保存できて、ほかのページへ移るときに呼ばれる。返事を待たずにほかのページへ移っていても呼ばれる
+ *
+ * action には Server Action をそのまま渡す。関数で包むと、画面を動かすプログラムが届くまで、押しても送れない
  *
  * @example
  *   const [state, form] = useFormAction(saveAction, EMPTY_FORM_STATE)
  *   return <form {...form}> ... </form>
  */
-export function useFormAction<S extends FormState>(action: Action<S>, initial: S, onRedirect?: (path: string) => void): [state: S, form: FormProps, pending: boolean] {
+export function useFormAction<S extends FormState>(action: Action<S>, initial: S, { onRedirect, lostMessage }: Options = {}): [state: S, form: FormProps, pending: boolean] {
   // 画面の準備が終わる前に押されたときの分。ブラウザの標準の送信で動き、結果はここに入る
   // 型の都合（Awaited<S>）で initial を言い換えている。S は Promise ではないので、中身は同じ
   const [first, plainAction] = useActionState<S, FormData>(action, initial as Awaited<S>)
@@ -44,7 +52,7 @@ export function useFormAction<S extends FormState>(action: Action<S>, initial: S
     } catch (err) {
       const path = redirectPath(err)
       if (path) onRedirect?.(path)
-      return { ...prev, saved: false, error: lostResponseMessage(err) }
+      return { ...prev, saved: false, error: lostResponseMessage(err, lostMessage) }
     }
   }, first)
   const state = current as S

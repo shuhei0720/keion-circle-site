@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { acceptDialogs, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
+import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
 import { resetYouTube } from './youtube-state'
 
@@ -129,7 +129,6 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     test.setTimeout(90_000)
     await loginAsSiteAdmin(page)
     await connect(page)
-    acceptDialogs(page)
 
     // 送ったまま、保存せずに離れる
     const file = `わすれもの${Date.now()}`
@@ -145,10 +144,10 @@ test.describe('YouTube の限定公開に動画を置く', () => {
       await route.fetch()
       await route.abort('connectionreset')
     })
-    await remove.click()
+    await pressAndAgree(remove)
     await expect(row.getByRole('alert')).toContainText('通信が切れて')
     await page.unroute('**/posts/videos')
-    await remove.click()
+    await pressAndAgree(remove)
     await expect(row).toHaveCount(0)
     expect((await remoteVideos(page)).some((video) => video.snippet.title === file)).toBe(false)
 
@@ -160,7 +159,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.getByRole('button', { name: '下書き保存' }).click()
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     expect((await remoteVideos(page)).some((video) => video.snippet.title === title)).toBe(true)
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
     await expect.poll(async () => (await remoteVideos(page)).some((video) => video.snippet.title === title), { timeout: 15_000 }).toBe(false)
   })
@@ -179,7 +178,6 @@ test.describe('YouTube の限定公開に動画を置く', () => {
   test('鍵が切れたら、つなぎ直すまで動画を選べない。接続を切ると、元の送り方に戻る', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await connect(page)
-    acceptDialogs(page)
 
     const left = `残した動画${Date.now()}`
     await page.goto('/posts/new')
@@ -202,7 +200,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByRole('button', { name: '接続を切る' })).toBeVisible()
     await page.getByRole('button', { name: 'YouTube とつなぎ直す' }).click()
     await expect(page.getByText('YouTube とつなぎました')).toBeVisible()
-    await page.getByRole('button', { name: '接続を切る' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '接続を切る' }))
     await expect(page.getByRole('button', { name: 'YouTube とつなぐ' })).toBeVisible()
     await expect(page.getByText('YouTube とつなぎました')).toHaveCount(0)
     await page.goto('/posts/new')
@@ -230,8 +228,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     const removeOriginals = page.getByRole('button', { name: '元の動画を消す（1本）' })
     await expect(removeOriginals).toBeVisible({ timeout: 30_000 })
     expect((await page.request.get(originalUrl)).status()).toBe(200)
-    acceptDialogs(page)
-    await removeOriginals.click()
+    await pressAndAgree(removeOriginals)
     await expect.poll(async () => (await page.request.get(originalUrl)).status(), { timeout: 15_000 }).toBe(404)
     await expect(page.getByText('元の動画がサイトに残っています')).toHaveCount(0)
 

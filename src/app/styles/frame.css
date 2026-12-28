@@ -66,7 +66,7 @@
 
   /*
    * 入る本数だけを並べ、あふれた棒は次の行へ送って隠す（どの幅でも棒の太さが変わらず、途中で切れた棒も出ない）。
-   * display: none で隠さない。隠した棒の動きが描画の側に任されず、眺めている間ずっと計算が動く
+   * 隠れた棒は止めておく（HeaderWave.tsx）
    */
   .header-wave {
     grid-column: 2;
@@ -108,6 +108,35 @@
     display: flex;
     align-items: stretch;
     font-size: 15px;
+  }
+
+  /* 読み込みが10秒たっても終わらないときの知らせ（SlowNote）。中身を押し下げないように、高さを持たせない */
+  .slow-note {
+    position: sticky;
+    top: 56px;
+    z-index: 19;
+    height: 0;
+    visibility: hidden;
+    /* 動かすためではなく、10秒待つために使う。動きを減らす設定でも出す */
+    animation: slow-note 0s 10s forwards;
+  }
+
+  .slow-note p {
+    margin: 0 auto;
+    width: fit-content;
+    max-width: 100%;
+    padding: 8px 14px;
+    border: 1px solid var(--note-rule);
+    border-radius: 10px;
+    background: var(--popup);
+    color: var(--ink);
+    font-size: 14px;
+  }
+
+  @keyframes slow-note {
+    to {
+      visibility: visible;
+    }
   }
 
   .site-nav a {
@@ -265,6 +294,10 @@
       margin-block: -10px;
       -webkit-mask-image: linear-gradient(to right, transparent, #000 60px);
       mask-image: linear-gradient(to right, transparent, #000 60px);
+    }
+
+    .slow-note {
+      top: 8px;
     }
 
     /* メニューは5つずつ、同じ幅で並べる。いちばん幅の狭いスマホでも、5文字が1行に入る大きさにする */

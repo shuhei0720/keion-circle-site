@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { acceptDialogs, copiedText, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, uniqueTitle } from './helpers'
+import { copiedText, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { createTempMember } from './temp-users'
 import { E2E_PASSWORD, E2E_USERS } from './users'
 
@@ -21,7 +21,6 @@ test.describe('予定と出欠', () => {
   test('ホームで続けて出欠を答えても、答えた行がその場に残り、押す場所がずれない', async ({ page, browser }) => {
     const first = uniqueTitle('続けて1')
     const second = uniqueTitle('続けて2')
-    acceptDialogs(page)
     await loginAsAdminRole(page)
     await createActivity(page, second, '2031-09-07T19:00')
     // 印がいちばん多く付く行（ライブ・あと N 日・未回答）を、Android に多い細い画面で見る
@@ -47,7 +46,7 @@ test.describe('予定と出欠', () => {
     await expect(member.getByRole('listitem').filter({ hasText: second })).toContainText('× 1')
     await member.context().close()
     // 近い日の予定は、ほかの試しの画面にも出るので消す
-    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
     await page.waitForURL(/\/schedule/)
   })
 
@@ -100,9 +99,7 @@ test.describe('予定と出欠', () => {
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page.getByRole('heading', { level: 1, name: `${title} 改` })).toBeVisible()
     await expect(page.getByText('2031年3月15日(土) 21:03').first()).toBeVisible()
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
     await page.waitForURL('/schedule')
     const response = await page.goto(scheduleUrl)
     expect(response?.status()).toBe(404)
@@ -269,7 +266,6 @@ test.describe('予定と出欠', () => {
 
   test('管理者が準備を足して担当を決めると、担当の人のホームに出て、済みにすると消える', async ({ page, browser }) => {
     const title = uniqueTitle('準備のある練習')
-    acceptDialogs(page)
     await loginAsAdminRole(page)
     const url = await createActivity(page, title, '2031-08-09T19:00')
     const member = await (await browser.newContext()).newPage()
@@ -292,7 +288,7 @@ test.describe('予定と出欠', () => {
     await expect(page.getByText('担当を保存しました。')).toBeVisible()
     await expect(row(page, '写真の撮影')).toContainText(`担当: ${name}`)
     await expect(page.getByRole('combobox', { name: '写真の撮影' }).locator('option:checked')).toHaveText(name)
-    await page.getByRole('button', { name: '「アンプを運ぶ」を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '「アンプを運ぶ」を削除' }))
     await expect(row(page, 'アンプを運ぶ')).toHaveCount(0)
     // 担当の決まっていない準備は、管理者のホームに出る
     await page.goto('/')
@@ -318,12 +314,11 @@ test.describe('予定と出欠', () => {
     await member.context().close()
     // 担当の決まっていない準備は、ほかの試しの管理者のホームにも出るので消す
     await page.goto(url)
-    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
     await page.waitForURL(/\/schedule/)
   })
 
   test('担当を選ぶ間にほかの人が入ったら、そこだけがいまの担当に変わり、ほかの選択は残る', async ({ page }) => {
-    acceptDialogs(page)
     await loginAsAdminRole(page)
     const url = await createActivity(page, uniqueTitle('担当のぶつかり'), '2031-08-10T19:00')
     const [first, second] = [await createTempMember(), await createTempMember()]
@@ -345,7 +340,7 @@ test.describe('予定と出欠', () => {
     await save.click()
     await expect(page.getByText('担当を保存しました。')).toBeVisible()
     await expect(page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(`担当: ${first.name}`)
-    await page.getByRole('button', { name: 'この予定を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
     await page.waitForURL(/\/schedule/)
   })
 
@@ -495,9 +490,7 @@ test.describe('予定と出欠', () => {
     await expect(other.getByText('少し遅れます')).toBeVisible()
     await expect(other.getByRole('button', { name: /のコメントを削除$/ })).toHaveCount(0)
     await other.context().close()
-
-    acceptDialogs(member)
-    await member.getByRole('button', { name: `${E2E_USERS.member.name}のコメントを削除` }).click()
+    await pressAndAgree(member.getByRole('button', { name: `${E2E_USERS.member.name}のコメントを削除` }))
     await expect(member.getByRole('heading', { name: 'コメント (0)' })).toBeVisible()
     await member.context().close()
   })

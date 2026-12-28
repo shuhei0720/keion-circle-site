@@ -14,6 +14,9 @@
   --rule-soft: #e4dff0;
   --shade: #f3f0fa;
   --card: #ffffff;
+  /* 上に重ねて出すもの。後ろの文字が透けないようにする */
+  --popup: #ffffff;
+  --popup-shade: rgb(30 20 60 / 45%);
   --card-rule: #e2dcf0;
   --card-shadow: 0 1px 2px rgb(42 26 94 / 5%), 0 10px 24px -18px rgb(42 26 94 / 35%);
   --bar-shadow: 0 -8px 20px -14px rgb(42 26 94 / 45%);
@@ -86,6 +89,8 @@
   --rule-soft: rgba(255, 255, 255, 0.15);
   --shade: rgba(255, 255, 255, 0.08);
   --card: rgba(255, 255, 255, 0.09);
+  --popup: #2a1d5c;
+  --popup-shade: rgb(6 3 20 / 65%);
   --card-rule: rgba(255, 255, 255, 0.16);
   --card-shadow: none;
   --bar-shadow: none;

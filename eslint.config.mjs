@@ -44,6 +44,18 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // 確認と知らせは、画面の中に出す（docs/rules/architecture.md の「入力フォームとボタン」）
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        { object: "window", property: "confirm", message: "SubmitButton の confirm か、ask.ts の ask() を使ってください" },
+        { object: "window", property: "alert", message: "ask.ts の tell() を使ってください" },
+      ],
+      "no-restricted-globals": ["error", "confirm", "alert"],
+    },
+  },
   // Allow 'any' type in test files
   {
     files: ["**/__tests__/**", "**/*.test.*", "**/*.spec.*"],

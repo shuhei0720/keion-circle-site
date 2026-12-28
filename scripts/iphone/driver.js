@@ -152,14 +152,15 @@ export async function openSafari(udid, out) {
       await phone.until(`document.querySelector(${JSON.stringify(css)}) !== null`)
       return (await post('/element', { using: 'css selector', value: css }))[ELEMENT]
     },
-    /** キーボードを出す。起動した直後は、欄に文字を入れても出ないことがある。そのときは、人と同じように欄を押す */
+    /** キーボードを出す。起動した直後は、欄に文字を入れても出ないことや、待つ間に欄から離れることがある。そのときは、人と同じように欄を押す */
     async openKeyboard() {
+      const field = await phone.run('return "#" + document.activeElement.id')
       await phone.native()
       const shown = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 5000 })
       await phone.web()
       if (shown.length > 0) return
-      await phone.reveal(':focus')
-      await pressWeb(`/element/${await phone.element(':focus')}/click`)
+      await phone.reveal(field)
+      await pressWeb(`/element/${await phone.element(field)}/click`)
     },
     /** キーボードが出ていれば、右上の「✓」（Done）で閉じる */
     async closeKeyboard() {

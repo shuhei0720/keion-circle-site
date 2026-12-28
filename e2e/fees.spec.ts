@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { acceptDialogs, loginAsAdminRole, loginAsMember, newPageAs, uniqueTitle } from './helpers'
+import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 const me = E2E_USERS.member.name
@@ -101,7 +101,6 @@ test('集金の表を作る画面で、予定と前回の人を選べる', async
 test('直すときは、済んだ人がそのまま残る。割った金額は、直したときに勝手に変わらない', async ({ page }) => {
   const title = uniqueTitle('直す集金')
   const path = await seedSheet(title, 'collect', [{ name: me, amount: 1000, member: true }, { name: '山田', amount: 1000 }, { name: '鈴木', amount: 1500 }])
-  acceptDialogs(page)
   await loginAsAdminRole(page)
   await page.goto(path)
   await page.getByRole('button', { name: `${me} の1,000円を受け取った` }).click()
@@ -121,9 +120,9 @@ test('直すときは、済んだ人がそのまま残る。割った金額は�
   await expect(total(page)).toContainText('4,900円')
 
   // 押し間違えたら取り消せる
-  await page.getByRole('button', { name: `${me} の支払い済みを取り消す` }).click()
+  await pressAndAgree(page.getByRole('button', { name: `${me} の支払い済みを取り消す` }))
   await expect(row(page, me)).toContainText('未払い')
-  await page.getByRole('button', { name: 'この表を削除' }).click()
+  await pressAndAgree(page.getByRole('button', { name: 'この表を削除' }))
   await page.waitForURL('**/fees')
   await expect(page.getByRole('link', { name: title })).toHaveCount(0)
 })

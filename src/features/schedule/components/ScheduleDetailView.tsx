@@ -211,7 +211,7 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
           <Link href={`${schedulePath(schedule.kind, 'new')}?from=${schedule.id}`}>この予定をもとに登録</Link>
           <span className="sep">|</span>
           <ActionForm action={deleteScheduleAction.bind(null, schedule.kind, schedule.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={`この予定を削除しますか？\n出欠・準備・コメントも消えます。${closed ? '' : '\nメンバーに取り消しのメールが届きます。'}`}>
+            <SubmitButton className="linklike danger" confirm={{ text: `この予定を削除しますか？\n出欠・準備・コメントも消えます。${closed ? '' : '\nメンバーに取り消しのメールが届きます。'}`, yes: '削除する' }}>
               この予定を削除
             </SubmitButton>
           </ActionForm>

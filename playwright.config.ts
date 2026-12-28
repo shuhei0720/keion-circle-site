@@ -5,6 +5,9 @@ const chromiumPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
 
 const YOUTUBE_SPEC = '**/youtube.spec.ts'
 
+// WebKit は画面を CPU で描くので、ほかのブラウザより遅い。何人分もログインするテストは、合格するときも30秒近くかかる
+const IPHONE_TIMEOUT = 60_000
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -46,6 +49,7 @@ export default defineConfig({
       {
         name: 'iPhone',
         testIgnore: YOUTUBE_SPEC,
+        timeout: IPHONE_TIMEOUT,
         use: { ...devices['iPhone 14'] },
       },
     ] : []),
@@ -55,6 +59,7 @@ export default defineConfig({
         name: 'iPhone youtube',
         testMatch: YOUTUBE_SPEC,
         dependencies: ['iPhone'],
+        timeout: IPHONE_TIMEOUT,
         use: { ...devices['iPhone 14'] },
       },
     ] : []),

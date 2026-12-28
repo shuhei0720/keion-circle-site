@@ -46,13 +46,16 @@ export function uniqueTitle(label: string): string {
   return `${E2E_PREFIX}${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 }
 
-/** 確認のダイアログ（「削除しますか？」など）で「OK」を押す */
-export function acceptDialogs(page: Page): void {
-  page.on('dialog', (dialog) => {
-    // 改行の書き方を間違えて、記号のまま出ていないか
-    if (dialog.message().includes('\\n')) throw new Error(`確認の文に改行の記号が出ている: ${dialog.message()}`)
-    void dialog.accept()
-  })
+/** 進める前に出る、確認の窓（「削除しますか？」など）と、知らせの窓 */
+export const askBox = (page: Page): Locator => page.getByRole('alertdialog')
+
+/** 押すと確認の窓が出るボタンを押し、進めるほう（「削除する」など）を押す */
+export async function pressAndAgree(button: Locator): Promise<void> {
+  await button.click()
+  const box = askBox(button.page())
+  // 改行の書き方を間違えて、記号のまま出ていないか
+  await expect(box).not.toContainText('\\n')
+  await box.getByRole('button').first().click()
 }
 
 /** サーバーへの操作（POST）だけを、届く前に切る。戻すときは page.unroute(path) */
@@ -68,8 +71,12 @@ export async function copiedText(page: Page, button: Locator, browserName: strin
   const real = browserName === 'chromium'
   if (real) await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   else await replaceClipboard(page, 'record')
-  await button.click()
-  await expect(page.getByRole('button', { name: 'コピーしました' })).toBeVisible()
+  // 画面の準備が終わる前に押しても、何も起きない。コピーできるまで押し直す
+  const copied = page.getByRole('button', { name: 'コピーしました' })
+  await expect(async () => {
+    if (!(await copied.isVisible())) await button.click({ timeout: 1000 })
+    await expect(copied).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
   return page.evaluate((read) => (read ? navigator.clipboard.readText() : (document.body.dataset.copied ?? '')), real)
 }
 

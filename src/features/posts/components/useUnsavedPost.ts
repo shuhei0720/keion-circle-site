@@ -59,9 +59,11 @@ export function useUnsavedPost({ place, ready, saved, resumed, sending }: Option
     stopped.current = true
     removeUnsavedPost(latest.current.place)
   }, [])
-  const [state, { ref: formRef, action, onSubmit }] = useFormAction(savePostAction, EMPTY_FORM_STATE, (path) => {
-    // ログインが切れていて、ログインの画面へ移るときは残す
-    if (isSavedPage(path, latest.current.place)) finish()
+  const [state, { ref: formRef, action, onSubmit }] = useFormAction(savePostAction, EMPTY_FORM_STATE, {
+    onRedirect: (path) => {
+      // ログインが切れていて、ログインの画面へ移るときは残す
+      if (isSavedPage(path, latest.current.place)) finish()
+    },
   })
 
   /** 保存していない内容。保存した内容と同じなら null */

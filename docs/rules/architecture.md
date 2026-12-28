@@ -96,6 +96,10 @@ src/
 - ボタン1つで済む操作（出欠、いいね、削除、中止など）の Server Action は、`src/lib/action.ts` の `runButtonAction` で実行する。
   古い画面からの操作（すでに消された対象など）でエラー画面にせず、画面を最新にして終える。
   画面側は `<form action>` に直接渡さず、`src/components/ActionForm.tsx` で包む（通信が切れたときに、エラー画面に変わらないようにするため）
+- 確認を出すボタンは `SubmitButton` の `confirm` を使う。`window.confirm`・`window.alert` は使わない（iPhone では、何も出ずに押しても動かないボタンになることがある）。
+  窓は HTML だけで開くので、画面を動かすプログラムが届いていなくても使える。文字を打つ欄のあるフォームでは使わない（欄で Enter を押すと、確かめずに送られる）。
+  プログラムからの確認と知らせは `src/components/ask.ts` を使う
+- `ActionForm` と `useFormAction` には、Server Action をそのまま渡す。関数で包むと、画面を動かすプログラムが届くまで、押しても何も起きない
 - 複数人が同時に触ると壊れる更新は、service の事前確認だけに頼らず、書き込みの条件（`updateMany` の `where`）か行の確保（`FOR UPDATE`）で守る
   （例: 活動報告の更新は `updatedAt` が開いたときと同じ場合だけ、日程調整の確定・回答・編集と、曲の投票の票・候補・決定は行を押さえて順番に）
 
@@ -107,7 +111,7 @@ src/
 - 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
   （使い方のページの見本の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
-  - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く
+  - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く（読み込みが終わらないときの知らせ `.slow-note` は、待つために使っているだけなので例外）
   - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
   - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう
   - 押した結果は、保存を待たずに `useOptimistic` で先に見せる（出欠・いいね）。失敗したら自動で元に戻る。

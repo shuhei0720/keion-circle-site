@@ -21,7 +21,7 @@ export function GuestForm({ poll, guest, now }: { poll: PollDetail; guest: PollG
       />
       {guest && (
         <ActionForm action={deleteGuestAnswerAction.bind(null, poll.shareKey, guest.id)} style={{ marginTop: 6 }}>
-          <SubmitButton className="linklike danger" confirm={`「${guest.name}」の回答を削除しますか？`}>
+          <SubmitButton className="linklike danger" confirm={{ text: `「${guest.name}」の回答を削除しますか？`, yes: '削除する' }}>
             この回答を削除
           </SubmitButton>
         </ActionForm>

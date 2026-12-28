@@ -1,4 +1,5 @@
 import { unstable_isUnrecognizedActionError, unstable_rethrow } from 'next/navigation'
+import { tell } from './ask'
 
 /** 返事だけが届かず、サーバーでは済んでいることもある。2回すると困る操作（公開・削除など）では、これを出す */
 export const UNSURE = '通信が切れて、最後まで済んだか分かりません。済んでいないか確かめてから、もう一度押してください（書きかけの内容があれば、先にコピーしてください）。'
@@ -26,6 +27,6 @@ export async function keepPageOnFailure(run: () => Promise<void>, message = '保
   try {
     await run()
   } catch (err) {
-    window.alert(lostResponseMessage(err, message))
+    void tell(lostResponseMessage(err, message))
   }
 }

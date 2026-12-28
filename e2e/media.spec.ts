@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
-import { acceptDialogs, loginAsAdminRole, loginAsMember, uniqueTitle } from './helpers'
+import { loginAsAdminRole, loginAsMember, pressAndAgree, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
@@ -84,8 +84,7 @@ test.describe('写真と動画', () => {
     }
 
     // 報告を消すと、写真と動画も保存先から消える（消し忘れが溜まらない）
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
     expect((await page.goto(postUrl))?.status()).toBe(404)
     await expect.poll(async () => (await page.request.get(videoUrl!)).status(), { timeout: 15_000 }).toBe(404)
@@ -167,9 +166,7 @@ test.describe('写真と動画', () => {
     // 保存せずに離れれば、報告には写真が残ったまま
     await page.goto(postUrl)
     await expect(page.getByRole('img', { name: '写真 1' })).toBeVisible()
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
   })
 
@@ -227,9 +224,7 @@ test.describe('写真と動画', () => {
     expect(lightUrl).toMatch(/\/videos\/\d+-[0-9a-f]+\.mp4$/)
     expect(lightUrl).not.toBe(originalUrl)
     for (const url of [lightUrl, originalUrl]) expect((await page.request.get(url)).status()).toBe(200)
-
-    acceptDialogs(page)
-    await page.getByRole('button', { name: 'この報告を削除' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await page.waitForURL('/posts')
     for (const url of [lightUrl, originalUrl]) await expect.poll(async () => (await page.request.get(url)).status(), { timeout: 15_000 }).toBe(404)
   })

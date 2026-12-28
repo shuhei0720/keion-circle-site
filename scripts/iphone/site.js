@@ -1,6 +1,7 @@
 // iPhone のシミュレータの Safari で、このサイト（http://localhost:3000）を動かして確かめる。
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
+import { createServer, request } from 'node:http'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -223,6 +224,35 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   return place
 })
 
+// 画面のプログラムだけが届かない、サイトの手前の受け口。ページを開き直すと、届くようになる
+let opened = 0
+const asked = []
+const doorway = createServer((req, res) => {
+  if (req.headers['sec-fetch-dest'] === 'document' || req.headers.accept?.startsWith('text/html')) opened++
+  if (/^\/_next\/static\/.*\.js/.test(req.url)) {
+    if (opened < 2) return void req.socket.destroy()
+    asked.push(req.url)
+  }
+  const inner = request({ host: 'localhost', port: 3000, path: req.url, method: req.method, headers: req.headers }, (answer) => {
+    res.writeHead(answer.statusCode, answer.headers)
+    answer.pipe(res)
+  })
+  inner.on('error', () => res.destroy())
+  req.pipe(inner)
+}).listen(3100)
+await check('プログラムを一度取りそこねても、「読み込み直す」で動くようになる', async () => {
+  await phone.go('http://localhost:3100/guide')
+  const note = 'getComputedStyle(document.querySelector(".slow-note") ?? document.head).visibility === "visible"'
+  await phone.until(`document.querySelector(".slow-note") !== null && ${note}`, 60_000)
+  await phone.shot('slow-note')
+  await phone.tapWeb('.slow-note a')
+  await phone.until('document.querySelector(".slow-note") === null && document.querySelector("main h1") !== null', 60_000)
+  if (opened !== 2) throw new Error(`ページを開いた回数: ${opened}`)
+  return `取り直しの印を付けて届いたプログラム: ${asked.filter((url) => url.includes('retry=')).length} / ${asked.length}`
+})
+doorway.closeAllConnections()
+doorway.close()
+
 await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入る', async () => {
   await open('/songs/new')
   await phone.typeWeb('#poll-title', 'iPhone の試し')
@@ -242,6 +272,33 @@ await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入�
   await phone.web()
   await phone.until('document.querySelector("#song-title").value === "放課後リフレイン" && document.querySelector("[name=artist]").value === "架空バンド"')
   await phone.shot('song-picked')
+  await phone.tapWeb('#add-song form .btn:not(.btn-small)[type=submit]')
+  await phone.until('document.querySelector("#add-song [role=status]")?.innerText.trim()', 30_000)
+})
+
+await check('曲の投票: 削除のボタンが、指を置く長さによらず効く', async () => {
+  const seen = []
+  for (const ms of [80, 300, 600, 1000]) {
+    await phone.run('getSelection().removeAllRanges()')
+    await phone.reveal('.entry-footer button.danger')
+    await recordTouches()
+    await phone.native()
+    const [remove] = await phone.find("type == 'XCUIElementTypeButton' AND label == 'この投票を削除'")
+    const { x, y, width, height } = await phone.rect(remove)
+    await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), ms)
+    await wait(1500)
+    await phone.shot(`song-delete-${ms}`)
+    await phone.web()
+    const asked = await phone.run('return document.querySelector(".ask-cover:popover-open") !== null')
+    if (asked) await phone.tapWeb('.ask-cover:popover-open .btn:last-child')
+    const line = `${ms}ミリ秒: 確認が${asked ? '出た' : '出ない'}、選ばれた文字「${await phone.run('return getSelection().toString()')}」、${await touches()}`
+    seen.push(line)
+    if (!asked) throw new Error(seen.join('\n  '))
+  }
+  await phone.tapWeb('.entry-footer button.danger')
+  await phone.tapWeb('.ask-cover:popover-open .btn-primary')
+  await phone.until('location.pathname === "/songs"', 60_000)
+  return seen.join('\n  ')
 })
 
 await check('予定: キーボードの改行では登録されない。日時を選んで登録し、カレンダーに入れて、削除する', async () => {
@@ -270,9 +327,8 @@ await check('予定: キーボードの改行では登録されない。日時�
   await phone.shot('ics', { source: true })
   await pressIfShown(['Cancel', 'Close', 'Done', 'キャンセル', '閉じる'], 2000)
   await open(await phone.run('return location.pathname'))
-  // 「削除しますか」の確認は、iPhone の側の画面に出る
   await phone.tapWeb('form button.danger')
-  if (!(await pressIfShown(['OK'], 10_000))) throw new Error('削除の確認が出ない')
+  await phone.tapWeb('.ask-cover:popover-open .btn-primary')
   await phone.until('location.pathname === "/schedule"', 60_000)
   return `日時は ${date}`
 })

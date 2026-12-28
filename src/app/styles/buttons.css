@@ -2,6 +2,17 @@
 
 @layer components {
   /* ---------- ボタン ---------- */
+  /* 指を少し長く置くと、iPhone は押したことにせず、ボタンの文字を選んでしまう。続けて押したときに拡大もさせない */
+  button,
+  summary,
+  .btn,
+  label:has([type='radio'], [type='checkbox']) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+
   .btn {
     display: inline-block;
     border: 1px solid var(--btn-rule);
@@ -117,6 +128,85 @@
     color: var(--disabled-ink);
     text-decoration: none;
     cursor: default;
+  }
+
+  /* 指で押す画面では、小さいボタンを大きくする。見えない余白で広げると、行の詰まった一覧で、隣のボタンにかぶる */
+  @media (pointer: coarse) {
+    .linklike {
+      padding: 8px 3px;
+    }
+
+    .btn-small {
+      padding-block: 8px;
+    }
+  }
+
+  /* 進める前に確かめる窓（SubmitQuestion と ask.ts）。まわりの文字の大きさや寄せ方を引き継がない */
+  .ask {
+    display: block;
+    margin: auto;
+    width: min(420px, calc(100vw - 32px));
+    font-size: 16px;
+    font-weight: normal;
+    line-height: 1.6;
+    text-align: left;
+    white-space: normal;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    background: var(--popup);
+    color: var(--ink);
+    padding: 20px;
+  }
+
+  /* display を書くと、閉じた窓を隠すブラウザの標準の指定が効かなくなる */
+  dialog.ask:not([open]) {
+    display: none;
+  }
+
+  .ask::backdrop {
+    background: var(--popup-shade);
+  }
+
+  /* 後ろのボタンやリンクを押させないように、画面全体を覆う */
+  .ask-cover {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    width: auto;
+    height: auto;
+    border: 0;
+    padding: 0;
+    background: var(--popup-shade);
+  }
+
+  .ask-cover:popover-open {
+    display: grid;
+  }
+
+  /* popover を知らないブラウザ用 */
+  .ask-cover[data-open] {
+    display: grid;
+  }
+
+  .ask-title {
+    display: block;
+    font-weight: bold;
+    overflow-wrap: anywhere;
+  }
+
+  .ask-text {
+    display: block;
+    margin-top: 6px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .ask-cover .ask .button-row,
+  dialog.ask .button-row {
+    margin-top: 16px;
   }
 
   .button-row {

@@ -59,7 +59,7 @@ function EntryRow({ sheet, entry, viewer }: { sheet: FeeSheetDetail; entry: FeeE
           <ActionForm action={settleFeeEntryAction.bind(null, sheet.id, entry.id, entry.amount, !entry.settledAt)} style={{ display: 'inline' }}>
             {' '}
             {entry.settledAt ? (
-              <SubmitButton className="linklike" ariaLabel={`${entry.name} の${SETTLED_LABEL[sheet.direction]}を取り消す`} confirm={`${entry.name} さんを「${UNSETTLED_LABEL[sheet.direction]}」に戻しますか？`}>
+              <SubmitButton className="linklike" ariaLabel={`${entry.name} の${SETTLED_LABEL[sheet.direction]}を取り消す`} confirm={{ text: `${entry.name} さんを「${UNSETTLED_LABEL[sheet.direction]}」に戻しますか？`, yes: '戻す' }}>
                 取り消す
               </SubmitButton>
             ) : (
@@ -146,7 +146,7 @@ export async function FeeSheetDetailPage({ id }: { id: string }) {
           <Link href={`/fees/${sheet.id}/edit`}>編集</Link>
           <span className="sep">|</span>
           <ActionForm action={deleteFeeSheetAction.bind(null, sheet.id)} style={{ display: 'inline' }}>
-            <SubmitButton className="linklike danger" confirm={'この集金の表を削除しますか？\nだれが済んだかの記録も消えます。'}>
+            <SubmitButton className="linklike danger" confirm={{ text: 'この集金の表を削除しますか？\nだれが済んだかの記録も消えます。', yes: '削除する' }}>
               この表を削除
             </SubmitButton>
           </ActionForm>

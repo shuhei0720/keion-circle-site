@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
-import { loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { askBox, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
 
 const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url))
 
@@ -167,12 +167,10 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
 
   // 圏外で押したら、元に戻して知らせる。エラー画面に変わらず、書きかけのコメントも残る
   await member.getByLabel('コメント', { exact: false }).first().fill('書きかけの文章')
-  const notice = member.waitForEvent('dialog')
   await member.context().setOffline(true)
   await like.click({ noWaitAfter: true })
-  const dialog = await notice
-  expect(dialog.message()).toContain('保存できませんでした')
-  await dialog.accept()
+  await expect(askBox(member)).toContainText('保存できませんでした')
+  await askBox(member).getByRole('button', { name: '閉じる' }).click()
   await expect(like).toHaveAttribute('aria-pressed', 'true')
   await expect(member.getByLabel('コメント', { exact: false }).first()).toHaveValue('書きかけの文章')
   await member.context().setOffline(false)
@@ -194,6 +192,18 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   expect(await member.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
 })
 
+/** 音の波の1行目の棒（幅に収まって、見せている棒）と、動いている棒の番号 */
+function waveBars(page: Page): Promise<{ shown: string; moving: string }> {
+  return page.locator('.header-wave').evaluate((wave) => {
+    const bottom = wave.getBoundingClientRect().bottom
+    const numbers = (test: (bar: Element) => boolean) => [...wave.children].flatMap((bar, index) => (test(bar) ? [index] : [])).join()
+    return {
+      shown: numbers((bar) => bar.getBoundingClientRect().top < bottom),
+      moving: numbers((bar) => bar.getAnimations().some((animation) => animation.playState === 'running')),
+    }
+  })
+}
+
 test('題名の帯の音の波は動き続ける。「動きを減らす」設定では、止まったまま出る', async ({ page }) => {
   await loginAsAdminRole(page)
   const bars = page.locator('.header-wave i')
@@ -210,7 +220,33 @@ test('題名の帯の音の波は動き続ける。「動きを減らす」設�
 
   // 設定を戻すと、また動き出す（二重には付かない）
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await expect.poll(() => bars.evaluateAll((all) => all.every((bar) => bar.getAnimations().length === 1))).toBe(true)
+  await expect.poll(async () => (await waveBars(page)).moving).toBe((await waveBars(page)).shown)
+  expect(await bars.evaluateAll((all) => Math.max(...all.map((bar) => bar.getAnimations().length)))).toBe(1)
+})
+
+test('音の波は、見えている棒だけを動かす。幅に入らない棒も、画面の外へ出た波も止めておく', async ({ page }) => {
+  await loginAsAdminRole(page)
+  await page.goto('/guide')
+  const moving = async () => (await waveBars(page)).moving
+  // 広い幅で動き始めた棒も、狭めて入らなくなったら止める
+  await expect.poll(moving).toBe((await waveBars(page)).shown)
+  await page.setViewportSize({ width: 390, height: 700 })
+  const { shown } = await waveBars(page)
+  expect(shown.split(',').length).toBeLessThan(await page.locator('.header-wave i').count())
+  await expect.poll(moving).toBe(shown)
+
+  // 下の端だけが見えている所では、縮んだ棒が画面の外へ出る。そこで止めると、縮んだまま戻らない
+  await page.locator('.header-wave').evaluate((wave) => window.scrollBy(0, wave.getBoundingClientRect().bottom - 12))
+  const clocks = () => page.locator('.header-wave').evaluate((wave, count) => [...wave.children].slice(0, count).flatMap((bar) => bar.getAnimations().map((animation) => Number(animation.currentTime))), shown.split(',').length)
+  const before = await clocks()
+  // どの棒も一巡する（いちばん遅い棒で2.4秒）。止まった棒があると、時計が進まない
+  await expect.poll(async () => (await clocks()).every((time, index) => time - before[index] > 2400), { timeout: 10_000 }).toBe(true)
+  expect(await moving()).toBe(shown)
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect.poll(moving).toBe('')
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect.poll(moving).toBe(shown)
 })
 
 test('画面の準備が終わる前に押した「いいね」と出欠も、取りこぼさない', async ({ page, browser }) => {
@@ -242,7 +278,7 @@ test('画面の準備が終わる前に押した「いいね」と出欠も、�
   await expect(like).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
 })
 
-test('画面の準備が終わる前に「削除」を押しても、確認なしでは消えない', async ({ page }) => {
+test('画面の準備が終わる前に「削除」を押しても、確認の窓が出る。キャンセルすれば消えない', async ({ page }) => {
   await loginAsAdminRole(page)
   await page.goto('/activity-schedules/new')
   await page.getByLabel('題名').fill(uniqueTitle('準備の前に消す'))
@@ -254,19 +290,19 @@ test('画面の準備が終わる前に「削除」を押しても、確認な�
     await new Promise((resolve) => setTimeout(resolve, 1500))
     await route.continue()
   })
-  const asked: string[] = []
-  page.on('dialog', (dialog) => {
-    asked.push(dialog.message())
-    void dialog.accept()
-  })
   await page.goto(page.url(), { waitUntil: 'commit' })
   const remove = page.getByRole('button', { name: 'この予定を削除' })
   await remove.click()
+  await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+  await expect(askBox(page)).toHaveCount(0)
   // 押した分がためてあれば、準備ができたときに送られる。操作は押した順に送られるので、あとから押した出欠が済むまで待って確かめる
   await page.getByRole('main').getByRole('button', { name: '○ 参加' }).first().click()
   await expect(page.locator('table').filter({ hasText: '未回答' })).toContainText('○ 参加（1）', { timeout: 15_000 })
-  expect(asked).toEqual([])
+
+  // 窓を開いている間に準備が終わっても、窓は閉じない
+  await page.goto(page.url(), { waitUntil: 'commit' })
   await remove.click()
+  await expect(page.getByText('読み込みが終わっていないので')).toHaveCount(0)
+  await askBox(page).getByRole('button', { name: '削除する' }).click()
   await page.waitForURL(/\/schedule$/)
-  expect(asked).toHaveLength(1)
 })

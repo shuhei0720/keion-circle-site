@@ -205,7 +205,6 @@ async function main() {
         if (document.head) add()
         else document.addEventListener('DOMContentLoaded', add)
       }, OVERLAY)
-      page.on('dialog', (dialog) => dialog.accept())
       await login(page, scene.as)
       await page.goto(scene.from(data))
       await page.waitForLoadState('networkidle')
