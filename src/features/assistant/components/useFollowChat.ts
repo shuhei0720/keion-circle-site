@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { ChatItem, PendingConfirm } from '../assistant.client'
 import type { Question } from '../questions.logic'
 
 /** これくらいのずれなら、見えている扱いにする（位置は 1px より細かい値になる） */
 const SLACK_PX = 4
-/** 答えている間、画面の下に貼り付くボタンの行の高さ（assistant.css の .chat-tail と .chat-form） */
+/** 答えている間、画面の下に貼り付くボタンの行の高さ（assistant.css の .chat-form） */
 const FOOT_PX = 72
 
 type Shown = { items: ChatItem[]; /** 確認の枠か、質問 */ confirm: PendingConfirm | Question[] | null; streaming: string; busy: boolean }
@@ -12,7 +12,7 @@ type Shown = { items: ChatItem[]; /** 確認の枠か、質問 */ confirm: Pendi
 /**
  * 答えや確認の枠を、見える所まで動かす。どれも入力欄より上に増えるので、そのままでは画面の外に出ることがある。
  * 返事が書かれている途中は、続きを追っている人の画面だけを動かす（上を読み返している人と、次の頼みを書いている人は、引き戻さない）。
- * @returns log はやり取り、box は確認の枠、questions は質問、tail はその下の、いましていることの行と「再試行」に付ける
+ * @returns log はやり取り、box は確認の枠、questions は質問、tail はその下の、いましていることの行と「再試行」に付ける。showTail は、tail を見える所まで動かす
  */
 export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
   const log = useRef<HTMLDivElement>(null)
@@ -20,6 +20,15 @@ export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
   const questions = useRef<HTMLDivElement>(null)
   const tail = useRef<HTMLDivElement>(null)
   const last = useRef<Shown & { end: number }>({ items: [], confirm: null, streaming: '', busy: false, end: 0 })
+
+  const showTail = useCallback(() => {
+    const line = tail.current
+    if (!line) return
+    line.scrollIntoView({ block: 'nearest' })
+    // 貼り付いたボタンの行の裏にあれば、その上まで出す。CSS の scroll-margin では、裏にあるものを見えていると数えて動かさないブラウザがある（Chrome 143）
+    const under = line.getBoundingClientRect().bottom - (window.innerHeight - FOOT_PX)
+    if (under > 0) window.scrollBy(0, Math.ceil(under))
+  }, [])
 
   // 読み込み直すと、ブラウザは写真を読み終えたあとで、元の位置に戻す。最後の返事を見せたあとで上に戻されるので、この画面では止める
   useEffect(() => {
@@ -54,11 +63,11 @@ export function useFollowChat({ items, confirm, streaming, busy }: Shown) {
     } else if (asked || (added && newest?.kind === 'error') || ((added || started) && !readingBack)) {
       log.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
       // 確認の枠があるときは、枠より上に出たエラーのほうを見せる
-      if (!confirm) tail.current?.scrollIntoView({ block: 'nearest' })
+      if (!confirm) showTail()
     } else if (bottom > floor && !readingBack && position > 0) {
-      tail.current?.scrollIntoView({ block: 'nearest' })
+      showTail()
     }
-  }, [items, confirm, streaming, busy])
+  }, [items, confirm, streaming, busy, showTail])
 
-  return { log, box, questions, tail }
+  return { log, box, questions, tail, showTail }
 }

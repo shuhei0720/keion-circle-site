@@ -139,15 +139,20 @@
     scroll-margin-top: 72px;
   }
 
-  @media (max-width: 760px) {
-    /* この幅では、上のメニューが貼り付かない。空きを詰めて、iPhone の画面にも「答える」まで入れる */
-    .chat-questions {
-      scroll-margin-top: 12px;
-    }
-  }
-
   .chat-question {
     margin-bottom: 14px;
+  }
+
+  @media (max-width: 760px) {
+    /* この幅では、上のメニューが貼り付かない。空きを詰めて、iPhone の画面にも「答える」まで入れる。
+       画面が切りかわるときは中身が 14px 上がるので、その途中で届いてもはみ出さない分は残す */
+    .chat-questions {
+      scroll-margin-top: 16px;
+    }
+
+    .chat-question {
+      margin-bottom: 12px;
+    }
   }
 
   .chat-question .btn[aria-pressed='true'] {
@@ -191,11 +196,6 @@
   .chat-status {
     min-height: 1.7em;
     color: var(--ink-soft);
-  }
-
-  /* 見える所まで送ったとき、下に貼り付いた「中止」の行に隠れないようにする（useFollowChat の FOOT_PX と同じ高さ） */
-  .chat-tail {
-    scroll-margin-bottom: 72px;
   }
 
   .confirm-item {
