@@ -3,6 +3,11 @@ name: iPhone
 # 本物の iPhone と同じ Safari と写真アプリ（シミュレータ）で確かめる。自動テスト（Playwright）では、写真アプリを通れない。
 on:
   workflow_dispatch:
+    inputs:
+      record:
+        description: '試しの代わりに、使い方に載せる「ホーム画面に追加」を録画する'
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/iphone.yml'
@@ -26,11 +31,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Photo picker (iPhone simulator)
-            script: probe
-          - name: Site (iPhone simulator)
-            script: site
+        include: >-
+          ${{ fromJSON(inputs.record
+          && '[{"name":"Record (iPhone simulator)","script":"record-install"}]'
+          || '[{"name":"Photo picker (iPhone simulator)","script":"probe"},{"name":"Site (iPhone simulator)","script":"site"}]') }}
     runs-on: macos-26
     timeout-minutes: 60
     env:
@@ -66,7 +70,9 @@ jobs:
           cache: 'npm'
 
       - name: Build and start the site
-        if: matrix.script == 'site'
+        if: matrix.script != 'probe'
+        env:
+          AUTH_URL: ${{ matrix.script == 'record-install' && 'https://bold-osaka-keion.fyi' || 'http://localhost:3000' }}
         run: |
           brew list postgresql@16 > /dev/null 2>&1 || brew install postgresql@16
           PG="$(brew --prefix postgresql@16)/bin"
@@ -96,6 +102,20 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl addmedia "$UDID" e2e/fixtures/photo.jpg e2e/fixtures/clip.mp4 e2e/fixtures/iphone-spatial.mov
+
+      # 住所の欄に、本物と同じ住所を出す。この Mac の中だけで、手元のサイトに向ける
+      - name: Serve the site at its real address
+        if: matrix.script == 'record-install'
+        run: |
+          printf '127.0.0.1 bold-osaka-keion.fyi\n::1 bold-osaka-keion.fyi\n' | sudo tee -a /etc/hosts
+          cd "$RUNNER_TEMP"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout site.key -out site.pem -subj '/CN=bold-osaka-keion.fyi' \
+            -addext 'subjectAltName=DNS:bold-osaka-keion.fyi' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE'
+          xcrun simctl keychain "$UDID" add-root-cert site.pem
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3
+          node "$GITHUB_WORKSPACE/scripts/iphone/https.js" site.key site.pem > https.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf --cacert site.pem -o /dev/null https://bold-osaka-keion.fyi/ && break; sleep 1; done
+          curl -sf --cacert site.pem -o /dev/null -w '%{http_code} %{remote_ip}\n' https://bold-osaka-keion.fyi/
 
       - name: Install Appium
         run: |

@@ -11,6 +11,8 @@ test.use({ channel: [({ browserName }, use) => use(browserName === 'chromium' ? 
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36'
 
 const note = (page: Page) => page.locator('.setup-note')
+/** iPhone のホーム画面に追加する動画 */
+const installClip = (page: Page) => page.locator('#setup').getByRole('button', { name: /^「iPhone のホーム画面に追加する」の動画を/ })
 const setUp = (page: Page) => page.getByRole('main').getByRole('button', { name: '設定する' })
 
 async function openAs(browser: Browser, userAgent: string): Promise<Page> {
@@ -148,6 +150,7 @@ test('Android で追加の確認を断られたら、はじめの設定に、あ
   await expect(setUp(phone)).toBeVisible()
   await offerInstall(phone, true)
   await expect(phone.locator('#setup')).toContainText('ホーム画面への追加も続けて出ます。')
+  await expect(installClip(phone)).toHaveCount(0)
   await setUp(phone).click()
   await expect(phone.locator('#setup').getByRole('status')).toHaveText('設定が終わりました。')
   expect(await installs(phone)).toBe(0)
@@ -168,7 +171,30 @@ test('パソコンでは、ホーム画面への追加を出さない', async ({
   await page.context().close()
 })
 
-test('iPhone の Safari では、ホーム画面に追加する手順が出る。LINE の中では、ブラウザで開くリンクが出る', async ({ browser }) => {
+test('ホーム画面から開いた iPhone では、追加する手順と動画を出さない', async ({ browser }) => {
+  const phone = await openAs(browser, `${IPHONE} Mobile/15E148`)
+  await fakePush(phone)
+  await loginAsNewMember(phone)
+  await phone.goto('/start')
+  await expect(setUp(phone)).toBeVisible()
+  await expect(installClip(phone)).toHaveCount(0)
+  await phone.context().close()
+
+  // 通知を使えない古い iOS では、使えないことだけを伝える
+  const old = await openAs(browser, `${IPHONE} Mobile/15E148`)
+  await old.addInitScript(() => {
+    Reflect.deleteProperty(window, 'PushManager')
+    const matchMedia = window.matchMedia.bind(window)
+    window.matchMedia = (query) => matchMedia(query === '(display-mode: standalone)' ? 'all' : query)
+  })
+  await loginAsNewMember(old)
+  await old.goto('/start')
+  await expect(old.locator('#setup')).toContainText('iPhone は iOS 16.4 から使えます。')
+  await expect(installClip(old)).toHaveCount(0)
+  await old.context().close()
+})
+
+test('iPhone の Safari では、ホーム画面に追加する手順と動画が出る。LINE の中では、ブラウザで開くリンクが出る', async ({ browser }) => {
   const safari = await openAs(browser, `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`)
   // iPhone の Safari には、この部品が無い
   await safari.addInitScript(() => Reflect.deleteProperty(window, 'PushManager'))
@@ -178,6 +204,9 @@ test('iPhone の Safari では、ホーム画面に追加する手順が出る�
   await expect(safari.locator('#setup').getByRole('listitem')).toHaveCount(3)
   await expect(safari.locator('#setup')).toContainText('Safari の共有ボタンから「ホーム画面に追加」を選ぶ')
   await expect(safari.locator('#setup')).toContainText('ホームの上に出る「設定する」を押す')
+  // 画面に入ると動く
+  await installClip(safari).scrollIntoViewIfNeeded()
+  await expect.poll(() => installClip(safari).locator('video').evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0.2)
   await expect(setUp(safari)).toHaveCount(0)
   // 「今はしない」の印は、追加したサイトにも写る。ホームの上に出ない人には、マイページを案内する
   await safari.goto('/')

@@ -1,6 +1,7 @@
 'use client'
 
 import { FormError } from '@/components/FormError'
+import { InstallClip } from '@/features/guide/components/InstallClip'
 import { installApp } from '../install-prompt'
 import type { PushSetup } from '../members.types'
 import { InstallButton, useInstallable } from './InstallButton'
@@ -34,6 +35,7 @@ export function DeviceSetup({ onHome, ...setup }: PushSetup & { onHome: boolean 
         </p>
       )}
       <PushHelp status={status} last={onHome ? 'ホームの上に出る「設定する」を押す' : PUSH_ON_PROFILE} />
+      {status === 'home-screen' && <InstallClip />}
       {status !== null && status !== 'off' && <InstallButton />}
     </section>
   )
