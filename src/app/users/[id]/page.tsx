@@ -8,6 +8,7 @@ import { requireUser } from '@/lib/session'
 import { formatInstant } from '@/lib/wallclock'
 import { Avatar } from '@/components/Avatar'
 import { RichText } from '@/components/RichText'
+import { InstrumentMarks } from '@/features/members/components/InstrumentMarks'
 import { getMemberProfile } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { listPostsOfMember } from '@/features/posts/posts.service'
@@ -66,7 +67,9 @@ export default async function MemberPage({ params }: Props) {
               <th scope="row" style={{ textAlign: 'left', whiteSpace: 'nowrap' }}>
                 楽器
               </th>
-              <td>{profile.instruments.length > 0 ? profile.instruments.join('、') : <span className="meta">未登録</span>}</td>
+              <td>
+                <InstrumentMarks names={profile.instruments} />
+              </td>
             </tr>
             {isAdminRole(profile.role) && (
               <tr>

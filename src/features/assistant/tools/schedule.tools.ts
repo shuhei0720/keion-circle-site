@@ -4,7 +4,7 @@ import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { listScheduleGuests } from '@/features/polls/guests.service'
-import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
+import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, partMark, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
 import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { listScheduleTasks } from '@/features/schedule/tasks.service'
 import { ATTENDANCE_STATUSES, type ScheduleKind, type ScheduleSummary, type Song } from '@/features/schedule/schedule.types'
@@ -39,7 +39,7 @@ const describeSongs = (songs: Song[]) =>
     title: song.title,
     sheet_url: song.sheetUrl,
     youtube_url: song.youtubeUrl,
-    parts: song.parts.map((part) => ({ instrument: part.instrument, player: part.player })),
+    parts: song.parts.map((part) => ({ instrument: part.instrument, mark: partMark(part.instrument), player: part.player })),
   }))
 
 export const scheduleTools: AssistantTool[] = [

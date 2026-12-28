@@ -6,6 +6,7 @@ import { siteBaseUrl } from '@/lib/notifications'
 import { Avatar } from '@/components/Avatar'
 import { CopyButton } from '@/components/CopyButton'
 import { QrCode } from '@/components/QrCode'
+import { InstrumentMarks } from '@/features/members/components/InstrumentMarks'
 import { inviteText, signUpUrl } from '@/features/members/members.logic'
 import { listMemberProfiles } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
@@ -44,7 +45,9 @@ export default async function MembersPage() {
                     </span>
                   </span>
                 </th>
-                <td>{member.instruments.length > 0 ? member.instruments.join('、') : <span className="meta">未登録</span>}</td>
+                <td>
+                  <InstrumentMarks names={member.instruments} />
+                </td>
               </tr>
             ))}
           </tbody>

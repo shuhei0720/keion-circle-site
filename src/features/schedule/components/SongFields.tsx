@@ -4,7 +4,7 @@ import { useId, type ReactNode } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
 import { nextInstrument } from '../event-songs.logic'
-import { SONG_INSTRUMENTS, instrumentLabel } from '../schedule.logic'
+import { SONG_INSTRUMENTS, partChoice } from '../schedule.logic'
 import type { Song } from '../schedule.types'
 import { PlayerInput } from './PlayerInput'
 import { SongTitleInput } from './SongTitleInput'
@@ -71,7 +71,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
             {/* 以前のデータに残っている値（「ギター」など）は、選択肢に足して、そのまま保てるようにする */}
             {(SONG_INSTRUMENTS.includes(part.instrument) ? SONG_INSTRUMENTS : [part.instrument, ...SONG_INSTRUMENTS]).map((key) => (
               <option key={key} value={key}>
-                {instrumentLabel(key)}
+                {partChoice(key)}
               </option>
             ))}
           </select>

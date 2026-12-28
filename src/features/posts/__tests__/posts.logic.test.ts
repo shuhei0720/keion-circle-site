@@ -166,7 +166,7 @@ describe('buildReportDraft', () => {
       ...schedule, kind: 'event',
       songs: [{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'vocal', player: '渡辺' }, { instrument: 'drums', player: '' }] }],
     })
-    expect(draft.content).toContain('課題曲1: 課題曲A（ボーカル: 渡辺）')
+    expect(draft.content).toContain('課題曲1: 課題曲A（🎤\u00a0渡辺）')
   })
 
   it('日付の無い予定でも作れる', () => {

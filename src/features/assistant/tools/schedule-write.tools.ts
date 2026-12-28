@@ -6,7 +6,7 @@ import { isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { listVideoTitles, renameVideoSongs } from '@/features/posts/post-songs.service'
 import { canRenameInVideos } from '@/features/schedule/event-songs.logic'
 import { announcedChange } from '@/features/schedule/notices.logic'
-import { KIND_LABEL, SONG_INSTRUMENTS, instrumentLabel, parseScheduleInput, schedulePath } from '@/features/schedule/schedule.logic'
+import { KIND_LABEL, isSongInstrument, parseScheduleInput, partText, schedulePath } from '@/features/schedule/schedule.logic'
 import {
   addScheduleComment,
   createScheduleAsAdmin,
@@ -20,6 +20,7 @@ import { dateLabel, requiredKind } from './schedule.tools'
 import {
   DATETIME_SCHEMA,
   ID_SCHEMA,
+  INSTRUMENT_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
   WHOLE_TEXT_SCHEMA,
@@ -37,7 +38,7 @@ import {
 const PAST_WARNING = '過ぎた日付です'
 
 function songText(song: Song): string {
-  const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
+  const parts = song.parts.filter((p) => p.player).map(partText)
   return [`${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`, ...(song.sheetUrl ? [`楽譜 ${song.sheetUrl}`] : []), ...(song.youtubeUrl ? [`動画 ${song.youtubeUrl}`] : [])].join('\n')
 }
 
@@ -51,6 +52,16 @@ function titledSongs(value: ToolInput[]) {
   return value.map((song) => {
     const title = oneLine(song.title)
     return { ...song, title, from: oneLine(song.renamed_from) || title }
+  })
+}
+
+/** 決まった値のほかの楽器（画面に出す印など）を保存しない。以前の値は、「ギター」と、いまの課題曲に残っているものだけ使える */
+function checkedParts(parts: ToolInput[], current: Song[]): ToolInput[] {
+  const old = new Set(['guitar', ...current.flatMap((song) => song.parts.map((part) => oneLine(part.instrument)))])
+  return parts.map((part) => {
+    const instrument = oneLine(part.instrument)
+    if (!isSongInstrument(instrument) && !old.has(instrument)) throw new ValidationError(`parts の instrument には、bass のような決まった値を書いてください（いまの値: 「${instrument}」）`)
+    return { ...part, instrument }
   })
 }
 
@@ -74,7 +85,7 @@ function toSongs(value: unknown, current: Song[] = []): unknown {
       throw new ValidationError(`「${from}」が2つあり、どちらか分かりません。この題名の曲は、sheet_url・youtube_url・parts を省かずに書いてください（無いものは空にする）`)
     }
     const [before] = same
-    return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts }
+    return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts && checkedParts(parts, current) }
   })
 }
 
@@ -94,7 +105,7 @@ const SONGS_SCHEMA = {
         items: {
           type: 'object',
           properties: {
-            instrument: { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${instrumentLabel(key)}`).join('、') },
+            instrument: INSTRUMENT_SCHEMA,
             player: { type: 'string', description: '担当する人の名前' },
           },
         },

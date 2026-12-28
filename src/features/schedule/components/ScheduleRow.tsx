@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { formatWallClock, isPastYear, monthKey } from '@/lib/wallclock'
+import { CommentCount } from '@/components/CommentCount'
 import { DateTile } from '@/components/DateTile'
+import { Mark } from '@/components/Mark'
 import { answerAttendanceAction } from '../schedule.actions'
 import { KIND_LABEL, STATUS_MARK, schedulePath, soonLabel } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type ScheduleSummary } from '../schedule.types'
@@ -39,7 +41,7 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false, chi
         <div className="meta facts">
           {item.location && (
             <span>
-              場所:{' '}
+              <Mark emoji="📍" label="場所" />{' '}
               {item.locationUrl ? (
                 <a href={item.locationUrl} target="_blank" rel="noopener noreferrer">
                   {item.location}
@@ -56,7 +58,7 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false, chi
               </span>
             ))}
           </span>
-          {item.commentCount > 0 && <Link href={`${href}#comments`}>コメント ({item.commentCount})</Link>}
+          {item.commentCount > 0 && <CommentCount href={href} count={item.commentCount} />}
           {item.reportPostId && <Link href={`/posts/${item.reportPostId}`}>活動報告を読む</Link>}
           {showReportLink && !item.reportPostId && (
             <Link href={item.draftPostId ? `/posts/${item.draftPostId}/edit` : `${href}/report`}>{item.draftPostId ? '下書きを編集' : '報告を書く'}</Link>

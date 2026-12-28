@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { expect, request, test } from '@playwright/test'
+import { expect, request, test, type Locator } from '@playwright/test'
 import { askBox, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree } from './helpers'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
@@ -17,13 +17,14 @@ test.describe('マイページ', () => {
 
     await page.getByRole('link', { name: /自分のプロフィール/ }).click()
     await expect(page.getByRole('heading', { level: 1, name: E2E_USERS.profile.name })).toBeVisible()
-    await expect(page.getByRole('row', { name: /楽器/ })).toContainText('ベース、ドラム')
+    const instruments = (row: Locator) => row.getByRole('img', { name: /^(ベース|ドラム)$/ })
+    await expect(instruments(page.getByRole('row', { name: /楽器/ }))).toHaveCount(2)
     await expect(page.getByText('ベースを始めて3年です。')).toBeVisible()
     await expect(page.getByRole('link', { name: 'https://example.com/band' })).toBeVisible()
 
     // 名簿にも出る
     await page.goto('/users')
-    await expect(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name })).toContainText('ベース、ドラム')
+    await expect(instruments(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name }))).toHaveCount(2)
   })
 
   test('予定をカレンダーに登録する URL は、ログインなしで読める。作り直すと、前の URL は使えない', async ({ page, browserName }) => {

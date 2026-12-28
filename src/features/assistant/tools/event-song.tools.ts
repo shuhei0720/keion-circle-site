@@ -3,10 +3,10 @@ import { ValidationError } from '@/lib/errors'
 import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
 import { joinEventSong, listPlayedSongs } from '@/features/schedule/event-songs.service'
 import { displayName } from '@/features/members/members.types'
-import { SONG_INSTRUMENTS, instrumentLabel, isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
+import { instrumentName, isSongInstrument, partMark, partText, schedulePath } from '@/features/schedule/schedule.logic'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { dateLabel } from './schedule.tools'
-import { ID_SCHEMA, KEEPS_PARTS, optionalText, readTool, requiredText, type AssistantTool } from './tool'
+import { ID_SCHEMA, INSTRUMENT_SCHEMA, KEEPS_PARTS, optionalText, readTool, requiredText, type AssistantTool } from './tool'
 
 export const eventSongTools: AssistantTool[] = [
   readTool({
@@ -20,7 +20,7 @@ export const eventSongTools: AssistantTool[] = [
         total: songs.length,
         songs: songs.slice(0, 50).map((song) => ({
           title: song.title,
-          played: song.times.map(({ event, parts }) => ({ date: dateLabel(event.date), event: event.title, path: schedulePath('event', event.id), parts: parts.map((part) => `${instrumentLabel(part.instrument)}: ${part.player}`) })),
+          played: song.times.map(({ event, parts }) => ({ date: dateLabel(event.date), event: event.title, path: schedulePath('event', event.id), parts: parts.map(partText) })),
         })),
       }
     },
@@ -31,7 +31,7 @@ export const eventSongTools: AssistantTool[] = [
     properties: {
       id: { ...ID_SCHEMA, description: 'ライブの ID' },
       title: { type: 'string', description: '課題曲の題名。get_schedule の songs のとおりに書く' },
-      instrument: { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${instrumentLabel(key)}`).join('、') },
+      instrument: INSTRUMENT_SCHEMA,
     },
     required: ['id', 'title', 'instrument'],
     status: '担当に入れています',
@@ -44,13 +44,13 @@ export const eventSongTools: AssistantTool[] = [
       if (event.songs.findLastIndex((song) => song.title === title) !== index) throw new ValidationError('同じ題名の課題曲が2つあり、どちらか分かりません。ライブのページで選んでもらってください')
       const { instrument } = input
       if (!isSongInstrument(instrument)) throw new ValidationError('楽器の指定が正しくありません')
-      const what = `「${title}」（${event.title}）の${instrumentLabel(instrument)}`
+      const what = `「${title}」（${event.title}）の${instrumentName(instrument)}`
       return {
         also: `${what}の担当に入る`,
         run: async () => {
           await joinEventSong(ctx.actor, event.id, { index, title }, instrument, ctx.now)
           const before = event.songs[index].parts.filter((part) => part.player === displayName(ctx.actor)).map((part) => part.instrument)
-          return { result: { ok: true, my_parts: [...before, instrument].map(instrumentLabel) }, done: { label: `${what}の担当に入りました`, href: schedulePath('event', event.id) } }
+          return { result: { ok: true, my_parts: [...before, instrument].map(partMark) }, done: { label: `${what}の担当に入りました`, href: schedulePath('event', event.id) } }
         },
       }
     },

@@ -108,7 +108,9 @@ src/
 - 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
   もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
   （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
-- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない
+- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない。文字の代わりに出す次の2つは、依頼による例外。文字を残したまま横に足すこと（楽器を選ぶ欄を除く）や、ほかの文字の置きかえはしない
+  - 担当の楽器: 画面では `src/components/InstrumentMark.tsx`、絵を入れられない所（貼る文・選択肢・AI）では `src/lib/instruments.ts` を必ず通す
+  - 場所（📍）・写真（📷）・動画（🎬）は `src/components/Mark.tsx`、一覧のコメントの数（💬）は `src/components/CommentCount.tsx` を通す。どちらも読み上げ用の言葉が付く
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
   （使い方のページと、ログインしていない人のトップの紹介の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
   - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く（読み込みが終わらないときの知らせ `.slow-note` は、待つために使っているだけなので例外）

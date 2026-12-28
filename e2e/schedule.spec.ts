@@ -27,7 +27,7 @@ test.describe('練習とライブの一覧', () => {
       await prisma.activitySchedule.create({ data: { title: `${title} 練習`, date: new Date('2031-05-20T19:00:00Z'), userId } })
       await prisma.event.createMany({
         data: [
-          { title: `${title} 次のライブ`, date: new Date('2031-05-25T18:00:00Z'), songs, userId },
+          { title: `${title} 次のライブ`, date: new Date('2031-05-25T18:00:00Z'), locationName: '見本のライブハウス', songs, userId },
           { title: `${title} 日時の無いライブ`, date: null, songs, userId },
           // 終わったライブの一覧の、いちばん上に出るように、日本時刻の昨日にする
           { title: `${title} 前のライブ`, date: new Date(Date.now() + 9 * 60 * 60 * 1000 - 24 * 60 * 60 * 1000), songs, userId },
@@ -52,12 +52,20 @@ test.describe('練習とライブの一覧', () => {
     await expect(row('日時の無いライブ')).toContainText('演奏する曲（2曲）')
     // これからのライブでは、決まっていない担当も分かる
     await expect(row('次のライブ')).toContainText('演奏する曲（2曲）')
-    await expect(row('次のライブ')).toContainText('ボーカル: さくら')
-    await expect(row('次のライブ')).toContainText('ベース: 未定')
+    await expect(row('次のライブ')).toContainText('📍 見本のライブハウス')
+    await expect(row('次のライブ').getByRole('img', { name: '場所' })).toBeVisible()
+    await expect(row('次のライブ')).toContainText('🎤 さくら')
+    await expect(row('次のライブ')).toContainText('さくら 未定')
+    // 専用の絵がある楽器は、絵文字と同じ大きさの絵で出る
+    const box = async (name: string) => (await row('次のライブ').getByRole('img', { name, exact: true }).first().boundingBox())!
+    const [bass, vocal] = [await box('ベース'), await box('ボーカル')]
+    expect(Math.abs(bass.width - vocal.width)).toBeLessThan(4)
+    expect(bass.width).toBeGreaterThan(12)
+    expect(Math.abs(bass.y + bass.height / 2 - vocal.y - vocal.height / 2)).toBeLessThan(4)
     await expect(row('次のライブ')).toContainText('担当: 未定')
     // 終わったライブでは、決まらなかった担当は出さない
     await expect(row('前のライブ')).toContainText('演奏した曲（2曲）')
-    await expect(row('前のライブ')).toContainText('ボーカル: さくら')
+    await expect(row('前のライブ')).toContainText('🎤 さくら')
     await expect(row('前のライブ')).not.toContainText('未定')
     await expect(row('前のライブ').getByRole('link', { name: '報告を書く' })).toBeVisible()
 

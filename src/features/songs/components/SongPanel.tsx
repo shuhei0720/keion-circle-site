@@ -8,8 +8,9 @@ import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { displayName } from '@/features/members/members.types'
+import { PartLabel } from '@/features/schedule/components/PartLabel'
 import { PlayerInput } from '@/features/schedule/components/PlayerInput'
-import { SONG_INSTRUMENTS, instrumentLabel } from '@/features/schedule/schedule.logic'
+import { SONG_INSTRUMENTS, instrumentName, partChoice } from '@/features/schedule/schedule.logic'
 import { deleteCandidateAction, removeSongPartAction } from '../songs.actions'
 import { VOTE_MARK, songLabel } from '../songs.logic'
 import { VOTE_VALUES, type SongCandidate } from '../songs.types'
@@ -44,7 +45,7 @@ function PartForm({ partAction, candidate, viewer, members, usual }: Pick<Props,
           </option>
           {SONG_INSTRUMENTS.map((key) => (
             <option key={key} value={key}>
-              {instrumentLabel(key)}
+              {partChoice(key)}
             </option>
           ))}
         </select>
@@ -67,11 +68,11 @@ export function SongPanel({ pollId, open, candidate, viewer, members, usual, par
       <ul>
         {candidate.parts.map((part) => (
           <li key={part.id}>
-            {instrumentLabel(part.instrument)}: {part.player}
+            <PartLabel instrument={part.instrument} player={part.player} />
             {open && (viewer.manage || part.addedBy === viewer.id) && (
               <ActionForm action={removeSongPartAction.bind(null, pollId, part.id)} style={{ display: 'inline' }}>
                 {' '}
-                <SubmitButton className="linklike" ariaLabel={`${instrumentLabel(part.instrument)}の ${part.player} を外す`}>
+                <SubmitButton className="linklike" ariaLabel={`${instrumentName(part.instrument)}の ${part.player} を外す`}>
                   外す
                 </SubmitButton>
               </ActionForm>

@@ -6,7 +6,7 @@ import {
   buildScheduleCopyText,
   countAttendance,
   googleCalendarUrl,
-  instrumentLabel,
+  instrumentName,
   isAwaitingReport,
   mapSearchUrl,
   parseScheduleInput,
@@ -132,14 +132,14 @@ describe('parseSongs', () => {
   })
 })
 
-describe('instrumentLabel', () => {
+describe('instrumentName', () => {
   it('保存値を日本語にする（以前の値 guitar も読める）', () => {
-    expect(instrumentLabel('electric_guitar')).toBe('エレキギター')
-    expect(instrumentLabel('guitar')).toBe('ギター')
+    expect(instrumentName('electric_guitar')).toBe('エレキギター')
+    expect(instrumentName('guitar')).toBe('ギター')
   })
 
   it('知らない値はそのまま出す', () => {
-    expect(instrumentLabel('サックス')).toBe('サックス')
+    expect(instrumentName('サックス')).toBe('サックス')
   })
 })
 
@@ -293,8 +293,8 @@ describe('buildScheduleCopyText', () => {
       'https://example.com/events/e1'
     )
     expect(text).toContain('■ 課題曲1: 課題曲A')
-    expect(text).toContain('エレキギター: 伊藤')
-    expect(text).not.toContain('ドラム')
+    expect(text).toContain('担当: 🎸\u00a0伊藤')
+    expect(text).not.toContain('🥁')
     expect(text).toContain('楽譜: https://example.com/a.pdf')
     expect(text).toContain('YouTube: https://youtu.be/x')
     expect(text).not.toContain('日時')

@@ -2,12 +2,12 @@
 import { ValidationError } from '@/lib/errors'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { SONG_INSTRUMENTS, instrumentLabel, isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
+import { instrumentName, isSongInstrument, partMark, partText, schedulePath } from '@/features/schedule/schedule.logic'
 import { SONG_POLL_STATUS_LABEL, VOTE_MARK, VOTE_RULE, assertCandidateCount, formatLength, isSameSong, isVoteValue, mergeVotes, notVoted, parseCandidateInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
 import { addCandidates, addSongPart, getSongPoll, listSongPolls, voteSongs } from '@/features/songs/songs.service'
 import type { CandidateInput, SongPollDetail, SongPollSummary } from '@/features/songs/songs.types'
 import { deadlineLabel } from './poll.tools'
-import { ID_SCHEMA, KEEPS_PARTS, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
+import { ID_SCHEMA, INSTRUMENT_SCHEMA, KEEPS_PARTS, readTool, requiredText, type AssistantTool, type ToolContext, type ToolInput } from './tool'
 
 export const songPollPath = (id: string) => `/songs/${id}`
 
@@ -109,7 +109,7 @@ export const songTools: AssistantTool[] = [
             chosen: candidate.chosen,
             my_vote: mine ? mine.value : null,
             votes: candidate.votes.map((vote) => `${VOTE_MARK[vote.value]} ${displayName(vote.user)}`),
-            parts: candidate.parts.map((part) => `${instrumentLabel(part.instrument)}: ${part.player}`),
+            parts: candidate.parts.map(partText),
             length: candidate.seconds && formatLength(candidate.seconds),
             video: candidate.youtubeUrl,
             lyrics: candidate.lyricsUrl,
@@ -184,7 +184,7 @@ export const songTools: AssistantTool[] = [
   {
     name: 'join_song_part',
     description: `曲の投票の候補の1曲に、頼んだ人自身を担当として入れる。ほかの人の担当は、画面から入れてもらう。${KEEPS_PARTS}`,
-    properties: { id: ID_SCHEMA, candidate_id: CANDIDATE_ID_SCHEMA, instrument: { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${instrumentLabel(key)}`).join('、') } },
+    properties: { id: ID_SCHEMA, candidate_id: CANDIDATE_ID_SCHEMA, instrument: INSTRUMENT_SCHEMA },
     required: ['id', 'candidate_id', 'instrument'],
     status: '担当に入れています',
     writes: true,
@@ -193,13 +193,13 @@ export const songTools: AssistantTool[] = [
       const candidate = candidateOf(poll, input.candidate_id)
       const { instrument } = input
       if (!isSongInstrument(instrument)) throw new ValidationError('楽器の指定が正しくありません')
-      const what = `「${candidate.title}」の${instrumentLabel(instrument)}`
+      const what = `「${candidate.title}」の${instrumentName(instrument)}`
       return {
         also: `${what}の担当に入る`,
         run: async () => {
           const player = displayName(ctx.actor)
           await addSongPart(ctx.actor, poll.id, candidate.id, { instrument, player })
-          return { result: { ok: true, my_parts: [...candidate.parts.filter((part) => part.player === player).map((part) => part.instrument), instrument].map(instrumentLabel) }, done: { label: `${what}の担当に入りました`, href: songPollPath(poll.id) } }
+          return { result: { ok: true, my_parts: [...candidate.parts.filter((part) => part.player === player).map((part) => part.instrument), instrument].map(partMark) }, done: { label: `${what}の担当に入りました`, href: songPollPath(poll.id) } }
         },
       }
     },

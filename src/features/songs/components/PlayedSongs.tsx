@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { formatWallClock } from '@/lib/wallclock'
+import { PartLabel } from '@/features/schedule/components/PartLabel'
 import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
-import { instrumentLabel, schedulePath, songLinkLabel } from '@/features/schedule/schedule.logic'
+import { schedulePath, songLinkLabel } from '@/features/schedule/schedule.logic'
 import type { PlayedSong } from '@/features/schedule/schedule.types'
 
 /** 演奏した曲の一覧。曲名・メンバー・ライブで絞り込める */
@@ -40,7 +41,15 @@ export function PlayedSongs({ songs }: { songs: PlayedSong[] }) {
               {song.times.map(({ event, parts }, index) => (
                 <li key={index}>
                   {formatWallClock(event.date, 'date')} <Link href={schedulePath('event', event.id)}>{event.title}</Link>
-                  {parts.length > 0 && <div className="meta">{parts.map((part) => `${instrumentLabel(part.instrument)}: ${part.player}`).join('、')}</div>}
+                  {parts.length > 0 && (
+                    <div className="meta facts">
+                      {parts.map((part, i) => (
+                        <span key={i}>
+                          <PartLabel {...part} />
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

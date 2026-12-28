@@ -2,7 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { PersonRef } from '@/features/members/members.types'
-import { instrumentLabel } from './schedule.logic'
+import { instrumentName } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const MAX_PARTS = 30
@@ -163,7 +163,7 @@ export function ownSongs(events: EventWithSongs[], isOwn: (player: string) => bo
   return events.flatMap(({ songs, ...event }) => {
     const own = songs.flatMap(({ title, parts }) => {
       // 名字とフルネームで2回入っていることがある
-      const instruments = [...new Set(parts.filter((part) => isOwn(part.player)).map((part) => instrumentLabel(part.instrument)))]
+      const instruments = [...new Set(parts.filter((part) => isOwn(part.player)).map((part) => instrumentName(part.instrument)))]
       return title && instruments.length > 0 ? [{ title, instruments }] : []
     })
     return own.length > 0 ? [{ event, songs: own }] : []

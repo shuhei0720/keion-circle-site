@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react'
 import { formatDuration } from '@/features/media/media.logic'
 
 type Props = {
-  /** note は、曲名の横に小さく出す文 */
-  songs: { title: string; start: number; note?: string }[]
+  /** note は、曲名の横に小さく出すもの */
+  songs: { title: string; start: number; note?: ReactNode }[]
   onPlay: (seconds: number) => void
 }
 

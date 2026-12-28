@@ -1,6 +1,7 @@
 // 予定の判定・集計・変換（純粋関数）。
 import { daysUntil, formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
+import { instrumentChoice, instrumentMark } from '@/lib/instruments'
 import { oneLine } from '@/lib/text'
 import {
   ATTENDANCE_STATUSES,
@@ -44,17 +45,27 @@ const INSTRUMENTS = {
   other: 'その他',
 }
 
-/** 担当の選択肢（保存する値。表示名は instrumentLabel） */
+/** 担当の選択肢（保存する値。欄に出す名前は partChoice） */
 export const SONG_INSTRUMENTS = Object.keys(INSTRUMENTS)
 
 export function isSongInstrument(value: unknown): value is string {
   return typeof value === 'string' && SONG_INSTRUMENTS.includes(value)
 }
 
-export function instrumentLabel(key: string): string {
+/** 担当の楽器の名前。画面には、これを印にして出す（PartLabel・InstrumentMark） */
+export function instrumentName(key: string): string {
   // guitar は、以前のデータに残っている値
   return key === 'guitar' ? 'ギター' : isSongInstrument(key) ? INSTRUMENTS[key as keyof typeof INSTRUMENTS] : key
 }
+
+/** 担当を選ぶ欄に出す、絵文字と名前 */
+export const partChoice = (key: string): string => instrumentChoice(instrumentName(key))
+
+/** 担当の楽器の印。画像を入れられない所（貼る文・下書き・AI）に使う */
+export const partMark = (key: string): string => instrumentMark(instrumentName(key))
+
+/** 担当1人分（「🎤 さくら」）。画面には PartLabel を使う。印と名前の間では改行されない */
+export const partText = ({ instrument, player }: Song['parts'][number]): string => `${partMark(instrument)}\u00a0${player}`
 
 export function isScheduleKind(value: unknown): value is ScheduleKind {
   return value === 'activity' || value === 'event'
@@ -296,8 +307,8 @@ export function buildScheduleCopyText(
   if (item.content) lines.push('', '■ 内容', item.content)
   item.songs.forEach((song, index) => {
     lines.push('', `■ 課題曲${index + 1}: ${song.title}`)
-    const parts = song.parts.filter((p) => p.player).map((p) => `${instrumentLabel(p.instrument)}: ${p.player}`)
-    if (parts.length) lines.push(`  ${parts.join(' / ')}`)
+    const parts = song.parts.filter((p) => p.player).map(partText)
+    if (parts.length) lines.push(`  担当: ${parts.join(' / ')}`)
     if (song.sheetUrl) lines.push(`  楽譜: ${song.sheetUrl}`)
     if (song.youtubeUrl) lines.push(`  ${songLinkLabel(song.youtubeUrl)}: ${song.youtubeUrl}`)
   })
