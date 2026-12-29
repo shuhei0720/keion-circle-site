@@ -74,3 +74,14 @@ Vercel・Supabase・Cloudflare・Google・Resend・Claude の画面には招か�
 | `ANTHROPIC_API_KEY` | [Claude Console](https://platform.claude.com/) | 再デプロイが終わるまで、「AIに頼む」が使えない |
 
 メンバーの個人情報や写真が漏れたときは、本人に知らせ、GitHub に[履歴からの削除を頼む](https://support.github.com/request/remove-data)。
+
+## 6. トップの写真を替える・外すとき
+
+ログイン前のトップの写真は、リポジトリに入れず、写真の保存先に置いてある。本人の了承をもらった写真だけを使う。
+
+1. 縦長（600×800）の webp に切り出す。顔は横の真ん中・上から4割の高さに置く
+2. [Supabase](https://supabase.com/dashboard) の Storage で、`avatars` の `top` フォルダに、新しい名前（`red-20270320.webp` のように日付を変える）で置く。同じ名前で上書きすると、前に見た人には古い写真が1年間出る
+3. `src/features/shell/components/TopHeader.tsx` の名前を変えて、本番に出す。枚数を変えるなら `e2e/layout.spec.ts` も直す
+4. 本番のトップを開いて、写真が全部出るのを見てから、使わなくなった写真を保存先から消す
+
+本人から取り下げを頼まれたときは、3 で並びから外し、4 で消す。消したあとに写真の URL を開いて、もう出ないかを見る（しばらく配信の控えが残ることがある）。2026年12月までの写真は、リポジトリの履歴にも残っている。頼まれたら、5章の最後のリンクから GitHub に削除を頼む。

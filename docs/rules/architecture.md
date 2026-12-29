@@ -29,7 +29,7 @@ src/
 2. どの機能にも属さない基盤 → `lib/`
 3. 複数機能で共有したい処理 → 安易に共通化せず、まず各機能に置く
 
-絵は使う機能のフォルダに置いて `import` する。動画は `import` できないので `public/` に置き、差し替えたら URL が変わるように、中身から作った印を付ける（例: `src/features/guide/clips.json`）。
+絵は使う機能のフォルダに置いて `import` する。人が写った写真と動画はリポジトリに入れず、保存先（写真は Supabase Storage、動画は R2）に置いて URL で出す（例: `TopHeader.tsx`）。置くのはメンテナー。動画は `import` できないので `public/` に置き、差し替えたら URL が変わるように、中身から作った印を付ける（例: `src/features/guide/clips.json`）。
 
 ## 1ファイル1責務
 
