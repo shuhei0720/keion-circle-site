@@ -446,7 +446,9 @@ test.describe('YouTube の限定公開に動画を置く', () => {
 
     // 移している途中でログアウトしたら、同じ端末を使うほかの人に残さない。
     // 「動画の管理」を開くたびに、いま残っている動画に無いものは消えるので、ほかのページで入れる
-    await page.goto('/profile')
+    // メニューから移る。移し終えたあとの読み直しの途中で goto すると、Safari の仕組みでは「動画の管理」へ引き戻される
+    await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'マイページ' }).click()
+    await page.waitForURL('/profile')
     await page.evaluate(() => localStorage.setItem('bold-video-move:https://example.com/a.mp4', '{}'))
     await logOut(page)
     expect(await kept()).toBe(0)

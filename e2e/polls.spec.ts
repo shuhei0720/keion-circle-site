@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { copiedText, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
+import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -401,6 +401,20 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page).toHaveURL(pollUrl)
     await expect(page.getByText('持ち物: 楽譜と弦')).toBeVisible()
+  })
+
+  test('遅い回線で、画面の準備が終わる前に場所を打ち直しても、前の場所の地図が残らない', async ({ page }) => {
+    await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, uniqueTitle('場所を打ち直す'))
+    await withDatabase((prisma) => prisma.poll.update({ where: { id: pollUrl.split('/').at(-1) }, data: { location: '前のスタジオ', locationUrl: 'https://maps.app.goo.gl/e2eearly' } }))
+    const release = await holdScripts(page)
+    await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
+    await page.getByLabel('場所', { exact: true }).fill('次のスタジオ')
+    const button = page.getByRole('button', { name: '更新する' })
+    await release(button)
+    await button.click()
+    await expect(page).toHaveURL(pollUrl)
+    await expect(page.getByRole('main').getByRole('link', { name: '次のスタジオ', exact: true })).toHaveAttribute('href', /google\.com\/maps/)
   })
 
   test('候補を外したまま別のページへ行き、「戻る」で帰っても、時刻が別の日に付かない', async ({ page }) => {

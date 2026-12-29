@@ -1,6 +1,6 @@
 'use client'
 
-import { useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import type { PastPlace } from '../schedule.types'
 
 /** 欄の外から場所を入れる（スタジオの「ここにする」） */
@@ -43,6 +43,12 @@ export function PlaceInput({ id, defaultValue, placeholder, places, map, onName,
     if (picked.current && shownUrl.current?.value === picked.current) shownUrl.current.value = ''
     setHiddenUrl(text === defaultValue.trim() ? map.defaultUrl : (places.find((place) => place.name === text)?.url ?? ''))
   }
+  // 遅い回線では、画面の準備が終わる前に打ち直せる。React はそれを取り込まないので、最初に1度だけ読む
+  const readTyped = useEffectEvent(() => {
+    const { value } = name.current!
+    if (value !== defaultValue) retype(value)
+  })
+  useLayoutEffect(() => readTyped(), [])
 
   return (
     <>

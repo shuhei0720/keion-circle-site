@@ -1,8 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 const OTHER = '__other'
+
+/** いま欄に入っている名前。「そのほか」に変えただけで、名前の欄がまだ出ていないときは空 */
+export function readPlayer(row: Element): string {
+  const picked = row.querySelector<HTMLSelectElement>('.player-input select')!.value
+  return picked === OTHER ? (row.querySelector<HTMLInputElement>('.player-input input')?.value ?? '') : picked
+}
 
 type Props = {
   /** フォームで送るときの名前 */
@@ -13,10 +19,12 @@ type Props = {
   members: string[]
   label: string
   required?: boolean
+  /** 選ぶ欄を入れるフォームの id。上のフォームに入れないとき */
+  form?: string
 }
 
 /** 担当する人の欄。メンバーから選ぶ。登録していない人は「そのほか」で名前を入れる */
-export function PlayerInput({ name, value, onChange, members, label, required }: Props) {
+export function PlayerInput({ name, value, onChange, members, label, required, form }: Props) {
   const isGuest = (player: string) => player !== '' && !members.includes(player)
   const [typing, setTyping] = useState(isGuest(value))
   const [own, setOwn] = useState(value)
@@ -27,14 +35,24 @@ export function PlayerInput({ name, value, onChange, members, label, required }:
     setTyping(isGuest(value))
   }
 
+  const root = useRef<HTMLSpanElement>(null)
+  // 画面の準備が終わる前に「そのほか」に変えてあるときも、名前の欄を出す
+  const readOther = useEffectEvent(() => {
+    if (root.current!.querySelector('select')!.value !== OTHER) return
+    setTyping(true)
+    setOwn(readPlayer(root.current!.parentElement!))
+  })
+  useLayoutEffect(() => readOther(), [])
+
   function change(player: string) {
     setOwn(player)
     onChange(player)
   }
 
   return (
-    <span className="player-input">
+    <span ref={root} className="player-input">
       <select
+        form={form}
         aria-label={label}
         name={other ? undefined : name}
         required={required}

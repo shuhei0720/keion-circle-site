@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, type MouseEvent } from 'react'
 import { ask } from '@/components/ask'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
@@ -118,6 +118,13 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
     const names = (ids: Set<string>) => members.filter((member) => ids.has(member.id)).map(displayName)
     body.value = replacePeople(body.value, names(checked), names(next)) ?? body.value
   }
+  // 遅い回線では、画面の準備が終わる前に選べる。React はそれを取り込まないので、最初に1度だけ読む
+  const { ref: formRef } = form
+  const readChecked = useEffectEvent(() => {
+    const now = new Set(new FormData(formRef.current!).getAll('participantIds').map(String))
+    if (now.size !== checked.size || [...now].some((id) => !checked.has(id))) choose(now)
+  })
+  useLayoutEffect(() => readChecked(), [])
   const toggle = (id: string, on: boolean) => choose(new Set(on ? [...checked, id] : [...checked].filter((other) => other !== id)))
 
   /** 書きかけを、送った写真・動画ごと消す */
