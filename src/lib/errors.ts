@@ -10,6 +10,9 @@ export class AppError extends Error {
 /** 入力が正しくない */
 export class ValidationError extends AppError {}
 
+/** YouTube の上限（1日の上限か、短い時間に使いすぎたとき）で断られた。待てば、また使える */
+export class YouTubeLimitError extends ValidationError {}
+
 /** 編集画面を開いたあとに更新されていた。重ねて保存すると、ほかの人の変更が消える。返事が届かずに、同じ人がもう一度押したときも来る */
 export class UpdatedSinceOpenedError extends ValidationError {
   constructor(what: string) {

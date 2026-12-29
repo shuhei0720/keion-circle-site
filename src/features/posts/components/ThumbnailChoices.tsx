@@ -3,22 +3,23 @@
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
-import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
+import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import type { ThumbnailState } from '../posts.types'
 
 type Props = {
-  action: FormAction
+  action: (prev: ThumbnailState, formData: FormData) => Promise<ThumbnailState>
   current: string | null
   groups: { title: string; photos: string[] }[]
 }
 
 /** サムネに使う写真を選ぶボタンの並び。押すと、その写真に変わる */
 export function ThumbnailChoices({ action, current, groups }: Props) {
-  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  const [state, form] = useFormAction<ThumbnailState>(action, EMPTY_FORM_STATE)
   return (
     <form {...form}>
       {state.saved && (
         <p className="note" role="status">
-          変えました。YouTube では、前のサムネがしばらく出ることがあります。
+          {state.later ? '写真を変えました。YouTube の上限のため、YouTube のほうは 毎日 朝4時ごろの処理で変わります。' : '変えました。YouTube では、前のサムネがしばらく出ることがあります。'}
         </p>
       )}
       <FormError message={state.error} />

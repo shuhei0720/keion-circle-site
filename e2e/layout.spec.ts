@@ -187,6 +187,24 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
+  test('ブラウザの設定で文字だけを大きくしても、メニューの印は、いまいる場所の下に付いてくる', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'スマホの幅では、項目の幅が文字の大きさで変わらない')
+    await loginAsSiteAdmin(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/posts')
+    const gap = () =>
+      page.locator('.site-nav').evaluate((nav) => {
+        const [mark, link] = ['.nav-mark', '[data-marked]'].map((part) => nav.querySelector(part)!.getBoundingClientRect())
+        return Math.max(Math.abs(mark.left - link.left - 10), Math.abs(mark.right - link.right + 10))
+      })
+    await expect.poll(gap).toBeLessThan(1)
+    // ブラウザの設定は試しから変えられないので、同じことを項目の文字で起こす
+    for (const size of ['18px', '15px']) {
+      await page.locator('.site-nav').evaluate((nav, fontSize) => nav.querySelectorAll('a').forEach((link) => (link.style.fontSize = fontSize)), size)
+      await expect.poll(gap, { message: `文字 ${size}` }).toBeLessThan(1)
+    }
+  })
+
   test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
     await page.goto('/')
     const photos = page.locator('.top-photos img')

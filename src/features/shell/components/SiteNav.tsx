@@ -64,6 +64,8 @@ export function SiteNav({ userName, loggedIn, aiEnabled }: Props) {
     const resize = new ResizeObserver(measure)
     // 幅の広い画面では、広げても中身の幅は変わらず、左の余白だけが変わる
     resize.observe(element, { box: 'border-box' })
+    // 文字だけを大きくすると、メニューの大きさは変わらずに、項目の場所と幅が変わる
+    for (const link of element.querySelectorAll('a')) resize.observe(link, { box: 'border-box' })
     return () => resize.disconnect()
   }, [marked, items.length])
 

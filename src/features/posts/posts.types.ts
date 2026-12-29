@@ -1,4 +1,5 @@
 // 活動報告の型。
+import type { FormState } from '@/lib/form-state'
 import type { PersonRef } from '@/features/members/members.types'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import type { ManagedVideo, MoveStage } from '@/features/youtube/youtube.types'
@@ -88,5 +89,8 @@ export type YouTubeVideo = ManagedVideo & {
   /** 保存先から移した動画の進み具合。移した動画でなければ null */
   move: MoveStage | null
 }
+
+/** サムネの写真を選び直した結果。later は、写真は変えたが、YouTube の上限で、付けるのは毎日の処理に回したとき */
+export type ThumbnailState = FormState & { later?: boolean }
 
 export type MonthCount = { month: string; count: number }

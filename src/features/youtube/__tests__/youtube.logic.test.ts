@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isLongVideo, isSettling, isUploadUrl, isVideoId, longVideoProblem, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isLimitReason, isLongVideo, isSettling, isUploadUrl, isVideoId, longVideoProblem, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -133,6 +133,11 @@ describe('画面に出す文', () => {
     expect(connectMessage('scope')).toMatchObject({ ok: false, text: expect.stringContaining('チェック') })
     expect(connectMessage('toString')).toBeNull()
     expect(connectMessage(['connected'])).toBeNull()
+  })
+
+  it('待てばまた使える断られ方（上限）を、ほかと見分ける', () => {
+    for (const reason of ['quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded', 'uploadRateLimitExceeded']) expect(isLimitReason(reason)).toBe(true)
+    for (const reason of ['forbidden', 'videoNotFound', 'accessNotConfigured', '']) expect(isLimitReason(reason)).toBe(false)
   })
 
   it('断られた理由のうち、直し方の分かるものだけを出す', () => {

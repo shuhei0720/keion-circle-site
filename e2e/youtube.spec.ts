@@ -289,7 +289,15 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByText('変えました')).toBeInViewport({ ratio: 1, timeout: 20_000 })
     await expect(page.getByRole('button', { name: 'この動画の写真 3（いまの写真）' })).toBeDisabled()
     await expect(now).not.toHaveAttribute('src', before!)
-    expect((await thumbnailOf(page, id))!.equals(first)).toBe(false)
+    const second = (await thumbnailOf(page, id))!
+    expect(second.equals(first)).toBe(false)
+
+    // YouTube の上限でも、写真は変わる。YouTube には、あとで付く
+    await page.request.post(`${YOUTUBE}/dev/refuse/${id}`)
+    await page.getByRole('button', { name: 'この動画の写真 1に変える' }).click()
+    await expect(page.getByText('YouTube のほうは 毎日 朝4時ごろの処理で変わります', { exact: false })).toBeInViewport({ ratio: 1, timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'この動画の写真 1（いまの写真）' })).toBeDisabled()
+    expect((await thumbnailOf(page, id))!.equals(second)).toBe(true)
   })
 
   test('すでに YouTube にある動画にも、「動画の管理」からまとめて付けられる', async ({ page }) => {
@@ -321,14 +329,32 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     // 前のテストの動画も代役に残っているので、全部で何本かは決まらない
     const rows = page.getByRole('listitem').filter({ hasText: `${title} の動画` })
     await expect(rows).toHaveCount(2)
+    // 1本目は、写真を取ったあとで YouTube の上限に当たる。残りの動画も続けて試す
+    await page.request.post(`${YOUTUBE}/dev/refuse/${first}`)
+    const size = page.viewportSize()!
+    await page.setViewportSize({ width: size.width, height: 300 })
     await page.getByRole('button', { name: /^すべて付ける（\d+本）$/ }).click()
-    await expect(rows.nth(0).getByText('付けました')).toBeVisible({ timeout: 45_000 })
+    // 一覧の下のほうを見ている間に終わっても、知らせに気づける
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await expect(rows.nth(0).getByText('写真は取りました', { exact: false })).toBeVisible({ timeout: 45_000 })
+    await expect(rows.nth(0).getByRole('alert')).toHaveCount(0)
     await expect(rows.nth(1).getByText('元の動画を読み込めませんでした', { exact: false })).toBeVisible({ timeout: 20_000 })
+    const limited = page.getByRole('status').filter({ hasText: 'YouTube の上限で、いまはここまでです' })
+    await expect(limited).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(size)
+    // 2本目は、写真を取らないと自動では付かない
+    await expect(limited).toContainText('写真を取った1本は、毎日 朝4時ごろに自動で付きます')
+    await expect(limited).not.toContainText('閉じてかまいません')
+    await page.getByRole('button', { name: `${title} 動画 1 を付ける` }).click()
+    await expect(rows.nth(0).getByText('付けました')).toBeVisible({ timeout: 45_000 })
+    await expect(limited).toHaveCount(0)
     await page.unroute(original)
     // 写真を取ったあとで、YouTube に断られる
     await page.request.post(`${YOUTUBE}/dev/refuse/${second}`)
     await page.getByRole('button', { name: `${title} 動画 2 を付ける` }).click()
-    await expect(rows.nth(1).getByText('1日の上限', { exact: false })).toBeVisible({ timeout: 45_000 })
+    await expect(rows.nth(1).getByText('写真は取りました', { exact: false })).toBeVisible({ timeout: 45_000 })
+    await expect(rows.nth(1).getByRole('alert')).toHaveCount(0)
+    await expect(limited).toBeInViewport({ ratio: 1 })
     // 写真は取り終えているので、押し直しても、元の動画は読み直さない
     await expect(page.getByRole('link', { name: `${title} 2 のサムネを変える` })).toBeVisible()
     let reads = 0
@@ -338,6 +364,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     })
     await page.getByRole('button', { name: `${title} 動画 2 を付ける` }).click()
     await expect(rows.nth(1).getByText('付けました')).toBeVisible({ timeout: 45_000 })
+    await expect(limited).toHaveCount(0)
     expect(reads).toBe(0)
     for (const id of [first, second]) expect(await sharp((await thumbnailOf(page, id))!).metadata()).toMatchObject({ width: 1920, height: 1080 })
     const photos = async (id: string) => withDatabase(async (prisma) => (await prisma.youTubeVideo.findUniqueOrThrow({ where: { id } })).photoUrls.length)

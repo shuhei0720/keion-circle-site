@@ -1,6 +1,6 @@
 // 部の YouTube チャンネルとつなぐユースケース（つなぐ・切る・鍵を保つ）と、鍵を使って YouTube に頼む入口。
 import { randomBytes } from 'node:crypto'
-import { ValidationError } from '@/lib/errors'
+import { ValidationError, YouTubeLimitError } from '@/lib/errors'
 import { assertSiteAdmin } from '@/lib/authorize'
 import { isPreviewSite } from '@/lib/deployment'
 import { log } from '@/lib/logging/logger'
@@ -11,7 +11,7 @@ import type { Actor } from '@/lib/session'
 import { dayKey, instantToWallClock } from '@/lib/wallclock'
 import { YOUTUBE_SCOPE, YouTubeApiError, YouTubeDisconnectedError, consentUrl, exchangeCode, getOwnChannel, refreshAccessToken, revokeToken } from '@/lib/youtube-api'
 import { listSiteAdminRecipients } from '@/features/members/members.service'
-import { refusalMessage, type ConnectResult } from './youtube.logic'
+import { isLimitReason, refusalMessage, type ConnectResult } from './youtube.logic'
 import { findConnection, markConnectionExpired, removeConnection, saveConnection } from './youtube.repository'
 import type { ConnectionInfo } from './youtube.types'
 
@@ -54,7 +54,7 @@ function translate(err: unknown): unknown {
   const message = refusalMessage(err.status, err.reason)
   if (!message) return err
   log.warn('youtube.refused', { status: err.status, reason: err.reason })
-  return new ValidationError(message)
+  return isLimitReason(err.reason) ? new YouTubeLimitError(message) : new ValidationError(message)
 }
 
 // ---------- つなぐ ----------

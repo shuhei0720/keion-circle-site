@@ -172,14 +172,16 @@ export function connectMessage(value: unknown): { ok: boolean; text: string } | 
   return { ok: value === 'connected', text: CONNECT_MESSAGES[value as ConnectResult] }
 }
 
+/** YouTube の上限（1日の上限か、短い時間に使いすぎたとき）で断られた理由 */
+const LIMIT_REASONS = ['quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded', 'uploadRateLimitExceeded']
+
+/** YouTube の上限で断られたか。待てば、また使える */
+export const isLimitReason = (reason: string): boolean => LIMIT_REASONS.includes(reason)
+
 /** YouTube が断った理由のうち、利用者が直せる・待てばよいもの。それ以外は null（一時的な不調として扱う） */
 export function refusalMessage(status: number, reason: string): string | null {
+  if (isLimitReason(reason)) return 'YouTube の1日の上限に達しました。明日やり直してください。'
   switch (reason) {
-    case 'quotaExceeded':
-    case 'dailyLimitExceeded':
-    case 'uploadLimitExceeded':
-    case 'uploadRateLimitExceeded':
-      return 'YouTube の1日の上限に達しました。明日やり直してください。'
     case 'youtubeSignupRequired':
     case 'channelNotFound':
       return 'YouTube のチャンネルが見つかりません。チャンネルを作ってからつなぎ直してください。'

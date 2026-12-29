@@ -22,6 +22,7 @@ import {
   syncPostVideos,
   updatePostAsAdmin,
 } from './posts.service'
+import type { ThumbnailState } from './posts.types'
 
 /** 活動報告の作成・更新（管理者）。押したボタンで「公開」か「下書き保存」かが決まる */
 export async function savePostAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -122,17 +123,17 @@ export async function deleteMovedOriginalsAction(ids: string[], _prev: FormState
 }
 
 /** 動画のサムネの写真を選び直す（管理者） */
-export async function chooseThumbnailAction(videoId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+export async function chooseThumbnailAction(videoId: string, _prev: ThumbnailState, formData: FormData): Promise<ThumbnailState> {
   const actor = await requireUser(`/posts/videos/${videoId}`)
   try {
-    await chooseThumbnailPhoto(actor, videoId, formText(formData, 'photoUrl'))
+    const { later } = await chooseThumbnailPhoto(actor, videoId, formText(formData, 'photoUrl'))
+    return { error: null, saved: true, later }
   } catch (err) {
+    return actionError('post.thumbnail', err)
+  } finally {
     // YouTube に付けられなくても、選んだ写真は残っている
     refreshSite()
-    return actionError('post.thumbnail', err)
   }
-  refreshSite()
-  return { error: null, saved: true }
 }
 
 export async function deletePostAction(id: string): Promise<void> {

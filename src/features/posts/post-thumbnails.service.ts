@@ -1,5 +1,5 @@
 // 活動報告に付いた動画のサムネをそろえるユースケース（どの動画に、どの文字と写真を使うか）。
-import { NotFoundError, ValidationError } from '@/lib/errors'
+import { NotFoundError, ValidationError, YouTubeLimitError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import { isPreviewSite } from '@/lib/deployment'
 import { log } from '@/lib/logging/logger'
@@ -60,17 +60,34 @@ export async function syncPostThumbnails(postId: string): Promise<void> {
   if (owner) await applyThumbnails(await targetsOf(owner), groupOf(owner))
 }
 
+/** later は、YouTube の上限で付けられなかったとき。写真は保存してあるので、毎日の処理（syncThumbnailsDaily）が付ける */
+type Applied = { later: boolean }
+
 /**
- * この動画にサムネを付ける。付けられなければ、例外で知らせる。
+ * この動画にサムネを付ける。付けられなければ、例外で知らせる（YouTube の上限のときだけは、later で知らせる）。
  * 同じ報告のほかの動画は、もう付いているものだけをそろえる（この動画の写真を借りていることがある）。まだのものまで試すと、断られ続ける動画を押すたびに頼むことになる
  */
-async function applyTo(videoId: string): Promise<void> {
+async function applyTo(videoId: string): Promise<Applied> {
   const owner = (await findOwners()).find(({ own }) => own.includes(videoId))
-  if (!owner) return
+  if (!owner) return { later: false }
   const applied = (await listVideoPhotos(owner.own)).filter(({ thumbnail }) => thumbnail !== null).map(({ id }) => id)
-  const targets = (await targetsOf(owner)).filter(({ id }) => id === videoId || applied.includes(id))
-  const failure = (await applyThumbnails(targets, groupOf(owner))).find(({ id }) => id === videoId)
-  if (failure) throw new ValidationError(failure.message)
+  const targets = await targetsOf(owner)
+  try {
+    const [failure] = await applyThumbnails(targets.filter(({ id }) => id === videoId), groupOf(owner))
+    if (failure) throw new ValidationError(failure.message)
+  } catch (err) {
+    if (err instanceof YouTubeLimitError) return { later: true }
+    throw err
+  }
+  // この動画には付いた。ほかの動画に付けられなくても、毎日の処理がそろえる
+  await applyThumbnails(targets.filter(({ id }) => id !== videoId && applied.includes(id)), groupOf(owner)).catch((err) => logStopped(owner.post.id, err))
+  return { later: false }
+}
+
+/** 途中で止まったことの記録。接続切れ・上限などは、理由だけを残す */
+function logStopped(postId: string, err: unknown): void {
+  if (err instanceof ValidationError) log.warn('post.thumbnailsStopped', { postId, reason: err.message })
+  else log.error('post.thumbnails', err, { postId })
 }
 
 /** 確認用のサイトは、本番の動画を指していることがある */
@@ -83,15 +100,14 @@ function assertChangeable(): void {
  * @param input.photos ブラウザが取った写真。取れなかったら null（YouTube が作ったコマから取る）
  * @param input.complete 動画の終わりまで見て選んだ写真か
  */
-export async function addVideoPhotos(actor: Actor, input: { videoId?: unknown; photos?: unknown; blurred?: unknown; complete?: unknown }, now: Date): Promise<{ done: true }> {
+export async function addVideoPhotos(actor: Actor, input: { videoId?: unknown; photos?: unknown; blurred?: unknown; complete?: unknown }, now: Date): Promise<Applied> {
   const { videoId, photos, blurred, complete } = input
   assertAdmin(actor)
   assertChangeable()
   if (!isVideoId(videoId)) throw new ValidationError('動画の指定が正しくありません')
   if (photos !== null && photos !== undefined) await savePhotos(videoId, parsePhotos(photos), { blurred: blurred === true, complete: complete === true })
   else if (!(await savePhotosFromYouTube(videoId, now))) throw new ValidationError('動画から写真を取れませんでした。YouTube の処理に、上げてから6時間ほどかかります。そのあとでやり直してください。')
-  await applyTo(videoId)
-  return { done: true }
+  return applyTo(videoId)
 }
 
 type ThumbnailChoices = {
@@ -124,13 +140,13 @@ export async function getThumbnailChoices(actor: Actor, videoId: string): Promis
 }
 
 /** サムネの写真を選び直す（管理者）。同じ報告の動画から取った写真だけを受け付ける */
-export async function chooseThumbnailPhoto(actor: Actor, videoId: string, photoUrl: string): Promise<void> {
+export async function chooseThumbnailPhoto(actor: Actor, videoId: string, photoUrl: string): Promise<Applied> {
   const { own, others } = await getThumbnailChoices(actor, videoId)
   assertChangeable()
   if (![...own, ...others].includes(photoUrl)) throw new ValidationError('この写真はもうありません。ページを読み込み直してください。')
   await chooseVideoPhoto(videoId, photoUrl)
   log.info('post.thumbnailChosen', { userId: actor.id, videoId })
-  await applyTo(videoId)
+  return applyTo(videoId)
 }
 
 /** いまのサムネの画像（管理者）。YouTube の画像は、付け替えてもしばらく前のものが出るので、こちらで作って見せる */
@@ -159,9 +175,9 @@ export async function syncThumbnailsDaily(now: Date, limitMs = DAILY_MS): Promis
       }
       await applyThumbnails(await targetsOf(owner), groupOf(owner), inTime)
     } catch (err) {
+      logStopped(owner.post.id, err)
       // 接続切れ・1日の上限などは、ほかの報告でも同じになる
-      if (err instanceof ValidationError) return log.warn('post.thumbnailsStopped', { postId: owner.post.id, reason: err.message })
-      log.error('post.thumbnails', err, { postId: owner.post.id })
+      if (err instanceof ValidationError) return
     }
   }
 }
