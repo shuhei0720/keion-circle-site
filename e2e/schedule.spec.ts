@@ -638,7 +638,8 @@ test.describe('開催後の活動報告', () => {
     const other = page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })
     await expect(other).not.toBeChecked()
 
-    // 参加メンバーのチェックを変えると、本文の名前も変わる。手で書いた文と、手で足した人は残る
+    // 参加メンバーのチェックを変えると、すぐ下の本文の名前も変わる。手で書いた文と、手で足した人は残る
+    await expect(page.getByRole('rowheader')).toHaveText([/^題名/, '参加メンバー', '本文', '写真', '動画', 'YouTube の URL'])
     await body.fill((await body.inputValue()).replace(E2E_USERS.member.name, `${E2E_USERS.member.name}　見学の人`).replace('📝 当日の様子\n', '📝 当日の様子\nサビがそろいました。') + '次は通しで合わせます。')
     await other.check()
     await expect(body).toHaveValue(new RegExp(`  ${E2E_USERS.member.name}　${E2E_USERS.member2.name}\n  見学の人\n[^]*サビがそろいました。\n[^]*💭 次回に向けて\n次は通しで合わせます。$`))

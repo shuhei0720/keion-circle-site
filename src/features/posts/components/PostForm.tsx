@@ -176,6 +176,30 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
             </td>
           </tr>
           <tr>
+            <th scope="row">参加メンバー</th>
+            <td>
+              <p className="hint" style={{ marginBottom: 6 }}>
+                {checked.size}名を選択中
+                <span className="sep">|</span>
+                <button type="button" className="linklike" onClick={() => choose(new Set(members.map((m) => m.id)))}>
+                  全員を選ぶ
+                </button>
+                <span className="sep">|</span>
+                <button type="button" className="linklike" onClick={() => choose(new Set())}>
+                  すべて外す
+                </button>
+              </p>
+              <div className="check-grid">
+                {members.map((member) => (
+                  <label key={member.id} className="check">
+                    <input type="checkbox" name="participantIds" value={member.id} checked={checked.has(member.id)} onChange={(event) => toggle(member.id, event.target.checked)} />
+                    <span>{displayName(member)}</span>
+                  </label>
+                ))}
+              </div>
+            </td>
+          </tr>
+          <tr>
             <th scope="row">
               <label htmlFor="post-content">本文</label>
             </th>
@@ -218,30 +242,6 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
             <td>
               <TextArea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
               <span className="hint">すでに YouTube にある動画（1行に1つ）</span>
-            </td>
-          </tr>
-          <tr>
-            <th scope="row">参加メンバー</th>
-            <td>
-              <p className="hint" style={{ marginBottom: 6 }}>
-                {checked.size}名を選択中
-                <span className="sep">|</span>
-                <button type="button" className="linklike" onClick={() => choose(new Set(members.map((m) => m.id)))}>
-                  全員を選ぶ
-                </button>
-                <span className="sep">|</span>
-                <button type="button" className="linklike" onClick={() => choose(new Set())}>
-                  すべて外す
-                </button>
-              </p>
-              <div className="check-grid">
-                {members.map((member) => (
-                  <label key={member.id} className="check">
-                    <input type="checkbox" name="participantIds" value={member.id} checked={checked.has(member.id)} onChange={(event) => toggle(member.id, event.target.checked)} />
-                    <span>{displayName(member)}</span>
-                  </label>
-                ))}
-              </div>
             </td>
           </tr>
         </tbody>
