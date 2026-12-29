@@ -72,7 +72,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - `test` は `e2e/test.ts` から読み込む。テストの中で開いた別の人の画面を、終わったら自動で閉じる（残すと、あとのテストの間も裏で動き続ける）
 - 落ちたテストの報告には「返事の来ていない通信」が付く。始まってから何秒もたっているものがあれば、いっしょに出るサーバーとデータベースの様子で、どこで止まったかを見る。
   載るのは `page` の画面の通信だけ（`newPageAs` などで開いた画面の分は載らない）
-- はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
+- はじめて流す前と、`@playwright/test` の版が上がったあとに、`npx playwright install chromium` でテスト用のブラウザを入れる（Mac は macOS 14 以上）
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
   `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube と曲の検索とスタジオの空きと通知の配信元の代役。`PUSH_DEV_ENDPOINT`・`MUSIC_DEV_ENDPOINT`・`STUDIO_DEV_ENDPOINT` は `.env.example` のとおりに設定する）と
