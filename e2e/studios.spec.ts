@@ -23,20 +23,22 @@ const forget = (name: string) => withDatabase((prisma) => prisma.usualStudio.del
 
 const usual = (page: Page, name: string) => page.getByRole('list', { name: 'いつもの店' }).getByRole('listitem', { name })
 const found = (page: Page, name: string) => page.getByRole('list', { name: '探した店' }).getByRole('listitem', { name })
-const hours = (page: Page, name: string) => usual(page, name).getByRole('list', { name: '1時間ごとの空き' }).getByRole('listitem')
+const times = (page: Page, name: string) => usual(page, name).getByRole('list', { name: '近い時間の空き' }).getByRole('listitem')
 
 test.describe('スタジオの空き', () => {
   test('選んだ日時の空きが、いつもの店に出る。日時を選び直すと変わり、「ここにする」で場所に入る', async ({ page }) => {
     await page.goto(await pollToDecide(page, uniqueTitle('スタジオの空き')))
     await expect(page.getByText(/13:00〜17:00 の空き$/)).toBeVisible()
     await expect(usual(page, 'ベースオントップ アメ村店').getByText('空き', { exact: true })).toBeVisible()
-    await expect(usual(page, 'ベースオントップ 心斎橋店').getByText('15時まで')).toBeVisible()
-    await expect(usual(page, 'スタジオ246 JUSO').getByText('×', { exact: true }).first()).toBeVisible()
-    await expect(hours(page, 'ベースオントップ 心斎橋店')).toHaveText(['11時○', '12時○', '13時○', '14時○', '15時×', '16時×', '17時×', '18時×'])
+    await expect(usual(page, 'ベースオントップ 心斎橋店').getByText('15:00まで', { exact: true })).toBeVisible()
+    await expect(times(page, 'ベースオントップ 心斎橋店')).toHaveText(['11:00〜15:00○', '13:00〜17:00×', 'あとの時間×'])
+    await expect(usual(page, 'ベースオントップ 心斎橋店').getByText('13:00に始まる部屋は、15:00までしか使えません。')).toBeVisible()
+    await expect(times(page, 'スタジオ246 JUSO')).toHaveText(['前の時間×', '13:00〜17:00×', '18:00〜22:00○'])
+    await expect(usual(page, 'スタジオ246 JUSO').getByText('短い空き: 9:00〜12:00、14:00〜15:00')).toBeVisible()
 
     await page.getByRole('radio', { name: /19:00/ }).check()
     await expect(page.getByText(/19:00 の空き$/)).toBeVisible()
-    await expect(hours(page, 'スタジオ246 JUSO')).toHaveText(['17時×', '18時○', '19時○', '20時○', '21時○', '22時×'])
+    await expect(times(page, 'スタジオ246 JUSO')).toHaveText(['18:00〜20:00○', '19:00〜21:00○', '20:00〜22:00○'])
     await expect(usual(page, 'スタジオ246 JUSO').getByText('空き', { exact: true })).toBeVisible()
 
     await usual(page, 'スタジオ246 JUSO').getByRole('button', { name: 'ここにする' }).click()

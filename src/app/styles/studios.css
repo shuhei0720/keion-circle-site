@@ -61,9 +61,10 @@
     background: var(--maybe-bg);
   }
 
-  .studio-hours {
+  /* 前の近い空き・選んだ時間・あとの近い空き。片方が無くても、選んだ時間は真ん中に置く */
+  .studio-times {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(33px, 1fr));
+    grid-template-columns: repeat(3, 1fr);
     max-width: 440px;
     margin: 8px 0 0;
     padding: 0;
@@ -71,20 +72,39 @@
     text-align: center;
   }
 
-  .studio-hours li {
+  .studio-times > * {
+    grid-row: 1;
     border: 2px solid transparent;
-    border-width: 2px 0;
     padding: 2px 2px 4px;
   }
 
-  .studio-hours span {
+  .studio-times .is-before {
+    grid-column: 1;
+  }
+
+  .studio-times .is-wanted {
+    grid-column: 2;
+    border-color: var(--primary-rule);
+    border-radius: 10px;
+  }
+
+  .studio-times .is-after {
+    grid-column: 3;
+  }
+
+  .studio-times span {
     display: block;
     color: var(--ink-soft);
-    font-size: 12px;
+    font-size: clamp(11px, 3.6vw, 14px);
     white-space: nowrap;
   }
 
-  .studio-hours b {
+  .studio-times .is-wanted span {
+    color: var(--ink);
+    font-weight: bold;
+  }
+
+  .studio-times b {
     display: block;
     border-radius: 7px;
     padding: 1px 0;
@@ -92,35 +112,14 @@
     color: var(--no-ink);
   }
 
-  .studio-hours .is-open b {
+  .studio-times .is-open b {
     background: var(--ok-bg);
     color: var(--ink);
   }
 
-  /* 選んだ時間を、1つの枠で囲む */
-  .studio-hours .is-wanted {
-    border-color: var(--primary-rule);
-    background: var(--choice-bg);
-  }
-
-  .studio-hours .is-wanted span {
-    color: var(--ink);
-    font-weight: bold;
-  }
-
-  .studio-hours li:not(.is-wanted) + .is-wanted,
-  .studio-hours .is-wanted:first-child {
-    border-left-width: 2px;
-    border-radius: 10px 0 0 10px;
-  }
-
-  .studio-hours .is-wanted:has(+ li:not(.is-wanted)) {
-    border-right-width: 2px;
-    border-radius: 0 10px 10px 0;
-  }
-
-  .studio-hours li:not(.is-wanted) + .is-wanted:has(+ li:not(.is-wanted)) {
-    border-radius: 10px;
+  .studio-note {
+    margin: 4px 0 0;
+    font-size: 14px;
   }
 
   .studio-actions {
