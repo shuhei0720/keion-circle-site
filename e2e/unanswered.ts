@@ -1,5 +1,7 @@
 // 落ちたテストに、返事の来ていない通信と、そのときのサーバー・データベースの様子を付ける。
 // 「保存中…」のまま止まったときに、ブラウザ・サーバー・データベースのどこで止まったかを見分けるため
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import type { BrowserContext, Request, TestInfo } from '@playwright/test'
 import { withDatabase } from './database'
 
@@ -35,6 +37,13 @@ export function watchRequests(context: BrowserContext): OpenRequests {
   return open
 }
 
+/** WebKit の部品が動いている時間。通信の係（NetworkProcess）だけが新しければ、途中で落ちて作り直されている */
+async function findWebKitProcesses(): Promise<string> {
+  const { stdout } = await promisify(execFile)('ps', ['-eo', 'etime,comm'], { timeout: CHECK_MS })
+  const lines = stdout.split('\n').filter((line) => /WebKit|WPE/.test(line))
+  return lines.join('\n') || 'なし'
+}
+
 async function checkServer(url: string): Promise<string> {
   const startedAt = Date.now()
   const { status } = await fetch(url, { signal: AbortSignal.timeout(CHECK_MS) })
@@ -58,9 +67,10 @@ const checkDatabase = () =>
 export async function attachUnanswered(open: OpenRequests, testInfo: TestInfo): Promise<void> {
   const checkedAt = now()
   const requests = [...open.values()].join('\n') || 'なし'
+  const processes = await findWebKitProcesses().catch(reasonOf)
   // サーバーに聞く前に見る。聞いたあとだと、その問い合わせが混ざる
   const queries = await checkDatabase().catch(reasonOf)
   const server = await checkServer(`${testInfo.project.use.baseURL}/auth/signin`).catch(reasonOf)
-  const body = `調べた時刻: ${checkedAt}（UTC）\n\n返事の来ていない通信:\n${requests}\n\nサーバー: ${server}\n\nデータベース:\n${queries}`
+  const body = `調べた時刻: ${checkedAt}（UTC）\n\nWebKit の部品:\n${processes}\n\n返事の来ていない通信:\n${requests}\n\nサーバー: ${server}\n\nデータベース:\n${queries}`
   await testInfo.attach('返事の来ていない通信', { body, contentType: 'text/plain' })
 }
