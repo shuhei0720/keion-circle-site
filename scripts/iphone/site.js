@@ -2,6 +2,7 @@
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
+import { PrismaClient } from '@prisma/client'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -85,6 +86,30 @@ await check('ログイン', async () => {
   while (++taps < 3 && !(await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 30_000).catch(() => false)))
   await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 1000)
   return `${taps}回押した`
+})
+
+await check('日程調整の表: 9人まで、横に送らずに見える', async () => {
+  const prisma = new PrismaClient()
+  const day = new Date(Date.now() + 300 * 86_400_000).toISOString().slice(0, 8) + '23'
+  const at = (time) => new Date(`${day}T${time}:00.000Z`)
+  const poll = await prisma.poll.create({
+    data: { title: '9人の表', options: { create: [{ startsAt: at('13:00'), endsAt: at('17:00') }, { startsAt: at('18:00'), endsAt: at('21:00') }] } },
+    select: { id: true, options: { select: { id: true } } },
+  })
+  for (let i = 1; i <= 9; i++) await prisma.pollGuest.create({ data: { pollId: poll.id, name: `見学${i}`, answers: { create: poll.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+  await prisma.$disconnect()
+  await open(`/polls/${poll.id}`)
+  await phone.reveal('.board-table')
+  await phone.shot('poll-board')
+  // 操作の道具が、返した値の一部を落とすことがあるので、1つの文字にして受け取る
+  return phone.run(`
+    const wide = (css) => Math.round(document.querySelector(css).getBoundingClientRect().width * 10) / 10
+    const box = document.querySelector('.board-scroll'), table = document.querySelector('.board-table')
+    const now = '画面 ' + innerWidth + '、見える幅 ' + box.clientWidth + '、表 ' + box.scrollWidth + '、日付 ' + wide('.board-table tbody .board-day') + '、時間 ' + wide('.board-table tbody .board-time') + '、人数 ' + wide('.board-table .board-count.yes') + '、1人 ' + wide('.board-table thead .board-person')
+    table.style.cssText = 'width:min-content;min-width:0'
+    const least = Math.round(table.getBoundingClientRect().width * 10) / 10
+    table.style.cssText = ''
+    return now + '、いちばん狭くした表 ' + least`)
 })
 
 /** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */

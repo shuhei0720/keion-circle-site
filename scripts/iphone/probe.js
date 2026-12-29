@@ -1,7 +1,7 @@
 // iPhone の写真を選ぶ画面で、選べるものの指定（accept）ごとに、選んだものがサイトに届くかを調べる。
 // 使い方: node scripts/iphone/probe.js <シミュレータの番号> <写真を置く場所>
 import http from 'node:http'
-import { openSafari } from './driver.js'
+import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
 
 const [udid, out] = process.argv.slice(2)
@@ -23,7 +23,9 @@ const page = ({ accept, single }) => `<!doctype html><meta charset="utf-8"><meta
 <script>window.got = []; const input = document.querySelector('input'); input.addEventListener('click', () => { window.got = [] })
   for (const type of ['change', 'cancel'])
   input.addEventListener(type, () => window.got.push({ type, files: [...input.files].map((f) => [f.name, f.type, f.size]) }))</script>`
-http.createServer((request, response) => response.setHeader('content-type', 'text/html; charset=utf-8').end(page(CASES[Number(request.url.slice(1))] ?? CASES[0]))).listen(3999)
+const VALUES = { time: '23:30', date: '2027-02-06', 'datetime-local': '2027-02-06T13:00' }
+const form = (type) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><form onsubmit="event.preventDefault(); window.sent = (window.sent || 0) + 1"><p><input id="t" type="${type}" value="${VALUES[type]}" style="font-size:20px"></p><p style="margin-top:200px"><button style="font-size:20px">送る</button></p></form>`
+http.createServer((request, response) => response.setHeader('content-type', 'text/html; charset=utf-8').end(request.url.startsWith('/form-') ? form(request.url.slice(6).split('?')[0]) : page(CASES[Number(request.url.slice(1))] ?? CASES[0]))).listen(3999)
 
 const phone = await openSafari(udid, out)
 const failed = []
@@ -45,6 +47,41 @@ for (const [index, options] of CASES.entries()) {
     console.log(name, `失敗: ${error.message}`)
     await phone.shot(`${name}-error`, { source: true }).catch(() => {})
     await closePicker(phone).catch(() => {})
+  }
+}
+// 測り（あとで消す）
+const look = () => phone.run('const f = document.querySelector("#t"); return `値「${f.value}」badInput=${f.validity.badInput} valid=${f.checkValidity()} 送れた=${window.sent || 0}`')
+for (const type of ['time', 'date', 'datetime-local']) {
+  try {
+    await phone.web()
+    await phone.go(`http://localhost:3999/form-${type}`)
+    await phone.until(`location.pathname === "/form-${type}" && document.readyState === "complete"`, 120_000)
+    console.log(type, 'はじめ', await look())
+    await phone.run('document.querySelector("#t").value = ""; return 1')
+    await phone.tapWeb('button')
+    await wait(1000)
+    console.log(type, 'プログラムで空', await look())
+    await phone.go(`http://localhost:3999/form-${type}?2`)
+    await phone.until('location.search === "?2" && document.readyState === "complete"', 120_000)
+    await phone.tapWeb('#t')
+    await wait(2000)
+    await phone.shot(`${type}-open`, { source: true })
+    const buttons = await phone.find("type == 'XCUIElementTypeButton'")
+    console.log(type, 'ボタン', JSON.stringify(await Promise.all(buttons.slice(0, 40).map((id) => phone.label(id)))))
+    const [reset] = await phone.find("type == 'XCUIElementTypeButton' AND label IN {'Reset', 'リセット', 'Clear', '消去'}")
+    if (reset) await phone.tap(reset)
+    await wait(1500)
+    await phone.shot(`${type}-reset`)
+    await phone.web()
+    console.log(type, reset ? 'リセットを押した' : 'リセットが無い', await look())
+    await phone.closeKeyboard()
+    await phone.tapWeb('button')
+    await wait(1000)
+    console.log(type, '送ったあと', await look())
+    await phone.shot(`${type}-sent`)
+  } catch (error) {
+    console.log(type, `失敗: ${error.message}`)
+    await phone.shot(`${type}-error`, { source: true }).catch(() => {})
   }
 }
 await phone.close()
