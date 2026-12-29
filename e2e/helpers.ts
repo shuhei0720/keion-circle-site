@@ -58,6 +58,28 @@ export async function pressAndAgree(button: Locator): Promise<void> {
   await box.getByRole('button').first().click()
 }
 
+/** 画面の準備が、target まで進むのを待つ。React は、準備に入った要素に印を付ける。欄を見たあとなら、下にある送信ボタンを渡す */
+export async function waitReady(target: Locator): Promise<void> {
+  await expect.poll(() => target.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true)
+}
+
+/**
+ * 画面を動かすプログラムが届くのを止める（遅い回線のまね）。画面は waitUntil: 'commit' で開く。
+ * 戻り値は、止めた分を届かせて、target の準備を待つ
+ */
+export async function holdScripts(page: Page): Promise<(target: Locator) => Promise<void>> {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await held
+    await route.continue()
+  })
+  return async (target) => {
+    release()
+    await waitReady(target)
+  }
+}
+
 /** サーバーへの操作（POST）だけを、届く前に切る。戻すときは page.unroute(path) */
 export async function cutActions(page: Page, path: string): Promise<void> {
   await page.route(path, (route) => (route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback()))

@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { canResume, takeAsk, type ChatItem } from '../assistant.client'
 import { INITIAL_SNAPSHOT, getChatStore } from '../assistant.store'
 import type { AssistantRequest, Usage } from '../assistant.types'
@@ -74,6 +74,8 @@ export function AssistantChat({ userId, examples, attachable, usage, children }:
   const [conversation, setConversation] = useState(0)
   const [waiting, setWaiting] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  // 遅い回線では、画面の準備が終わる前に書ける。React はそれを取り込まないので、最初に1度だけ読む
+  useLayoutEffect(() => setText(input.current!.value), [])
   // 会話はブラウザにしか無いので、サーバーで描くときは空にしておく
   const subscribe = useCallback((listener: () => void) => getChatStore(userId).subscribe(listener), [userId])
   const latest = useSyncExternalStore(subscribe, () => getChatStore(userId).snapshot(), () => INITIAL_SNAPSHOT)

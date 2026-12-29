@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, cutActions, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 test.describe('活動報告を探す', () => {
@@ -107,6 +107,24 @@ test.describe('活動報告', () => {
     await page.getByRole('navigation', { name: '予定から書く' }).getByRole('link', { name: title }).click()
     await expect(page).toHaveURL(/\/activity-schedules\/c[a-z0-9]+\/report$/)
     await expect(page.getByLabel('題名')).toHaveValue(new RegExp(title))
+  })
+
+  test('遅い回線で、画面の準備が終わる前に選んだ参加メンバーも失わない', async ({ page }) => {
+    const title = uniqueTitle('準備の前に選ぶ')
+    await loginAsAdminRole(page)
+    const release = await holdScripts(page)
+    await page.goto('/posts/new', { waitUntil: 'commit' })
+    const [first, second] = [E2E_USERS.member, E2E_USERS.member2].map(({ name }) => page.getByRole('checkbox', { name, exact: true }))
+    await first.check()
+    await release(page.getByRole('button', { name: '公開する' }))
+    await second.check()
+    await expect(first).toBeChecked()
+    await expect(page.getByLabel('本文')).toHaveValue(new RegExp(`👥 参加メンバー\n[^🎵]*${E2E_USERS.member.name}`))
+    await expect(page.getByLabel('本文')).toHaveValue(new RegExp(`👥 参加メンバー\n[^🎵]*${E2E_USERS.member2.name}`))
+    await page.getByLabel('題名').fill(title)
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    for (const { name } of [E2E_USERS.member, E2E_USERS.member2]) await expect(page.getByRole('article')).toContainText(name)
   })
 
   test('予定を選ばずに書くときも、見出しが入っている。何も書かなかった見出しは、公開すると消える', async ({ page }) => {

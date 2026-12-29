@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
+import { holdScripts, loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
 import { rateLimitKey } from '@/lib/rate-limit'
 
 // AI は代役（scripts/dev-ai.js）が、決まった言い方に決まった動きを返す。ここで確かめるのは、画面と安全装置のほう。
@@ -56,6 +56,30 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   // 戻っても、会話は残っている。頼んだことが、もう一度送られることはない
   await page.goBack()
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
+})
+
+test('遅い回線で、画面の準備が終わる前にホームで書いた頼みも失わない', async ({ page }) => {
+  await loginAsNewMember(page)
+  const release = await holdScripts(page)
+  await page.goto('/', { waitUntil: 'commit' })
+  await page.getByRole('textbox', { name: 'AIに頼みたいこと' }).fill('こんにちは')
+  const button = page.getByRole('button', { name: 'AIに頼む', exact: true })
+  await release(button)
+  await button.click()
+  await page.waitForURL('/assistant')
+  await expect(log(page)).toContainText('お手伝いします')
+})
+
+test('遅い回線で、画面の準備が終わる前に「AIに頼む」の画面で書いた頼みも失わない', async ({ page }) => {
+  await loginAsNewMember(page)
+  const release = await holdScripts(page)
+  await page.goto('/assistant', { waitUntil: 'commit' })
+  await page.getByRole('textbox', { name: '頼みたいこと' }).fill('こんにちは')
+  const button = page.getByRole('button', { name: '頼む', exact: true })
+  await release(button)
+  await button.click()
+  await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
+  await expect(log(page)).toContainText('お手伝いします')
 })
 
 test('ホームの「やること」の帯から頼むと、その頼みがそのまま始まる', async ({ page }) => {

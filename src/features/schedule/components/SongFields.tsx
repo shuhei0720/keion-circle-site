@@ -1,12 +1,12 @@
 'use client'
 
-import { useId, type ReactNode } from 'react'
+import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
 import { nextInstrument } from '../event-songs.logic'
 import { SONG_INSTRUMENTS, partChoice } from '../schedule.logic'
 import type { Song } from '../schedule.types'
-import { PlayerInput } from './PlayerInput'
+import { PlayerInput, readPlayer } from './PlayerInput'
 import { SongTitleInput } from './SongTitleInput'
 
 type Props = {
@@ -23,12 +23,33 @@ type Props = {
   children?: ReactNode
 }
 
+const PARTS_FORM = 'song-parts-form'
+
+/**
+ * 担当を選ぶ欄だけを入れる、見えないフォーム。予定のフォームの外に置く。
+ * これが無いと、「戻る」で帰ったとき、ブラウザが前の選択を上から順に入れ直し、別の人の担当になる。
+ * iPhone では、欄ごとの autoComplete="off" は効かない。予定のフォームを off にすると、書きかけの内容も戻らなくなる
+ */
+export function PartsForm() {
+  return <form id={PARTS_FORM} autoComplete="off" hidden />
+}
+
 /** 課題曲の1曲分の欄 */
 export function SongFields({ number, song, previousParts, members, onChange, onRemove, children }: Props) {
   const id = useId()
   const video = useVideoSearch((youtubeUrl) => onChange({ youtubeUrl }))
+  const root = useRef<HTMLFieldSetElement>(null)
+  // 遅い回線では、画面の準備が終わる前に直せる。React はそれを取り込まないので、最初に1度だけ読む
+  const readTyped = useEffectEvent(() => {
+    const read = (name: string) => root.current!.querySelector<HTMLInputElement>(`#${CSS.escape(`song-${name}-${id}`)}`)!.value
+    const rows = root.current!.querySelectorAll('.part-form')
+    const parts = song.parts.map((part, i) => ({ instrument: rows[i].querySelector('select')!.value, player: readPlayer(rows[i]) }))
+    const typed = { title: read('title'), youtubeUrl: read('youtube'), sheetUrl: read('sheet'), parts }
+    if (JSON.stringify({ ...song, ...typed }) !== JSON.stringify(song)) onChange(typed)
+  })
+  useLayoutEffect(() => readTyped(), [])
   return (
-    <fieldset style={{ border: '1px solid var(--rule)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
+    <fieldset ref={root} style={{ border: '1px solid var(--rule)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
       <legend style={{ padding: '0 6px', fontWeight: 'bold' }}>課題曲 {number}</legend>
       <label className="hint" htmlFor={`song-title-${id}`}>
         曲名
@@ -63,6 +84,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
       {song.parts.map((part, partIndex) => (
         <div key={partIndex} className="part-form">
           <select
+            form={PARTS_FORM}
             aria-label={`課題曲 ${number} の担当 ${partIndex + 1} の楽器`}
             value={part.instrument}
             onChange={(e) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, instrument: e.target.value } : p)) })}
@@ -76,6 +98,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
             ))}
           </select>
           <PlayerInput
+            form={PARTS_FORM}
             label={`課題曲 ${number} の担当 ${partIndex + 1} の名前`}
             members={members}
             value={part.player}

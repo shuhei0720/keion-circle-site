@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { deleteByTitle, withDatabase } from './database'
-import { copiedText, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { E2E_PASSWORD, E2E_USERS } from './users'
 
@@ -353,6 +353,60 @@ test.describe('予定と出欠', () => {
     await page.waitForURL(/\/activity-schedules\/(?!new)/)
     await expect(page.getByRole('main').getByRole('link', { name: /地図/ }).first()).toHaveAttribute('href', map)
 
+  })
+
+  test('遅い回線で、画面の準備が終わる前に直した課題曲も失わない', async ({ page }) => {
+    const parts = [E2E_USERS.member, E2E_USERS.member2, E2E_USERS.member].map(({ name }) => ({ instrument: 'guitar', player: name }))
+    const songs = [{ title: '直す曲', sheetUrl: '', youtubeUrl: '', parts }, { title: 'そのままの曲', sheetUrl: '', youtubeUrl: '', parts: [] }]
+    const { id } = await withDatabase((prisma) => prisma.event.create({ data: { title: uniqueTitle('準備の前に直す'), content: '', date: new Date('2031-07-05T18:00:00Z'), songs: JSON.stringify(songs) }, select: { id: true } }))
+    await loginAsAdminRole(page)
+    const release = await holdScripts(page)
+    await page.goto(`/events/${id}/edit`, { waitUntil: 'commit' })
+    const song = page.getByRole('group', { name: '課題曲 1' })
+    await song.getByLabel('曲名', { exact: true }).fill('直した曲')
+    await song.getByLabel('楽譜の URL').fill('https://example.com/sheet')
+    await song.getByLabel('課題曲 1 の担当 2 の楽器').selectOption('bass')
+    await song.getByLabel('課題曲 1 の担当 2 の名前', { exact: true }).selectOption(E2E_USERS.admin.name)
+    await song.getByLabel('課題曲 1 の担当 3 の名前', { exact: true }).selectOption('そのほか（名前を入れる）')
+    const button = page.getByRole('button', { name: '更新する' })
+    await release(button)
+    await song.getByLabel('課題曲 1 の担当 3 の名前（登録していない人）').fill('ゲストの人')
+    await button.click()
+    await page.waitForURL(`/events/${id}`)
+    const saved = await withDatabase((prisma) => prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } }))
+    expect(JSON.parse(String(saved.songs))).toMatchObject([
+      { title: '直した曲', sheetUrl: 'https://example.com/sheet', parts: [parts[0], { instrument: 'bass', player: E2E_USERS.admin.name }, { instrument: 'guitar', player: 'ゲストの人' }] },
+      { title: 'そのままの曲', parts: [] },
+    ])
+  })
+
+  test('課題曲の担当を外したまま別のページへ行き、「戻る」で帰っても、担当が入れ替わらない。その間にほかの人が入れた担当も残る', async ({ page }) => {
+    const [vocal, bass, drums] = [E2E_USERS.member, E2E_USERS.member2, E2E_USERS.admin].map(({ name }, i) => ({ instrument: ['vocal', 'bass', 'drums'][i], player: name }))
+    const song = (title: string, parts: object[]) => ({ title, sheetUrl: '', youtubeUrl: '', parts })
+    const { id } = await withDatabase((prisma) =>
+      prisma.event.create({
+        data: { title: uniqueTitle('担当の途中で戻る'), content: '', date: new Date('2031-07-05T18:00:00Z'), songs: JSON.stringify([song('1曲目', [vocal, bass]), song('2曲目', [drums])]) },
+        select: { id: true },
+      })
+    )
+    await loginAsAdminRole(page)
+    await page.goto(`/events/${id}/edit`)
+    const first = page.getByRole('group', { name: '課題曲 1' })
+    const button = page.getByRole('button', { name: '更新する' })
+    await waitReady(button)
+    await first.getByRole('button', { name: '担当 1 を外す' }).click()
+    await expect(first.getByLabel('課題曲 1 の担当 2 の名前', { exact: true })).toHaveCount(0)
+    // サイトの中の移動ではなく、全部を読み込み直す移動
+    await page.goto('/privacy')
+    const now = [song('1曲目', [{ instrument: 'piano', player: 'ゲストの人' }, vocal, bass]), song('2曲目', [drums])]
+    await withDatabase((prisma) => prisma.event.update({ where: { id }, data: { songs: JSON.stringify(now) } }))
+    await page.goBack()
+    await waitReady(button)
+    await expect(first.getByLabel('課題曲 1 の担当 2 の名前', { exact: true })).toHaveValue(vocal.player)
+    await button.click()
+    await page.waitForURL(`/events/${id}`)
+    const saved = await withDatabase((prisma) => prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } }))
+    expect(JSON.parse(String(saved.songs))).toMatchObject(now)
   })
 
   test('課題曲の担当は、メンバーから選べる。登録していない人も入れられ、前の曲と同じ担当を写せる', async ({ page }) => {
