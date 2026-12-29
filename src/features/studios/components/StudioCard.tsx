@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type ReactNode } from 'react'
-import { bookingUrl, canTell, hourMarks, studioStatus } from '../studios.logic'
+import { availabilityOf, bookingUrl, canTell, type Availability } from '../studios.logic'
 import type { Opening, Studio, WantedTime } from '../studios.types'
 
 type Props = {
@@ -20,9 +20,9 @@ type Props = {
   children?: ReactNode
 }
 
-/** 読んでいる間の印。場所を先に取って、出たときに下が動かないようにする */
-const WAITING = { tone: 'no', label: '確認中' } as const
-const FAILED = { tone: 'no', label: '不明' } as const
+/** 読んでいる間の印。3つの時間が入る場所を先に取って、出たときに下が大きく動かないようにする */
+const WAITING: Availability = { status: { tone: 'no', label: '確認中' }, times: [], notes: [] }
+const FAILED: Availability = { status: { tone: 'no', label: '不明' }, times: [], notes: [] }
 
 /** 1店分の、選んだ時間の空きと連絡先 */
 export function StudioCard({ studio, wanted, note, chosen, onChoose, load, delayMs = 0, again, children }: Props) {
@@ -42,7 +42,7 @@ export function StudioCard({ studio, wanted, note, chosen, onChoose, load, delay
 
   const waiting = known && found?.day !== wanted.day
   const openings = known && found?.day === wanted.day ? found.openings : null
-  const status = waiting ? WAITING : openings ? studioStatus(openings, wanted) : FAILED
+  const { status, times, notes } = waiting ? WAITING : openings ? availabilityOf(studio, openings, wanted) : FAILED
   return (
     <li className="studio" aria-label={studio.name}>
       <div className="studio-head">
@@ -54,17 +54,29 @@ export function StudioCard({ studio, wanted, note, chosen, onChoose, load, delay
           {status.label}
         </span>
       </div>
-      {/* 受付前か満室の日は、見分けられないので × を並べない */}
-      {(waiting || (openings && openings.length > 0)) && (
-        <ol className="studio-hours" aria-label="1時間ごとの空き">
-          {hourMarks(studio, openings ?? [], wanted).map((hour) => (
-            <li key={hour.label} className={[hour.wanted && 'is-wanted', !waiting && (hour.open ? 'is-open' : 'is-closed')].filter(Boolean).join(' ')}>
-              <span>{hour.label}</span>
-              <b>{waiting ? '…' : hour.open ? '○' : '×'}</b>
+      {waiting && (
+        <div className="studio-times" aria-hidden="true">
+          <div className="is-wanted">
+            <span>…</span>
+            <b>…</b>
+          </div>
+        </div>
+      )}
+      {times.length > 0 && (
+        <ol className="studio-times" aria-label="近い時間の空き">
+          {times.map(({ place, label, open }) => (
+            <li key={place} className={`is-${place} ${open ? 'is-open' : 'is-closed'}`}>
+              <span>{label}</span>
+              <b>{open ? '○' : '×'}</b>
             </li>
           ))}
         </ol>
       )}
+      {notes.map((note) => (
+        <p key={note} className="studio-note">
+          {note}
+        </p>
+      ))}
       {!waiting && !openings && <p className="hint">空きを読めませんでした。電話か予約ページで確かめてください。</p>}
       <div className="studio-actions">
         <button type="button" className={`btn btn-small${chosen ? ' btn-primary' : ''}`} aria-pressed={chosen} onClick={chosen ? undefined : onChoose}>

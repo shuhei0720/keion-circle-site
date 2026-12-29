@@ -9,8 +9,12 @@ export const MAX_USUAL = 6
 const DAY = 24 * 60
 /** 予約サイトから読むのは、翌日の朝6時まで（openings.logic.ts） */
 const LAST = DAY + 6 * 60
-/** 選んだ時間の前後に、何時間分を見せるか */
-const AROUND = 2
+/** 前かあとに空きが無いとき、短い空きを探す幅 */
+const AROUND = 2 * 60
+/** これより前は前の日の夜。朝からの練習に「0:00〜2:00」を並べない */
+const MORNING = 6 * 60
+/** 札に「ずらせば空き」と出すのは、このずれまで */
+const SHIFT = 60
 
 /** 表記のゆれ。左の言葉でも、右の店が見つかる */
 const SPELLINGS: [string, string][] = [
@@ -77,17 +81,16 @@ export function isBookingUrl(href: string): boolean {
   return STUDIOS.some((studio) => bookingUrl(studio, day) === href)
 }
 
-/** `13時`、`13:30`、`翌1時` の表記 */
-function hourLabel(minutes: number): string {
-  const [hour, rest] = [Math.floor((minutes % DAY) / 60), minutes % 60]
-  return `${minutes >= DAY ? '翌' : ''}${rest === 0 ? `${hour}時` : `${hour}:${String(rest).padStart(2, '0')}`}`
-}
+/** `13:00`、`翌1:00` の表記 */
+const clock = (minutes: number) => `${minutes >= DAY ? '翌' : ''}${Math.floor((minutes % DAY) / 60)}:${String(minutes % 60).padStart(2, '0')}`
+/** `13:00〜16:00` の表記。始まりが翌日なら、終わりの「翌」は略す */
+const period = (from: number, to: number) => `${clock(from)}〜${from >= DAY ? clock(to).slice(1) : clock(to)}`
 
 /** 予約サイトの1日が始まる時刻。スタジオ246 は朝7時からで、それより前は前の日の続きに入っている */
 const opensAt = (studio: Studio) => (studio.site === '246' ? 7 * 60 : 0)
 
 /** その時間の空きが、その日の分を読めば分かるか */
-export const canTell = (studio: Studio, wanted: WantedTime) => wanted.from >= opensAt(studio)
+export const canTell = (studio: Studio, wanted: WantedTime) => wanted.from >= opensAt(studio) && wanted.to <= LAST
 
 /** 終わりが決まっていないときは、カレンダーに入れる長さと同じ2時間として調べる */
 const UNKNOWN_LENGTH = 120
@@ -98,35 +101,80 @@ export function wantedTime(startsAt: Date, endsAt: Date | null): WantedTime {
   return { day: dayKey(startsAt), from, to: from + (endsAt ? (endsAt.getTime() - startsAt.getTime()) / 60_000 : UNKNOWN_LENGTH) }
 }
 
-const covers = (openings: Opening[], from: number, to: number) => openings.some((opening) => opening.from <= from && opening.to >= to)
+/** `from` から `length` 分、ちょうど借りられるか。予約は1時間ごとなので、半端な分は切り上げる */
+const canBook = ({ from, to, ends }: Opening, length: number) => to >= from + length && (ends ?? [from + length]).some((end) => end >= from + length && end < from + length + 60)
 
-export type HourMark = { label: string; open: boolean; wanted: boolean }
+/** 選んだ時間か、その前後の近い時間。`open` は、始まりから終わりまで同じ部屋を使えるか */
+export type TimeMark = { place: 'before' | 'wanted' | 'after'; label: string; open: boolean }
 
-/** 選んだ時間と、その前後2時間の、1時間ごとの空き。前後のうち、その日の分に入っていない時間は出さない */
-export function hourMarks(studio: Studio, openings: Opening[], { from, to }: WantedTime): HourMark[] {
-  const hours = Math.ceil((to - from) / 60)
-  return Array.from({ length: hours + AROUND * 2 }, (_, i) => i - AROUND)
-    .map((i) => ({ start: from + i * 60, wanted: i >= 0 && i < hours }))
-    .filter(({ start, wanted }) => wanted || (start >= opensAt(studio) && start + 60 <= LAST))
-    // 1時間30分などのときは、終わりまで空いていればよい
-    .map(({ start, wanted }) => ({ label: hourLabel(start), wanted, open: covers(openings, start, wanted ? Math.min(start + 60, to) : start + 60) }))
+export type Availability = {
+  /** 店の名前の横に出す札 */
+  status: { tone: 'yes' | 'maybe' | 'no'; label: string }
+  /** 前の近い空き・選んだ時間・あとの近い空き。その日の分を読んでも分からない側は入れない */
+  times: TimeMark[]
+  /** 選んだ時間に借りられないときの、理由と短い空き */
+  notes: string[]
 }
 
-export type StudioStatus = { tone: 'yes' | 'maybe' | 'no'; label: string }
-
-/** 店の名前の横に出す札 */
-export function studioStatus(openings: Opening[], { from, to }: WantedTime): StudioStatus {
-  if (openings.length === 0) return { tone: 'no', label: '受付前か満室' }
+/** 選んだ時間に借りられるかと、同じ長さで借りられる前後の近い時間 */
+export function availabilityOf(studio: Studio, openings: Opening[], { from, to }: WantedTime): Availability {
+  // 枠が1つも無い日は、受付前と満室を見分けられない。× を並べない
+  if (openings.length === 0) return { status: { tone: 'no', label: '受付前か満室' }, times: [], notes: [] }
+  const length = to - from
   const exact = openings.find((opening) => opening.from === from)
-  const until = exact?.to
-  if (exact && until && until >= to) {
-    // 1時間か3時間だけ、のように、間の長さでは予約できないことがある
-    const end = exact.ends?.find((time) => time >= to) ?? to
-    return end - to < 60 ? { tone: 'yes', label: '空き' } : { tone: 'maybe', label: `${(end - from) / 60}時間なら空き` }
+  const open = Boolean(exact && canBook(exact, length))
+  const earliest = Math.max(opensAt(studio), from >= MORNING ? MORNING : 0)
+  const before = openings.findLast((opening) => opening.from < from && opening.from >= earliest && canBook(opening, length))?.from
+  const after = openings.find((opening) => opening.from > from && canBook(opening, length))?.from
+  const near = (place: 'before' | 'after', start: number | undefined): TimeMark => ({ place, open: start !== undefined, label: start === undefined ? (place === 'before' ? '前の時間' : 'あとの時間') : period(start, start + length) })
+  return {
+    status: open ? { tone: 'yes', label: '空き' } : closedStatus({ from, to, exact, before, after }),
+    times: [
+      ...(before !== undefined || from > earliest ? [near('before', before)] : []),
+      { place: 'wanted', label: period(from, to), open },
+      ...(after !== undefined || to < LAST ? [near('after', after)] : []),
+    ],
+    notes: open ? [] : closedNotes(openings.filter((opening) => opening.from >= earliest), { from, to, exact, before, after }),
   }
-  const earlier = openings.findLast((opening) => opening.from < from && opening.to >= to)
-  if (earlier) return { tone: 'maybe', label: `${hourLabel(earlier.from)}からなら空き` }
-  // 始まりちょうどには予約できなくても、少し前から借りれば使えることがある
-  const longest = until ?? Math.max(0, ...openings.filter((opening) => opening.from < from).map((opening) => opening.to))
-  return longest >= from + 60 ? { tone: 'maybe', label: `${hourLabel(longest)}まで` } : { tone: 'no', label: '×' }
+}
+
+type Closed = { from: number; to: number; exact?: Opening; before?: number; after?: number }
+
+/** 選んだ時間に借りられないときの札 */
+function closedStatus({ from, to, exact, before = -Infinity, after = Infinity }: Closed): Availability['status'] {
+  const shift = Math.min(from - before, after - from)
+  if (shift <= SHIFT) return { tone: 'maybe', label: `${shift === 60 ? '1時間' : `${shift}分`}ずらせば空き` }
+  if (!exact) return { tone: 'no', label: '×' }
+  // 1時間か3時間だけ、のように、間の長さでは予約できないことがある
+  if (exact.to >= to) return { tone: 'maybe', label: `${(exact.ends!.find((end) => end >= to)! - from) / 60}時間なら空き` }
+  return { tone: 'maybe', label: `${clock(exact.to)}まで` }
+}
+
+/** 選んだ時間に借りられない理由と、前後の空きの間にある短い空き */
+function closedNotes(openings: Opening[], { from, to, exact, before, after }: Closed): string[] {
+  const length = to - from
+  const [start, end] = [before === undefined ? from - AROUND : before + length, after ?? to + AROUND]
+  // 1時間か9時間だけ、のような部屋は、短いほうの長さで見る
+  const until = (opening: Opening) => (opening.ends ?? [opening.to]).findLast((time) => time - opening.from < length) ?? 0
+  const short = longestApart(
+    openings
+      .filter((opening) => opening.from !== from && opening.from > (before ?? -1))
+      .map((opening) => ({ from: opening.from, to: until(opening) }))
+      .filter((opening) => Math.min(opening.to, end) - Math.max(opening.from, start) >= 60)
+      // 途中まで使える部屋の残りは、理由の文で足りる
+      .filter((opening) => !(exact && opening.from > from && opening.to <= until(exact))),
+  )
+  const between = before !== undefined && after !== undefined
+  const gaps = short.map((opening) => period(opening.from, opening.to)).join('、')
+  const reason = exact && (exact.to >= to ? `${clock(from)}に始まる部屋は、${exact.ends!.map((time) => (time - from) / 60).join('・')}時間でしか借りられません。` : `${clock(from)}に始まる部屋は、${clock(exact.to)}までしか使えません。`)
+  if (gaps) return [...(reason ? [reason] : []), `${between ? '間の空き' : '短い空き'}: ${gaps}`]
+  if (reason) return [reason]
+  return [between && start < end ? '間の空き: なし' : `${clock(from)}に始められる部屋はありません。`]
+}
+
+/** 重なる空きは、長いほうだけを残す（早い順） */
+function longestApart(openings: Opening[]): Opening[] {
+  const kept: Opening[] = []
+  for (const opening of [...openings].sort((a, b) => b.to - b.from - (a.to - a.from) || a.from - b.from)) if (kept.every((other) => opening.to <= other.from || opening.from >= other.to)) kept.push(opening)
+  return kept.sort((a, b) => a.from - b.from)
 }

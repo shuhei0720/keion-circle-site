@@ -1,11 +1,14 @@
 import { parseWallClock } from '@/lib/wallclock'
 import type { Opening } from '../studios.types'
 import { STUDIOS } from '../studio-list'
-import { bookingUrl, canTell, findStudio, hourMarks, isBookingUrl, isSameStudio, mapUrlOf, nearestStation, searchStudios, studioStatus, wantedTime } from '../studios.logic'
+import { availabilityOf, bookingUrl, canTell, findStudio, isBookingUrl, isSameStudio, mapUrlOf, nearestStation, searchStudios, wantedTime } from '../studios.logic'
 
 const at = (hour: number, minute = 0) => hour * 60 + minute
 const wanted = (from: number, to: number) => ({ day: '2037-02-07', from, to })
-const row = (openings: Opening[], time: ReturnType<typeof wanted>, id = 'studiol-673') => hourMarks(findStudio(id)!, openings, time).map((hour) => `${hour.wanted ? '[' : ''}${hour.label}${hour.open ? '○' : '×'}${hour.wanted ? ']' : ''}`).join(' ')
+const check = (openings: Opening[], time: ReturnType<typeof wanted>, id = 'studiol-673') => availabilityOf(findStudio(id)!, openings, time)
+const row = (...args: Parameters<typeof check>) => check(...args).times.map(({ place, label, open }) => `${place === 'wanted' ? `[${label}]` : label}${open ? '○' : '×'}`).join(' ')
+/** 毎時0分から、`to` まで使える部屋 */
+const hourly = (from: number, to: number): Opening[] => Array.from({ length: (to - from) / 60 }, (_, i) => ({ from: from + i * 60, to }))
 const names = (query: string) => searchStudios(query).map((studio) => studio.name)
 const studio = (id: string) => findStudio(id)!
 
@@ -119,58 +122,92 @@ describe('その日の分を読めば分かる時間か', () => {
     expect(canTell(studio('246-11'), wanted(at(6, 30), at(9)))).toBe(false)
     expect(canTell(studio('studiol-673'), wanted(at(0), at(5)))).toBe(true)
   })
-})
 
-describe('1時間ごとの空き', () => {
-  it('前後のうち、その日の分に入っていない時間は出さない', () => {
-    expect(row([{ from: at(8), to: at(10) }], wanted(at(8), at(10)), '246-11')).toBe('7時× [8時○] [9時○] 10時× 11時×')
-    expect(row([{ from: at(26), to: at(30) }], wanted(at(26), at(29)))).toBe('翌0時× 翌1時× [翌2時○] [翌3時○] [翌4時○] 翌5時○')
-  })
-
-  it('選んだ時間と、その前後2時間を並べる', () => {
-    expect(row([{ from: at(12), to: at(16) }], wanted(at(13), at(16)))).toBe('11時× 12時○ [13時○] [14時○] [15時○] 16時× 17時×')
-  })
-
-  it('その1時間をまるごと含む空きがあるときだけ ○。2つの空きは足さない', () => {
-    expect(row([{ from: at(13, 30), to: at(14, 30) }], wanted(at(13), at(15)))).toBe('11時× 12時× [13時×] [14時×] 15時× 16時×')
-    expect(row([{ from: at(12, 30), to: at(14, 30) }], wanted(at(13), at(15)))).toBe('11時× 12時× [13時○] [14時×] 15時× 16時×')
-  })
-
-  it('30分始まりは、30分で区切る。半端な終わりは、終わりまで空いていればよい', () => {
-    expect(row([{ from: at(13, 30), to: at(15) }], wanted(at(13, 30), at(15)))).toBe('11:30× 12:30× [13:30○] [14:30○] 15:30× 16:30×')
-  })
-
-  it('0時より前は出さない。日をまたいだら「翌」を付ける', () => {
-    expect(row([], wanted(at(1), at(2)))).toBe('0時× [1時×] 2時× 3時×')
-    expect(row([{ from: at(23), to: at(25) }], wanted(at(23), at(26)))).toBe('21時× 22時× [23時○] [翌0時○] [翌1時×] 翌2時× 翌3時×')
-    expect(row([], wanted(at(23), at(25)))).toBe('21時× 22時× [23時×] [翌0時×] 翌1時× 翌2時×')
+  it('読むのは翌朝6時まで。それより後に終わる分は分からない', () => {
+    expect(canTell(studio('studiol-673'), wanted(at(23), at(30)))).toBe(true)
+    expect(canTell(studio('studiol-673'), wanted(at(23), at(30, 1)))).toBe(false)
   })
 })
 
-describe('札', () => {
+describe('近い時間の空き', () => {
+  it('選んだ時間の前とあとに、同じ長さで借りられるいちばん近い時間を並べる', () => {
+    expect(row(hourly(at(9), at(23)), wanted(at(13), at(16)))).toBe('12:00〜15:00○ [13:00〜16:00]○ 14:00〜17:00○')
+    expect(row([{ from: at(9, 45), to: at(12, 45) }, { from: at(14, 15), to: at(15, 15) }, { from: at(17, 15), to: at(20, 15) }], wanted(at(13), at(16)))).toBe('9:45〜12:45○ [13:00〜16:00]× 17:15〜20:15○')
+  })
+
+  it('空きの無い側は ×', () => {
+    expect(row(hourly(at(13), at(16)), wanted(at(13), at(16)))).toBe('前の時間× [13:00〜16:00]○ あとの時間×')
+  })
+
+  it('長さが1分でも足りなければ、借りられない', () => {
+    expect(check([{ from: at(13), to: at(16) }], wanted(at(13), at(16))).status.label).toBe('空き')
+    expect(check([{ from: at(13), to: at(16) }], wanted(at(13), at(16, 1))).status.label).toBe('16:00まで')
+  })
+
+  it('その日の分を読んでも分からない側は出さない', () => {
+    // スタジオ246 の1日は朝7時から。朝からの練習に、前の日の夜を並べない
+    expect(row(hourly(at(7), at(9)), wanted(at(7), at(9)), '246-11')).toBe('[7:00〜9:00]○ あとの時間×')
+    expect(row(hourly(at(7), at(10)), wanted(at(8), at(10)), '246-11')).toBe('7:00〜9:00○ [8:00〜10:00]○ あとの時間×')
+    expect(row(hourly(at(0), at(8)), wanted(at(6), at(8)))).toBe('[6:00〜8:00]○ あとの時間×')
+    expect(row(hourly(at(0), at(8)), wanted(at(7), at(9)))).toBe('6:00〜8:00○ [7:00〜9:00]× あとの時間×')
+    expect(row(hourly(at(0), at(8)), wanted(at(1), at(3)))).toBe('0:00〜2:00○ [1:00〜3:00]○ 2:00〜4:00○')
+    // 読むのは、翌日の朝6時まで
+    expect(row(hourly(at(27), at(30)), wanted(at(28), at(30)))).toBe('翌3:00〜5:00○ [翌4:00〜6:00]○')
+    expect(row(hourly(at(27), at(29)), wanted(at(27), at(29)))).toBe('前の時間× [翌3:00〜5:00]○ あとの時間×')
+  })
+
+  it('日をまたいだら「翌」を付ける', () => {
+    expect(row(hourly(at(21), at(27)), wanted(at(22), at(25)))).toBe('21:00〜翌0:00○ [22:00〜翌1:00]○ 23:00〜翌2:00○')
+  })
+
+  it('枠が1つも無い日は、受付前と満室を見分けられないので並べない', () => {
+    expect(check([], wanted(at(13), at(16)))).toEqual({ status: { tone: 'no', label: '受付前か満室' }, times: [], notes: [] })
+  })
+})
+
+describe('札と理由', () => {
   const time = wanted(at(13), at(17))
   it.each([
-    ['ちょうど終わりまで使える', [{ from: at(13), to: at(17) }], 'yes', '空き'],
-    ['30分前からなら終わりまで使える', [{ from: at(12, 30), to: at(17, 30) }], 'maybe', '12:30からなら空き'],
-    ['1時間前からしか始められない', [{ from: at(12), to: at(17) }], 'maybe', '12時からなら空き'],
-    ['途中まで', [{ from: at(13), to: at(16) }], 'maybe', '16時まで'],
-    ['始まりちょうどから使えるなら、前から借りる分は見ない', [{ from: at(12, 15), to: at(14, 15) }, { from: at(13), to: at(14) }], 'maybe', '14時まで'],
-    ['始まりちょうどには借りられないが、前から借りれば途中まで', [{ from: at(12, 30), to: at(14, 30) }], 'maybe', '14:30まで'],
-    ['1時間だけ', [{ from: at(13), to: at(14) }], 'maybe', '14時まで'],
-    ['30分だけ重なる', [{ from: at(12, 30), to: at(13, 30) }], 'no', '×'],
-    ['はじめの1時間が埋まっている', [{ from: at(14), to: at(17) }], 'no', '×'],
-    ['その日の枠が1つも無い', [], 'no', '受付前か満室'],
-    ['1時間か5時間でしか予約できない', [{ from: at(13), to: at(18), ends: [at(14), at(18)] }], 'maybe', '5時間なら空き'],
-    ['間の抜けた長さでも、ちょうどで予約できる', [{ from: at(13), to: at(19), ends: [at(14), at(17), at(19)] }], 'yes', '空き'],
-  ] as const)('%s', (_, openings, tone, label) => {
-    expect(studioStatus([...openings], time)).toEqual({ tone, label })
+    ['ちょうど終わりまで使える', [{ from: at(13), to: at(17) }], 'yes', '空き', []],
+    ['30分前からなら終わりまで使える', [{ from: at(12, 30), to: at(17, 30) }], 'maybe', '30分ずらせば空き', ['13:00に始められる部屋はありません。']],
+    ['1時間あとからなら使える', [{ from: at(14), to: at(18) }], 'maybe', '1時間ずらせば空き', ['13:00に始められる部屋はありません。']],
+    ['1時間を超えてずらすなら、札は ×', [{ from: at(14, 15), to: at(18, 15) }], 'no', '×', ['13:00に始められる部屋はありません。']],
+    ['近いほうのずれを出す', [{ from: at(12), to: at(16) }, { from: at(13, 45), to: at(17, 45) }], 'maybe', '45分ずらせば空き', ['13:00に始められる部屋はありません。']],
+    ['途中まで', [{ from: at(13), to: at(16) }], 'maybe', '16:00まで', ['13:00に始まる部屋は、16:00までしか使えません。']],
+    ['部屋によって始まりが違い、ずらせば使える', [{ from: at(12, 30), to: at(16, 30) }, { from: at(13), to: at(15) }, { from: at(13, 30), to: at(17, 30) }], 'maybe', '30分ずらせば空き', ['13:00に始まる部屋は、15:00までしか使えません。']],
+    ['前後の間に短い空きがある', [{ from: at(8), to: at(12) }, { from: at(14, 15), to: at(15, 15) }, { from: at(18), to: at(22) }], 'no', '×', ['間の空き: 14:15〜15:15']],
+    ['前後の間に空きが無い', [{ from: at(8), to: at(12) }, { from: at(18), to: at(22) }], 'no', '×', ['間の空き: なし']],
+    ['途中まで使え、間にも短い空きがある', [{ from: at(8), to: at(12) }, { from: at(13), to: at(14) }, { from: at(15), to: at(17) }, { from: at(18), to: at(22) }], 'maybe', '14:00まで', ['13:00に始まる部屋は、14:00までしか使えません。', '間の空き: 15:00〜17:00']],
+    ['重なる短い空きは、長いほうだけ', [{ from: at(8), to: at(12) }, { from: at(14), to: at(15) }, { from: at(14, 30), to: at(16, 30) }, { from: at(18), to: at(22) }], 'no', '×', ['間の空き: 14:30〜16:30']],
+    ['前にもあとにも同じ長さの空きが無い', [{ from: at(9), to: at(10) }, { from: at(14), to: at(16) }], 'no', '×', ['短い空き: 14:00〜16:00']],
+    ['短い空きも近くに無い', [{ from: at(9), to: at(10) }], 'no', '×', ['13:00に始められる部屋はありません。']],
+    ['あとの空きとの間に収まる分が1時間に満たないものは、間の空きに数えない', [{ from: at(8), to: at(12) }, { from: at(17), to: at(18) }, { from: at(17, 15), to: at(19, 15) }, { from: at(18), to: at(22) }], 'no', '×', ['間の空き: 17:00〜18:00']],
+    ['前の空きとの間に収まる分が1時間に満たないものも同じ', [{ from: at(8), to: at(12) }, { from: at(10), to: at(12, 45) }, { from: at(11, 30), to: at(13) }, { from: at(18), to: at(22) }], 'no', '×', ['間の空き: 11:30〜13:00']],
+    ['途中まで使える部屋の残りは、短い空きに出さない', hourly(at(13), at(16)), 'maybe', '16:00まで', ['13:00に始まる部屋は、16:00までしか使えません。']],
+    ['途中まで使える部屋より長く残る、ほかの部屋は出す', [...hourly(at(13), at(15)), { from: at(14, 30), to: at(16, 30) }], 'maybe', '15:00まで', ['13:00に始まる部屋は、15:00までしか使えません。', '短い空き: 14:30〜16:30']],
+    ['短い空きは、前後2時間に1時間が収まる分まで', [{ from: at(10), to: at(12) }, { from: at(18), to: at(20) }], 'no', '×', ['短い空き: 10:00〜12:00、18:00〜20:00']],
+    ['前後2時間に1時間が収まらない空きは、出さない', [{ from: at(9), to: at(11, 59) }, { from: at(18, 1), to: at(20) }], 'no', '×', ['13:00に始められる部屋はありません。']],
+    ['1時間か5時間でしか予約できない', [{ from: at(13), to: at(18), ends: [at(14), at(18)] }], 'maybe', '5時間なら空き', ['13:00に始まる部屋は、1・5時間でしか借りられません。']],
+    ['間の抜けた長さでも、ちょうどで予約できる', [{ from: at(13), to: at(19), ends: [at(14), at(17), at(19)] }], 'yes', '空き', []],
+    ['1時間か9時間でしか借りられない部屋は、1時間の空きとして見る', [{ from: at(12), to: at(21), ends: [at(13), at(21)] }], 'no', '×', ['短い空き: 12:00〜13:00']],
+  ] as const)('%s', (_, openings, tone, label, notes) => {
+    const found = check([...openings], time)
+    expect(found.status).toEqual({ tone, label })
+    expect(found.notes).toEqual(notes)
+  })
+
+  it('朝6時より前の空きは、短い空きにも出さない', () => {
+    expect(check([...hourly(at(0), at(6)), { from: at(9, 30), to: at(13, 30) }], wanted(at(7), at(12))).notes).toEqual(['短い空き: 9:30〜13:30'])
+    expect(check(hourly(at(0), at(9)), wanted(at(7, 30), at(12, 30))).notes).toEqual(['短い空き: 6:00〜9:00'])
+    // 選んだ時間が6時より前なら出す
+    expect(check(hourly(at(3), at(5)), wanted(at(5, 30), at(8, 30))).notes).toEqual(['短い空き: 3:00〜5:00'])
   })
 
   it('終わりが半端なら、1時間単位で切り上げて予約する', () => {
-    expect(studioStatus([{ from: at(13), to: at(16), ends: [at(14), at(16)] }], wanted(at(13), at(15, 30)))).toEqual({ tone: 'yes', label: '空き' })
+    expect(check([{ from: at(13), to: at(16), ends: [at(14), at(16)] }], wanted(at(13), at(15, 30))).status).toEqual({ tone: 'yes', label: '空き' })
   })
 
   it('日をまたいだ終わりには「翌」を付ける', () => {
-    expect(studioStatus([{ from: at(23), to: at(25) }], wanted(at(23), at(26)))).toEqual({ tone: 'maybe', label: '翌1時まで' })
+    expect(check([{ from: at(23), to: at(25) }], wanted(at(23), at(26))).status).toEqual({ tone: 'maybe', label: '翌1:00まで' })
   })
 })

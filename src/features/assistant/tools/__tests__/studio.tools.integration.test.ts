@@ -27,8 +27,9 @@ describe('find_studio_openings', () => {
       studios: [
         {
           name: 'スタジオ246 JUSO',
-          status: '15時まで',
-          hours: '11時× 12時○ 13時○ 14時○ 15時× 16時× 17時× 18時×',
+          status: '15:00まで',
+          times: '前の時間× 13:00〜17:00× あとの時間×',
+          notes: '13:00に始まる部屋は、15:00までしか使えません。 短い空き: 12:00〜15:00',
           near: '十三駅',
           tel: '06-6305-0246',
           booking_page: 'https://www.studio246.net/reserve/?si=11&ymd=2037-02-07',
@@ -57,7 +58,7 @@ describe('find_studio_openings', () => {
     mockOpenings.mockResolvedValue([])
     const [closed] = (await check({ period: '2037-02-07T13:00/17:00', query: '十三' })).studios
     expect(closed).toMatchObject({ status: '受付前か満室' })
-    expect(closed).not.toHaveProperty('hours')
+    expect(closed).not.toHaveProperty('times')
     mockOpenings.mockClear()
     const [early] = (await check({ period: '2037-02-07T05:00/08:00', query: '十三' })).studios
     expect(early).toMatchObject({ openings_unknown: true, tel: '06-6305-0246' })
