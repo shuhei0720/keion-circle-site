@@ -528,3 +528,9 @@ model PostSong {
   @@unique([postId, videoUrl, startSeconds])
   @@index([eventId])
 }
+
+/// 「日程を決める」画面に、いつも出すスタジオ（.claude/plans/067-studios.md）
+model UsualStudio {
+  id        String   @id // 店の番号（src/features/studios/studio-list.ts）
+  createdAt DateTime @default(now())
+}

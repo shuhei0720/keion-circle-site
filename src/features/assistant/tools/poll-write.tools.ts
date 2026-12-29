@@ -65,7 +65,7 @@ async function managedPoll({ actor }: ToolContext, input: ToolInput): Promise<Po
 }
 
 /** 候補の始まりの部分（終わりは、parsePollInput が確かめる） */
-const startsOf = (options: unknown[]) => options.map((option) => (typeof option === 'string' ? option.split('/')[0] : option))
+export const startsOf = (options: unknown[]) => options.map((option) => (typeof option === 'string' ? option.split('/')[0] : option))
 
 const OPTIONS_SCHEMA = { type: 'array', items: { type: 'string' }, description: `候補の日時（日本時間）。「始まり/終わりの時刻」で書く。例: ["2027-01-11T19:00/21:00", "2027-01-12T13:00/17:00"]。終わりを言われていなければ、始まりだけを書く（例: "2027-01-11T19:00"）。${MAX_OPTIONS}個まで` }
 const DEADLINE_SCHEMA = { type: 'string', description: '回答の締切の日。例: 2027-01-05' }

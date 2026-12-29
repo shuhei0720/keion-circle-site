@@ -28,6 +28,7 @@
 @import "./styles/video-songs.css"; /* 動画に付けた曲と、演奏のページ */
 @import "./styles/schedule.css"; /* 予定の一覧と ○△× */
 @import "./styles/polls.css";
+@import "./styles/studios.css"; /* スタジオの空き */
 @import "./styles/songs.css"; /* 曲の投票 */
 @import "./styles/fees.css"; /* 集金の表 */
 @import "./styles/top.css"; /* ログイン前のトップの帯 */

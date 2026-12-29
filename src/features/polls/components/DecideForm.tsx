@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
@@ -7,16 +8,26 @@ import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { AfterPartyChoice } from '@/features/schedule/components/AfterPartyChoice'
-import { PlaceInput } from '@/features/schedule/components/PlaceInput'
+import { PlaceInput, type PlaceHandle } from '@/features/schedule/components/PlaceInput'
 import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types'
+import { StudioPicker } from '@/features/studios/components/StudioPicker'
+import { isSameStudio, mapUrlOf } from '@/features/studios/studios.logic'
+import type { Studio, WantedTime } from '@/features/studios/studios.types'
 
 type Props = {
   action: FormAction
   pollId: string
   /** この画面を開いたときの版 */
   version: string
-  /** period は「何時から何時」、counts は ○△× の人数 */
-  options: { id: string; period: string; counts: string }[]
+  options: {
+    id: string
+    /** ○△× の人数 */
+    counts: string
+    /** `2月7日(日) 13:00〜17:00` */
+    period: string
+    /** スタジオの空きを調べる時間。過ぎた日なら null */
+    wanted: WantedTime | null
+  }[]
   /** null なら、どれも選ばずに出す */
   defaultOptionId: string | null
   defaultKind: ScheduleKind
@@ -26,11 +37,28 @@ type Props = {
   defaultAfterParty: boolean | null
   /** 前に使った場所 */
   places: PastPlace[]
+  /** いつも出すスタジオ */
+  studios: Studio[]
 }
 
 /** 日程を確定するフォーム。日時を選び、題名と場所を確かめてから作る */
-export function DecideForm({ action, pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation, defaultLocationUrl, defaultAfterParty, places }: Props) {
+export function DecideForm({ action, pollId, version, options, defaultOptionId, defaultKind, defaultTitle, defaultLocation, defaultLocationUrl, defaultAfterParty, places, studios }: Props) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  const [picked, setPicked] = useState({ optionId: defaultOptionId, kind: defaultKind })
+  const [placeName, setPlaceName] = useState(defaultLocation)
+  const place = useRef<PlaceHandle>(null)
+  const { ref } = form
+  // 遅い回線では、画面の準備が終わる前に選べる。React はそれを取り込まないので、最初に1度だけ読む
+  useEffect(() => {
+    const data = new FormData(ref.current!)
+    setPicked({ optionId: data.get('optionId') as string | null, kind: data.get('kind') as ScheduleKind })
+    setPlaceName(String(data.get('location')))
+  }, [ref])
+  const option = options.find(({ id }) => id === picked.optionId)
+  /** 前に付けた地図の URL */
+  const mapOf = (name: string) => mapUrlOf([{ name: defaultLocation, url: defaultLocationUrl }, ...places], name)
+  // ライブの会場はスタジオではない
+  const wanted = picked.kind === 'activity' ? (option?.wanted ?? null) : null
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
@@ -44,7 +72,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             <td>
               {options.map((option) => (
                 <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
-                  <input type="radio" name="optionId" value={option.id} defaultChecked={option.id === defaultOptionId} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
+                  <input type="radio" name="optionId" value={option.id} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
                 </label>
               ))}
             </td>
@@ -53,10 +81,10 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             <th scope="row">種類</th>
             <td>
               <label style={{ marginRight: 16 }}>
-                <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} /> 練習
+                <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} onChange={() => setPicked((current) => ({ ...current, kind: 'activity' }))} /> 練習
               </label>
               <label>
-                <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} /> ライブ
+                <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} onChange={() => setPicked((current) => ({ ...current, kind: 'event' }))} /> ライブ
               </label>
             </td>
           </tr>
@@ -74,8 +102,16 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
               <label htmlFor="decide-location">場所</label>
             </th>
             <td>
-              <PlaceInput id="decide-location" defaultValue={defaultLocation} places={places} map={{ defaultUrl: defaultLocationUrl, shown: false }} />
+              <PlaceInput
+                ref={place}
+                id="decide-location"
+                defaultValue={defaultLocation}
+                places={wanted ? places.filter(({ name }) => !studios.some((studio) => isSameStudio(name, studio))) : places}
+                map={{ defaultUrl: defaultLocationUrl, shown: false }}
+                onName={setPlaceName}
+              />
               <span className="hint">あとで変更できます。</span>
+              <StudioPicker usual={studios} wanted={wanted} wantedLabel={option?.period ?? ''} place={placeName} onChoose={(name) => place.current?.pick({ name, url: mapOf(name) })} />
             </td>
           </tr>
           <tr>

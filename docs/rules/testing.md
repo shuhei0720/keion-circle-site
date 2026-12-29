@@ -72,7 +72,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
   `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
-- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube と曲の検索と通知の配信元の代役。`PUSH_DEV_ENDPOINT` と `MUSIC_DEV_ENDPOINT` は `.env.example` のとおりに設定する）と
+- 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube と曲の検索とスタジオの空きと通知の配信元の代役。`PUSH_DEV_ENDPOINT`・`MUSIC_DEV_ENDPOINT`・`STUDIO_DEV_ENDPOINT` は `.env.example` のとおりに設定する）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）
 - YouTube とつなぐと、動画の送り先がサイト全体で変わる。つないだ状態を試すテストは `e2e/youtube.spec.ts` だけに書く

@@ -3,8 +3,13 @@ import bcrypt from 'bcryptjs'
 import { deleteByTitle, withDatabase } from './database'
 import { E2E_PASSWORD, E2E_PREFIX, E2E_USERS } from './users'
 
+/** 「日程を決める」画面にいつも出す店。空きは scripts/lib/dev-studios.js が決めている */
+const USUAL_STUDIOS = ['studiol-673', 'studiol-682', '246-11']
+
 /** E2E テストの準備。固定パスワードの利用者と、見本のデータを作る */
 async function globalSetup() {
+  // 代役に向いていないと、テストのたびに本物の予約サイトを読む
+  if (!process.env.STUDIO_DEV_ENDPOINT?.startsWith('http://localhost:')) throw new Error('STUDIO_DEV_ENDPOINT を http://localhost:3901/studios にしてください（.env.example）')
   await withDatabase(async (prisma) => {
     const password = await bcrypt.hash(E2E_PASSWORD, 10)
     for (const user of Object.values(E2E_USERS)) {
@@ -42,6 +47,10 @@ async function createSamples(prisma: PrismaClient): Promise<void> {
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'poll-guest:' } } })
   // 曲名の候補（1人1日500回まで）
   await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'song-suggest:' } } })
+
+  // スタジオの空き（1人1日300件まで）と、いつも出す店
+  await prisma.rateLimit.deleteMany({ where: { key: { startsWith: 'studio-openings' } } })
+  await prisma.usualStudio.createMany({ data: USUAL_STUDIOS.map((id, i) => ({ id, createdAt: new Date(Date.now() + i) })), skipDuplicates: true })
 
   await deleteByTitle(prisma, { startsWith: `${E2E_PREFIX}見本` })
 

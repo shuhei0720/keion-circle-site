@@ -149,6 +149,15 @@ describe('parseReplyLine', () => {
     expect(parseReplyLine('[こちら](https://evil.example/x)')).toEqual([{ type: 'text', value: 'こちら（https://evil.example/x）' }])
   })
 
+  it('外へのリンクは、スタジオの予約ページだけを通す', () => {
+    for (const href of ['https://studi-ol.com/shop/673', 'https://www.studio246.net/reserve/?si=11&ymd=2027-02-07']) {
+      expect(parseReplyLine(`[予約ページ](${href})`)).toEqual([{ type: 'link', label: '予約ページ', href }])
+    }
+    for (const href of ['https://studi-ol.com/shop/673/../../login', 'https://studi-ol.com.evil.example/shop/673', 'http://studi-ol.com/shop/673', 'https://www.studio246.net/reserve/?si=11&ymd=2027-02-07&x=1']) {
+      expect(parseReplyLine(`[予約ページ](${href})`)[0].type).toBe('text')
+    }
+  })
+
   it('装飾の記号は出さない', () => {
     expect(parseReplyLine('## まとめ')).toEqual([{ type: 'text', value: 'まとめ' }])
     expect(parseReplyLine('- **土曜** 19:00')).toEqual([{ type: 'text', value: '・土曜 19:00' }])

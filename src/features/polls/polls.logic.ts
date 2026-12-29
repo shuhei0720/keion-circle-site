@@ -24,7 +24,7 @@ export function toPollStatus(value: string | null | undefined): PollStatus {
 export const periodValue = ({ startsAt, endsAt }: PollPeriod): string => `${toWallClockInput(startsAt)}${endsAt ? `/${toTimeInput(endsAt)}` : ''}`
 
 /** 候補の一覧を確かめる。まったく同じ候補は1つにまとめる */
-function parsePeriods(values: string[]): PollPeriod[] {
+export function parsePeriods(values: string[]): PollPeriod[] {
   const byStart = new Map<number, PollPeriod>()
   for (const value of values) {
     if (/^\d{4}-\d{2}-\d{2}(?!T\d{2}:\d{2})/.test(value)) throw new ValidationError('候補の始まりの時刻を入力してください')

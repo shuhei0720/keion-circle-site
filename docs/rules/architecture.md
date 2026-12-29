@@ -48,7 +48,7 @@ src/
   4. 結果を返す（画面の再検証・移動、または HTTP レスポンス）
 - 画面からの更新は、フォーム + Server Action（`src/features/<機能名>/<機能名>.actions.ts`）で受ける
 - `route.ts` を作るのは、URL で直接呼ばれるものだけ：NextAuth、メール確認リンク、アップロード（`/api/media/*`、`/api/youtube/uploads`、サムネの画像 `/api/youtube/thumbnails/<動画>`）、YouTube とつなぐときの戻り先（`/api/youtube/callback`）、
-  カレンダー用ファイル（`/api/schedule/ics`）、カレンダーアプリが読みに来る予定（`/api/schedule/calendar/<鍵>.ics`。ログインなしで読めるので、題名・日時・場所と予定のページの URL のほかは載せない）、曲の検索（`/api/songs/suggest`、`/api/youtube/search`。Server Action は1つずつ順に流れるので、打っている途中に聞くと、投票の保存などを待たせるため）、返事を少しずつ流す AI アシスタント（`/api/assistant`）、定時実行（`/api/cron/*`。だれでも呼べるので、何度呼ばれても困らない作りにし、中身を返さない）。画面の更新のために `route.ts` を増やさない
+  カレンダー用ファイル（`/api/schedule/ics`）、カレンダーアプリが読みに来る予定（`/api/schedule/calendar/<鍵>.ics`。ログインなしで読めるので、題名・日時・場所と予定のページの URL のほかは載せない）、曲の検索とスタジオの空き（`/api/songs/suggest`、`/api/youtube/search`、`/api/studios/openings`。Server Action は1つずつ順に流れるので、入力の途中に聞くと、保存を待たせるため）、返事を少しずつ流す AI アシスタント（`/api/assistant`）、定時実行（`/api/cron/*`。だれでも呼べるので、何度呼ばれても困らない作りにし、中身を返さない）。画面の更新のために `route.ts` を増やさない
 - メール送信や、保存先のファイルの片付けなど、利用者を待たせなくてよい処理は `after()` に回す
 - barrel export（`index.ts` への集約・再エクスポート）禁止。実ファイルへ直接 import する
 - `new PrismaClient()` を書いてよいのは `src/lib/prisma.ts` だけ
@@ -108,9 +108,10 @@ src/
 - 配色は2つある（`docs/requirements/2026-12-renewal.md` の 6章）。標準は明るい背景に紫紺の帯と角丸の枠、
   もう1つは元のサイトに近い紫の配色（`<html data-theme="purple">`）。見る人がフッターのボタンで切り替え、端末が覚える
   （`src/features/shell` の `ThemeSwitch` と `THEME_BOOT_SCRIPT`）
-- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない。文字の代わりに出す次の2つは、依頼による例外。文字を残したまま横に足すこと（楽器を選ぶ欄を除く）や、ほかの文字の置きかえはしない
+- 光る演出・ぼかし・グラデーションの文字・装飾アイコンを足さない。次の3つは、依頼による例外。文字を残したまま横に足すこと（楽器を選ぶ欄と、スタジオに電話するボタンを除く）や、ほかの文字の置きかえはしない
   - 担当の楽器: 画面では `src/components/InstrumentMark.tsx`、絵を入れられない所（貼る文・選択肢・AI）では `src/lib/instruments.ts` を必ず通す
   - 場所（📍）・写真（📷）・動画（🎬）は `src/components/Mark.tsx`、一覧のコメントの数（💬）は `src/components/CommentCount.tsx` を通す。どちらも読み上げ用の言葉が付く
+  - スタジオに電話するボタン（📞）は、文字（スマホは「電話」、パソコンは番号）を残して横に足す（`src/features/studios/components/StudioCard.tsx`）
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
   （使い方のページ・はじめの設定・ログインしていない人のトップに出す操作の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
   - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く（読み込みが終わらないときの知らせ `.slow-note` は、待つために使っているだけなので例外）

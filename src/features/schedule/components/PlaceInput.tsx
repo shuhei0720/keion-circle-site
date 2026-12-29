@@ -1,7 +1,10 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import type { PastPlace } from '../schedule.types'
+
+/** 欄の外から場所を入れる（スタジオの「ここにする」） */
+export type PlaceHandle = { pick: (place: PastPlace) => void }
 
 type Props = {
   id: string
@@ -11,10 +14,13 @@ type Props = {
   places: PastPlace[]
   /** 地図の URL の欄。shown なら手でも入れられる */
   map: { defaultUrl: string; shown: boolean }
+  /** 場所の名前が変わったとき */
+  onName?: (name: string) => void
+  ref?: Ref<PlaceHandle>
 }
 
 /** 場所の欄。前に使った場所を押すと、場所と地図の URL が入る。打ち直すと、前の場所の地図は消える */
-export function PlaceInput({ id, defaultValue, placeholder, places, map }: Props) {
+export function PlaceInput({ id, defaultValue, placeholder, places, map, onName, ref }: Props) {
   const name = useRef<HTMLInputElement>(null)
   const shownUrl = useRef<HTMLInputElement>(null)
   // 見えている欄では、ボタンで入れた URL だけを消す（手で貼った URL は、本人が直せる）
@@ -27,10 +33,13 @@ export function PlaceInput({ id, defaultValue, placeholder, places, map }: Props
     if (shownUrl.current) shownUrl.current.value = place.url
     picked.current = place.url
     setHiddenUrl(place.url)
+    onName?.(place.name)
   }
+  useImperativeHandle(ref, () => ({ pick }))
 
   function retype(value: string) {
     const text = value.trim()
+    onName?.(text)
     if (picked.current && shownUrl.current?.value === picked.current) shownUrl.current.value = ''
     setHiddenUrl(text === defaultValue.trim() ? map.defaultUrl : (places.find((place) => place.name === text)?.url ?? ''))
   }
