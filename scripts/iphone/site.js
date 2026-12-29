@@ -337,6 +337,8 @@ await check('曲の投票: 曲名の候補を1回押すと、ほかの欄も入�
   await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), 100)
   await phone.web()
   await phone.until('document.querySelector("#song-title").value === "放課後リフレイン" && document.querySelector("[name=artist]").value === "架空バンド"')
+  // 続けて動画を探す。終わると下に知らせが出て、「候補に足す」がずれる
+  await phone.until('!document.querySelector(".song-url button").disabled', 30_000)
   await phone.shot('song-picked')
   await phone.tapWeb('#add-song form .btn:not(.btn-small)[type=submit]')
   await phone.until('document.querySelector("#add-song [role=status]")?.innerText.trim()', 30_000)
