@@ -615,6 +615,8 @@ test.describe('日程調整', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     const table = page.locator('.board-table')
     const person = (name: string) => table.getByRole('link', { name, exact: true })
+    // 左に送った人は、残した日付と時間の列の後ろに入る。画面の中にはいるので、toBeInViewport では分からない
+    const isBehindDates = (name: string) => person(name).evaluate((link) => link.getBoundingClientRect().right <= link.closest('table')!.querySelector('.board-time')!.getBoundingClientRect().right + 1)
 
     await page.goto(`/polls/${ids[0]}`)
     await table.scrollIntoViewIfNeeded()
@@ -628,16 +630,17 @@ test.describe('日程調整', () => {
     // 続きが右にあることと、その人数が分かる。ボタンでも送れる
     const [left, right] = [page.getByRole('button', { name: /^‹ 左に\d+人$/ }), page.getByRole('button', { name: /^右に\d+人 ›$/ })]
     await expect(left).toHaveCount(0)
+    expect(await isBehindDates('見学1')).toBe(false)
     const outside = Number((await right.innerText()).match(/\d+/)![0])
     expect(outside).toBeGreaterThan(8)
     await right.click()
     await expect(left).toBeVisible()
-    await expect(person('見学1')).not.toBeInViewport()
+    await expect.poll(() => isBehindDates('見学1')).toBe(true)
     // 右の端まで送っても、日付と時間は左に並んだまま見える
     await person('見学20').scrollIntoViewIfNeeded()
     await expect(right).toHaveCount(0)
     await expect(person('見学20')).toBeInViewport({ ratio: 0.9 })
-    await expect(person('見学1')).not.toBeInViewport()
+    await expect.poll(() => isBehindDates('見学1')).toBe(true)
     const row = dayRows(page).first()
     const [date, time, last] = await row.evaluate((element) => [...element.querySelectorAll('.board-day, .board-time, td:last-child')].map((cell) => cell.getBoundingClientRect()).map(({ left, right }) => ({ left, right })))
     expect(date.left).toBeGreaterThanOrEqual(0)
