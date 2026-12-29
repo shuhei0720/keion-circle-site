@@ -56,6 +56,7 @@ jobs:
       DEV_STORAGE_PORT: 3901
       YOUTUBE_DEV_ENDPOINT: http://localhost:3901/youtube
       MUSIC_DEV_ENDPOINT: http://localhost:3901/music
+      STUDIO_DEV_ENDPOINT: http://localhost:3901/studios
       ANTHROPIC_API_KEY: test-dummy-key
       ANTHROPIC_BASE_URL: http://localhost:3902
       DEV_AI_PORT: 3902

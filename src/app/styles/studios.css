@@ -1,0 +1,155 @@
+/* 「日程を決める」画面の、スタジオの空き */
+@layer components {
+  .studios {
+    margin-top: 14px;
+  }
+
+  .studios-title,
+  .form-table label.studios-search {
+    display: block;
+    margin: 0;
+    font-weight: bold;
+  }
+
+  .form-table label.studios-search {
+    margin: 0 0 6px;
+    padding-top: 14px;
+    border-top: 2px solid var(--rule);
+  }
+
+  .studio-list {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .studio {
+    padding: 12px 0;
+    border-top: 1px solid var(--rule-soft);
+  }
+
+  .studio-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .studio-head small {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .studio-status {
+    flex: none;
+    border: 1.5px solid var(--no-ring);
+    border-radius: 999px;
+    padding: 2px 12px;
+    background: var(--no-bg);
+    font-size: 15px;
+    font-weight: bold;
+  }
+
+  .studio-status.is-yes {
+    border-color: var(--ok-ring);
+    background: var(--ok-bg);
+  }
+
+  .studio-status.is-maybe {
+    border-color: var(--maybe-ring);
+    background: var(--maybe-bg);
+  }
+
+  .studio-hours {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(33px, 1fr));
+    max-width: 440px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    text-align: center;
+  }
+
+  .studio-hours li {
+    border: 2px solid transparent;
+    border-width: 2px 0;
+    padding: 2px 2px 4px;
+  }
+
+  .studio-hours span {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .studio-hours b {
+    display: block;
+    border-radius: 7px;
+    padding: 1px 0;
+    background: var(--no-bg);
+    color: var(--no-ink);
+  }
+
+  .studio-hours .is-open b {
+    background: var(--ok-bg);
+    color: var(--ink);
+  }
+
+  /* 選んだ時間を、1つの枠で囲む */
+  .studio-hours .is-wanted {
+    border-color: var(--primary-rule);
+    background: var(--choice-bg);
+  }
+
+  .studio-hours .is-wanted span {
+    color: var(--ink);
+    font-weight: bold;
+  }
+
+  .studio-hours li:not(.is-wanted) + .is-wanted,
+  .studio-hours .is-wanted:first-child {
+    border-left-width: 2px;
+    border-radius: 10px 0 0 10px;
+  }
+
+  .studio-hours .is-wanted:has(+ li:not(.is-wanted)) {
+    border-right-width: 2px;
+    border-radius: 0 10px 10px 0;
+  }
+
+  .studio-hours li:not(.is-wanted) + .is-wanted:has(+ li:not(.is-wanted)) {
+    border-radius: 10px;
+  }
+
+  .studio-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  /* 番号は、押しても電話がかからないパソコンで見せる */
+  .studio-tel {
+    display: none;
+  }
+
+  @media (min-width: 761px) {
+    .studio-tel {
+      display: inline;
+    }
+
+    .studio-tel-word {
+      display: none;
+    }
+  }
+
+  .studio-pin {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    margin-top: 4px;
+  }
+}

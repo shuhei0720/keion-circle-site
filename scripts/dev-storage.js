@@ -6,6 +6,7 @@
 //   R2（公開 URL）    GET /r2/<キー>
 //   YouTube           /youtube/...（scripts/lib/dev-youtube.js）
 //   曲の検索          /music/search（scripts/lib/dev-music.js）
+//   スタジオの空き    /studios/...（scripts/lib/dev-studios.js）
 //   通知の配信元      POST /push/<端末> で届いた通知を覚え、GET /push/<端末> で返す（中身は暗号のまま）
 //
 // 本番の R2 と同じく「マルチパートは最後以外すべて同じ大きさ・5MiB 以上」を検査する。
@@ -15,6 +16,7 @@ import path from 'node:path'
 import { pipeline } from 'node:stream'
 import crypto from 'node:crypto'
 import { searchDevMusic } from './lib/dev-music.js'
+import { answerDevStudios } from './lib/dev-studios.js'
 import { createDevYouTube } from './lib/dev-youtube.js'
 
 const PORT = Number(process.env.DEV_STORAGE_PORT || 3901)
@@ -273,6 +275,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/music/search') {
       const { status, body } = searchDevMusic(url)
       return send(res, status, body, { 'Content-Type': 'text/javascript; charset=utf-8' })
+    }
+    if (segments[0] === 'studios') {
+      const { status, body, headers } = answerDevStudios(req, url, (await readBody(req)).toString())
+      return send(res, status, body, headers)
     }
     if (segments[0] === 's3') return await handleS3(req, res, segments.slice(1), url.searchParams)
     if (segments[0] === 'r2' && (req.method === 'GET' || req.method === 'HEAD')) return await serveFile(req, res, resolveInside('r2', R2_BUCKET, ...segments.slice(1)))

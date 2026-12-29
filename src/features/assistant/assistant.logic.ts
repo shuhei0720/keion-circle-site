@@ -4,6 +4,7 @@ import { ValidationError } from '@/lib/errors'
 import { roleLabel } from '@/lib/roles'
 import { cutText } from '@/lib/text'
 import { formatInstant } from '@/lib/wallclock'
+import { isBookingUrl } from '@/features/studios/studios.logic'
 import type { AssistantRequest, HistoryMessage } from './assistant.types'
 import { parseAnswers, parseTyped } from './questions.logic'
 
@@ -127,7 +128,7 @@ export function isInternalPath(href: string): boolean {
 
 /**
  * 返事の1行を、文字とリンク（`[題名](/polls/…)`）に分ける。
- * 返事には、ほかの人が書いた文章が混ざることがあるので、外部へのリンクは有効にしない（ただの文字として出す）。
+ * 返事には、ほかの人が書いた文章が混ざることがあるので、外部へのリンクは有効にしない（ただの文字として出す）。スタジオの予約ページだけは通す。
  */
 export function parseReplyLine(line: string): ReplySegment[] {
   const segments: ReplySegment[] = []
@@ -140,7 +141,7 @@ export function parseReplyLine(line: string): ReplySegment[] {
   for (const match of text.matchAll(/\[([^\]\n]{1,200})\]\(([^)\s]{1,300})\)/g)) {
     push(text.slice(last, match.index))
     const [whole, label, href] = match
-    if (isInternalPath(href)) segments.push({ type: 'link', label, href })
+    if (isInternalPath(href) || isBookingUrl(href)) segments.push({ type: 'link', label, href })
     else push(`${label}（${href}）`)
     last = match.index + whole.length
   }

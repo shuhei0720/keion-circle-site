@@ -23,7 +23,7 @@ assertLocalDatabase(process.env.DATABASE_URL)
 // 中身を全部消して入れ直すので、ふだん使っているデータベースでは動かさない
 if (new URL(process.env.DATABASE_URL).pathname !== '/keion_guide') throw new Error('撮影専用のデータベース（keion_guide）を DATABASE_URL に指定してください')
 // 見本の写真や動画も上げるので、外のサービスはどれも手元の代役だけにする。足りないと、失敗した画面が撮れてしまう
-for (const name of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_R2_PUBLIC_URL', 'YOUTUBE_DEV_ENDPOINT', 'MUSIC_DEV_ENDPOINT', 'PUSH_DEV_ENDPOINT', 'ANTHROPIC_BASE_URL']) {
+for (const name of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_R2_PUBLIC_URL', 'YOUTUBE_DEV_ENDPOINT', 'MUSIC_DEV_ENDPOINT', 'STUDIO_DEV_ENDPOINT', 'PUSH_DEV_ENDPOINT', 'ANTHROPIC_BASE_URL']) {
   if (!process.env[name]?.startsWith('http://localhost:')) throw new Error(`${name} に、手元の代役（npm run dev:storage・dev:ai）を指定してください`)
 }
 

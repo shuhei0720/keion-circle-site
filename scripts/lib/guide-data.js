@@ -129,6 +129,9 @@ export async function resetData(prisma, pictureUrls) {
     },
     include: { options: { orderBy: { startsAt: 'asc' } } },
   })
+  // 「日程を決める」画面に、いつも出す店。空きは代役（scripts/lib/dev-studios.js）が答える
+  await prisma.usualStudio.deleteMany()
+  await prisma.usualStudio.createMany({ data: ['studiol-673', 'studiol-682', '246-11'].map((id, i) => ({ id, createdAt: new Date(Date.now() + i) })) })
   const answers = [['yes', 'yes', 'no'], ['maybe', 'yes', 'yes'], ['no', 'yes', 'maybe'], ['yes', 'yes', 'no']]
   for (const [index, user] of others.entries()) {
     await prisma.pollResponse.create({

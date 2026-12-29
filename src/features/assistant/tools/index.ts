@@ -17,6 +17,7 @@ import { shareTools } from './share.tools'
 import { siteTools } from './site.tools'
 import { songTools } from './song.tools'
 import { songWriteTools } from './song-write.tools'
+import { studioTools } from './studio.tools'
 import type { AssistantTool } from './tool'
 
 const ALL: AssistantTool[] = [
@@ -28,6 +29,7 @@ const ALL: AssistantTool[] = [
   ...scheduleTaskTools,
   ...pollTools,
   ...pollWriteTools,
+  ...studioTools,
   ...songTools,
   ...songWriteTools,
   ...eventSongTools,

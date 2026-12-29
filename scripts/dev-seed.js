@@ -245,6 +245,9 @@ async function main() {
     }
   }
 
+  // 「日程を決める」画面に、いつも出すスタジオ
+  await prisma.usualStudio.createMany({ data: ['studiol-673', 'studiol-682', '246-11'].map((id, i) => ({ id, createdAt: new Date(Date.now() + i) })), skipDuplicates: true })
+
   // 回答受付中の日程調整（候補3つ。メンバーの一部が回答済み。test@example.com は未回答のままにして「やること」に出す）
   const poll = await prisma.poll.create({
     data: {

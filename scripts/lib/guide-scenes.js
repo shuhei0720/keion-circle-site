@@ -303,12 +303,24 @@ export const SCENES = {
   'poll-decide': {
     as: ADMIN,
     from: ({ poll }) => `/polls/${poll.id}`,
-    play: async ({ page, tap, show, step, wait }) => {
+    play: async ({ page, tap, type, show, step, wait }) => {
       step(1)
       await show(page.locator('.poll-top'), 0.15)
       await wait(900)
       await tap(page.getByRole('link', { name: 'この日に決める »' }).first(), { after: 1500 })
       step(2)
+      const studio = page.getByRole('list', { name: 'いつもの店' }).getByRole('listitem').first()
+      await studio.getByText('空き', { exact: true }).waitFor()
+      await show(page.locator('.studios'), 0.1)
+      await wait(1800)
+      await tap(studio.getByRole('button', { name: 'ここにする' }), { after: 1200 })
+      step(3)
+      await type(page.getByLabel('ほかの店を探す'), '梅田')
+      const found = page.getByRole('list', { name: '探した店' }).getByRole('listitem').first()
+      await found.getByText('空き', { exact: true }).waitFor()
+      await show(found, 0.3)
+      await wait(1800)
+      step(4)
       await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
       await wait(800)
     },

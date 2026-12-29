@@ -6,7 +6,7 @@ import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { remindsBeforeDeadline } from '@/lib/reminder-time'
 import { requireUser, type Actor } from '@/lib/session'
-import { dayKey, formatPeriod, instantToWallClock, startOfDay } from '@/lib/wallclock'
+import { dayKey, formatPeriod, instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -15,6 +15,8 @@ import { displayName } from '@/features/members/members.types'
 import { STATUS_MARK } from '@/features/schedule/schedule.logic'
 import { listRecentPlaces } from '@/features/schedule/schedule-choices.service'
 import { listSchedules } from '@/features/schedule/schedule.service'
+import { wantedTime } from '@/features/studios/studios.logic'
+import { listUsualStudios } from '@/features/studios/studios.service'
 import { busyDays } from '../candidates.logic'
 import { answerPath, earlyAnswerNote, ownAnswer } from '../guests.logic'
 import { answerPollAction, cancelPollAction, decidePollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
@@ -296,9 +298,11 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
         defaultLocationUrl={poll.locationUrl ?? ''}
         defaultAfterParty={poll.afterParty}
         places={await listRecentPlaces()}
+        studios={await listUsualStudios()}
         options={tallies.map((t) => ({
           id: t.option.id,
           period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
+          wanted: isPastDay(t.option.startsAt, new Date()) ? null : wantedTime(t.option.startsAt, t.option.endsAt),
           counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
         }))}
       />
