@@ -289,15 +289,15 @@ describe('サムネを付ける', () => {
     expect((await row(blurred)).thumbnail).toBe(thumbnailMark(borrowed, { main: '前の報告', sub: 'BOLD 軽音 1本目' }))
   })
 
-  it('写真を取ったあと付けられなかった動画は、写真を渡さなくても、取ってある写真で付け直せる', async () => {
+  it('YouTube の上限で付けられなければ、あとで付くと返す。写真を渡さなくても、取ってある写真で付け直せる', async () => {
     const admin = await connect()
     const id = await recorded({ createdAt: NOW, sourceUrl: videoUrlOf('videos/kept.mp4') })
     await createPost(admin.id, [id])
-    jest.mocked(setThumbnail).mockRejectedValueOnce(new YouTubeApiError(403, 'quotaExceeded'))
-    await expect(addVideoPhotos(admin, id, [jpeg], false, NOW)).rejects.toThrow('1日の上限')
+    jest.mocked(setThumbnail).mockRejectedValueOnce(new YouTubeApiError(429, 'uploadRateLimitExceeded'))
+    expect(await addVideoPhotos(admin, id, [jpeg], false, NOW)).toEqual({ later: true })
     const { photoUrls, thumbnail } = await row(id)
     expect([photoUrls.length, thumbnail]).toEqual([1, null])
-    await addVideoPhotos(admin, id, null, false, NOW)
+    expect(await addVideoPhotos(admin, id, null, false, NOW)).toEqual({ later: false })
     expect(getStills).not.toHaveBeenCalled()
     expect(await row(id)).toMatchObject({ photoUrls, thumbnail: expect.any(String) })
   })
@@ -313,6 +313,20 @@ describe('サムネを付ける', () => {
     await addVideoPhotos(admin, clear, [jpeg], false, NOW)
     expect(jest.mocked(setThumbnail).mock.calls.map(([, id]) => id).sort()).toEqual([blurred, clear].sort())
     expect((await row(refused)).thumbnail).toBeNull()
+  })
+
+  it('この動画に付いていれば、写真を借りているほかの動画で上限に当たっても、付いたと返す。この動画の断られた理由も、隠れない', async () => {
+    const admin = await connect()
+    const [blurred, clear, old] = [await recorded(), await recorded(), await recorded({ channelId: 'UCold' })]
+    await createPost(admin.id, [blurred, clear, old])
+    await addVideoPhotos(admin, blurred, [jpeg], true, NOW)
+    const limited = new YouTubeApiError(403, 'quotaExceeded')
+    jest.mocked(setThumbnail).mockResolvedValueOnce(undefined).mockRejectedValueOnce(limited)
+    expect(await addVideoPhotos(admin, clear, [jpeg, jpeg], false, NOW)).toEqual({ later: false })
+    expect((await row(clear)).thumbnail).not.toBeNull()
+
+    jest.mocked(setThumbnail).mockRejectedValueOnce(limited)
+    await expect(addVideoPhotos(admin, old, [jpeg], false, NOW)).rejects.toThrow('前につないでいたチャンネル')
   })
 
   it('確認用のサイトでは、本番の動画を変えない', async () => {
@@ -421,6 +435,27 @@ describe('毎日の処理', () => {
       const { channels } = await sharp(await sharp(photo).extract({ left: 0, top, width, height: 4 }).toBuffer()).stats()
       expect(channels[0].mean).toBeGreaterThan(80)
     }
+  })
+
+  it('YouTube の上限で付けられなかった動画と、選び直した写真は、上限が戻ったあとの回に付く', async () => {
+    const admin = await connect()
+    const [fresh, chosen] = [await recorded(), await recorded()]
+    await createPost(admin.id, [fresh])
+    await createPost(admin.id, [chosen])
+    await addVideoPhotos(admin, chosen, [jpeg, jpeg], false, NOW)
+    const [, second] = (await row(chosen)).photoUrls
+    jest.mocked(setThumbnail).mockRejectedValue(new YouTubeApiError(403, 'quotaExceeded'))
+    expect(await addVideoPhotos(admin, fresh, [jpeg], false, NOW)).toEqual({ later: true })
+    expect(await chooseThumbnailPhoto(admin, chosen, second)).toEqual({ later: true })
+    expect((await getThumbnailChoices(admin, chosen)).current).toBe(second)
+    // 次の回までに上限が戻っていないことがある（1日の上限が戻るのは夕方）
+    await syncThumbnailsDaily(NOW)
+
+    jest.mocked(setThumbnail).mockReset()
+    jest.mocked(drawThumbnail).mockClear()
+    await syncThumbnailsDaily(new Date(NOW.getTime() + DAY_MS))
+    expect(mineOnly([fresh, chosen])).toHaveLength(2)
+    expect((await row(chosen)).thumbnail).toBe(thumbnailMark(second, { main: '9月練習', sub: 'BOLD 軽音' }))
   })
 
   it('1日の上限に達したら、残りは次の日に回す。2つの報告に付いた動画は、新しいほうに合わせる', async () => {

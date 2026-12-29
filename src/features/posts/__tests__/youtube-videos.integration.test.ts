@@ -250,6 +250,15 @@ describe('上げた動画の記録', () => {
     expect(problem).toContain('取得できませんでした')
     expect(videos.find((video) => video.id === id)).toMatchObject({ condition: { state: 'unknown' } })
   })
+
+  it('YouTube の上限で状態を聞けないときは、やり直しを頼まない。前につないでいたチャンネルの動画は、それでも見分ける', async () => {
+    const admin = await connect()
+    const [mine, old] = [await recorded(), await recorded({ channelId: 'UCold' })]
+    jest.mocked(getOwnChannel).mockRejectedValueOnce(new YouTubeApiError(403, 'quotaExceeded'))
+    const { videos, problem } = await listYouTubeVideos(admin, NOW)
+    expect(problem).toBe('YouTube の上限で、いまは動画の状態を確かめられません。')
+    expect([mine, old].map((id) => videos.find((video) => video.id === id)?.condition)).toEqual([{ state: 'unknown' }, { state: 'other-channel' }])
+  })
 })
 
 describe('活動報告に合わせた片付け', () => {

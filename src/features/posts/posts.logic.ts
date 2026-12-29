@@ -153,6 +153,17 @@ export function videosWithoutThumbnail(videos: YouTubeVideo[]): (MovableVideo & 
     .sort((a, b) => b.postDate.getTime() - a.postDate.getTime() || a.number - b.number)
 }
 
+/**
+ * サムネをまとめて付けている途中で、YouTube の上限に当たったときの知らせ。
+ * ほかにも付けていない動画があれば、画面を閉じてよいとは書かない（写真を取っていない動画は、毎日の処理では付かないことがある）
+ * @param later 写真を取り終えて、毎日の処理が付ける動画の数
+ * @param rest 付けていない動画の数（later も含む）
+ */
+export function limitNotice(later: number, rest: number): string | null {
+  if (later === 0) return null
+  return later === rest ? `残りの${later}本は、毎日 朝4時ごろに自動で付きます。この画面は閉じてかまいません。` : `写真を取った${later}本は、毎日 朝4時ごろに自動で付きます。`
+}
+
 /** 部のチャットなどに貼る文面 */
 export function buildPostCopyText(post: { title: string; content: string; youtubeUrls: string[] }, postUrl: string): string {
   const lines = [`【${post.title}】`]

@@ -1,7 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, extractYouTubeId, monthLabel, monthRange, parsePostInput, publishedFirst, splitMediaByStore, videosWithoutThumbnail } from '../posts.logic'
+import { buildPostCopyText, buildReportDraft, extractYouTubeId, limitNotice, monthLabel, monthRange, parsePostInput, publishedFirst, splitMediaByStore, videosWithoutThumbnail } from '../posts.logic'
 import type { YouTubeVideo } from '../posts.types'
 
 describe('extractYouTubeId', () => {
@@ -217,6 +217,18 @@ describe('publishedFirst', () => {
   it('公開中を先にし、その中の順は変えない', () => {
     const posts = [['a', 'draft'], ['b', 'published'], ['c', 'draft'], ['d', 'published']].map(([id, status]) => ({ id, status }))
     expect(publishedFirst(posts).map(({ id }) => id)).toEqual(['b', 'd', 'a', 'c'])
+  })
+})
+
+describe('limitNotice', () => {
+  it('付けていない動画が全部、あとで自動で付くときだけ、画面を閉じてよいと書く', () => {
+    expect(limitNotice(3, 3)).toBe('残りの3本は、毎日 朝4時ごろに自動で付きます。この画面は閉じてかまいません。')
+    expect(limitNotice(3, 4)).toBe('写真を取った3本は、毎日 朝4時ごろに自動で付きます。')
+  })
+
+  it('上限に当たった動画が無ければ、何も出さない', () => {
+    expect(limitNotice(0, 0)).toBeNull()
+    expect(limitNotice(0, 2)).toBeNull()
   })
 })
 

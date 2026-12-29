@@ -9,14 +9,15 @@ import type { VideoUploadProgress } from '@/features/media/upload/video-upload'
 export type VideoTarget = { url: string; postId: string; postTitle: string; dateText: string; number: number }
 
 export type VideoJob<T extends VideoTarget> = T & {
-  state: 'idle' | 'waiting' | 'working' | 'done' | 'failed'
+  /** later: この画面での分は済み、残りはサイトがあとで自動で行う */
+  state: 'idle' | 'waiting' | 'working' | 'done' | 'later' | 'failed'
   progress: VideoUploadProgress | null
   /** 軽くしたときの、新しい大きさ */
   newBytes: number | null
   error: string | null
 }
 
-type Outcome = { error?: string | null; newBytes?: number }
+type Outcome = { error?: string | null; newBytes?: number; later?: boolean }
 
 type Options<T> = {
   /** 1本を処理する。通信の失敗などは例外で、その動画だけの失敗は error で伝える */
@@ -64,9 +65,9 @@ export function useVideoJobs<T extends VideoTarget>(videos: T[], { run, failedTe
       if (signal.aborted) return
       patch(url, { state: 'working', progress: null })
       try {
-        const { error = null, newBytes = null } = await run(video, { signal, onProgress: (progress) => patch(url, { progress }) })
+        const { error = null, newBytes = null, later = false } = await run(video, { signal, onProgress: (progress) => patch(url, { progress }) })
         // 「中止」と入れ違いに終わったときも、結果は見せる
-        patch(url, error ? { state: 'failed', error } : { state: 'done', newBytes })
+        patch(url, error ? { state: 'failed', error } : { state: later ? 'later' : 'done', newBytes })
       } catch (err) {
         // 「中止」を押したとき。表示は stop() が戻しているので、何もしない（すぐ始め直した次の回の表示を壊さない）
         if (signal.aborted) return
@@ -82,8 +83,8 @@ export function useVideoJobs<T extends VideoTarget>(videos: T[], { run, failedTe
     reset()
   }
 
-  const left = items.filter((item) => item.state === 'idle' || item.state === 'failed')
-  const rest = onFailure === 'stop' ? [...left.filter((item) => item.state === 'idle'), ...left.filter((item) => item.state === 'failed')] : left
+  const left = items.filter(({ state }) => state === 'idle' || state === 'later' || state === 'failed')
+  const rest = onFailure === 'stop' ? [...left.filter((item) => item.state === 'idle'), ...left.filter((item) => item.state !== 'idle')] : left
   return { items, rest, busy, start, stop }
 }
 

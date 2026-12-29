@@ -1,6 +1,6 @@
 // YouTube の限定公開に動画を置くユースケース（上げる・題名をそろえる・消す）。つなぐ・切るは youtube-connection.service.ts。
 // どの活動報告に付いているかは、活動報告の側（posts.service.ts）が確かめてから呼ぶ。
-import { ValidationError } from '@/lib/errors'
+import { ValidationError, YouTubeLimitError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import { log } from '@/lib/logging/logger'
 import { siteBaseUrl } from '@/lib/notifications'
@@ -110,7 +110,8 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
   } catch (err) {
     // YouTube の不調で、画面ごと開けなくならないようにする
     if (!(err instanceof ValidationError)) log.error('youtube.overview', err, { userId: actor.id })
-    problem = err instanceof ValidationError ? err.message : 'YouTube から動画の状態を取得できませんでした。時間をおいて開き直してください。'
+    if (err instanceof YouTubeLimitError) problem = 'YouTube の上限で、いまは動画の状態を確かめられません。'
+    else problem = err instanceof ValidationError ? err.message : 'YouTube から動画の状態を取得できませんでした。時間をおいて開き直してください。'
   }
   const connection = await connectionInfo()
   const videos = records.map(({ id, title, createdAt, channelId, sourceUrl, photoUrls, thumbnail }) => {
@@ -123,7 +124,8 @@ export async function getVideoOverview(actor: Actor): Promise<VideoOverview> {
       hasPhotos: photoUrls.length > 0,
       hasThumbnail: thumbnail !== null,
       duration: video ? parseDuration(video.duration) : null,
-      condition: !remote || !connection ? ({ state: 'unknown' } as const) : siteVideoCondition({ channelId }, video, connection.channelId),
+      // 状態を取れなくても、前につないでいたチャンネルの動画は、記録で分かる
+      condition: !connection || (!remote && channelId === connection.channelId) ? ({ state: 'unknown' } as const) : siteVideoCondition({ channelId }, video, connection.channelId),
     }
   })
   return { connection, longUploads, videos, problem: connection ? problem : null }

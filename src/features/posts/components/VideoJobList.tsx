@@ -54,7 +54,7 @@ export function VideoJobList<T extends VideoTarget>({ jobs, verb, busyText, note
                   {item.postTitle}
                 </Link>{' '}
                 の動画 {item.number}
-                {(item.state === 'idle' || item.state === 'failed') && !busy && (
+                {!busy && rest.includes(item) && (
                   <>
                     <span className="sep">|</span>
                     <button type="button" className="linklike" onClick={() => void start([item])} aria-label={`${label} を${verb}`}>
