@@ -1,5 +1,5 @@
-import { rangeLabel, rangeProblem, type TimeRange } from '../candidates.logic'
-import { OTHER, chooseLength, chooseStart, lengthLabel, pickedRange, startChoices, type TimePick } from '../time-choice.logic'
+import { rangeLabel, type TimeRange } from '../candidates.logic'
+import { OTHER, addTyped, changeTyped, chooseLength, lengthLabel, removeTyped, startChoices, toggleStart, typedProblem, typedRange, type TimePick } from '../time-choice.logic'
 import { TimeRangeFields } from './TimeRangeFields'
 
 type Props = {
@@ -11,59 +11,76 @@ type Props = {
   used: TimeRange[]
 }
 
-type ButtonsProps = { name: string; label: string; value: string; options: { value: string; label: string }[]; onChoose: (value: string) => void }
+type ChoiceProps = { type: 'radio' | 'checkbox'; name: string; value: string; label: string; checked: boolean; onChange: () => void }
 
-/** ボタンはラジオなので、画面の準備が終わる前に押しても選べる */
-function Buttons({ name, label, value, options, onChoose }: ButtonsProps) {
+/** 押すボタン。中身はラジオかチェックなので、画面の準備が終わる前に押しても選べる */
+function Choice({ type, name, value, label, checked, onChange }: ChoiceProps) {
   return (
-    <div className={`choice time-choices${name === 'timeStart' ? ' is-ranges' : ''}`} role="radiogroup" aria-label={label}>
-      {options.map((option) => (
-        <span key={option.value} className="opt">
-          {/* autoComplete="off" が無いと、「戻る」で開いたとき、ブラウザが前に選んでいたものを入れ直す */}
-          <input type="radio" id={`${name}-${option.value}`} name={name} autoComplete="off" value={option.value} checked={value === option.value} onChange={() => onChoose(option.value)} />
-          <label htmlFor={`${name}-${option.value}`}>{option.label}</label>
-        </span>
-      ))}
-    </div>
+    <span className="opt">
+      {/* autoComplete="off" が無いと、「戻る」で開いたとき、ブラウザが前に選んでいたものを入れ直す */}
+      <input type={type} id={`${name}-${value}`} name={name} autoComplete="off" value={value} checked={checked} onChange={onChange} />
+      <label htmlFor={`${name}-${value}`}>{label}</label>
+    </span>
   )
 }
 
-/** これから押す日に付ける時間を選ぶ。何時間やるかを決めると、その長さの「何時から何時」がボタンに出る */
+/** これから押す日に付ける時間を選ぶ。何時間やるかを決めると、その長さの「何時から何時」がボタンに出る。時間はいくつでも選べる */
 export function TimeChoice({ pick, onPick, lengths, used }: Props) {
-  const range = pickedRange(pick)
-  const problem = rangeProblem(range)
+  const isOther = pick.length === OTHER
+  const options = [...lengths.map((minutes) => ({ value: String(minutes), label: lengthLabel(minutes) })), { value: OTHER, label: 'ほか' }]
+  const add = (
+    <button type="button" className="btn time-add" onClick={() => onPick(addTyped(pick, used))}>
+      ＋ ほかの時間
+    </button>
+  )
   return (
     <>
       <p className="candidates-step">
         <span aria-hidden="true">1</span>何時間やる？
       </p>
-      <Buttons
-        name="timeLength"
-        label="長さ"
-        value={pick.length}
-        options={[...lengths.map((minutes) => ({ value: String(minutes), label: lengthLabel(minutes) })), { value: OTHER, label: 'ほか' }]}
-        onChoose={(length) => onPick(chooseLength(pick, length, used))}
-      />
+      <div className="choice time-choices" role="radiogroup" aria-label="長さ">
+        {options.map(({ value, label }) => (
+          <Choice key={value} type="radio" name="timeLength" value={value} label={label} checked={pick.length === value} onChange={() => onPick(chooseLength(pick, value, used))} />
+        ))}
+      </div>
 
       <p className="candidates-step">
-        <span aria-hidden="true">2</span>何時から？
+        <span aria-hidden="true">2</span>何時から？<small>いくつでも選べます</small>
       </p>
-      {pick.length === OTHER ? (
-        <TimeRangeFields label="候補の時間" range={pick.other} onChange={(other) => onPick({ ...pick, other })} problem={problem} />
-      ) : (
-        <Buttons
-          name="timeStart"
-          label="時間"
-          value={pick.start}
-          options={[...startChoices(pick.length, used).map((choice) => ({ value: choice.start, label: rangeLabel(choice) })), { value: OTHER, label: 'ほかの時間' }]}
-          onChoose={(start) => onPick(chooseStart(pick, start))}
-        />
+      {!isOther && (
+        <div className="choice time-choices is-ranges" role="group" aria-label="時間">
+          {startChoices(pick.length, used).map((range) => (
+            <Choice key={range.start} type="checkbox" name="timeStart" value={range.start} label={rangeLabel(range)} checked={pick.starts.includes(range.start)} onChange={() => onPick(toggleStart(pick, range.start))} />
+          ))}
+          {add}
+        </div>
       )}
-      {pick.length !== OTHER && pick.start === OTHER && (
-        <span className="time-range">
-          <input type="time" autoComplete="off" required value={pick.other.start} onChange={(event) => onPick({ ...pick, other: { ...pick.other, start: event.target.value } })} aria-label="候補の時間の始まり" />
-          <strong aria-live="polite">{problem ?? rangeLabel(range)}</strong>
-        </span>
+      {pick.typed.map((row, i) => {
+        const label = `${i + 1}つ目の時間`
+        const range = typedRange(pick, row)
+        const problem = typedProblem(pick, row)
+        const remove = (
+          <button type="button" className="btn btn-small" onClick={() => onPick(removeTyped(pick, row.key))} aria-label={`${label}を外す`}>
+            外す
+          </button>
+        )
+        return isOther ? (
+          <TimeRangeFields key={row.key} label={label} range={range} onChange={(next) => onPick(changeTyped(pick, row.key, next))} problem={problem}>
+            {remove}
+          </TimeRangeFields>
+        ) : (
+          <span key={row.key} className="time-range">
+            <input type="time" autoComplete="off" required value={row.start} onChange={(event) => onPick(changeTyped(pick, row.key, { ...row, start: event.target.value }))} aria-label={`${label}の始まり`} />
+            <strong aria-live="polite">{problem ?? rangeLabel(range)}</strong>
+            {remove}
+          </span>
+        )
+      })}
+      {isOther && (
+        <div className="time-more">
+          {add}
+          <span className="meta">終わりは空けてもよい</span>
+        </div>
       )}
     </>
   )

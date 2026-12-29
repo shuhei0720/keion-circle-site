@@ -43,7 +43,11 @@ export function CandidateList({ list, onChange, busy }: Props) {
             <button type="button" className="btn btn-small" onClick={() => onChange((current) => current.filter((c) => c.key !== candidate.key))} aria-label={`${day} ${time} を外す`}>
               外す
             </button>
-            {open && <TimeRangeFields label={`${day} `} range={candidate} onChange={(range) => changeRange(candidate.key, range)} problem={problem} />}
+            {open && (
+              <TimeRangeFields label={`${day} `} range={candidate} onChange={(range) => changeRange(candidate.key, range)} problem={problem}>
+                <span className="meta">終わりは空けてもよい</span>
+              </TimeRangeFields>
+            )}
             {!repeated && busy[candidate.day] && <span className="meta">予定あり: {busy[candidate.day].join('、')}</span>}
           </li>
         )

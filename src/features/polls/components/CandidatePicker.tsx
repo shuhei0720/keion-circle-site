@@ -4,22 +4,21 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { WEEKDAYS, formatWallClock, monthKey, parseWallClock } from '@/lib/wallclock'
 import { shiftMonth } from '@/features/shell/shell.logic'
 import {
-  areChosen,
+  areAllChosen,
   canRestore,
   daysOfWeekday,
   hasRange,
   lostAnswers,
   rangeLabel,
-  rangeProblem,
   restore,
   toCandidates,
-  toggleDays,
+  toggleRanges,
   visibleMonths,
   usedRanges,
   type AnsweredOption,
 } from '../candidates.logic'
 import { MAX_OPTIONS } from '../polls.logic'
-import { OTHER, chooseLength, chooseStart, firstPick, lengthChoices, pickedRange } from '../time-choice.logic'
+import { chooseLength, firstPick, isReady, lengthChoices, pickedRanges } from '../time-choice.logic'
 import { CandidateList } from './CandidateList'
 import { TimeChoice } from './TimeChoice'
 
@@ -39,10 +38,10 @@ type Props = {
 const dayLabel = (day: string) => formatWallClock(parseWallClock(day)!, 'shortDate')
 const weekdayClass = (index: number) => (index === 0 ? 'sun' : index === 6 ? 'sat' : undefined)
 
-/** 候補の日時を選ぶ。何時間やるかと時間を選んでカレンダーの日を押すと、その時間で候補に入る */
+/** 候補の日時を選ぶ。何時間やるかと時間（いくつでも）を選んでカレンダーの日を押すと、選んだ時間が全部候補に入る */
 export function CandidatePicker({ defaults, recent, today, busy, answered }: Props) {
   const [list, setList] = useState(() => toCandidates(defaults))
-  // これから押す日に付ける時間。編集のときは、いまの候補に合わせる
+  // 編集のときは、これから押す日に付ける時間の長さと区切りを、いまの候補に合わせる
   const [own] = useState(list)
   const past = usedRanges(recent)
   const used = [...own, ...past]
@@ -54,27 +53,23 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
   })
 
   const months = visibleMonths(month, today)
-  const range = pickedRange(pick)
-  // 時刻が足りないときは、日を押せない
-  const ready = rangeProblem(range) === null
+  const ranges = pickedRanges(pick)
+  // 時間を選んでいないときと、時刻が足りないときは、日を押せない
+  const ready = isReady(pick)
   const full = list.length >= MAX_OPTIONS
   const lost = lostAnswers(answered, list)
-  const toggle = (days: string[]) => setList((current) => toggleDays(current, days, range, defaults))
+  const toggle = (days: string[]) => setList((current) => toggleRanges(current, days, ranges, defaults))
 
   // 遅い回線では、画面の準備が終わる前に時間を選べる。React はそれを取り込まないので、最初に1度だけ読む（日を押せるようになる前に読み終える）
   const root = useRef<HTMLDivElement>(null)
   const first = useRef({ pick, used })
   useLayoutEffect(() => {
-    const checked = (name: string) => root.current!.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value
+    const checked = (name: string) => [...root.current!.querySelectorAll<HTMLInputElement>(`input[name="${name}"]:checked`)].map((input) => input.value)
     const { pick: opened, used: ranges } = first.current
-    // 「ほか」で開いたときは、始まりと終わりの欄が出ている
-    const typed = [...root.current!.querySelectorAll<HTMLInputElement>('.time-range input')].map((input) => input.value)
-    const changed = opened.length === OTHER && (typed[0] !== opened.other.start || typed[1] !== opened.other.end)
-    const shown = changed ? { ...opened, other: { start: typed[0], end: typed[1] } } : opened
-    const [start, length] = [checked('timeStart') ?? shown.start, checked('timeLength') ?? shown.length]
-    // 画面に出ている始まりは、はじめの長さのもの。始まりを先に入れてから、長さを変える
-    const started = start === shown.start ? shown : chooseStart(shown, start)
-    const next = length === shown.length ? started : chooseLength(started, length, ranges)
+    const [starts, [length = opened.length]] = [checked('timeStart'), checked('timeLength')]
+    // 画面に出ている時間は、はじめの長さのもの。時間を先に入れてから、長さを変える
+    const chosen = starts.length > 0 ? { ...opened, starts } : opened
+    const next = length === opened.length ? chosen : chooseLength(chosen, length, ranges)
     if (next !== opened) setPick(next)
   }, [])
 
@@ -83,7 +78,7 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
       <TimeChoice pick={pick} onPick={setPick} lengths={lengthChoices(own, past)} used={used} />
 
       <p className="candidates-step">
-        <span aria-hidden="true">3</span>日付を押す
+        <span aria-hidden="true">3</span>日付を押す{ranges.length === 0 && <small>先に時間を選んでください</small>}
       </p>
       <div className="day-picker">
         <div className="day-picker-head">
@@ -98,7 +93,7 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
         <div className="day-picker-week">
           {WEEKDAYS.map((name, i) => {
             const days = daysOfWeekday(months, i, today)
-            const all = areChosen(list, days, range)
+            const all = areAllChosen(list, days, ranges)
             return (
               <button key={name} type="button" className={weekdayClass(i)} disabled={!ready || (full && !all)} onClick={() => toggle(days)} aria-pressed={all} aria-label={`${name}曜日をまとめて選ぶ`}>
                 {name}
@@ -118,9 +113,9 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
                 {week.map((cell, di) => {
                   if (!cell) return <span key={di} />
                   const events = busy[cell.key]
-                  const isIn = hasRange(list, cell.key, range)
-                  // ほかの時間で入っている日。押すと、いまの時間も足される（始まりが同じなら、終わりが変わる）
-                  const others = list.filter((c) => c.day === cell.key && !hasRange([c], cell.key, range)).map(rangeLabel)
+                  const isIn = areAllChosen(list, [cell.key], ranges)
+                  // ほかの時間や、選んでいる時間の一部だけで入っている日。押すと、足りない時間が足される（足すものが無く、始まりが同じで終わりだけが違うなら、終わりが変わる）
+                  const others = list.filter((c) => c.day === cell.key && !(isIn && ranges.some((range) => hasRange([c], cell.key, range)))).map(rangeLabel)
                   return (
                     <button
                       key={di}

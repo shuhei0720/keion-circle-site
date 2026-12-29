@@ -69,7 +69,7 @@ export function areChosen(list: Candidate[], days: string[], range: TimeRange): 
 }
 
 /**
- * 日を押したとき。その時間の候補が全部の日に入っていれば外し、足りなければ足りない日だけに足す。曜日でまとめて押すときも同じ。
+ * 1つの時間を入れる・外す。その時間の候補が全部の日に入っていれば外し、足りなければ足りない日だけに足す。曜日でまとめて押すときも同じ。
  * 同じ始まりで終わりだけが違う候補があれば、2つは並べられないので足さない。足す日が無ければ終わりを直し、足す日があれば、1日だけ直してあるものをそのまま残す。
  * @param saved 編集のとき、保存されている候補。間違えて外した日を押し直しても、元に戻せるようにする
  */
@@ -85,6 +85,21 @@ export function toggleDays(list: Candidate[], days: string[], range: TimeRange, 
 
 /** 同じ日時から始まる、保存されている候補。時刻を変えただけでまだ並んでいる候補のものは、使わない（戻すときに2つとも同じ時刻になる） */
 const unusedOrigin = (list: Candidate[], saved: string[], start: string) => saved.find((value) => startOf(value) === start && !list.some((c) => c.origin === value))
+
+/** 選んでいる時間が、押す日に全部入っているか。1日だけ終わりを直した時間があっても、残りに入っていれば、入っているとみなす */
+export function areAllChosen(list: Candidate[], days: string[], ranges: TimeRange[]): boolean {
+  return ranges.every((range) => days.every((day) => hasStart(list, day, range))) && ranges.some((range) => days.some((day) => hasRange(list, day, range)))
+}
+
+/**
+ * 日を押したとき。選んでいる時間が全部入っていれば外し、足りなければ足りない時間だけを足す。
+ * 足す時間があるときは、同じ始まりで終わりだけを直した候補を、そのまま残す（ほかの時間を足すついでに、終わりが変わらないようにする）
+ */
+export function toggleRanges(list: Candidate[], days: string[], ranges: TimeRange[], saved: string[] = []): Candidate[] {
+  if (areAllChosen(list, days, ranges)) return list.filter((c) => !(days.includes(c.day) && ranges.some((range) => isSameRange(c, range))))
+  const missing = ranges.filter((range) => days.some((day) => !hasStart(list, day, range)))
+  return (missing.length > 0 ? missing : ranges).reduce((next, range) => toggleDays(next, days, range, saved), list)
+}
 
 /** その候補だけ、時間を変える。並びは変えない（時刻を直している途中で、行が動かないようにする） */
 export function setRange(list: Candidate[], key: number, range: TimeRange): Candidate[] {

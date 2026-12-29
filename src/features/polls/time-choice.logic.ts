@@ -1,17 +1,25 @@
-// 日程調整の候補に付ける時間を選ぶ計算。先に何時間やるかを決め、その長さの「何時から何時」をボタンで選ぶ。
+// 日程調整の候補に付ける時間を選ぶ計算。先に何時間やるかを決め、その長さの「何時から何時」をボタンで選ぶ（いくつでも選べる）。
 import { endOf, parseWallClock, toTimeInput } from '@/lib/wallclock'
-import type { TimeRange } from './candidates.logic'
+import { rangeProblem, type TimeRange } from './candidates.logic'
 
-/** 「ほか」「ほかの時間」を選んだときの、ボタンの値 */
+/** 「ほか」を選んだときの、ボタンの値 */
 export const OTHER = 'other'
 
+/** 手で入れる時間の1行 */
+export type TypedRange = TimeRange & {
+  key: number
+  /** 「ほか」を押しただけで出た、まだ触っていない行 */
+  isSuggested?: boolean
+}
+
+/** これから押す日に付ける時間。いくつでも選べて、日を押すと全部が入る */
 export type TimePick = {
   /** 何時間やるか（分。`240` の形）。「ほか」なら OTHER で、始まりと終わりを手で入れる */
   length: string
-  /** 始まり（`13:00`）。「ほかの時間」なら OTHER で、始まりだけを手で入れる */
-  start: string
-  /** 手で入れる欄の中身 */
-  other: TimeRange
+  /** 押してあるボタンの始まり（`13:00`）。「ほか」のときは空 */
+  starts: string[]
+  /** 手で入れる行。長さを選んでいるときは始まりだけを使い、終わりは長さから決まる */
+  typed: TypedRange[]
 }
 
 const MINUTE = 60_000
@@ -45,13 +53,17 @@ function withLength(start: string, minutes: number): TimeRange {
   return { start, end: from ? toTimeInput(new Date(from.getTime() + minutes * MINUTE)) : '' }
 }
 
-/** はじめに選んでおく時間。編集ならいまの候補、作るときは最後に使った時間（終わりの無いものは飛ばす） */
-const firstRange = (own: TimeRange[], recent: TimeRange[]) => own[0] ?? recent.find((range) => lengthOf(range) !== null) ?? DEFAULT_RANGE
+/** はじめに出す長さのもと。編集ならいまの候補、作るときは最後に使った時間（終わりの無いものは、長さが分からないので飛ばす） */
+const firstRange = (own: TimeRange[], recent: TimeRange[]) => [...own, ...recent].find((range) => (lengthOf(range) ?? 0) > 0) ?? DEFAULT_RANGE
 
 /** 長さのボタンに出すもの（分。短い順）。はじめに選ぶ長さがいつものものに無ければ足す */
 export function lengthChoices(own: TimeRange[], recent: TimeRange[]): number[] {
-  const first = lengthOf(firstRange(own, recent))
-  return [...new Set([...LENGTHS, ...(first ? [first] : [])])].sort((a, b) => a - b)
+  return [...new Set([...LENGTHS, lengthOf(firstRange(own, recent))!])].sort((a, b) => a - b)
+}
+
+/** はじめの形。長さだけを選んでおく（時間も選んでおくと、外し忘れたまま日を押して、余分な候補が入る） */
+export function firstPick(own: TimeRange[], recent: TimeRange[]): TimePick {
+  return { length: String(lengthOf(firstRange(own, recent))), starts: [], typed: [] }
 }
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
@@ -69,30 +81,76 @@ export function startChoices(length: string, used: TimeRange[]): TimeRange[] {
   return starts.slice(from, from + MAX_STARTS).map((start) => withLength(timeOf(start), minutes))
 }
 
-/** いま選んでいる「何時から何時」 */
-export function pickedRange({ length, start, other }: TimePick): TimeRange {
-  if (length === OTHER) return other
-  return withLength(start === OTHER ? other.start : start, Number(length))
+/** その行の時間。長さを選んでいるときは、終わりが長さから決まる */
+export function typedRange(pick: TimePick, { start, end }: TypedRange): TimeRange {
+  return pick.length === OTHER ? { start, end } : withLength(start, Number(pick.length))
 }
 
-export function firstPick(own: TimeRange[], recent: TimeRange[]): TimePick {
-  const range = firstRange(own, recent)
-  const minutes = lengthOf(range)
-  return { length: minutes ? String(minutes) : OTHER, start: range.start, other: range }
+/** いま選んでいる「何時から何時」（早い順）。ボタンと同じ時間を手で入れても、1つに数える。始まりが空の行は数えない */
+export function pickedRanges(pick: TimePick): TimeRange[] {
+  const typed = pick.typed.filter((row) => row.start !== '').map((row) => typedRange(pick, row))
+  const ranges = [...pick.starts.map((start) => withLength(start, Number(pick.length))), ...typed]
+  return ranges.filter((range, i) => ranges.findIndex((other) => other.start === range.start && other.end === range.end) === i).sort((a, b) => a.start.localeCompare(b.start))
 }
 
-/** 長さを選び直す。始まりは、いまの始まりが入る区切りに合わせる。入る区切りが無いときと、手で入れた始まりは変えない */
+/** 手で入れた行が、このままでは候補に入れられないなら、その理由 */
+export function typedProblem(pick: TimePick, row: TypedRange): string | null {
+  // 始まりが同じで終わりだけが違う候補は、同じ日に2つ入れられない
+  const isRepeated = pick.typed.some((other) => other.key !== row.key && other.start === row.start && typedRange(pick, other).end !== typedRange(pick, row).end)
+  return rangeProblem(typedRange(pick, row)) ?? (isRepeated ? '同じ時刻から始まる時間が、もう1つあります' : null)
+}
+
+/** 日を押せるか。時間を1つも選んでいないときと、直す所が残っているときは押せない */
+export const isReady = (pick: TimePick) => pickedRanges(pick).length > 0 && pick.typed.every((row) => typedProblem(pick, row) === null)
+
+/** ボタンを押す。もう一度押すと外れる */
+export function toggleStart(pick: TimePick, start: string): TimePick {
+  return { ...pick, starts: pick.starts.includes(start) ? pick.starts.filter((other) => other !== start) : [...pick.starts, start] }
+}
+
+const withKeys = (ranges: TimeRange[]): TypedRange[] => ranges.map(({ start, end }, key) => ({ key, start, end }))
+
+/**
+ * 長さを選び直す。ボタンで選んだ時間は、その始まりが入る区切りに変わる。入る区切りが無いものと、手で入れた始まりは変えない。
+ * 「ほか」にすると、いま選んでいる時間が、始まりと終わりを直せる行になる。何も選んでいなければ見本を1行出し、触らずに長さへ戻したら無かったことにする
+ */
 export function chooseLength(pick: TimePick, length: string, used: TimeRange[]): TimePick {
-  const range = pickedRange(pick)
-  if (length === OTHER) return { ...pick, length, other: range }
-  const starts = startChoices(length, used).map((choice) => choice.start)
-  const typed = pick.length === OTHER || pick.start === OTHER
-  if (typed) return { length, start: starts.includes(range.start) ? range.start : OTHER, other: range }
-  const from = minutesOf(range.start)
-  return { length, start: starts.find((start) => minutesOf(start) <= from && from < minutesOf(start) + Number(length)) ?? OTHER, other: range }
+  if (length === OTHER) {
+    const chosen = pickedRanges(pick)
+    const suggested = withKeys(startChoices(pick.length, used).slice(0, 1)).map((row) => ({ ...row, isSuggested: true }))
+    return { length, starts: [], typed: chosen.length > 0 ? withKeys(chosen) : suggested }
+  }
+  const buttons = startChoices(length, used).map((choice) => choice.start)
+  const sectionOf = (start: string) => buttons.find((button) => button <= start && minutesOf(start) < minutesOf(button) + Number(length))
+  const moved = [
+    ...pick.starts.map((start) => ({ start, button: sectionOf(start) })),
+    ...pick.typed.filter((row) => !row.isSuggested).map(({ start }) => ({ start, button: buttons.find((button) => button === start) })),
+  ]
+  return {
+    length,
+    starts: [...new Set(moved.flatMap(({ button }) => button ?? []))],
+    typed: withKeys(moved.filter(({ button }) => button === undefined).map(({ start }) => withLength(start, Number(length)))),
+  }
 }
 
-export function chooseStart(pick: TimePick, start: string): TimePick {
-  // 「ほかの時間」の欄は、いままで選んでいた時間から直し始める
-  return { ...pick, start, other: start === OTHER ? pickedRange(pick) : pick.other }
+/** 手で入れる行を足す。はじめの時刻は、いま選んでいるいちばん遅いものの1時間あとから、まだ無い時刻 */
+export function addTyped(pick: TimePick, used: TimeRange[]): TimePick {
+  const buttons = pick.length === OTHER ? [] : startChoices(pick.length, used)
+  const chosen = pickedRanges(pick)
+  const last = chosen.at(-1) ?? buttons[0] ?? DEFAULT_RANGE
+  const taken = [...buttons, ...chosen].map((range) => range.start)
+  const later = Array.from({ length: 24 }, (_, i) => withLength(last.start, (i + 1) * 60).end)
+  const start = later.find((time) => !taken.includes(time)) ?? last.start
+  // 直している途中の行からは、長さを写さない
+  const minutes = rangeProblem(last) === null ? lengthOf(last) : null
+  const key = Math.max(-1, ...pick.typed.map((row) => row.key)) + 1
+  return { ...pick, typed: [...pick.typed.map((row) => ({ ...row, isSuggested: false })), { key, ...(minutes === null ? { start, end: '' } : withLength(start, minutes)) }] }
+}
+
+export function changeTyped(pick: TimePick, key: number, range: TimeRange): TimePick {
+  return { ...pick, typed: pick.typed.map((row) => (row.key === key ? { key, start: range.start, end: range.end } : row)) }
+}
+
+export function removeTyped(pick: TimePick, key: number): TimePick {
+  return { ...pick, typed: pick.typed.filter((row) => row.key !== key) }
 }
