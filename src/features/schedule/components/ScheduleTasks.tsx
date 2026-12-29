@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { ActionForm } from '@/components/ActionForm'
+import { KeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addTasksAction, assignTasksAction, deleteTaskAction, finishTaskAction, joinTaskAction } from '../tasks.actions'
@@ -40,8 +41,16 @@ export function ScheduleTasks({ target, tasks, viewer, members }: Props) {
           ))}
         </ul>
       )}
-      {admin && <AddTasksForm action={addTasksAction.bind(null, target)} empty={tasks.length === 0} />}
-      {admin && open.length > 0 && <AssignTasksForm action={assignTasksAction.bind(null, target)} tasks={open} members={members} />}
+      {admin && (
+        <KeepInput name="tasks" userId={viewer.id} notice="new">
+          <AddTasksForm action={addTasksAction.bind(null, target)} empty={tasks.length === 0} />
+        </KeepInput>
+      )}
+      {admin && open.length > 0 && (
+        <KeepInput name="assign" userId={viewer.id} notice="edit">
+          <AssignTasksForm action={assignTasksAction.bind(null, target)} tasks={open} members={members} />
+        </KeepInput>
+      )}
     </section>
   )
 }

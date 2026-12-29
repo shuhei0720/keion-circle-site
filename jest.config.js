@@ -42,6 +42,8 @@ const customJestConfig = {
     'src/lib/push-message.ts',
     'src/lib/in-app-browser.ts',
     'src/lib/instruments.ts',
+    'src/lib/changed-fields.ts',
+    'src/lib/unsaved-input.ts',
     'src/lib/logging/logger.ts',
     'scripts/lib/assert-local-database.js',
   ],

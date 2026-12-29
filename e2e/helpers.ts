@@ -41,6 +41,9 @@ export async function newPageAs(browser: Browser, who: E2eUserKey): Promise<Page
   return page
 }
 
+/** 文字を、そのまま正規表現に入れられる形にする */
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 /** テストごとに重ならない題名を作る。後始末は「E2E 」で始まるものを消す */
 export function uniqueTitle(label: string): string {
   return `${E2E_PREFIX}${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`

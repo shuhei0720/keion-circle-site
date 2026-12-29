@@ -123,7 +123,7 @@ export function AskForm({ text, onText, input, ready, busy, onStopDown, onStop, 
         </div>
       )}
       <label htmlFor="assistant-text">{!question ? '頼みたいこと' : ownFields ? 'ほかに伝えること' : '答え'}</label>
-      <textarea id="assistant-text" ref={input} data-written={written || undefined} rows={ownFields ? 2 : 3} maxLength={MAX_TEXT} value={text} onChange={(event) => onText(event.target.value)} onKeyDown={onKeyDown} />
+      <textarea id="assistant-text" ref={input} data-keep="text" data-written={written || undefined} rows={ownFields ? 2 : 3} maxLength={MAX_TEXT} value={text} onChange={(event) => onText(event.target.value)} onKeyDown={onKeyDown} />
       {/* 外さずに隠す。AI が考えている間に開いた選ぶ画面から、質問が届いたあとに写真が渡ってくることがある */}
       <div hidden={!files}>
         <FilePicker attachable={attachable} uploads={uploads} tray={tray} sent={sent} onPick={onPick} onUnpick={onUnpick} onCancel={cancelUpload} />

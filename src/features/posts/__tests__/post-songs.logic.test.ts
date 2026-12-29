@@ -1,5 +1,5 @@
 import type { VideoInfo } from '@/features/media/media.types'
-import { attachedSongs, parseStart, parseVideoSongs, postVideos } from '../post-songs.logic'
+import { attachedSongs, parseStart, parseTypedSongs, parseVideoSongs, postVideos } from '../post-songs.logic'
 
 describe('始まりの位置を読む', () => {
   it.each([
@@ -57,4 +57,22 @@ it('報告の動画は、YouTube → サイトに保存した動画の順に並�
     ['https://youtu.be/bbbbbbbbbbb', 'bbbbbbbbbbb', 'YouTube の動画 2'],
     [info.url, null, '動画 1'],
   ])
+})
+
+describe('端末から読んだ、直している途中の曲', () => {
+  const allowed = { videoUrls: ['https://youtu.be/a'], titles: ['曲1', '曲2'] }
+  const song = { videoUrl: 'https://youtu.be/a', title: '曲1', text: '4分' }
+
+  it('打った文字のまま読む。決まった項目だけを取り出し、外された動画と曲は除く', () => {
+    const raw = [{ ...song, start: 5 }, { ...song, videoUrl: 'https://youtu.be/b' }, { ...song, title: '無い曲' }]
+    expect(parseTypedSongs(raw, allowed)).toEqual([song])
+    expect(parseTypedSongs([], allowed)).toEqual([])
+  })
+
+  it.each([
+    ['並びでない', { 0: song }],
+    ['空の値', [null]],
+    ['文字が無い', [{ videoUrl: song.videoUrl, title: song.title }]],
+    ['文字でない', [{ ...song, text: 90 }]],
+  ])('形が違えば使わない: %s', (_label, raw) => expect(parseTypedSongs(raw, allowed)).toBeNull())
 })

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle, waitReady } from './helpers'
+import { copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -27,8 +27,6 @@ async function addDayOnceReady(page: Page, label: string, times = 1): Promise<vo
     await expect(candidateRows(page)).toHaveCount(before + times, { timeout: 500 })
   }).toPass()
 }
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** ログインせずに答えられるページの URL */
 async function answerUrl(pollUrl: string): Promise<string> {
@@ -347,6 +345,10 @@ test.describe('日程調整', () => {
     await expect(candidateRows(page).nth(1)).toContainText(`${dayLabel(12)} 11:00〜15:00`)
     await expect(candidateRows(page).nth(2)).toContainText(`${dayLabel(12)} 19:00〜23:00`)
 
+    // 入力の続きが出ないように、やめてから開き直す
+    await page.getByRole('link', { name: 'キャンセル' }).click()
+    await page.waitForURL(pollUrl)
+
     // 時間と長さの両方を選んでも、どちらも残る。選んだ始まりが入る、2時間の区切りになる
     const length = page.getByRole('radiogroup', { name: '長さ' }).getByRole('radio', { name: '2時間' })
     await pressEarly(() => length.check())
@@ -423,9 +425,13 @@ test.describe('日程調整', () => {
     // サイトの中の移動ではなく、全部を読み込み直す移動
     await page.goto('/privacy')
     await page.goBack()
+    // 外したところから続く。残した候補の時刻は、変わらない
+    await expect(page.getByRole('status').filter({ hasText: '入力の続きです。' })).toBeVisible()
+    expect(await times()).toEqual(saved.slice(1))
+    await expect(timeButtons(page).getByRole('checkbox', { checked: true })).toHaveCount(1)
+    // 元に戻すと、外した候補も戻り、これから押す日の時間は選んでいない形になる
+    await pressAndAgree(page.getByRole('button', { name: '元に戻す' }))
     await expect(rows).toHaveCount(3)
-    // これから押す日の時間は、選んでいない形に戻る（ブラウザが前に選んでいたものを入れ直すと、余分な候補が入る）
-    await waitReady(page.getByRole('button', { name: '更新する' }))
     await expect(timeButtons(page).getByRole('checkbox', { checked: true })).toHaveCount(0)
     await expect(page.getByText('先に時間を選んでください')).toBeVisible()
     // 画面の準備が終わったあとも、保存した時間のまま

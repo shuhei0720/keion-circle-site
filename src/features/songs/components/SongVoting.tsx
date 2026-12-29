@@ -6,7 +6,7 @@ import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { displayName } from '@/features/members/members.types'
-import { VOTE_LIMITS, VOTE_MARK, VOTE_POINTS, countVotes, isVoteValue, overLimitMessage, songLabel } from '../songs.logic'
+import { VOTE_FORM_ID, VOTE_LIMITS, VOTE_MARK, VOTE_POINTS, countVotes, isVoteValue, overLimitMessage, songLabel } from '../songs.logic'
 import { VOTE_VALUES, type RankedCandidate, type VoteValue } from '../songs.types'
 import { SongLinks } from './SongLinks'
 import { SongPanel, type SongViewer } from './SongPanel'
@@ -26,8 +26,6 @@ type Props = {
   /** 担当に選べるメンバーの名前 */
   members: string[]
 }
-
-const FORM_ID = 'song-vote'
 
 /** 候補の一覧。受付中は ◎○△ を選び、下に付いてくる棒のボタンでまとめて保存する */
 export function SongVoting({ pollId, voteAction, partAction, open, songs, addedOrder, viewer, members }: Props) {
@@ -93,7 +91,7 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
                   <span key={openedVote(song)} className="choice votes" role="radiogroup" aria-label={`${label} への票`}>
                     {[...VOTE_VALUES, 'none' as const].map((value) => (
                       <span key={value} className="opt">
-                        <input type="radio" id={`vote-${id}-${value}`} form={FORM_ID} name={`vote:${id}`} value={value} defaultChecked={openedVote(song) === value} disabled={saving} />
+                        <input type="radio" id={`vote-${id}-${value}`} form={VOTE_FORM_ID} name={`vote:${id}`} value={value} defaultChecked={openedVote(song) === value} disabled={saving} />
                         <label htmlFor={`vote-${id}-${value}`} className={value}>
                           <span aria-hidden="true">{value === 'none' ? '−' : VOTE_MARK[value]}</span>
                           <span className="sr-only">{value === 'none' ? '入れない' : `${VOTE_MARK[value]} ${VOTE_POINTS[value]}点`}</span>
@@ -112,7 +110,7 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
         })}
       </ul>
       {open && (
-        <form {...form} id={FORM_ID} className="vote-bar" onReset={forgetValues}>
+        <form {...form} id={VOTE_FORM_ID} className="vote-bar" onReset={forgetValues}>
           <FormError message={state.error} />
           {songs.map((song) => (
             <input key={song.candidate.id} type="hidden" name={`was:${song.candidate.id}`} value={openedVote(song)} />

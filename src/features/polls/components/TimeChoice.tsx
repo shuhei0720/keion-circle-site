@@ -17,8 +17,8 @@ type ChoiceProps = { type: 'radio' | 'checkbox'; name: string; value: string; la
 function Choice({ type, name, value, label, checked, onChange }: ChoiceProps) {
   return (
     <span className="opt">
-      {/* autoComplete="off" が無いと、「戻る」で開いたとき、ブラウザが前に選んでいたものを入れ直す */}
-      <input type={type} id={`${name}-${value}`} name={name} autoComplete="off" value={value} checked={checked} onChange={onChange} />
+      {/* autoComplete="off" が無いと、「戻る」で開いたとき、ブラウザが前に選んでいたものを入れ直す。入力の続きには、CandidatePicker がまとめて入れる */}
+      <input type={type} id={`${name}-${value}`} name={name} autoComplete="off" data-keep="off" value={value} checked={checked} onChange={onChange} />
       <label htmlFor={`${name}-${value}`}>{label}</label>
     </span>
   )

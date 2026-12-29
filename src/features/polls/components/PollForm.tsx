@@ -1,8 +1,8 @@
 'use client'
 
-import Link from 'next/link'
 import type { ComponentProps } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -125,7 +125,7 @@ export function PollForm({ defaults, picker, places, cancelHref }: Props) {
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           {editing ? '更新する' : '作成する'}
         </SubmitButton>
-        <Link href={cancelHref}>キャンセル</Link>
+        <CancelLink href={cancelHref} />
       </div>
       {!editing && <p className="meta">作成するとメンバーにお知らせメールが届きます。</p>}
     </form>

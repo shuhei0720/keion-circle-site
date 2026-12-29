@@ -64,6 +64,19 @@ export function parseVideoSongs(raw: unknown, allowed: { videoUrls: string[]; ti
   return sortVideoSongs(songs, allowed.videoUrls)
 }
 
+/** 直している途中の曲。text は、始まりの欄に入っている文字 */
+type TypedSong = Pick<VideoSong, 'videoUrl' | 'title'> & { text: string }
+
+/**
+ * 端末から読んだ、直している途中の曲を確かめる。形が違えば null。外された動画と曲は除く（残すと、保存のたびに断られる）
+ * @param allowed 報告に付いている動画と、選べる曲名（いま付いている曲も含む）
+ */
+export function parseTypedSongs(raw: unknown, allowed: { videoUrls: string[]; titles: string[] }): TypedSong[] | null {
+  const isSong = (item: Partial<Record<keyof TypedSong, unknown>> | null): item is TypedSong => typeof item?.videoUrl === 'string' && typeof item.title === 'string' && typeof item.text === 'string'
+  if (!Array.isArray(raw) || !raw.every(isSong)) return null
+  return raw.filter(({ videoUrl, title }) => allowed.videoUrls.includes(videoUrl) && allowed.titles.includes(title)).map(({ videoUrl, title, text }) => ({ videoUrl, title, text }))
+}
+
 /** 報告の動画を、画面に出す順に並べる（YouTube → サイトに保存した動画） */
 export function postVideos(post: Media, infos: VideoInfo[]): PlayableVideo[] {
   const seen = new Set<string>()

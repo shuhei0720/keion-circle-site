@@ -7,6 +7,7 @@ import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
 import { CopyButton } from '@/components/CopyButton'
+import { KeepInput } from '@/components/KeepInput'
 import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
@@ -187,7 +188,11 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
             <Link href={`/fees/new?from=${schedule.kind}:${schedule.id}`}>参加する人から集金する »</Link>
           </p>
         )}
-        {admin && !closed && others.length > 0 && <ProxyAttendanceForm action={answerAttendanceForAction.bind(null, schedule.kind, schedule.id)} members={others} />}
+        {admin && !closed && others.length > 0 && (
+          <KeepInput name="proxy" userId={viewer.id} notice="unsent">
+            <ProxyAttendanceForm action={answerAttendanceForAction.bind(null, schedule.kind, schedule.id)} members={others} />
+          </KeepInput>
+        )}
       </section>
 
       <ScheduleTasks target={{ kind: schedule.kind, id: schedule.id }} tasks={tasks} viewer={viewer} members={members} />
@@ -195,7 +200,9 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
       <section id="comments">
         <h2 className="section-title">コメント ({schedule.comments.length})</h2>
         <CommentList comments={schedule.comments} viewer={viewer} deleteAction={deleteScheduleCommentAction} />
-        <CommentForm action={addScheduleCommentAction.bind(null, schedule.kind, schedule.id)} />
+        <KeepInput name="comment" userId={viewer.id}>
+          <CommentForm action={addScheduleCommentAction.bind(null, schedule.kind, schedule.id)} />
+        </KeepInput>
       </section>
 
       {!closed && (

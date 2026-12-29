@@ -17,6 +17,8 @@ import {
 export const SONG_POLL_STATUS_LABEL: Record<SongPollStatus, string> = { open: '投票受付中', decided: '決定' }
 export const VOTE_MARK: Record<VoteValue, string> = { best: '◎', good: '○', fair: '△' }
 export const VOTE_POINTS: VoteCounts = { best: 3, good: 2, fair: 1 }
+/** 票を送るフォームの id。票の欄は、このフォームの外にある */
+export const VOTE_FORM_ID = 'song-vote'
 /** 1人の持ち票 */
 export const VOTE_LIMITS: VoteCounts = { best: 2, good: 3, fair: 4 }
 /** この順位までを、決めるときに最初から選んでおく */

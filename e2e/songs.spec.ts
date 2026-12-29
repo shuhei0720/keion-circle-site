@@ -87,7 +87,7 @@ test.describe('曲の投票', () => {
   })
 
   test('ライブを選ぶと題名が入る。自分で打った題名は変わらない', async ({ page }) => {
-    const [first, second] = [uniqueTitle('題名のライブ1'), uniqueTitle('題名のライブ2')]
+    const [first, second] = [uniqueTitle('投票するライブ1'), uniqueTitle('投票するライブ2')]
     await withDatabase(async (prisma) => {
       for (const title of [first, second]) await prisma.event.create({ data: { title, content: '', date: addDays(instantToWallClock(new Date()), 41) } })
     })

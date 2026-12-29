@@ -11,6 +11,7 @@ import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { RichText } from '@/components/RichText'
 import { CopyButton } from '@/components/CopyButton'
+import { KeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
@@ -18,7 +19,7 @@ import { playerNames } from '@/features/schedule/event-songs.logic'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { addCandidateAction, addSongPartAction, decideSongPollAction, deleteSongPollAction, pasteCandidatesAction, reopenSongPollAction, updateCandidateAction, voteSongsAction } from '../songs.actions'
-import { SONG_POLL_STATUS_LABEL, VOTE_RULE, buildSongPollText, buildSongReminderText, notVoted, rankCandidates, songLabel } from '../songs.logic'
+import { SONG_POLL_STATUS_LABEL, VOTE_FORM_ID, VOTE_RULE, buildSongPollText, buildSongReminderText, notVoted, rankCandidates, songLabel } from '../songs.logic'
 import { getCarryOver, getSongPoll } from '../songs.service'
 import type { EventRef } from '../songs.types'
 import { CandidateForm } from './CandidateForm'
@@ -111,24 +112,30 @@ export async function SongPollDetailPage({ id }: { id: string }) {
         {songs.length === 0 ? (
           <p>なし</p>
         ) : (
-          <SongVoting
-            pollId={poll.id}
-            voteAction={voteSongsAction.bind(null, poll.id)}
-            partAction={addSongPartAction.bind(null, poll.id)}
-            open={open}
-            songs={songs}
-            addedOrder={poll.candidates.map((candidate) => candidate.id)}
-            viewer={{ id: user.id, name: displayName(user), manage }}
-            members={playerNames(members)}
-          />
+          <KeepInput name="votes" userId={user.id} notice="unsent" formId={VOTE_FORM_ID}>
+            <SongVoting
+              pollId={poll.id}
+              voteAction={voteSongsAction.bind(null, poll.id)}
+              partAction={addSongPartAction.bind(null, poll.id)}
+              open={open}
+              songs={songs}
+              addedOrder={poll.candidates.map((candidate) => candidate.id)}
+              viewer={{ id: user.id, name: displayName(user), manage }}
+              members={playerNames(members)}
+            />
+          </KeepInput>
         )}
       </section>
 
       {open && (
         <section id="add-song">
           <h2 className="section-title">候補を出す</h2>
-          <CandidateForm action={addCandidateAction.bind(null, poll.id)} />
-          <PasteSongsForm action={pasteCandidatesAction.bind(null, poll.id)} />
+          <KeepInput name="candidate" userId={user.id} notice="new">
+            <CandidateForm action={addCandidateAction.bind(null, poll.id)} />
+          </KeepInput>
+          <KeepInput name="paste" userId={user.id} notice="new">
+            <PasteSongsForm action={pasteCandidatesAction.bind(null, poll.id)} />
+          </KeepInput>
         </section>
       )}
 
@@ -199,12 +206,14 @@ export async function SongPollNewPage() {
   return (
     <>
       <h1 className="page-title">曲の投票を作る</h1>
-      <SongPollForm
-        cancelHref="/songs"
-        events={events}
-        carryOver={carryOver && { title: carryOver.title, count: carryOver.candidates.length }}
-        defaults={{ editing: null, title: '', description: '', deadline: '', eventId: '' }}
-      />
+      <KeepInput name="song-poll" userId={user.id} notice="new">
+        <SongPollForm
+          cancelHref="/songs"
+          events={events}
+          carryOver={carryOver && { title: carryOver.title, count: carryOver.candidates.length }}
+          defaults={{ editing: null, title: '', description: '', deadline: '', eventId: '' }}
+        />
+      </KeepInput>
     </>
   )
 }
@@ -214,45 +223,49 @@ async function openPollForAdmin(id: string, page: string) {
   const user = await requireUser(`/songs/${id}/${page}`)
   const poll = await songPollOrNotFound(user, id)
   if (!isAdminRole(user.role) || poll.status !== 'open') redirect(`/songs/${id}`)
-  return poll
+  return { poll, userId: user.id }
 }
 
 /** 編集ページ */
 export async function SongPollEditPage({ id }: { id: string }) {
-  const poll = await openPollForAdmin(id, 'edit')
+  const { poll, userId } = await openPollForAdmin(id, 'edit')
   return (
     <>
       <h1 className="page-title">曲の投票を編集する</h1>
-      <SongPollForm
-        cancelHref={`/songs/${id}`}
-        events={await eventChoices(poll.event)}
-        defaults={{
-          editing: { id, version: poll.version },
-          title: poll.title,
-          description: poll.description ?? '',
-          deadline: poll.deadline ? dayKey(poll.deadline) : '',
-          eventId: poll.event?.id ?? '',
-        }}
-      />
+      <KeepInput name="song-poll" userId={userId} notice="edit">
+        <SongPollForm
+          cancelHref={`/songs/${id}`}
+          events={await eventChoices(poll.event)}
+          defaults={{
+            editing: { id, version: poll.version },
+            title: poll.title,
+            description: poll.description ?? '',
+            deadline: poll.deadline ? dayKey(poll.deadline) : '',
+            eventId: poll.event?.id ?? '',
+          }}
+        />
+      </KeepInput>
     </>
   )
 }
 
 /** 決定ページ */
 export async function SongPollDecidePage({ id }: { id: string }) {
-  const poll = await openPollForAdmin(id, 'decide')
+  const { poll, userId } = await openPollForAdmin(id, 'decide')
   if (poll.candidates.length === 0) redirect(`/songs/${id}`)
   return (
     <>
       <h1 className="page-title">曲を決める</h1>
       <p>{poll.title}</p>
-      <SongDecideForm
-        action={decideSongPollAction.bind(null, id)}
-        cancelHref={`/songs/${id}`}
-        songs={rankCandidates(poll.candidates)}
-        events={await eventChoices(poll.event)}
-        defaultEventId={poll.event?.id ?? ''}
-      />
+      <KeepInput name="decide" userId={userId} notice="edit">
+        <SongDecideForm
+          action={decideSongPollAction.bind(null, id)}
+          cancelHref={`/songs/${id}`}
+          songs={rankCandidates(poll.candidates)}
+          events={await eventChoices(poll.event)}
+          defaultEventId={poll.event?.id ?? ''}
+        />
+      </KeepInput>
     </>
   )
 }
@@ -267,7 +280,9 @@ export async function CandidateEditPage({ id, candidateId }: { id: string; candi
   return (
     <>
       <h1 className="page-title">候補を編集する</h1>
-      <CandidateForm action={updateCandidateAction.bind(null, id, candidateId)} editing={{ song: candidate, cancelHref: `/songs/${id}` }} />
+      <KeepInput name="candidate" userId={user.id} notice="edit">
+        <CandidateForm action={updateCandidateAction.bind(null, id, candidateId)} editing={{ song: candidate, cancelHref: `/songs/${id}` }} />
+      </KeepInput>
     </>
   )
 }

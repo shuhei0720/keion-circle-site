@@ -1,6 +1,6 @@
 // 日程調整の候補に付ける時間を選ぶ計算。先に何時間やるかを決め、その長さの「何時から何時」をボタンで選ぶ（いくつでも選べる）。
 import { endOf, parseWallClock, toTimeInput } from '@/lib/wallclock'
-import { rangeProblem, type TimeRange } from './candidates.logic'
+import { isTimeRange, rangeProblem, type TimeRange } from './candidates.logic'
 
 /** 「ほか」を選んだときの、ボタンの値 */
 export const OTHER = 'other'
@@ -153,4 +153,13 @@ export function changeTyped(pick: TimePick, key: number, range: TimeRange): Time
 
 export function removeTyped(pick: TimePick, key: number): TimePick {
   return { ...pick, typed: pick.typed.filter((row) => row.key !== key) }
+}
+
+/** 端末から読んだ、選んでいる時間を確かめる。形が違えば null */
+export function parsePick(raw: unknown): TimePick | null {
+  const { length, starts, typed } = (raw ?? {}) as Partial<Record<keyof TimePick, unknown>>
+  if (typeof length !== 'string' || !(length === OTHER || /^[1-9]\d{0,3}$/.test(length))) return null
+  if (!Array.isArray(starts) || !starts.every((start) => start !== '' && isTimeRange({ start, end: '' }))) return null
+  if (!Array.isArray(typed) || !typed.every(isTimeRange)) return null
+  return { length, starts, typed: (typed as TypedRange[]).map(({ start, end, isSuggested }, key) => ({ key, start, end, ...(isSuggested === true && { isSuggested }) })) }
 }

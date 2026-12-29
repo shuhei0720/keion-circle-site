@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/session'
+import { KeepInput } from '@/components/KeepInput'
 import { AvatarPicker } from '@/features/members/components/AvatarPicker'
 import { ProfileForm } from '@/features/members/components/ProfileForm'
 import { PushSettings } from '@/features/members/components/PushSettings'
@@ -31,7 +32,9 @@ export default async function ProfilePage() {
       <AvatarPicker url={profile.avatarUrl} name={profile.name} />
 
       <h2 className="section-title">プロフィール</h2>
-      <ProfileForm profile={profile} />
+      <KeepInput name="profile" userId={user.id} notice="edit">
+        <ProfileForm profile={profile} />
+      </KeepInput>
 
       <PushSettings {...push} />
 

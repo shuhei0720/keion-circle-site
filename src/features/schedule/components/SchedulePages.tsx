@@ -5,6 +5,7 @@ import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { requireAdminUser, requireUser } from '@/lib/session'
 import { toTimeInput, toWallClockInput } from '@/lib/wallclock'
+import { KeepInput } from '@/components/KeepInput'
 import { listActiveMembers } from '@/features/members/members.service'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
@@ -64,13 +65,14 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
     <>
       <h1 className="page-title">{KIND_LABEL[kind]}を登録する</h1>
       {base && <p className="note">「{base.title}」の内容を入力済みです。日時を入れてください。</p>}
-      <ScheduleForm
-        // もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる）
-        key={baseId}
-        {...choices}
-        cancelHref={base ? schedulePath(kind, base.id) : scheduleListPath(kind)}
-        defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', endTime: '', afterParty: null, location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
-      />
+      {/* もとにした予定が変わったら、欄を作り直す（同じ画面のまま、横のメニューから空の登録へ移れる） */}
+      <KeepInput key={baseId} name="schedule" userId={user.id} notice="new">
+        <ScheduleForm
+          {...choices}
+          cancelHref={base ? schedulePath(kind, base.id) : scheduleListPath(kind)}
+          defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', endTime: '', afterParty: null, location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
+        />
+      </KeepInput>
     </>
   )
 }
@@ -83,24 +85,26 @@ export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: s
   return (
     <>
       <h1 className="page-title">{KIND_LABEL[kind]}の予定を編集する</h1>
-      <ScheduleForm
-        {...choices}
-        videoTitles={videoTitles}
-        cancelHref={path}
-        defaults={{
-          id: schedule.id,
-          version: schedule.version,
-          kind,
-          title: schedule.title,
-          date: schedule.date ? toWallClockInput(schedule.date) : '',
-          endTime: toTimeInput(schedule.endsAt),
-          afterParty: schedule.afterParty,
-          location: schedule.location ?? '',
-          locationUrl: schedule.locationUrl ?? '',
-          content: schedule.content ?? '',
-          songs: schedule.songs,
-        }}
-      />
+      <KeepInput name="schedule" userId={user.id} notice="edit">
+        <ScheduleForm
+          {...choices}
+          videoTitles={videoTitles}
+          cancelHref={path}
+          defaults={{
+            id: schedule.id,
+            version: schedule.version,
+            kind,
+            title: schedule.title,
+            date: schedule.date ? toWallClockInput(schedule.date) : '',
+            endTime: toTimeInput(schedule.endsAt),
+            afterParty: schedule.afterParty,
+            location: schedule.location ?? '',
+            locationUrl: schedule.locationUrl ?? '',
+            content: schedule.content ?? '',
+            songs: schedule.songs,
+          }}
+        />
+      </KeepInput>
     </>
   )
 }

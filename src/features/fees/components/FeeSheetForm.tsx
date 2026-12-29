@@ -1,8 +1,8 @@
 'use client'
 
-import Link from 'next/link'
 import { useRef } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -115,7 +115,7 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
                 {members.map((member) => (
                   <li key={member.id}>
                     <label className="check">
-                      <input type="checkbox" name="member" value={member.id} defaultChecked={member.chosen} />
+                      <input data-pinned type="checkbox" name="member" value={member.id} defaultChecked={member.chosen} />
                       <span>{member.name}</span>
                     </label>
                     {/* 選ぶまでは隠しておく（金額だけ入れて、選び忘れるのを防ぐ） */}
@@ -179,7 +179,7 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           {editing ? '更新する' : '作成する'}
         </SubmitButton>
-        <Link href={cancelHref}>キャンセル</Link>
+        <CancelLink href={cancelHref} />
       </div>
       {!editing && <p className="meta">作成すると、選んだメンバーにお知らせメールが届きます。</p>}
     </form>

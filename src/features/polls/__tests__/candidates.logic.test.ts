@@ -7,6 +7,7 @@ import {
   daysOfWeekday,
   hasRange,
   lostAnswers,
+  parseCandidates,
   rangeLabel,
   rangeProblem,
   restore,
@@ -319,4 +320,31 @@ it('予定のある日ごとに、時間と題名を並べる。日時の無い�
 
 it('保存されている値と行き来できる', () => {
   expect(toValues(picked('2027-01-16T13:00/17:00', '2027-01-11T22:00/01:00', '2027-01-11T19:00'))).toEqual(['2027-01-11T19:00', '2027-01-11T22:00/01:00', '2027-01-16T13:00/17:00'])
+})
+
+describe('parseCandidates（端末に残した候補を読む）', () => {
+  const row = { key: 9, day: '2027-01-11', start: '13:00', end: '17:00' }
+
+  it('残したものを、そのまま読む。直している途中の、時刻が空の行も通す。番号は付け直す', () => {
+    const kept = [row, { ...row, day: '2027-01-12', start: '', end: '', origin: '2027-01-12T13:00' }]
+    expect(parseCandidates(JSON.parse(JSON.stringify(kept)))).toEqual([{ ...row, key: 1 }, { ...kept[1], key: 2 }])
+    expect(parseCandidates([])).toEqual([])
+  })
+
+  it.each([
+    ['並びでない', { 0: row }],
+    ['無い', undefined],
+    ['空の行', [null]],
+    ['日が無い', [{ start: '13:00', end: '' }]],
+    ['日の形が違う', [{ ...row, day: '1月11日' }]],
+    ['無い日', [{ ...row, day: '2027-02-30' }]],
+    ['時刻の形が違う', [{ ...row, start: '25:00' }]],
+    ['終わりが文字でない', [{ ...row, end: 17 }]],
+  ])('形が違えば使わない: %s', (_label, raw) => {
+    expect(parseCandidates(raw)).toBeNull()
+  })
+
+  it('上限の数までを読む', () => {
+    expect(parseCandidates(Array.from({ length: MAX_OPTIONS + 1 }, () => row))).toHaveLength(MAX_OPTIONS)
+  })
 })

@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole } from '@/lib/roles'
 import { getCurrentUser } from '@/lib/session'
+import { KeepInput } from '@/components/KeepInput'
 import { AskBox } from '@/features/assistant/components/AskBox'
 import { AskButton } from '@/features/assistant/components/AskButton'
 import { FeeLinks } from '@/features/fees/components/FeeLinks'
@@ -191,7 +192,11 @@ export default async function HomePage() {
         </>
       )}
 
-      {isAiConfigured() && <AskBox userId={user.id} />}
+      {isAiConfigured() && (
+        <KeepInput name="ask" userId={user.id}>
+          <AskBox userId={user.id} />
+        </KeepInput>
+      )}
 
       {next.length > 0 && (
         <>

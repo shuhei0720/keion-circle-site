@@ -4,10 +4,11 @@ import { useRef, useState } from 'react'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
+import { useKeptState } from '@/components/useKeptState'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { formatDuration } from '@/features/media/media.logic'
 import type { VideoHandle } from '@/features/media/media.types'
-import { parseStart } from '../post-songs.logic'
+import { parseStart, parseTypedSongs } from '../post-songs.logic'
 import type { PlayableVideo, SongChoices, VideoSong } from '../post-songs.types'
 import { PostVideoPlayer } from './PostVideoPlayer'
 import { VideoSongList } from './VideoSongList'
@@ -40,12 +41,19 @@ export function PostVideos({ videos, songs, editor, canDownload }: Props) {
     if (state.saved) setDraft(null)
   }
 
-  const start = () => {
+  const opened = (from: VideoSong[]) => from.map(({ videoUrl, title, start }) => ({ videoUrl, title, text: formatDuration(start) }))
+  const typed = draft?.map(({ videoUrl, title, text }) => ({ videoUrl, title, text }))
+  function edit(from: { videoUrl: string; title: string; text: string }[]) {
     setProblem(null)
     setAdded('')
     setBase(songs)
-    setDraft(songs.map((song) => ({ ...song, key: crypto.randomUUID(), text: formatDuration(song.start) })))
+    setDraft(from.map((song) => ({ ...song, key: crypto.randomUUID(), start: parseStart(song.text) ?? -1 })))
   }
+  // もとの曲ごとに残す。離れている間に、ほかの人が曲を変えていたら、続きを使わない
+  const kept = useKeptState(`songs:${JSON.stringify(draft ? base : songs)}`, typed && JSON.stringify(typed) !== JSON.stringify(opened(base)) ? typed : null, (raw) => {
+    const rows = parseTypedSongs(raw, { videoUrls: videos.map(({ url }) => url), titles: [...(editor?.choices?.titles ?? []), ...songs.map(({ title }) => title)] })
+    if (rows) edit(rows)
+  })
 
   function add(video: PlayableVideo, title: string) {
     const position = Math.floor(players.current.get(video.url)?.now() ?? 0)
@@ -100,26 +108,33 @@ export function PostVideos({ videos, songs, editor, canDownload }: Props) {
       ))}
       {editor && !draft && (
         <p className="button-row">
-          <button type="button" className="btn btn-small" onClick={start}>
+          <button type="button" className="btn btn-small" onClick={() => edit(opened(songs))}>
             {songs.length > 0 ? '動画の曲を直す' : '動画に曲を付ける'}
           </button>
         </p>
       )}
       {editor?.choices && draft && <p className="meta">曲は「{editor.choices.eventTitle}」の課題曲。新しく付くと、弾いた人に知らせが届く。</p>}
-      {editor && draft && (
-        <form {...form} className="vote-bar video-songs-bar">
-          <FormError message={problem} />
-          <span role="status" className="meta">
-            {added}
-          </span>
-          <input type="hidden" name="songs" value={JSON.stringify(draft.map(({ videoUrl, title, start }) => ({ videoUrl, title, start })))} />
-          <input type="hidden" name="base" value={JSON.stringify(base)} />
-          <button type="button" className="linklike" onClick={() => setDraft(null)}>
-            やめる
-          </button>
-          <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
-            曲を保存
-          </SubmitButton>
+      {/* 直していないときも、入力の続きを受け取れるように、消さずに隠す */}
+      {editor && (
+        <form {...form} className="vote-bar video-songs-bar" hidden={!draft} onReset={() => setDraft(null)}>
+          <input {...kept} />
+          {draft && (
+            <>
+              <FormError message={problem} />
+              <span role="status" className="meta">
+                {added}
+              </span>
+              <input type="hidden" name="songs" value={JSON.stringify(draft.map(({ videoUrl, title, start }) => ({ videoUrl, title, start })))} />
+              <input type="hidden" name="base" value={JSON.stringify(base)} />
+              {/* onClick で閉じると、reset が起きる前にボタンが消えて、入力の続きが残る */}
+              <button type="reset" className="linklike">
+                やめる
+              </button>
+              <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+                曲を保存
+              </SubmitButton>
+            </>
+          )}
         </form>
       )}
     </>

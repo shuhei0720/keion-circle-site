@@ -9,6 +9,7 @@ import { requireUser, type Actor } from '@/lib/session'
 import { dayKey, formatPeriod, instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CopyButton } from '@/components/CopyButton'
+import { KeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
@@ -111,18 +112,20 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
           <h2 className="section-title">{(forGuest ? guest : answered) ? '出欠を変更する' : '出欠を入力する'}</h2>
           {edit && !forGuest && <p className="note">直そうとした回答は、削除されています。新しく入力してください。</p>}
           {forGuest ? (
-            <GuestForm poll={poll} guest={guest} now={now} />
+            <GuestForm poll={poll} guest={guest} now={now} userId={user.id} />
           ) : (
             <>
               {blanks > 0 && <p className="note">未回答の候補が{blanks}件あります。</p>}
               {own?.guest && <p className="note">ログインせずに入力された「{own.guest.name}」の回答です。「変更する」を押すと、自分の回答になります。別の人の回答なら、先に表の名前を押して、名前を変えてください。</p>}
-              <AnswerForm
-                action={answerPollAction.bind(null, poll.id)}
-                options={poll.options}
-                memberName={displayName(user)}
-                current={own}
-                savedNote={answered ? '回答を保存しました。' : null}
-              />
+              <KeepInput name="answer" userId={user.id} notice="unsent">
+                <AnswerForm
+                  action={answerPollAction.bind(null, poll.id)}
+                  options={poll.options}
+                  memberName={displayName(user)}
+                  current={own}
+                  savedNote={answered ? '回答を保存しました。' : null}
+                />
+              </KeepInput>
               {answered && (
                 <ActionForm action={withdrawAnswerAction.bind(null, poll.id)} style={{ marginTop: 6 }}>
                   <SubmitButton className="linklike danger" confirm={{ text: '回答を取り消しますか？', yes: '取り消す', no: '取り消さない' }}>
@@ -220,12 +223,14 @@ export async function PollNewPage() {
   return (
     <>
       <h1 className="page-title">日程調整を作る</h1>
-      <PollForm
-        cancelHref="/polls"
-        picker={{ ...(await pickerDays(user)), answered: [] }}
-        places={await listRecentPlaces()}
-        defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', afterParty: null, deadline: '', options: [] }}
-      />
+      <KeepInput name="poll" userId={user.id} notice="new">
+        <PollForm
+          cancelHref="/polls"
+          picker={{ ...(await pickerDays(user)), answered: [] }}
+          places={await listRecentPlaces()}
+          defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', afterParty: null, deadline: '', options: [] }}
+        />
+      </KeepInput>
     </>
   )
 }
@@ -238,26 +243,28 @@ export async function PollEditPage({ id }: { id: string }) {
   return (
     <>
       <h1 className="page-title">日程調整を編集する</h1>
-      <PollForm
-        cancelHref={`/polls/${id}`}
-        picker={{
-          ...(await pickerDays(user)),
-          answered: poll.options.map((o) => ({ value: periodValue(o), count: allAnswers(poll).filter((r) => r.answers[o.id]).length })),
-        }}
-        places={await listRecentPlaces()}
-        defaults={{
-          id: poll.id,
-          version: poll.version,
-          title: poll.title,
-          description: poll.description ?? '',
-          kind: poll.kind,
-          location: poll.location ?? '',
-          locationUrl: poll.locationUrl ?? '',
-          afterParty: poll.afterParty,
-          deadline: poll.deadline ? dayKey(poll.deadline) : '',
-          options: poll.options.map(periodValue),
-        }}
-      />
+      <KeepInput name="poll" userId={user.id} notice="edit">
+        <PollForm
+          cancelHref={`/polls/${id}`}
+          picker={{
+            ...(await pickerDays(user)),
+            answered: poll.options.map((o) => ({ value: periodValue(o), count: allAnswers(poll).filter((r) => r.answers[o.id]).length })),
+          }}
+          places={await listRecentPlaces()}
+          defaults={{
+            id: poll.id,
+            version: poll.version,
+            title: poll.title,
+            description: poll.description ?? '',
+            kind: poll.kind,
+            location: poll.location ?? '',
+            locationUrl: poll.locationUrl ?? '',
+            afterParty: poll.afterParty,
+            deadline: poll.deadline ? dayKey(poll.deadline) : '',
+            options: poll.options.map(periodValue),
+          }}
+        />
+      </KeepInput>
     </>
   )
 }
@@ -287,25 +294,27 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
         )}
       </p>
       {!chosen && <p className="note">選んだ日時は、候補から外れています。選び直してください。</p>}
-      <DecideForm
-        action={decidePollAction.bind(null, poll.id)}
-        pollId={poll.id}
-        version={poll.version}
-        defaultOptionId={chosen?.option.id ?? null}
-        defaultKind={poll.kind}
-        defaultTitle={poll.title}
-        defaultLocation={poll.location ?? ''}
-        defaultLocationUrl={poll.locationUrl ?? ''}
-        defaultAfterParty={poll.afterParty}
-        places={await listRecentPlaces()}
-        studios={await listUsualStudios()}
-        options={tallies.map((t) => ({
-          id: t.option.id,
-          period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
-          wanted: isPastDay(t.option.startsAt, new Date()) ? null : wantedTime(t.option.startsAt, t.option.endsAt),
-          counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
-        }))}
-      />
+      <KeepInput name="decide" userId={user.id} notice="edit">
+        <DecideForm
+          action={decidePollAction.bind(null, poll.id)}
+          pollId={poll.id}
+          version={poll.version}
+          defaultOptionId={chosen?.option.id ?? null}
+          defaultKind={poll.kind}
+          defaultTitle={poll.title}
+          defaultLocation={poll.location ?? ''}
+          defaultLocationUrl={poll.locationUrl ?? ''}
+          defaultAfterParty={poll.afterParty}
+          places={await listRecentPlaces()}
+          studios={await listUsualStudios()}
+          options={tallies.map((t) => ({
+            id: t.option.id,
+            period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
+            wanted: isPastDay(t.option.startsAt, new Date()) ? null : wantedTime(t.option.startsAt, t.option.endsAt),
+            counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
+          }))}
+        />
+      </KeepInput>
     </>
   )
 }
