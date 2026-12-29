@@ -50,3 +50,9 @@ export function parseInstruments(json: string | null | undefined): string[] {
     return []
   }
 }
+
+const JAPANESE = '[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}ー]'
+const SPACE_IN_NAME = new RegExp(`(${JAPANESE})\\s+(?=${JAPANESE})`, 'gu')
+
+/** 姓と名の間をつめる（「佐藤 健」→「佐藤健」）。人を横に並べる所で使う。ローマ字の名前の空きは残す */
+export const tightName = (name: string): string => name.trim().replace(SPACE_IN_NAME, '$1').replace(/\s+/g, ' ')

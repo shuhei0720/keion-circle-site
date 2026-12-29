@@ -229,6 +229,10 @@
     overflow-wrap: anywhere;
   }
 
+  .confirm-item dd.names {
+    word-break: keep-all;
+  }
+
   /* 長い本文は、枠の中で動かして読む（「実行する」が画面の外へ行かないように） */
   .confirm-item dd,
   .confirm-item li {

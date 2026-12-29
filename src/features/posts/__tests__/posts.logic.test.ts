@@ -1,8 +1,7 @@
 import { ValidationError } from '@/lib/errors'
-import { parseWallClock } from '@/lib/wallclock'
-import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { buildPostCopyText, buildReportDraft, extractYouTubeId, limitNotice, monthLabel, monthRange, parsePostInput, publishedFirst, splitMediaByStore, videosWithoutThumbnail } from '../posts.logic'
+import { buildPostCopyText, extractYouTubeId, limitNotice, monthLabel, monthRange, parsePostInput, publishedFirst, splitMediaByStore, videosWithoutThumbnail } from '../posts.logic'
 import type { YouTubeVideo } from '../posts.types'
+import { EMPTY_REPORT, reportTemplate } from '../report-template.logic'
 
 describe('extractYouTubeId', () => {
   it.each([
@@ -75,6 +74,14 @@ describe('parsePostInput', () => {
     expect(parsePostInput({ ...base, status: undefined }, rules).status).toBe('draft')
   })
 
+  it('公開するときは、何も書かなかった見出しを消す。下書きでは、続きを書けるように、下の空いた行も残す', () => {
+    const content = reportTemplate({ ...EMPTY_REPORT, story: '新曲を合わせました。' })
+    expect(parsePostInput({ ...base, content }, rules).content).toBe('📝 当日の様子\n新曲を合わせました。')
+    expect(parsePostInput({ ...base, content: reportTemplate(EMPTY_REPORT), status: 'draft' }, rules).content).toBe(reportTemplate(EMPTY_REPORT))
+    // 見出しに何も書かずに、写真だけで公開する
+    expect(parsePostInput({ ...base, content: reportTemplate(EMPTY_REPORT) }, rules).content).toBe('')
+  })
+
   it('本文は空でもよい（写真だけの報告）', () => {
     expect(parsePostInput({ ...base, content: '' }, rules).content).toBe('')
   })
@@ -117,63 +124,6 @@ describe('parsePostInput', () => {
     expect(parsePostInput({ ...base, sourceKind: 'event', sourceId: 'e1' }, rules).source).toEqual({ kind: 'event', id: 'e1' })
     expect(parsePostInput({ ...base, sourceKind: 'x', sourceId: 'e1' }, rules).source).toBeNull()
     expect(parsePostInput({ ...base, sourceKind: 'event', sourceId: '' }, rules).source).toBeNull()
-  })
-})
-
-describe('buildReportDraft', () => {
-  const person = (id: string, name: string | null) => ({ id, name, avatarUrl: null })
-  const schedule: ScheduleDetail = {
-    version: '2026-12-01T00:00:00.000Z',
-    kind: 'activity', id: 's1', title: '定期練習', date: parseWallClock('2026-12-23T19:00'), location: 'スタジオ（梅田）', locationUrl: null,
-    counts: { yes: 2, maybe: 1, no: 1 }, myStatus: null, myAnsweredAt: null, commentCount: 0, reportPostId: null, draftPostId: null,
-    content: '年内最後の練習です。', songs: [], comments: [], createdBy: null,
-    attendees: [
-      { user: person('u1', '佐藤 健'), status: 'yes' },
-      { user: person('u2', '鈴木 美咲'), status: 'maybe' },
-      { user: person('u3', '高橋 翔'), status: 'no' },
-      { user: person('u4', null), status: 'yes' },
-    ],
-  }
-
-  it('題名に日付と予定名が入る', () => {
-    expect(buildReportDraft(schedule).title).toBe('12月23日 定期練習 活動報告')
-  })
-
-  it('日時は保存された数字のまま。19:00 の予定が翌日にならない', () => {
-    expect(buildReportDraft(schedule).content).toContain('日時: 2026年12月23日(水) 19:00')
-  })
-
-  it('参加と答えた人だけを参加者にする（未定・不参加は含めない）', () => {
-    const draft = buildReportDraft(schedule)
-    expect(draft.participantIds).toEqual(['u1', 'u4'])
-    expect(buildReportDraft({ ...schedule, attendees: schedule.attendees.filter((attendee) => attendee.status !== 'yes') }).participantIds).toEqual([])
-  })
-
-  it('書きかけを促す案内文を入れない（そのまま公開できる）', () => {
-    expect(buildReportDraft(schedule).content).not.toMatch(/記入してください|ここに/)
-  })
-
-  it('参加した人の名前と予定の内容は、本文に入れない（参加メンバーの欄に出る・開催前の案内のため）', () => {
-    expect(buildReportDraft(schedule).content).toBe('日時: 2026年12月23日(水) 19:00\n場所: スタジオ（梅田）')
-  })
-
-  it('題名が長くても、絵文字の途中で切らない', () => {
-    const { title } = buildReportDraft({ ...schedule, date: null, title: `${'あ'.repeat(99)}🎸` })
-    expect(title).toBe('あ'.repeat(99))
-  })
-
-  it('ライブは課題曲と担当を入れる', () => {
-    const draft = buildReportDraft({
-      ...schedule, kind: 'event',
-      songs: [{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'vocal', player: '渡辺' }, { instrument: 'drums', player: '' }] }],
-    })
-    expect(draft.content).toContain('課題曲1: 課題曲A（🎤\u00a0渡辺）')
-  })
-
-  it('日付の無い予定でも作れる', () => {
-    const draft = buildReportDraft({ ...schedule, date: null })
-    expect(draft.title).toBe('定期練習 活動報告')
-    expect(draft.content).not.toContain('日時:')
   })
 })
 

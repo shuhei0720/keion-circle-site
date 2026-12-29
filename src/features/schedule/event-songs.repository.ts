@@ -29,6 +29,12 @@ export async function findEventsWithSongs(before?: Date): Promise<EventWithSongs
   return rows.flatMap(({ date, songs, ...event }) => (date ? [{ ...event, date, songs: parseSongs(songs) }] : []))
 }
 
+/** この日時からあとで、いちばん近いライブの課題曲。課題曲がまだ無くても、その先のライブは見ない */
+export async function findNextEventSongs(from: Date): Promise<Song[]> {
+  const row = await prisma.event.findFirst({ where: { date: { gte: from } }, orderBy: [{ date: 'asc' }, { id: 'asc' }], select: { songs: true } })
+  return parseSongs(row?.songs ?? null)
+}
+
 /** 渡したライブの課題曲（ライブの ID → 曲） */
 export async function findSongsOf(eventIds: string[]): Promise<Map<string, Song[]>> {
   if (eventIds.length === 0) return new Map()

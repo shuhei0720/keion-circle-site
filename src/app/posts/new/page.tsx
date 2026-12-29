@@ -4,6 +4,7 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { ScheduleChoices } from '@/features/schedule/components/ScheduleChoices'
 import { schedulePath } from '@/features/schedule/schedule.logic'
+import { EMPTY_REPORT, reportTemplate } from '@/features/posts/report-template.logic'
 import { listAwaitingReports } from '@/features/schedule/schedule-choices.service'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 
@@ -21,7 +22,7 @@ export default async function NewPostPage() {
         members={members}
         youtube={youtube}
         cancelHref="/posts"
-        defaults={{ id: null, version: null, title: '', content: '', youtubeUrls: [], images: [], videos: [], participantIds: [], status: null, source: null }}
+        defaults={{ id: null, version: null, title: '', content: reportTemplate(EMPTY_REPORT), youtubeUrls: [], images: [], videos: [], participantIds: [], status: null, source: null }}
       />
     </>
   )

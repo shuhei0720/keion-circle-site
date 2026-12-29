@@ -369,11 +369,17 @@ export const SCENES = {
   },
   report: {
     as: ADMIN,
+    // 練習した曲に、次のライブの課題曲が入る
+    prepare: addLive,
     from: () => '/',
-    play: async ({ page, tap, show, step, wait }, { files }) => {
+    play: async ({ page, tap, type, show, step, wait }, { files }) => {
       step(1)
       await tap(page.getByRole('link', { name: '報告を書く' }).first(), { after: 1300 })
       step(2)
+      // 本文の「当日の様子」の、すぐ下の行に書く
+      const body = page.getByLabel('本文')
+      const lines = (await body.inputValue()).split('\n')
+      await type(body, '新曲を通しで合わせた。', (lines.indexOf('📝 当日の様子') + 1.5) / lines.length)
       const photos = page.locator('input[type="file"]').first()
       await show(photos)
       await photos.setInputFiles(files.slice(0, 2))

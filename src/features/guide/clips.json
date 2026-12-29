@@ -246,8 +246,8 @@
     ]
   },
   "assistant-report": {
-    "version": "9f2dc11c",
-    "seconds": 15.2,
+    "version": "fc5c4475",
+    "seconds": 13.7,
     "steps": [
       {
         "step": 1,
@@ -259,11 +259,11 @@
       },
       {
         "step": 3,
-        "at": 7.6
+        "at": 6.5
       },
       {
         "step": 4,
-        "at": 11.1
+        "at": 9.6
       }
     ]
   },
@@ -344,8 +344,8 @@
     ]
   },
   "report": {
-    "version": "75cb184b",
-    "seconds": 10.8,
+    "version": "c7627f14",
+    "seconds": 12.9,
     "steps": [
       {
         "step": 1,
@@ -357,7 +357,7 @@
       },
       {
         "step": 4,
-        "at": 6.6
+        "at": 8.8
       }
     ]
   },

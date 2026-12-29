@@ -9,7 +9,8 @@ export type HistoryMessage = BetaMessageParam
 export type Confirmation = {
   /** 何をするか（例:「日程調整を作る」） */
   title: string
-  rows: { label: string; value: string }[]
+  /** names は、名前の並ぶ行。名前の途中で折り返さない */
+  rows: { label: string; value: string; names?: true }[]
   /** 小さく並べて見せる写真 */
   photos?: string[]
   /** 気をつけてほしいこと（全員にメールが届く、元に戻せない、など） */
