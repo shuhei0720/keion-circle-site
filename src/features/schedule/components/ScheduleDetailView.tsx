@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
-import { daysUntil, formatWallClock, hasPassed, isPastDay } from '@/lib/wallclock'
+import { daysUntil, formatPeriod, hasPassed, isPastDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
@@ -11,6 +11,7 @@ import { RichText } from '@/components/RichText'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { addScheduleCommentAction, answerAttendanceAction, answerAttendanceForAction, deleteScheduleAction, deleteScheduleCommentAction } from '../schedule.actions'
+import { afterPartyLabel } from '../after-party.logic'
 import { ATTENDANCE_REMINDER, buildAttendanceReminderText } from '../notices.logic'
 import { KIND_LABEL, STATUS_LABEL, STATUS_MARK, buildScheduleCopyText, googleCalendarUrl, scheduleListPath, schedulePath, unansweredAttendance } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type AttendanceStatus, type ScheduleDetail } from '../schedule.types'
@@ -63,7 +64,7 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
   return (
     <article className="entry">
       <p className="entry-date">
-        <span className="tag">{KIND_LABEL[schedule.kind]}</span> {schedule.date ? formatWallClock(schedule.date, 'full') : '日時未定'}
+        <span className="tag">{KIND_LABEL[schedule.kind]}</span> {schedule.date ? formatPeriod(schedule.date, schedule.endsAt) : '日時未定'}
       </p>
       <h1 className="entry-title">{schedule.title}</h1>
 
@@ -74,11 +75,11 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
               日時
             </th>
             <td>
-              {schedule.date ? formatWallClock(schedule.date, 'full') : '日時未定'}
+              {schedule.date ? formatPeriod(schedule.date, schedule.endsAt) : '日時未定'}
               {schedule.date && !started && (
                 <div className="meta">
                   カレンダーに追加:{' '}
-                  <a className="nowrap" href={googleCalendarUrl({ title: schedule.title, date: schedule.date, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">
+                  <a className="nowrap" href={googleCalendarUrl({ title: schedule.title, date: schedule.date, endsAt: schedule.endsAt, location: schedule.location }, detailUrl)} target="_blank" rel="noopener noreferrer">
                     Google カレンダー
                   </a>
                   <span className="sep">|</span>
@@ -101,6 +102,12 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
               )}
             </td>
           </tr>
+          {schedule.afterParty !== null && (
+            <tr>
+              <th scope="row">懇親会</th>
+              <td>{afterPartyLabel(schedule.afterParty)}</td>
+            </tr>
+          )}
         </tbody>
       </table>
 

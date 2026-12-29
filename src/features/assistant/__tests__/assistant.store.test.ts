@@ -149,7 +149,7 @@ describe('AI からの質問', () => {
   it('何も答えずに送ると、やり取りには「なし」と出る。届かなかったら、何も選んでいない状態に戻す', async () => {
     const store = await asked([place, { ...place, text: 'メモは？' }])
     const sending = store.send({ type: 'answer', answers: [[], []], typed: ['', ''], text: '' })
-    expect(texts(store).at(-1)).toBe('場所は: なし\nメモは: なし')
+    expect(texts(store).at(-1)).toBe('場所は: 未回答\nメモは: 未回答')
     mockSent[1].fail()
     await sending
     expect(store.snapshot().chat.question).toMatchObject({ given: [[], []], typed: ['', ''] })

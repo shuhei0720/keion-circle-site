@@ -110,11 +110,11 @@ export async function resetData(prisma, pictureUrls) {
   const [admin, , ...others] = users
 
   const practice = await prisma.activitySchedule.create({
-    data: { title: '定期練習', content: '新しい曲を合わせます。\n持ち物: 楽器、譜面', date: wallClock(6, 13), location: 'スタジオ 梅田', userId: admin.id },
+    data: { title: '定期練習', content: '新しい曲を合わせます。\n持ち物: 楽器、譜面', date: wallClock(6, 13), endsAt: wallClock(6, 17), location: 'スタジオ 梅田', userId: admin.id },
   })
   await prisma.activityParticipant.createMany({ data: others.slice(0, 3).map((user) => ({ activityScheduleId: practice.id, userId: user.id })) })
   const past = await prisma.activitySchedule.create({
-    data: { title: '年末の練習', content: '年内最後の練習です。', date: wallClock(-1, 13), location: 'スタジオ 梅田', userId: admin.id },
+    data: { title: '年末の練習', content: '年内最後の練習です。', date: wallClock(-1, 13), endsAt: wallClock(-1, 17), location: 'スタジオ 梅田', userId: admin.id },
   })
   await prisma.activityParticipant.createMany({ data: users.slice(0, 5).map((user) => ({ activityScheduleId: past.id, userId: user.id })) })
   const poll = await prisma.poll.create({
@@ -123,8 +123,9 @@ export async function resetData(prisma, pictureUrls) {
       description: '来られる日に ○ を付けてください。',
       kind: 'activity',
       location: 'スタジオ 梅田',
+      afterParty: true,
       userId: admin.id,
-      options: { create: [{ startsAt: wallClock(38, 13) }, { startsAt: wallClock(39, 13) }, { startsAt: wallClock(45, 18) }] },
+      options: { create: [{ startsAt: wallClock(38, 13), endsAt: wallClock(38, 17) }, { startsAt: wallClock(39, 13), endsAt: wallClock(39, 17) }, { startsAt: wallClock(45, 18), endsAt: wallClock(45, 21) }] },
     },
     include: { options: { orderBy: { startsAt: 'asc' } } },
   })

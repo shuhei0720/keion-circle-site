@@ -6,7 +6,7 @@ import { NotFoundError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { remindsBeforeDeadline } from '@/lib/reminder-time'
 import { requireUser, type Actor } from '@/lib/session'
-import { dayKey, formatWallClock, instantToWallClock, startOfDay, toWallClockInput } from '@/lib/wallclock'
+import { dayKey, formatPeriod, instantToWallClock, startOfDay } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { CopyButton } from '@/components/CopyButton'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -18,8 +18,8 @@ import { listSchedules } from '@/features/schedule/schedule.service'
 import { busyDays } from '../candidates.logic'
 import { answerPath, earlyAnswerNote, ownAnswer } from '../guests.logic'
 import { answerPollAction, cancelPollAction, decidePollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
-import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, tallyPoll, waitingNames } from '../polls.logic'
-import { getPoll } from '../polls.service'
+import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, periodValue, tallyPoll, waitingNames } from '../polls.logic'
+import { getPoll, listRecentPeriods } from '../polls.service'
 import { AnswerForm } from './AnswerForm'
 import { DecideForm } from './DecideForm'
 import { PollForm } from './PollForm'
@@ -205,10 +205,11 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
   )
 }
 
-/** 候補を選ぶカレンダーに出す、今日の日付と予定のある日 */
+/** 候補を選ぶ欄に出す、今日の日付・予定のある日・最近使った時間 */
 async function pickerDays(user: Actor) {
   const today = startOfDay(instantToWallClock(new Date()))
-  return { today: dayKey(today), busy: busyDays(await listSchedules(user, { from: today })) }
+  const [schedules, recent] = await Promise.all([listSchedules(user, { from: today }), listRecentPeriods(user)])
+  return { today: dayKey(today), busy: busyDays(schedules), recent: recent.map(periodValue) }
 }
 
 /** 作成ページ */
@@ -221,7 +222,7 @@ export async function PollNewPage() {
         cancelHref="/polls"
         picker={{ ...(await pickerDays(user)), answered: [] }}
         places={await listRecentPlaces()}
-        defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', deadline: '', options: [] }}
+        defaults={{ id: null, version: null, title: '', description: '', kind: 'activity', location: '', locationUrl: '', afterParty: null, deadline: '', options: [] }}
       />
     </>
   )
@@ -239,7 +240,7 @@ export async function PollEditPage({ id }: { id: string }) {
         cancelHref={`/polls/${id}`}
         picker={{
           ...(await pickerDays(user)),
-          answered: poll.options.map((o) => ({ value: toWallClockInput(o.startsAt), count: allAnswers(poll).filter((r) => r.answers[o.id]).length })),
+          answered: poll.options.map((o) => ({ value: periodValue(o), count: allAnswers(poll).filter((r) => r.answers[o.id]).length })),
         }}
         places={await listRecentPlaces()}
         defaults={{
@@ -250,8 +251,9 @@ export async function PollEditPage({ id }: { id: string }) {
           kind: poll.kind,
           location: poll.location ?? '',
           locationUrl: poll.locationUrl ?? '',
+          afterParty: poll.afterParty,
           deadline: poll.deadline ? dayKey(poll.deadline) : '',
-          options: poll.options.map((o) => toWallClockInput(o.startsAt)),
+          options: poll.options.map(periodValue),
         }}
       />
     </>
@@ -292,10 +294,12 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
         defaultTitle={poll.title}
         defaultLocation={poll.location ?? ''}
         defaultLocationUrl={poll.locationUrl ?? ''}
+        defaultAfterParty={poll.afterParty}
         places={await listRecentPlaces()}
         options={tallies.map((t) => ({
           id: t.option.id,
-          label: `${formatWallClock(t.option.startsAt, 'short')}　${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? '　← 最多' : ''}`,
+          period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
+          counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
         }))}
       />
     </>

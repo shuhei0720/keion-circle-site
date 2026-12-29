@@ -4,7 +4,7 @@ import { cache } from 'react'
 import { notFound, redirect } from 'next/navigation'
 import { NotFoundError } from '@/lib/errors'
 import { requireAdminUser, requireUser } from '@/lib/session'
-import { toWallClockInput } from '@/lib/wallclock'
+import { toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
@@ -69,7 +69,7 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
         key={baseId}
         {...choices}
         cancelHref={base ? schedulePath(kind, base.id) : scheduleListPath(kind)}
-        defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
+        defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', endTime: '', afterParty: null, location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
       />
     </>
   )
@@ -93,6 +93,8 @@ export async function ScheduleEditPage({ kind, id }: { kind: ScheduleKind; id: s
           kind,
           title: schedule.title,
           date: schedule.date ? toWallClockInput(schedule.date) : '',
+          endTime: toTimeInput(schedule.endsAt),
+          afterParty: schedule.afterParty,
           location: schedule.location ?? '',
           locationUrl: schedule.locationUrl ?? '',
           content: schedule.content ?? '',

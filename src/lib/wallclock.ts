@@ -1,7 +1,7 @@
 /**
  * 予定の日時（壁時計時刻）を扱う。
  *
- * ActivitySchedule.date / Event.date / PollOption.startsAt / Poll.deadline は、
+ * ActivitySchedule.date / Event.date / PollOption.startsAt / それぞれの endsAt / Poll.deadline は、
  * 「日本時刻の数字を、そのまま UTC として保存」している（19:00 開始の予定は 19:00Z で入っている）。
  * 本番の既存データがこの形なので、意味を変えずに使い続ける。
  *
@@ -41,6 +41,9 @@ export function toWallClockInput(date: Date): string {
   return `${dayKey(date)}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`
 }
 
+/** 保存されている値を、入力欄（time）の値にする。無ければ空 */
+export const toTimeInput = (date: Date | null): string => (date ? toWallClockInput(date).slice(11) : '')
+
 /** `2027-01-11` 形式の日付 */
 export function dayKey(date: Date): string {
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
@@ -78,6 +81,22 @@ export function formatWallClock(date: Date, style: WallClockStyle = 'full'): str
     case 'time':
       return time
   }
+}
+
+/**
+ * 「何時から何時」の表記にする。終わりが無ければ、始まりだけ。次の日に終わるなら「22:00〜翌1:00」
+ * @param style 始まりの表記
+ */
+export function formatPeriod(start: Date, end: Date | null, style: 'full' | 'short' | 'slash' | 'time' = 'full'): string {
+  const from = formatWallClock(start, style)
+  if (!end) return from
+  return `${from}〜${dayKey(end) === dayKey(start) ? '' : '翌'}${formatWallClock(end, 'time')}`
+}
+
+/** 始まりの日時と、終わりの時刻（`17:00`）から、終わりの日時を作る。始まりより早い時刻は、次の日とみなす。読めない時刻は null */
+export function endOf(start: Date, time: string): Date | null {
+  const end = /^\d{2}:\d{2}(:\d{2})?$/.test(time) ? parseWallClock(`${dayKey(start)}T${time.slice(0, 5)}`) : null
+  return end && end.getTime() < start.getTime() ? addDays(end, 1) : end
 }
 
 /** 本来の時刻（createdAt、現在時刻など）を、壁時計時刻に直す */

@@ -2,7 +2,9 @@ import {
   addDays,
   dayKey,
   daysUntil,
+  endOf,
   formatInstant,
+  formatPeriod,
   formatWallClock,
   happenedWithinDays,
   hasPassed,
@@ -12,6 +14,7 @@ import {
   monthKey,
   parseWallClock,
   startOfDay,
+  toTimeInput,
   toWallClockInput,
   wallClockToInstant,
 } from '@/lib/wallclock'
@@ -149,4 +152,44 @@ describe('daysUntil', () => {
     ['2027-01-01T10:00', 7],
     ['2026-12-24T23:59', -1],
   ])('時刻ではなく、日付の差で数える: %s', (value, days) => expect(daysUntil(parseWallClock(value)!, now)).toBe(days))
+})
+
+describe('何時から何時', () => {
+  const at = (value: string) => parseWallClock(value)!
+
+  it.each([
+    ['2027-02-07T13:00', '17:00', '2027年2月7日(日) 13:00〜17:00'],
+    ['2027-02-07T22:00', '01:00', '2027年2月7日(日) 22:00〜翌1:00'],
+    ['2027-02-07T18:00', '00:00', '2027年2月7日(日) 18:00〜翌0:00'],
+    ['2027-02-28T23:00', '02:00', '2027年2月28日(日) 23:00〜翌2:00'],
+  ])('%s に始まって %s に終わる', (start, end, expected) => {
+    expect(formatPeriod(at(start), endOf(at(start), end))).toBe(expected)
+  })
+
+  it('終わりが無ければ、いままでと同じ表記', () => {
+    expect(formatPeriod(at('2027-02-07T13:00'), null)).toBe(formatWallClock(at('2027-02-07T13:00'), 'full'))
+  })
+
+  it('一覧や表では、短い表記にする', () => {
+    const [start, end] = [at('2027-02-07T13:00'), at('2027-02-07T17:00')]
+    expect(formatPeriod(start, end, 'time')).toBe('13:00〜17:00')
+    expect(formatPeriod(start, end, 'short')).toBe('2月7日(日) 13:00〜17:00')
+    expect(formatPeriod(start, end, 'slash')).toBe('2/7(日) 13:00〜17:00')
+  })
+
+  it('始まりと同じ時刻は、同じ日のまま。1分でも早ければ次の日', () => {
+    const start = at('2027-02-07T13:00')
+    expect(endOf(start, '13:00')).toEqual(start)
+    expect(endOf(start, '12:59')).toEqual(at('2027-02-08T12:59'))
+    expect(endOf(start, '13:01')).toEqual(at('2027-02-07T13:01'))
+  })
+
+  it.each(['', '17', '25:00', '13:60', '2027-02-07T17:00', '午後5時'])('時刻でないもの（%s）は読まない', (value) => {
+    expect(endOf(at('2027-02-07T13:00'), value)).toBeNull()
+  })
+
+  it('入力欄の値と行き来できる', () => {
+    expect(toTimeInput(endOf(at('2027-02-07T22:00'), '01:05'))).toBe('01:05')
+    expect(toTimeInput(null)).toBe('')
+  })
 })

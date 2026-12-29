@@ -249,7 +249,7 @@ test('任意の質問だけなら、何も答えずに送れる。「中止」�
   await page.getByRole('textbox', { name: 'ほかに伝えること' }).press('Enter')
   await pressOnceShown(page, '実行する')
   await page.getByRole('button', { name: '答える', exact: true }).click()
-  await expect(log(page).getByText('当日の様子は: なし')).toHaveCount(1)
+  await expect(log(page).getByText('当日の様子は: 未回答')).toHaveCount(1)
   await pressed(page, '実行する')
   await expect(confirmBox(page).getByRole('button', { name: '実行する' })).toBeEnabled()
   await expect(confirmBox(page)).toContainText(title)

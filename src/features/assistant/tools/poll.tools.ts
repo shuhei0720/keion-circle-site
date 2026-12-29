@@ -1,17 +1,18 @@
 // 日程調整を調べる・答える道具。
 import { ValidationError } from '@/lib/errors'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { ownAnswer } from '@/features/polls/guests.logic'
 import { POLL_STATUS_LABEL, allAnswers, isPastDeadline, parseAnswers, tallyPoll, waitingNames } from '@/features/polls/polls.logic'
 import { answerPoll, getPoll, listPolls } from '@/features/polls/polls.service'
-import type { AnswerValue, PollDetail, PollSummary } from '@/features/polls/polls.types'
+import type { AnswerValue, PollDetail, PollPeriod, PollSummary } from '@/features/polls/polls.types'
+import { afterPartyState } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, STATUS_MARK, isAttendanceStatus, schedulePath } from '@/features/schedule/schedule.logic'
 import { ID_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
 
 export const pollPath = (id: string) => `/polls/${id}`
-export const optionLabel = (date: Date) => formatWallClock(date, 'full')
+export const optionLabel = ({ startsAt, endsAt }: PollPeriod) => formatPeriod(startsAt, endsAt)
 export const deadlineLabel = (deadline: Date | null) => (deadline ? formatWallClock(deadline, 'date') : '')
 
 export function describePoll(poll: PollSummary, now: Date) {
@@ -24,7 +25,7 @@ export function describePoll(poll: PollSummary, now: Date) {
     options: poll.optionCount,
     answered: poll.responseCount,
     answered_by_me: poll.answeredByViewer,
-    decided: poll.decidedAt ? optionLabel(poll.decidedAt) : null,
+    decided: poll.decided ? optionLabel(poll.decided) : null,
     schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
   }
 }
@@ -32,7 +33,7 @@ export function describePoll(poll: PollSummary, now: Date) {
 const marks = (poll: PollDetail, answers: Partial<Record<string, AnswerValue>>) =>
   poll.options.map((option) => {
     const value = answers[option.id]
-    return `${formatWallClock(option.startsAt, 'short')} ${value ? STATUS_MARK[value] : '−'}`
+    return `${formatPeriod(option.startsAt, option.endsAt, 'short')} ${value ? STATUS_MARK[value] : '−'}`
   })
 
 export const pollTools: AssistantTool[] = [
@@ -68,12 +69,13 @@ export const pollTools: AssistantTool[] = [
         status: POLL_STATUS_LABEL[poll.status],
         description: poll.description,
         location: poll.location,
+        after_party: afterPartyState(poll.afterParty),
         becomes: KIND_LABEL[poll.kind],
         deadline: deadlineLabel(poll.deadline) || null,
         created_by: displayName(poll.createdBy),
         options: tallyPoll(poll.options, allAnswers(poll)).map(({ option, counts, best }) => ({
           option_id: option.id,
-          date: optionLabel(option.startsAt),
+          date: optionLabel(option),
           yes: counts.yes,
           maybe: counts.maybe,
           no: counts.no,
@@ -86,7 +88,7 @@ export const pollTools: AssistantTool[] = [
         my_answers: mine ? marks(poll, mine.answers) : null,
         without_login: poll.guests.map(({ name }) => name),
         // 候補と人が多いと、長さの上限でうしろが切れる。名前とコメントは最後に置く
-        names: poll.options.map(({ id, startsAt }) => ({ date: optionLabel(startsAt), yes: namesOf(id, 'yes'), maybe: namesOf(id, 'maybe'), no: namesOf(id, 'no') })),
+        names: poll.options.map((option) => ({ date: optionLabel(option), yes: namesOf(option.id, 'yes'), maybe: namesOf(option.id, 'maybe'), no: namesOf(option.id, 'no') })),
         comments: [...poll.responses.map(({ user, comment }) => ({ name: displayName(user), comment })), ...poll.guests.map(({ name, comment }) => ({ name, comment }))].filter(({ comment }) => comment),
       }
     },
@@ -120,7 +122,7 @@ export const pollTools: AssistantTool[] = [
         answers[option.id] = answer.value
       }
       const parsed = parseAnswers(answers, poll.options.map((o) => o.id), optionalText(input, 'comment') ?? mine?.comment)
-      const summary = poll.options.map((o) => `${formatWallClock(o.startsAt, 'short')} ${parsed.answers[o.id] ? STATUS_MARK[parsed.answers[o.id]] : '−'}`)
+      const summary = poll.options.map((o) => `${formatPeriod(o.startsAt, o.endsAt, 'short')} ${parsed.answers[o.id] ? STATUS_MARK[parsed.answers[o.id]] : '−'}`)
       const before = mine?.comment ?? ''
       const after = parsed.comment ?? ''
       const comment = before && before !== after ? `${before} → ${after || '（なし）'}` : after

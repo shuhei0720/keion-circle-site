@@ -79,7 +79,7 @@ src/
 
 ## 日時
 
-- 予定の日時（`ActivitySchedule.date`、`Event.date`、`PollOption.startsAt`、`Poll.deadline`）は、
+- 予定の日時（`ActivitySchedule.date`、`Event.date`、`PollOption.startsAt`、`Poll.deadline` と、予定・候補の `endsAt`）は、
   「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
 - 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
 - `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う

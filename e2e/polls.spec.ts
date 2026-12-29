@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { copiedText, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
@@ -33,10 +33,25 @@ async function answerUrl(pollUrl: string): Promise<string> {
   return new URL(`/answer/${shareKey}`, pollUrl).href
 }
 
-/** 日程調整を作って、その個別ページまで進む。候補は10日後と17日後の 19:00 */
+/** これから押す日に付ける時間を、手で入れる。ボタンに出る時間は最近使ったもので変わるので、当てにしない */
+async function setTime(page: Page, start: string, end = ''): Promise<void> {
+  await page.getByRole('radiogroup', { name: '長さ' }).getByRole('radio', { name: 'ほか' }).check()
+  await page.getByLabel('候補の時間の始まり').fill(start)
+  await page.getByLabel('候補の時間の終わり').fill(end)
+}
+
+/** 候補の行の「変更」を開いて、時間を直す */
+async function changeRow(row: Locator, start: string, end = ''): Promise<void> {
+  await row.getByRole('button', { name: /を変更$/ }).click()
+  await row.getByLabel(/の始まり$/).fill(start)
+  await row.getByLabel(/の終わり$/).fill(end)
+}
+
+/** 日程調整を作って、その個別ページまで進む。候補は10日後と17日後の 19:00（終わりは無し） */
 async function createPoll(page: Page, title: string): Promise<string> {
   await page.goto('/polls/new')
   await page.getByLabel('題名').fill(title)
+  await setTime(page, '19:00')
   await pressDay(page, dayLabel(10))
   await pressDay(page, dayLabel(17))
   await expect(candidateRows(page)).toHaveCount(2)
@@ -304,7 +319,7 @@ test.describe('日程調整', () => {
     await expect(page.getByText('候補を入れ忘れたときの説明')).toBeVisible()
   })
 
-  test('遅い回線で、画面の準備が終わる前に直した時刻も失わない', async ({ page }) => {
+  test('遅い回線で、画面の準備が終わる前に選んだ時間も失わない', async ({ page }) => {
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, uniqueTitle('遅い回線'))
     let release = () => {}
@@ -314,12 +329,51 @@ test.describe('日程調整', () => {
       await route.continue()
     })
     await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
-    const time = candidateRows(page).first().getByLabel(/の開始時刻/)
-    await time.fill('20:45')
+    const length = page.getByRole('radiogroup', { name: '長さ' }).getByRole('radio', { name: '3時間' })
+    await length.check()
     release()
-    // 準備が終わってからほかの日を押しても、直した時刻のまま
+    // 準備が終わってから押した日には、選んだ長さが付く。始まりは、いまの候補と同じ
     await addDayOnceReady(page, dayLabel(12))
-    await expect(time).toHaveValue('20:45')
+    await expect(length).toBeChecked()
+    await expect(candidateRows(page).nth(1)).toContainText(`${dayLabel(12)} 19:00〜22:00`)
+    await expect(candidateRows(page).nth(0).locator('strong')).toHaveText('19:00')
+
+    // 終わりの無い候補だけのときは、始まりと終わりの欄で開く。準備の前に入れた終わりも残る
+    await page.unroute('**/_next/static/**/*.js*')
+    const typed = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await typed
+      await route.continue()
+    })
+    await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
+    await page.getByLabel('候補の時間の終わり').fill('22:00')
+    release()
+    await addDayOnceReady(page, dayLabel(12))
+    await expect(candidateRows(page).nth(1)).toContainText(`${dayLabel(12)} 19:00〜22:00`)
+
+    // 始まりと長さの両方を選んでも、どちらも残る。候補を4時間にして、「何時から何時」のボタンで開くようにする
+    await withDatabase(async (prisma) => {
+      const options = await prisma.pollOption.findMany({ where: { pollId: pollUrl.split('/').at(-1) } })
+      for (const { id, startsAt } of options) await prisma.pollOption.update({ where: { id }, data: { endsAt: new Date(startsAt.getTime() + 4 * 60 * 60 * 1000) } })
+    })
+    await page.unroute('**/_next/static/**/*.js*')
+    const again = new Promise<void>((resolve) => (release = resolve))
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await again
+      await route.continue()
+    })
+    await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
+    const starts = page.getByRole('radiogroup', { name: '時間' })
+    const minutesOf = (range: string) => range.split('〜').map((time) => Number(time.split(':')[0]) * 60 + Number(time.split(':')[1]))
+    const start = await starts.getByRole('radio', { name: '〜', checked: false }).last().inputValue()
+    await starts.locator(`input[value="${start}"]`).check()
+    await page.getByRole('radiogroup', { name: '長さ' }).getByRole('radio', { name: '2時間' }).check()
+    release()
+    await addDayOnceReady(page, dayLabel(12))
+    // 選んだ始まりに近い、2時間の区切りになる
+    const [from, to] = minutesOf(await candidateRows(page).nth(1).locator('strong').innerText())
+    expect(to - from).toBe(120)
+    expect(Math.abs(from - minutesOf(start)[0])).toBeLessThan(120)
   })
 
   test('遅い回線で、画面の準備が終わる前に書き足した説明も失わない', async ({ page }) => {
@@ -355,58 +409,115 @@ test.describe('日程調整', () => {
     await page.getByLabel('題名').fill(uniqueTitle('戻る'))
     const rows = candidateRows(page)
     for (const [index, value] of ['13:00', '18:00', '20:00'].entries()) {
+      await setTime(page, value, '21:00')
       await pressDay(page, dayLabel(10 + index))
-      await rows.nth(index).getByLabel(/の開始時刻/).fill(value)
     }
     await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
     await page.goto(`${page.url()}/edit`)
-    const times = () => rows.getByLabel(/の開始時刻/).evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value))
-    expect(await times()).toEqual(['13:00', '18:00', '20:00'])
+    const times = () => rows.locator('strong').allInnerTexts()
+    const saved = ['13:00〜21:00', '18:00〜21:00', '20:00〜21:00']
+    expect(await times()).toEqual(saved)
 
-    await pressDay(page, dayLabel(10))
+    await rows.first().getByRole('button', { name: /を外す$/ }).click()
     await expect(rows).toHaveCount(2)
     // サイトの中の移動ではなく、全部を読み込み直す移動
     await page.goto('/privacy')
     await page.goBack()
     await expect(rows).toHaveCount(3)
-    // 画面の準備が終わったあとも、保存した時刻のまま
+    // 画面の準備が終わったあとも、保存した時間のまま
     await addDayOnceReady(page, dayLabel(14))
-    expect((await times()).slice(0, 3)).toEqual(['13:00', '18:00', '20:00'])
+    expect((await times()).slice(0, 3)).toEqual(saved)
   })
 
-  test('カレンダーで候補を次々に足せる。時刻は日ごとに変えられ、同じ日に2つ入れられる', async ({ page }) => {
+  test('時間を選んで、カレンダーで候補を次々に足せる。時間は日ごとに変えられ、同じ日に2つ入れられる', async ({ page }) => {
     await loginAsNewMember(page)
     await page.goto('/polls/new')
     await page.getByLabel('題名').fill(uniqueTitle('候補を選ぶ'))
     const rows = candidateRows(page)
+    const row = (days: number, time: string) => rows.filter({ hasText: `${dayLabel(days)} ${time}` })
 
-    // 時刻を変えてから押した日には、変えたあとの時刻が付く。先に押した日は変わらない。並びは日付の順
+    // 時間を変えてから押した日には、変えたあとの時間が付く。先に押した日は変わらない。並びは日付の順
+    const lengths = page.getByRole('radiogroup', { name: '長さ' })
+    await lengths.getByRole('radio', { name: '3時間' }).check()
+    await page.getByRole('radio', { name: 'ほかの時間' }).check()
+    await page.getByLabel('候補の時間の始まり').fill('18:00')
+    await expect(page.locator('.candidates .time-range')).toContainText('18:00〜21:00')
     await pressDay(page, dayLabel(17))
-    await page.getByLabel('開始時刻', { exact: true }).fill('13:00')
+    // 長さを変えても、手で入れた始まりはそのまま
+    await lengths.getByRole('radio', { name: '4時間' }).check()
+    await expect(page.locator('.candidates')).toContainText('18:00〜22:00')
+    // ボタンの時間は、選んだ長さで1日を区切ったもの。前の終わりが、次の始まりになる
+    for (const length of ['2時間', '3時間', '5時間']) {
+      await lengths.getByRole('radio', { name: length }).check()
+      const shown = (await page.getByRole('radiogroup', { name: '時間' }).locator('label').allInnerTexts()).filter((text) => text.includes('〜')).map((text) => text.split('〜'))
+      expect(shown.length).toBeGreaterThan(1)
+      expect(shown.slice(1).map(([start]) => start)).toEqual(shown.slice(0, -1).map(([, end]) => end))
+    }
+    await setTime(page, '13:00', '17:00')
     await pressDay(page, dayLabel(18))
     await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0).getByLabel(/の開始時刻/)).toHaveValue('19:00')
-    await expect(rows.nth(1).getByLabel(/の開始時刻/)).toHaveValue('13:00')
+    await expect(rows.nth(0)).toContainText(`${dayLabel(17)} 18:00〜21:00`)
+    await expect(rows.nth(1)).toContainText(`${dayLabel(18)} 13:00〜17:00`)
 
-    // 選んだ日も、まとめてそろえられる
-    await page.getByRole('button', { name: '選んだ日も全部 13:00 にする' }).click()
-    await expect(rows.nth(0).getByLabel(/の開始時刻/)).toHaveValue('13:00')
-
-    // 同じ日に、別の時刻を足す
-    await page.getByRole('button', { name: `${dayLabel(17)} に時刻を足す` }).click()
+    // 時間を変えてから同じ日を押すと、2つ目が入る。もう一度押すと、いまの時間の分だけ外れる
+    await pressDay(page, dayLabel(17))
     await expect(rows).toHaveCount(3)
-    await rows.nth(1).getByLabel(/の開始時刻/).fill('18:30')
+    await expect(rows.nth(0)).toContainText('13:00〜17:00')
+    await pressDay(page, dayLabel(17))
+    await expect(row(17, '13:00〜17:00')).toHaveCount(0)
+    await expect(row(17, '18:00〜21:00')).toHaveCount(1)
+    await pressDay(page, dayLabel(17))
+    await expect(rows).toHaveCount(3)
 
-    // もう一度押すと外れる
-    await pressDay(page, dayLabel(18))
-    await expect(rows).toHaveCount(2)
+    // 1つだけ直す。終わりが早い時刻なら、翌日まで
+    await changeRow(row(18, ''), '22:00', '01:00')
+    await expect(row(18, '22:00〜翌1:00')).toHaveCount(1)
+    // 終わりが始まりより前になる時刻は、その場で分かる
+    await row(18, '').getByLabel(/の終わり$/).fill('20:00')
+    await expect(row(18, '').getByText('終わりが、始まりより前の時刻になっています')).toBeVisible()
+    await row(18, '').getByLabel(/の終わり$/).fill('01:00')
+
+    // 同じ始まりが2つになると、もう片方の欄も開く。そちらを直しても、直している途中では閉じない
+    await changeRow(rows.nth(1), '13:00', '17:00')
+    await rows.nth(0).getByLabel(/の始まり$/).fill('15:30')
+    await expect(rows.getByText('同じ時刻から始まる候補')).toHaveCount(0)
+    await expect(rows.nth(0).getByLabel(/の始まり$/)).toHaveValue('15:30')
 
     await page.getByRole('button', { name: '作成する' }).click()
     await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
-    await expect(page.getByRole('radiogroup')).toHaveCount(2)
-    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17, 'slash').split(' ')[0]} 13:00 の都合` })).toBeVisible()
-    await expect(page.getByRole('radiogroup', { name: `${dayLabel(17, 'slash').split(' ')[0]} 18:30 の都合` })).toBeVisible()
+    const group = (days: number, time: string) => page.getByRole('radiogroup', { name: `${dayLabel(days, 'slash').split(' ')[0]} ${time} の都合` })
+    await expect(page.getByRole('radiogroup')).toHaveCount(3)
+    await expect(group(17, '13:00〜17:00')).toBeVisible()
+    await expect(group(17, '15:30〜17:00')).toBeVisible()
+    await expect(group(18, '22:00〜翌1:00')).toBeVisible()
+  })
+
+  test('「何時から何時」と懇親会のありなしが、答える人に見え、決めた予定にも入る', async ({ page, browser }) => {
+    await loginAsNewMember(page)
+    await page.goto('/polls/new')
+    await page.getByLabel('題名').fill(uniqueTitle('終わりのある日程'))
+    await setTime(page, '13:00', '17:00')
+    await pressDay(page, dayLabel(10))
+    // 選ばなければ「未定」。書き忘れが「なし」に見えないようにする
+    const party = page.getByRole('radiogroup', { name: '懇親会' })
+    await expect(party.getByRole('radio', { name: '未定' })).toBeChecked()
+    await party.getByRole('radio', { name: 'あり' }).check()
+    await page.getByRole('button', { name: '作成する' }).click()
+    await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
+    // ログインせずに答える人にも見える
+    const guest = await (await browser.newContext({ storageState: { cookies: [], origins: [] } })).newPage()
+    await guest.goto(await answerUrl(page.url()))
+    for (const viewer of [page, guest]) await expect(viewer.getByText('懇親会: あり')).toBeVisible()
+    await guest.context().close()
+
+    await page.getByRole('link', { name: '日程を決める' }).click()
+    await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(10))} 13:00〜17:00`) })).toBeChecked()
+    await expect(party.getByRole('radio', { name: 'あり' })).toBeChecked()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await page.waitForURL(/\/activity-schedules\//)
+    await expect(page.getByRole('row', { name: /^日時/ })).toContainText(`${dayLabel(10, 'date')} 13:00〜17:00`)
+    await expect(page.getByRole('row', { name: '懇親会 あり' })).toBeVisible()
   })
 
   test('曜日を押すと、出ている月のその曜日がまとめて入る。過ぎた日は入らない', async ({ page }) => {
@@ -486,6 +597,64 @@ test.describe('日程調整', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   })
 
+  test('「何時から何時」の表は、9人まで横に送らずに見える。20人なら、日付と時間を残して横に送れる', async ({ page }) => {
+    const day = addDays(instantToWallClock(new Date()), 10).toISOString().slice(0, 10)
+    const at = (time: string) => new Date(`${day}T${time}:00.000Z`)
+    const names = Array.from({ length: 20 }, (_, i) => `見学${i + 1}`)
+    const create = (count: number) =>
+      withDatabase(async (prisma) => {
+        const poll = await prisma.poll.create({
+          data: { title: uniqueTitle(`${count}人の表`), options: { create: [{ startsAt: at('13:00'), endsAt: at('17:00') }, { startsAt: at('18:00'), endsAt: at('21:00') }] } },
+          select: { id: true, options: { select: { id: true } } },
+        })
+        for (const name of names.slice(0, count)) await prisma.pollGuest.create({ data: { pollId: poll.id, name, answers: { create: poll.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+        return poll.id
+      })
+    const ids = [await create(9), await create(20)]
+    await loginAsNewMember(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    const table = page.locator('.board-table')
+    const person = (name: string) => table.getByRole('link', { name, exact: true })
+
+    await page.goto(`/polls/${ids[0]}`)
+    await table.scrollIntoViewIfNeeded()
+    for (const name of names.slice(0, 9)) await expect(person(name)).toBeInViewport({ ratio: 0.9 })
+    await expect(page.getByRole('button', { name: /^右に/ })).toHaveCount(0)
+    expect(await overlapped(page)).toEqual([])
+
+    await page.goto(`/polls/${ids[1]}`)
+    await table.scrollIntoViewIfNeeded()
+    await expect(person('見学20')).not.toBeInViewport()
+    // 続きが右にあることと、その人数が分かる。ボタンでも送れる
+    const [left, right] = [page.getByRole('button', { name: /^‹ 左に\d+人$/ }), page.getByRole('button', { name: /^右に\d+人 ›$/ })]
+    await expect(left).toHaveCount(0)
+    const outside = Number((await right.innerText()).match(/\d+/)![0])
+    expect(outside).toBeGreaterThan(8)
+    await right.click()
+    await expect(left).toBeVisible()
+    await expect(person('見学1')).not.toBeInViewport()
+    // 右の端まで送っても、日付と時間は左に並んだまま見える
+    await person('見学20').scrollIntoViewIfNeeded()
+    await expect(right).toHaveCount(0)
+    await expect(person('見学20')).toBeInViewport({ ratio: 0.9 })
+    await expect(person('見学1')).not.toBeInViewport()
+    const row = dayRows(page).first()
+    const [date, time, last] = await row.evaluate((element) => [...element.querySelectorAll('.board-day, .board-time, td:last-child')].map((cell) => cell.getBoundingClientRect()).map(({ left, right }) => ({ left, right })))
+    expect(date.left).toBeGreaterThanOrEqual(0)
+    expect(time.left).toBeGreaterThanOrEqual(date.right - 2)
+    expect(last.left).toBeGreaterThanOrEqual(time.right - 2)
+    await expect(row.getByText('13:00〜17:00')).toBeInViewport({ ratio: 0.9 })
+
+    // 答える欄も表も、時間は途中で折れない（いちばん狭い iPhone の幅まで）
+    for (const width of [390, 375, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const time of await page.getByText('13:00〜17:00', { exact: true }).all()) {
+        expect(await time.evaluate((element) => element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight))).toBeLessThan(1.6)
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  })
+
   test('○ の多い日が、来られない人の名前と一緒に上に出る。「この日に決める」で、その日を選んだ画面が開く', async ({ page, browser }) => {
     const title = uniqueTitle('多い日')
     const author = await loginAsNewMember(page)
@@ -535,9 +704,9 @@ test.describe('日程調整', () => {
     const pollUrl = await createPoll(page, uniqueTitle('候補を外す'))
     await answer(page, pollUrl, ['yes', 'yes'])
     await page.goto(`${pollUrl}/edit`)
-    // 開いただけでは、全部の時刻を変えるボタンを出さない（押し間違えると回答が消える）
-    await expect(page.getByLabel('開始時刻', { exact: true })).toHaveValue('19:00')
-    await expect(page.getByRole('button', { name: /選んだ日も全部/ })).toHaveCount(0)
+    // これから足す日の時間は、いまの候補と同じ。終わりが無いので、手で入れる欄になる
+    await expect(page.getByLabel('候補の時間の始まり')).toHaveValue('19:00')
+    await expect(page.getByLabel('候補の時間の終わり')).toHaveValue('')
     const lost = page.getByText(`${dayLabel(10)} 19:00 の回答1件が消えます。`)
     await page.getByRole('button', { name: `${dayLabel(10)} 19:00 を外す` }).click()
     await expect(lost).toBeVisible()
@@ -545,21 +714,27 @@ test.describe('日程調整', () => {
     await expect(lost).toHaveCount(0)
     await expect(candidateRows(page)).toHaveCount(2)
 
-    // 時刻を変えたときも同じ。戻すと、変えたあとの候補は残らない
-    const time = candidateRows(page).first().getByLabel(/の開始時刻/)
-    await time.fill('18:30')
+    // 終わりを足しても、回答は消えない。始まりを変えると消える。戻すと、変えたあとの候補は残らない
+    const row = candidateRows(page).first()
+    await changeRow(row, '19:00', '21:00')
+    await expect(row).toContainText('19:00〜21:00')
+    await expect(lost).toHaveCount(0)
+    await row.getByLabel(/の始まり$/).fill('18:30')
     await expect(lost).toBeVisible()
     await page.getByRole('button', { name: `${dayLabel(10)} 19:00 を戻す` }).click()
-    await expect(time).toHaveValue('19:00')
+    await expect(row.locator('strong')).toHaveText('19:00')
     await expect(candidateRows(page)).toHaveCount(2)
 
-    // 候補を足すと、前に答えた人には、まだ答えていない候補があることを知らせる
+    // 終わりを足し、候補も足す。前に答えた人には、まだ答えていない候補があることを知らせる
+    await row.getByLabel(/の終わり$/).fill('21:00')
     await pressDay(page, dayLabel(24))
     await page.getByRole('button', { name: '更新する' }).click()
     await page.waitForURL(pollUrl)
     await expect(page.getByText('未回答の候補が1件あります。')).toBeVisible()
     await expect(page.getByText(/一部未回答（1名）/)).toBeVisible()
-    await expect(page.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true })).toBeChecked()
+    const first = page.getByRole('radiogroup').nth(0)
+    await expect(first).toHaveAccessibleName(/19:00〜21:00/)
+    await expect(first.getByRole('radio', { name: '参加', exact: true })).toBeChecked()
   })
 
   test('予定のある日には印が付く。候補に入れると、予定の名前が出る', async ({ page }) => {

@@ -6,7 +6,7 @@ import { isAttendanceStatus, isScheduleKind } from '@/features/schedule/schedule
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { nameKey } from './guests.logic'
 import { toPollStatus } from './polls.logic'
-import type { AnswerValue, PollDetail, PollGuestRow, PollInput, PollSummary } from './polls.types'
+import type { AnswerValue, PollDetail, PollGuestRow, PollInput, PollPeriod, PollSummary } from './polls.types'
 
 /** トランザクションの中でも外でも使えるようにする */
 type PollTx = Prisma.TransactionClient
@@ -19,6 +19,8 @@ function scheduleRef(row: { activityScheduleId: string | null; eventId: string |
 
 const toAnswers = (rows: { optionId: string; value: string }[]): Record<string, AnswerValue> =>
   Object.fromEntries(rows.filter((row) => isAttendanceStatus(row.value)).map((row) => [row.optionId, row.value as AnswerValue]))
+
+const OPTION_SELECT = { id: true, startsAt: true, endsAt: true } as const
 
 const GUEST_SELECT = { id: true, name: true, comment: true, answers: { select: { optionId: true, value: true } } } as const
 
@@ -39,7 +41,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<(PollSum
       activityScheduleId: true,
       eventId: true,
       user: { select: PERSON_SELECT },
-      options: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } },
+      options: { orderBy: { startsAt: 'asc' }, select: OPTION_SELECT },
       _count: { select: { responses: true } },
       guests: { select: { name: true } },
       responses: { where: { userId: viewerId }, select: { id: true } },
@@ -57,7 +59,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<(PollSum
     responseCount: row._count.responses + row.guests.length,
     answeredByViewer: row.responses.length > 0,
     guestNames: row.guests.map((guest) => guest.name),
-    decidedAt: row.options.find((o) => o.id === row.decidedOptionId)?.startsAt ?? null,
+    decided: row.options.find((o) => o.id === row.decidedOptionId) ?? null,
     schedule: scheduleRef(row),
     scheduleDeleted: false,
   }))
@@ -73,7 +75,7 @@ export async function findOpenPollAnswers({ from, before }: { from: Date; before
       title: true,
       deadline: true,
       createdAt: true,
-      options: { select: { id: true, startsAt: true } },
+      options: { select: OPTION_SELECT },
       responses: { select: { userId: true, answers: { select: { optionId: true, value: true } } } },
       guests: { select: GUEST_SELECT },
     },
@@ -86,6 +88,11 @@ export async function findOpenPollAnswers({ from, before }: { from: Date; before
   }))
 }
 
+/** 終わりの時刻がある候補の日時。新しく作った順 */
+export async function findRecentPeriods(limit = 60): Promise<PollPeriod[]> {
+  return prisma.pollOption.findMany({ where: { endsAt: { not: null } }, orderBy: [{ createdAt: 'desc' }, { startsAt: 'asc' }], take: limit, select: { startsAt: true, endsAt: true } })
+}
+
 export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<PollDetail | null> {
   const row = await tx.poll.findUnique({
     where: { id },
@@ -95,6 +102,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       description: true,
       kind: true,
       location: true,
+      afterParty: true,
       locationUrl: true,
       deadline: true,
       status: true,
@@ -105,7 +113,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
       createdAt: true,
       updatedAt: true,
       user: { select: PERSON_SELECT },
-      options: { orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true } },
+      options: { orderBy: { startsAt: 'asc' }, select: OPTION_SELECT },
       responses: {
         orderBy: { createdAt: 'asc' },
         select: { comment: true, updatedAt: true, user: { select: PERSON_SELECT }, answers: { select: { optionId: true, value: true } } },
@@ -121,6 +129,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
     description: row.description,
     kind: isScheduleKind(row.kind) ? row.kind : 'activity',
     location: row.location,
+    afterParty: row.afterParty,
     locationUrl: row.locationUrl,
     deadline: row.deadline,
     status: toPollStatus(row.status),
@@ -148,10 +157,11 @@ export async function createPoll(input: PollInput, userId: string): Promise<stri
       description: input.description,
       kind: input.kind,
       location: input.location,
+      afterParty: input.afterParty,
       locationUrl: input.locationUrl,
       deadline: input.deadline,
       userId,
-      options: { create: input.options.map((startsAt) => ({ startsAt })) },
+      options: { create: input.options },
     },
     select: { id: true },
   })
@@ -169,6 +179,7 @@ export async function lockPoll(tx: PollTx, id: string): Promise<void> {
 
 /**
  * 受付中の日程調整を編集する。候補は入力の一覧に合わせる（残った候補への回答はそのまま、外した候補への回答は消える）。
+ * 候補は始まりの日時で見分けるので、終わりだけを変えたときは、回答が残る。
  * 受付中でなくなっていたり、expectedUpdatedAt のあとに更新されていたりしたら、何も変えずに false を返す。
  * 候補を外した結果、答えが1つも残らなくなった回答は消す（「回答済み」のまま残って、未回答の人に見えなくなるため）。
  */
@@ -177,11 +188,16 @@ export async function updatePoll(id: string, input: PollInput, expectedUpdatedAt
     await lockPoll(tx, id)
     const { count } = await tx.poll.updateMany({
       where: { id, status: 'open', updatedAt: expectedUpdatedAt },
-      data: { title: input.title, description: input.description, kind: input.kind, location: input.location, locationUrl: input.locationUrl, deadline: input.deadline },
+      data: { title: input.title, description: input.description, kind: input.kind, location: input.location, locationUrl: input.locationUrl, afterParty: input.afterParty, deadline: input.deadline },
     })
     if (count === 0) return false
-    await tx.pollOption.deleteMany({ where: { pollId: id, startsAt: { notIn: input.options } } })
-    await tx.pollOption.createMany({ data: input.options.map((startsAt) => ({ pollId: id, startsAt })), skipDuplicates: true })
+    await tx.pollOption.deleteMany({ where: { pollId: id, startsAt: { notIn: input.options.map(({ startsAt }) => startsAt) } } })
+    const kept = await tx.pollOption.findMany({ where: { pollId: id }, select: OPTION_SELECT })
+    for (const option of kept) {
+      const endsAt = input.options.find(({ startsAt }) => startsAt.getTime() === option.startsAt.getTime())?.endsAt ?? null
+      if (endsAt?.getTime() !== option.endsAt?.getTime()) await tx.pollOption.update({ where: { id: option.id }, data: { endsAt } })
+    }
+    await tx.pollOption.createMany({ data: input.options.map((option) => ({ pollId: id, ...option })), skipDuplicates: true })
     await tx.pollResponse.deleteMany({ where: { pollId: id, answers: { none: {} } } })
     await tx.pollGuest.deleteMany({ where: { pollId: id, answers: { none: {} } } })
     return true

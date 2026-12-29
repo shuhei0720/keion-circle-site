@@ -7,11 +7,10 @@ export type PollStatus = 'open' | 'decided' | 'canceled'
 /** 候補への回答。出欠と同じ3つ（○ △ ×） */
 export type AnswerValue = AttendanceStatus
 
-export type PollOptionRef = {
-  id: string
-  /** 候補の日時（壁時計時刻。src/lib/wallclock.ts） */
-  startsAt: Date
-}
+/** 候補の「何時から何時」（壁時計時刻。src/lib/wallclock.ts）。終わりは、決まっていなければ null */
+export type PollPeriod = { startsAt: Date; endsAt: Date | null }
+
+export type PollOptionRef = PollPeriod & { id: string }
 
 export type PollResponseRow = {
   user: PersonRef
@@ -45,7 +44,7 @@ export type PollSummary = {
   /** 見ている人が回答済みか */
   answeredByViewer: boolean
   /** 確定した日時。未確定なら null */
-  decidedAt: Date | null
+  decided: PollPeriod | null
   /** 確定して作った予定。未確定なら null */
   schedule: { kind: ScheduleKind; id: string } | null
   /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
@@ -62,6 +61,8 @@ export type PollDetail = {
   kind: ScheduleKind
   location: string | null
   locationUrl: string | null
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   deadline: Date | null
   status: PollStatus
   decidedOptionId: string | null
@@ -84,9 +85,11 @@ export type PollInput = {
   kind: ScheduleKind
   location: string | null
   locationUrl: string | null
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   deadline: Date | null
-  /** 候補の日時（重複なし・昇順） */
-  options: Date[]
+  /** 候補の日時（始まりの重複なし・昇順） */
+  options: PollPeriod[]
 }
 
 export type OptionTally = {

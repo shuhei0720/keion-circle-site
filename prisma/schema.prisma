@@ -181,6 +181,8 @@ model ActivitySchedule {
   description  String? // 説明（本番DBに存在）
   content      String? // マークダウン形式
   date         DateTime?
+  endsAt       DateTime? // 終わりの日時。決まっていなければ NULL
+  afterParty   Boolean? // 懇親会があるか。決まっていなければ NULL
   location     String? // 開催場所名
   locationUrl  String? // 開催場所URL（Google Mapsなど）
   userId       String?
@@ -211,6 +213,8 @@ model Event {
   description  String? // 説明（本番DBに存在）
   content      String? // マークダウン形式
   date         DateTime?
+  endsAt       DateTime? // 終わりの日時。決まっていなければ NULL
+  afterParty   Boolean? // 懇親会があるか。決まっていなければ NULL
   locationName String? // 開催場所名
   locationUrl  String? // 開催場所URL（Google Mapsなど）
   songs        String? // 課題曲配列（JSON文字列）[{title, sheetUrl, youtubeUrl, parts: [{instrument, player}]}]
@@ -273,6 +277,7 @@ model Poll {
   kind               String         @default("activity") // 確定時に作る予定の種類: activity（練習）, event（ライブ）
   location           String?
   locationUrl        String?
+  afterParty         Boolean? // 懇親会があるか。決まっていなければ NULL
   deadline           DateTime? // 回答の締切
   status             String         @default("open") // open（受付中）, decided（決定）, canceled（中止）
   decidedOptionId    String? // 確定した候補
@@ -296,6 +301,7 @@ model PollOption {
   id           String            @id @default(cuid())
   pollId       String
   startsAt     DateTime
+  endsAt       DateTime? // 終わりの日時。決まっていなければ NULL
   poll         Poll              @relation(fields: [pollId], references: [id], onDelete: Cascade)
   answers      PollAnswer[]
   guestAnswers PollGuestAnswer[]

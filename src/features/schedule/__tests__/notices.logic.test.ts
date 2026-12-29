@@ -10,7 +10,8 @@ import {
 
 // 日本時刻 2027-01-10 12:00
 const NOW = new Date('2027-01-10T03:00:00.000Z')
-const headline = (date: string | null, location: string | null = 'スタジオ梅田', title = '定期練習'): ScheduleHeadline => ({ title, location, date: date ? parseWallClock(date) : null })
+const headline = (date: string | null, location: string | null = 'スタジオ梅田', title = '定期練習'): ScheduleHeadline => ({ title, location, date: date ? parseWallClock(date) : null, endsAt: null })
+const until = (schedule: ScheduleHeadline, end: string): ScheduleHeadline => ({ ...schedule, endsAt: parseWallClock(end) })
 
 describe('announcedChange', () => {
   it.each([
@@ -19,6 +20,8 @@ describe('announcedChange', () => {
     ['決まっていなかった日時', headline(null), headline('2027-01-16T13:00')],
     ['決まっていなかった場所', headline('2027-01-16T13:00', null), headline('2027-01-16T13:00')],
     ['過ぎた日から、これからの日へ', headline('2027-01-09T13:00'), headline('2027-01-16T13:00')],
+    ['終わりの時刻だけ', until(headline('2027-01-16T13:00'), '2027-01-16T17:00'), until(headline('2027-01-16T13:00'), '2027-01-16T18:00')],
+    ['決まっていなかった終わりの時刻', headline('2027-01-16T13:00'), until(headline('2027-01-16T13:00'), '2027-01-16T17:00')],
     ['今日の予定の時刻', headline('2027-01-10T19:00'), headline('2027-01-10T20:00')],
     ['これからの日から、過ぎた日へ', headline('2027-01-16T13:00'), headline('2026-01-17T13:00')],
   ])('%s が変わったら知らせる', (_, before, after) => {
@@ -58,6 +61,12 @@ describe('文面', () => {
   it('変わった項目は前と後を並べ、変わらない項目はいまの値だけを書く', () => {
     expect(changeText({ before: headline('2027-01-16T13:00'), after: headline('2027-01-17T10:00') })).toBe('定期練習\n日時: 2027年1月16日(土) 13:00 → 2027年1月17日(日) 10:00\n場所: スタジオ梅田')
     expect(changeText({ before: headline('2027-01-16T13:00'), after: headline('2027-01-16T13:00', null) })).toBe('定期練習\n日時: 2027年1月16日(土) 13:00\n場所: スタジオ梅田 → 未定')
+  })
+
+  it('終わりの時刻も書く', () => {
+    const before = until(headline('2027-01-16T13:00'), '2027-01-16T17:00')
+    expect(headlineText(before)).toBe('定期練習\n日時: 2027年1月16日(土) 13:00〜17:00\n場所: スタジオ梅田')
+    expect(changeText({ before, after: until(before, '2027-01-16T18:00') })).toContain('日時: 2027年1月16日(土) 13:00〜17:00 → 2027年1月16日(土) 13:00〜18:00')
   })
 
   it('題名も変わったときは、新しい題名で知らせる', () => {

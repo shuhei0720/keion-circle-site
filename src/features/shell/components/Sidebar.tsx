@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { isAiConfigured } from '@/lib/ai'
 import { isAdminRole, isSiteAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
-import { addDays, dayKey, formatInstant, formatWallClock, instantToWallClock, monthKey, parseWallClock, startOfDay } from '@/lib/wallclock'
+import { addDays, dayKey, formatInstant, formatPeriod, instantToWallClock, monthKey, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listPostMonths, listPosts } from '@/features/posts/posts.service'
 import { monthLabel } from '@/features/posts/posts.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
@@ -94,7 +94,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
                 {upcoming.map((s) => (
                   <li key={`${s.kind}:${s.id}`}>
                     <span className="small">
-                      {formatWallClock(s.date!, 'short')}［{KIND_LABEL[s.kind]}］
+                      {formatPeriod(s.date!, s.endsAt, 'short')}［{KIND_LABEL[s.kind]}］
                     </span>
                     <br />
                     <Link href={schedulePath(s.kind, s.id)}>{s.title}</Link>

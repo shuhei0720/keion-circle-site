@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { formatWallClock, isPastYear, monthKey } from '@/lib/wallclock'
+import { formatPeriod, isPastYear, monthKey } from '@/lib/wallclock'
 import { CommentCount } from '@/components/CommentCount'
 import { DateTile } from '@/components/DateTile'
 import { Mark } from '@/components/Mark'
@@ -32,7 +32,7 @@ export function ScheduleRow({ item, now, answerable, showReportLink = false, chi
         <p className="meta">
           {/* 去年までの予定は、今年の予定と見分けられるように、年も出す */}
           {item.date && isPastYear(item.date, now) && <strong> {monthKey(item.date).slice(0, 4)}年</strong>}
-          {item.date && <strong> {formatWallClock(item.date, 'time')}</strong>} <span className="tag">{KIND_LABEL[item.kind]}</span>
+          {item.date && <strong> {formatPeriod(item.date, item.endsAt, 'time')}</strong>} <span className="tag">{KIND_LABEL[item.kind]}</span>
           {soon && <span className="tag soon">{soon}</span>}
         </p>
         <p className="row-title">

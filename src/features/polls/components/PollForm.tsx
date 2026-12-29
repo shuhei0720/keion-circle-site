@@ -8,6 +8,7 @@ import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
+import { AfterPartyChoice } from '@/features/schedule/components/AfterPartyChoice'
 import { PlaceInput } from '@/features/schedule/components/PlaceInput'
 import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types'
 import { savePollAction } from '../polls.actions'
@@ -23,16 +24,18 @@ type PollFormDefaults = {
   kind: ScheduleKind
   location: string
   locationUrl: string
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   /** `2027-01-05` 形式。なければ空文字 */
   deadline: string
-  /** `2027-01-11T19:00` 形式 */
+  /** periodValue の形 */
   options: string[]
 }
 
 type Props = {
   defaults: PollFormDefaults
   /** 候補を選ぶカレンダーに出すもの */
-  picker: Pick<ComponentProps<typeof CandidatePicker>, 'today' | 'busy' | 'answered'>
+  picker: Pick<ComponentProps<typeof CandidatePicker>, 'today' | 'busy' | 'answered' | 'recent'>
   /** 前に使った場所 */
   places: PastPlace[]
   cancelHref: string
@@ -75,6 +78,12 @@ export function PollForm({ defaults, picker, places, cancelHref }: Props) {
             </th>
             <td>
               <PlaceInput id="poll-location" defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店（未定なら空欄）" places={places} map={{ defaultUrl: defaults.locationUrl, shown: false }} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">懇親会</th>
+            <td>
+              <AfterPartyChoice defaultValue={defaults.afterParty} />
             </td>
           </tr>
           <tr>

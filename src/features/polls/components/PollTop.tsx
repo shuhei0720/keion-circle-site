@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod } from '@/lib/wallclock'
 import { StatusMark } from '@/features/schedule/components/StatusMark'
 import { STATUS_LABEL } from '@/features/schedule/schedule.logic'
 import { allAnswers, tallyPoll, topOptions } from '../polls.logic'
@@ -34,7 +34,7 @@ export function PollTop({ poll, people, now, decidePath }: Props) {
           ].filter(({ names }) => names.length > 0)
           return (
             <li key={option.id}>
-              <strong>{formatWallClock(option.startsAt, 'slash')}</strong>
+              <strong>{formatPeriod(option.startsAt, option.endsAt, 'slash')}</strong>
               <span className="poll-top-count">
                 <StatusMark status="yes" />
                 <span className="sr-only">{STATUS_LABEL.yes}</span> {counts.yes}人

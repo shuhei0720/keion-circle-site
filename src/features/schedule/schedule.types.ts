@@ -37,6 +37,8 @@ export type ScheduleSummary = {
   title: string
   /** 開催日時（壁時計時刻。src/lib/wallclock.ts） */
   date: Date | null
+  /** 終わりの日時（同上）。決まっていなければ null */
+  endsAt: Date | null
   location: string | null
   locationUrl: string | null
   counts: AttendanceCounts
@@ -77,6 +79,8 @@ export type ScheduleComment = {
 export type ScheduleDetail = ScheduleSummary & {
   /** 最後に保存された時点を表す値。編集中にほかの人が更新したことに気づくために使う */
   version: string
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   content: string | null
   songs: Song[]
   attendees: Attendee[]
@@ -89,6 +93,9 @@ export type ScheduleInput = {
   kind: ScheduleKind
   title: string
   date: Date
+  endsAt: Date | null
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   location: string | null
   locationUrl: string | null
   content: string | null

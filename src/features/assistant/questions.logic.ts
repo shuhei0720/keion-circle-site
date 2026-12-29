@@ -108,14 +108,14 @@ export function canAnswer(questions: Question[], given: Answers, { written, atta
   return written || questions.every((question, index) => question.optional || isGiven(given, index) || (attached && question.options.length === 0 && asksForFiles([question])))
 }
 
-/** やり取りに並べる、答えの文。質問が1つなら、答えだけ。何も答えずに送ったら、どれも「なし」と並べる（空のままだと、何を送ったのかが残らない） */
+/** やり取りに並べる、答えの文。質問が1つなら、答えだけ。何も答えずに送ったら、どれも「未回答」と並べる（空のままだと、何を送ったのかが残らない。「なし」だと、無いと答えたように読める） */
 export function answerText(questions: Question[], { answers, typed = [], text }: Answers & { text: string }, attached = false): string {
   const lines = questions.flatMap((question, index) => {
     const given = [...(answers[index] ?? []), ...(typed[index] ? [typed[index]] : [])].join('、')
     if (!given) return []
     return [questions.length === 1 ? given : `${question.text.replace(/[？?。]+([（(].*[）)])?$/, '')}: ${given}`]
   })
-  if (lines.length === 0 && !text && !attached) return answerText(questions, { answers: questions.map(() => [NONE]), text }, true)
+  if (lines.length === 0 && !text && !attached) return answerText(questions, { answers: questions.map(() => ['未回答']), text }, true)
   return [...lines, ...(text ? [text] : [])].join('\n')
 }
 

@@ -5,8 +5,9 @@ import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { oneLine } from '@/lib/text'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
+import { parseAfterParty } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, isScheduleKind, parseLocation, parseMapUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
@@ -18,6 +19,7 @@ import {
   deleteResponse,
   findPollDetail,
   findPolls,
+  findRecentPeriods,
   lockPoll,
   markCanceled,
   markDecided,
@@ -27,7 +29,7 @@ import {
   saveResponse,
   updatePoll,
 } from './polls.repository'
-import type { PollDetail, PollSummary } from './polls.types'
+import type { PollDetail, PollPeriod, PollSummary } from './polls.types'
 
 type RawPollInput = Parameters<typeof parsePollInput>[0]
 
@@ -54,6 +56,11 @@ export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {
   const poll = await findPollDetail(id)
   if (!poll) throw new NotFoundError('日程調整が見つかりませんでした')
   return (await dropDeletedSchedules([poll]))[0]
+}
+
+/** 最近の候補で使った「何時から何時」。候補を作る画面の、時間のボタンに使う */
+export function listRecentPeriods(_actor: Actor): Promise<PollPeriod[]> {
+  return findRecentPeriods()
 }
 
 /** 編集・確定・中止の対象を取り出す。作った本人か管理者でなければ断る */
@@ -121,7 +128,7 @@ export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
 export async function decidePoll(
   actor: Actor,
   id: string,
-  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown; locationUrl?: string },
+  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown; locationUrl?: string; afterParty?: unknown },
   baseVersion: string
 ): Promise<{ kind: ScheduleKind; id: string }> {
   const poll = await getManagedPoll(actor, id)
@@ -134,6 +141,7 @@ export async function decidePoll(
   if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
   const location = typeof raw.location === 'string' ? parseLocation(raw.location) : poll.location
   const locationUrl = raw.locationUrl === undefined && location === poll.location ? poll.locationUrl : parseMapUrl(raw.locationUrl ?? '', location)
+  const afterParty = raw.afterParty === undefined ? poll.afterParty : parseAfterParty(raw.afterParty)
 
   const members = await listActiveMembers()
   return runInTransaction(async (tx) => {
@@ -145,7 +153,7 @@ export async function decidePoll(
     if (latest.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
     const scheduleId = await createScheduleFromPoll(
       actor,
-      { kind, title, date: option.startsAt, location, locationUrl, content: poll.description, songs: [] },
+      { kind, title, date: option.startsAt, endsAt: option.endsAt, afterParty, location, locationUrl, content: poll.description, songs: [] },
       attendanceFromAnswers(latest, members, option.id),
       tx
     )
@@ -176,7 +184,7 @@ export async function notifyPollCreated(actorId: string, pollId: string): Promis
     subject: `【BOLD軽音】日程調整「${poll.title}」の回答のお願い`,
     lines: [
       '日程調整の回答をお願いします。',
-      [`${poll.title}`, ...poll.options.map((o) => `・${formatWallClock(o.startsAt, 'short')}`), ...(poll.deadline ? [`締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : [])].join('\n'),
+      [`${poll.title}`, ...poll.options.map((o) => `・${formatPeriod(o.startsAt, o.endsAt, 'short')}`), ...(poll.deadline ? [`締切: ${formatWallClock(poll.deadline, 'shortDate')}`] : [])].join('\n'),
     ],
     linkLabel: '回答する',
     path: `/polls/${poll.id}`,
@@ -196,7 +204,7 @@ export async function notifyPollDecided(actorId: string, pollId: string): Promis
     subject: `【BOLD軽音】「${poll.title}」の日程が決まりました`,
     lines: [
       `${KIND_LABEL[poll.schedule.kind]}の日程が決まりました。`,
-      [`${schedule.title}`, `日時: ${formatWallClock(schedule.date ?? option.startsAt, 'full')}`, ...(schedule.location ? [`場所: ${schedule.location}`] : [])].join('\n'),
+      [`${schedule.title}`, `日時: ${schedule.date ? formatPeriod(schedule.date, schedule.endsAt) : formatPeriod(option.startsAt, option.endsAt)}`, ...(schedule.location ? [`場所: ${schedule.location}`] : [])].join('\n'),
       '日程調整の回答を出欠に登録しました。変更はサイトからお願いします。',
     ],
     linkLabel: '予定を見る',

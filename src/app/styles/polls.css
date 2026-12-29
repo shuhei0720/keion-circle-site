@@ -7,17 +7,93 @@
     touch-action: manipulation;
   }
 
-  .candidates-time {
+  /* 「1 何時間やる？」「2 何時から？」「3 日付を押す」。順番が分かるように、番号を付ける */
+  .candidates-step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 8px;
+    font-weight: bold;
+  }
+
+  .candidates-step > span {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #ffffff;
+    font-size: 14px;
+  }
+
+  .choice.time-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 420px;
+    margin-bottom: 14px;
+  }
+
+  .choice.time-choices label {
+    border: 1px solid var(--btn-rule);
+    border-radius: 999px;
+    padding: 0 10px;
+    background: var(--choice-bg);
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  /* 「10:00〜12:00」が、スマホでも3つずつ並ぶ */
+  .choice.time-choices.is-ranges .opt {
+    min-width: calc((100% - 12px) / 3);
+  }
+
+  .choice.time-choices.is-ranges label {
+    justify-content: center;
+    width: 100%;
+    padding: 0 3px;
+    font-size: 14px;
+  }
+
+  .choice.time-choices input:focus-visible + label {
+    border-radius: 999px;
+  }
+
+  .choice.time-choices input:checked + label {
+    border-color: var(--primary-rule);
+    background: var(--primary);
+    color: #ffffff;
+  }
+
+  .time-range,
+  .end-time {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
-    margin-bottom: 10px;
+    gap: 4px 6px;
   }
 
-  .candidates input[type="time"] {
+  .end-time {
+    margin-top: 6px;
+  }
+
+  .time-range input[type="time"],
+  .end-time input[type="time"] {
     width: auto;
     min-width: 88px;
+  }
+
+  .candidates > .time-range {
+    margin: -4px 0 14px;
+  }
+
+  .time-problem {
+    flex-basis: 100%;
+    color: var(--danger);
+    font-size: 14px;
   }
 
   .day-picker {
@@ -101,6 +177,13 @@
     font-weight: bold;
   }
 
+  /* ほかの時間で入っている日。押すと、いま選んでいる時間も足される */
+  .day-picker-week .has-other:not([aria-pressed="true"]) {
+    border-color: var(--primary-rule);
+    background: color-mix(in srgb, var(--primary) 12%, var(--field));
+    font-weight: bold;
+  }
+
   /* 予定のある日の印 */
   .day-mark {
     position: absolute;
@@ -140,13 +223,12 @@
     padding: 3px 7px;
   }
 
-  .candidates-list .meta {
+  .candidates-list > li > :is(.meta, .time-range) {
     flex-basis: 100%;
   }
 
   .candidates-day {
-    min-width: 90px;
-    font-size: 15px;
+    flex: 1;
     white-space: nowrap;
   }
 
@@ -252,20 +334,80 @@
     display: block;
   }
 
-  /* 読み上げ用の隠した文字は absolute なので、ここを基準にしないと、表が横に長いときページごとはみ出す */
-  .board-scroll {
+  .board-view {
     position: relative;
   }
 
-  /* 日程の表。--day は日付の列の幅（時刻の列を、その右に止める） */
+  /* 外にいる人数のボタンと、いまの位置。人が画面に入りきらないときだけ出す */
+  .board-nav {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 6px;
+  }
+
+  .board-nav .btn {
+    border-color: var(--primary-rule);
+    border-radius: 999px;
+    padding: 3px 14px;
+    background: var(--primary);
+    color: #ffffff;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  /* その側にだれもいないときは、場所だけを残して消す（ボタンの位置が動かないようにする） */
+  .board-nav .btn:disabled {
+    visibility: hidden;
+  }
+
+  .board-track {
+    position: relative;
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--rule-soft);
+  }
+
+  .board-track::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: var(--at);
+    width: var(--seen);
+    border-radius: 999px;
+    background: var(--btn-rule);
+  }
+
+  /* 右に続きがあるときの影 */
+  .board-frame[data-more] .board-view::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3;
+    width: 26px;
+    background: linear-gradient(to right, transparent, color-mix(in srgb, var(--ink) 30%, transparent));
+    pointer-events: none;
+  }
+
+  /* 読み上げ用の隠した文字は absolute なので、ここを基準にしないと、表が横に長いときページごとはみ出す。
+     --day は日付の列の幅（時間の列を、その右に止める）。画面の準備ができたら、BoardScroll が本当の幅に直す */
+  .board-scroll {
+    --day: 64px;
+    position: relative;
+  }
+
   .board-table {
-    --day: 78px;
     min-width: 100%;
     overflow: clip;
   }
 
-  .board-table .board-day {
-    min-width: var(--day);
+  .board-table .board-day,
+  .board-table .board-time {
+    width: 1%;
   }
 
   .board-table th,
@@ -285,7 +427,6 @@
 
   .board-table .board-time {
     font-weight: normal;
-    text-align: right;
   }
 
   .board-table .board-person {
@@ -336,8 +477,9 @@
   }
 
   .board-best {
-    margin-left: 5px;
+    display: block;
     font-size: 11px;
+    line-height: 1.1;
   }
 
   /* 横に送っても、どの日の回答かが分かるように、日程の列を残す */
@@ -349,8 +491,14 @@
     background: var(--nav-bg);
   }
 
-  .board-table .board-time {
-    left: var(--day);
+  /* 罫線の分だけ重ねて、すき間から後ろの字が見えないようにする */
+  .board-table tr > .board-time {
+    left: calc(var(--day) - 1px);
+  }
+
+  .board-table tr > .board-day,
+  .board-table :is(thead, .board-comments) th:first-child {
+    z-index: 2;
   }
 
   .answer-send .btn {
@@ -441,12 +589,31 @@
     background: var(--no-bg);
   }
 
-  /* スマホでは、名前を縦書きにして列を細くする。10人までは、横に送らずに全員が見える */
+  /* 狭い画面でも、日付と時間が途中で折れないようにする */
+  .no-break {
+    display: inline-block;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 400px) {
+    .answer-list li {
+      gap: 4px;
+    }
+
+    .rounds {
+      gap: 5px;
+    }
+  }
+
+  /* スマホでは、名前を縦書きにして列を細くする。9人までは、横に送らずに全員が見える */
   @media (max-width: 560px) {
-    .board-scroll {
-      width: calc(100% + 20px);
-      max-width: none;
+    .board-view {
       margin: 0 -10px;
+    }
+
+    /* 画面の準備の前は、いちばん細い日付に合わせておく（広いと、時間の列が ○ の人数に重なる） */
+    .board-scroll {
+      --day: 42px;
     }
 
     .board-table th,
@@ -458,26 +625,22 @@
       display: none;
     }
 
-    .board-table {
-      --day: 42px;
-    }
-
-    .board-table .day-label {
+    .board-table .day-label,
+    .board-table .board-time {
       font-size: 13px;
     }
 
-    .board-day small {
-      display: block;
+    .board-table .board-best {
+      font-size: 10px;
     }
 
-    .board-table .board-best {
-      display: block;
-      margin: 0;
-      line-height: 1.1;
+    .board-table .board-time {
+      letter-spacing: -0.2px;
+      line-height: 1.15;
     }
 
     .board-table .board-person {
-      min-width: 20px;
+      min-width: 0;
       padding: 4px 0;
       vertical-align: bottom;
     }
@@ -519,7 +682,7 @@
     }
 
     .board-table .board-mark {
-      padding: 4px 1px;
+      padding: 4px 0;
     }
 
     .board-table .status-mark {

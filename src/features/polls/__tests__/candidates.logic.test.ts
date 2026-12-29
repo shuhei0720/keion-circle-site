@@ -1,90 +1,134 @@
-import { addTime, adoptTimes, alignTimes, busyDays, canRestore, countUnaligned, daysOfWeekday, lostAnswers, restore, setTime, toCandidates, toValues, toggleDays, visibleMonths, type Candidate } from '../candidates.logic'
+import {
+  areChosen,
+  busyDays,
+  canRestore,
+  candidateProblem,
+  daysOfWeekday,
+  hasRange,
+  lostAnswers,
+  rangeLabel,
+  rangeProblem,
+  restore,
+  setRange,
+  toCandidates,
+  toValues,
+  toggleDays,
+  visibleMonths,
+  type Candidate,
+  type TimeRange,
+} from '../candidates.logic'
 import { MAX_OPTIONS } from '../polls.logic'
 
-const show = (list: Candidate[]) => list.map((c) => `${c.day} ${c.time}`)
 const picked = (...values: string[]) => toCandidates(values)
+/** `13:00/17:00` の形から、時間を作る */
+const range = (value: string): TimeRange => ({ start: value.slice(0, 5), end: value.slice(6) })
+/** 全部の候補を、同じ時間に直す */
+const allAt = (list: Candidate[], time: TimeRange) => list.reduce((next, { key }) => setRange(next, key, time), list)
+const DAY = range('13:00/17:00')
+const NIGHT = range('18:00/21:00')
 /** 2027-01-01 から続く日 */
 const daysFrom = (count: number) => Array.from({ length: count }, (_, i) => new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10))
 
 describe('toggleDays', () => {
-  it('押した日が、その時刻で、日付の順に入る', () => {
-    const list = toggleDays(toggleDays([], ['2027-01-16'], '13:00'), ['2027-01-11'], '19:00')
-    expect(show(list)).toEqual(['2027-01-11 19:00', '2027-01-16 13:00'])
+  it('押した日が、選んでいる時間で、日付の順に入る', () => {
+    const list = toggleDays(toggleDays([], ['2027-01-16'], DAY), ['2027-01-11'], NIGHT)
+    expect(toValues(list)).toEqual(['2027-01-11T18:00/21:00', '2027-01-16T13:00/17:00'])
   })
 
-  it('もう一度押すと、その日の候補が全部外れる', () => {
-    const list = picked('2027-01-11T10:00', '2027-01-11T19:00', '2027-01-16T13:00')
-    expect(show(toggleDays(list, ['2027-01-11'], '19:00'))).toEqual(['2027-01-16 13:00'])
+  it('もう一度押すと外れる。同じ日の、ほかの時間は残る', () => {
+    const list = picked('2027-01-11T13:00/17:00', '2027-01-11T18:00/21:00', '2027-01-16T13:00/17:00')
+    expect(toValues(toggleDays(list, ['2027-01-11'], NIGHT))).toEqual(['2027-01-11T13:00/17:00', '2027-01-16T13:00/17:00'])
   })
 
-  it('まとめて押すと、足りない日だけを足す。もう入っている日の時刻は変えない', () => {
-    const list = toggleDays(picked('2027-01-09T10:00'), ['2027-01-02', '2027-01-09', '2027-01-16'], '13:00')
-    expect(show(list)).toEqual(['2027-01-02 13:00', '2027-01-09 10:00', '2027-01-16 13:00'])
+  it('時間を変えて同じ日を押すと、2つ目の時間として入る', () => {
+    expect(toValues(toggleDays(picked('2027-01-11T18:00/21:00'), ['2027-01-11'], DAY))).toEqual(['2027-01-11T13:00/17:00', '2027-01-11T18:00/21:00'])
+  })
+
+  it('1日だけ押したとき、始まりが同じで終わりだけが違う候補があれば、足さずに終わりを直す', () => {
+    const list = toggleDays(picked('2027-01-11T13:00/16:00', '2027-01-12T13:00'), ['2027-01-12'], DAY)
+    expect(toValues(list)).toEqual(['2027-01-11T13:00/16:00', '2027-01-12T13:00/17:00'])
+  })
+
+  it('まとめて押したときは、1日だけ直した終わりを変えない', () => {
+    const days = ['2027-01-09', '2027-01-16', '2027-01-23']
+    const list = picked('2027-01-09T13:00/17:00', '2027-01-16T13:00/21:00')
+    expect(areChosen(list, days, DAY)).toBe(false)
+    const filled = toggleDays(list, days, DAY)
+    expect(toValues(filled)).toEqual(['2027-01-09T13:00/17:00', '2027-01-16T13:00/21:00', '2027-01-23T13:00/17:00'])
+    // もう一度押すと、まとめて入れた時間の分だけ外れる
+    expect(areChosen(filled, days, DAY)).toBe(true)
+    expect(toValues(toggleDays(filled, days, DAY))).toEqual(['2027-01-16T13:00/21:00'])
+  })
+
+  it('まとめて入れてから長さを変えて、もう一度まとめて押すと、終わりが変わる', () => {
+    const days = ['2027-01-09', '2027-01-16']
+    const list = toggleDays(picked('2027-01-10T13:00/16:00'), days, range('13:00/16:00'))
+    expect(toValues(toggleDays(list, days, DAY))).toEqual(['2027-01-09T13:00/17:00', '2027-01-10T13:00/16:00', '2027-01-16T13:00/17:00'])
+  })
+
+  it('まとめて押すと、足りない日だけを足す', () => {
+    const list = toggleDays(picked('2027-01-09T13:00/17:00'), ['2027-01-02', '2027-01-09', '2027-01-16'], DAY)
+    expect(toValues(list)).toEqual(['2027-01-02T13:00/17:00', '2027-01-09T13:00/17:00', '2027-01-16T13:00/17:00'])
   })
 
   it('全部入っているときは、まとめて外す', () => {
-    const list = picked('2027-01-02T13:00', '2027-01-09T10:00', '2027-01-11T19:00')
-    expect(show(toggleDays(list, ['2027-01-02', '2027-01-09'], '13:00'))).toEqual(['2027-01-11 19:00'])
+    const list = picked('2027-01-02T13:00/17:00', '2027-01-09T13:00/17:00', '2027-01-09T18:00/21:00')
+    expect(toValues(toggleDays(list, ['2027-01-02', '2027-01-09'], DAY))).toEqual(['2027-01-09T18:00/21:00'])
   })
 
   it('押せる日が無いときは、何も変えない', () => {
-    const list = picked('2027-01-02T13:00')
-    expect(toggleDays(list, [], '13:00')).toEqual(list)
+    const list = picked('2027-01-02T13:00/17:00')
+    expect(toggleDays(list, [], DAY)).toEqual(list)
   })
 
   it('上限を超える分は足さない', () => {
     const days = daysFrom(MAX_OPTIONS + 1)
-    const list = toggleDays([], days, '19:00')
+    const list = toggleDays([], days, NIGHT)
     expect(list).toHaveLength(MAX_OPTIONS)
     expect(list.at(-1)?.day).toBe(days[MAX_OPTIONS - 1])
   })
 
   it('どの候補にも、別の番号が付く', () => {
-    const list = toggleDays(toggleDays(picked('2027-01-02T13:00', '2027-01-09T13:00'), ['2027-01-02'], '13:00'), ['2027-01-03', '2027-01-04'], '13:00')
+    const list = toggleDays(toggleDays(picked('2027-01-02T13:00/17:00', '2027-01-09T13:00/17:00'), ['2027-01-02'], DAY), ['2027-01-03', '2027-01-04'], DAY)
     expect(new Set(list.map((c) => c.key)).size).toBe(3)
   })
 })
 
-describe('時刻', () => {
-  it('同じ日に、1時間あとの時刻を、すぐ下に足す', () => {
-    const list = picked('2027-01-11T10:30', '2027-01-16T13:00')
-    expect(show(addTime(list, list[0].key))).toEqual(['2027-01-11 10:30', '2027-01-11 11:30', '2027-01-16 13:00'])
+describe('時間', () => {
+  it('その候補だけを変える。並びは変えない', () => {
+    const list = picked('2027-01-11T10:00/13:00', '2027-01-11T18:00/21:00')
+    expect(toValues(setRange(list, list[0].key, range('20:00/22:00')))).toEqual(['2027-01-11T20:00/22:00', '2027-01-11T18:00/21:00'])
+  })
+
+  it('入っているかは、終わりまで同じかで見る', () => {
+    const list = picked('2027-01-11T13:00/17:00')
+    expect(hasRange(list, '2027-01-11', DAY)).toBe(true)
+    expect(hasRange(list, '2027-01-11', range('13:00/16:00'))).toBe(false)
+    expect(hasRange(list, '2027-01-12', DAY)).toBe(false)
   })
 
   it.each([
-    ['2027-01-11T23:00', ''],
-    ['2027-01-11T22:59', '23:59'],
-  ])('%s に足すと「%s」（次の日にはまたがない）', (value, expected) => {
-    const list = picked(value)
-    expect(addTime(list, list[0].key)[1].time).toBe(expected)
+    ['13:00/17:00', '13:00〜17:00'],
+    ['22:00/01:00', '22:00〜翌1:00'],
+    ['19:00/', '19:00'],
+    ['/17:00', ''],
+  ])('%s は「%s」と出す', (value, expected) => {
+    expect(rangeLabel({ start: value.split('/')[0], end: value.split('/')[1] })).toBe(expected)
   })
 
-  it('続けて足しても、同じ日に同じ時刻が並ばない', () => {
-    const first = picked('2027-01-11T19:00')
-    expect(show(addTime(addTime(first, 1), 1))).toEqual(['2027-01-11 19:00', '2027-01-11 21:00', '2027-01-11 20:00'])
+  it('候補に入れられない時間は、理由が分かる', () => {
+    expect(rangeProblem(DAY)).toBeNull()
+    expect(rangeProblem({ start: '19:00', end: '' })).toBeNull()
+    expect(rangeProblem({ start: '', end: '17:00' })).toBe('始まりの時刻を入れてください')
+    expect(rangeProblem({ start: '13:00', end: '13:00' })).toBe('終わりが、始まりと同じ時刻になっています')
+    expect(rangeProblem({ start: '18:00', end: '17:00' })).toBe('終わりが、始まりより前の時刻になっています')
   })
 
-  it('時刻が空の候補に足すと、空のまま', () => {
-    const list = setTime(picked('2027-01-11T19:00'), 1, '')
-    expect(list[0].time).toBe('')
-    expect(addTime(list, 1)[1].time).toBe('')
-  })
-
-  it('上限まであるときは足さない', () => {
-    const list = toggleDays([], daysFrom(MAX_OPTIONS), '19:00')
-    expect(addTime(list, list[0].key)).toHaveLength(MAX_OPTIONS)
-  })
-
-  it('時刻を変えるのは、その候補だけ。並びは変えない', () => {
-    const list = picked('2027-01-11T10:00', '2027-01-11T19:00')
-    expect(show(setTime(list, list[0].key, '20:00'))).toEqual(['2027-01-11 20:00', '2027-01-11 19:00'])
-  })
-
-  it('全部をそろえる。1日に2つある日は、1つになってしまうので変えない', () => {
-    const list = picked('2027-01-09T19:00', '2027-01-11T10:00', '2027-01-11T19:00', '2027-01-16T13:00')
-    expect(countUnaligned(list, '13:00')).toBe(1)
-    expect(show(alignTimes(list, '13:00'))).toEqual(['2027-01-09 13:00', '2027-01-11 10:00', '2027-01-11 19:00', '2027-01-16 13:00'])
-    expect(countUnaligned(alignTimes(list, '13:00'), '13:00')).toBe(0)
+  it('同じ日の同じ時刻から始まる候補が2つあると、両方に出す', () => {
+    const list = picked('2027-01-11T13:00/17:00', '2027-01-11T18:00/21:00', '2027-01-12T13:00/17:00')
+    expect(list.map((c) => candidateProblem(list, c))).toEqual([null, null, null])
+    const changed = setRange(list, list[1].key, range('13:00/16:00'))
+    expect(changed.map((c) => candidateProblem(changed, c))).toEqual(['同じ時刻から始まる候補が、もう1つあります', '同じ時刻から始まる候補が、もう1つあります', null])
   })
 })
 
@@ -140,80 +184,81 @@ describe('daysOfWeekday', () => {
 
 describe('lostAnswers', () => {
   const answered = [
-    { value: '2027-01-11T19:00', count: 5 },
-    { value: '2027-01-16T13:00', count: 0 },
+    { value: '2027-01-11T19:00/21:00', count: 5 },
+    { value: '2027-01-16T13:00/17:00', count: 0 },
     { value: '2027-01-18T19:00', count: 1 },
   ]
 
-  it('外した候補と、時刻を変えた候補への回答が消える。回答の無い候補は出さない', () => {
-    const list = setTime(picked('2027-01-11T19:00'), 1, '18:30')
+  it('外した候補と、始まりを変えた候補への回答が消える。回答の無い候補は出さない', () => {
+    const list = setRange(picked('2027-01-11T19:00/21:00'), 1, range('18:30/21:00'))
     expect(lostAnswers(answered, list)).toEqual([
-      { value: '2027-01-11T19:00', count: 5 },
+      { value: '2027-01-11T19:00/21:00', count: 5 },
       { value: '2027-01-18T19:00', count: 1 },
     ])
   })
 
-  it('残っていれば出さない', () => {
-    expect(lostAnswers(answered, picked('2027-01-11T19:00', '2027-01-18T19:00'))).toEqual([])
+  it('残っていれば出さない。終わりだけを変えたときも、回答は残る', () => {
+    expect(lostAnswers(answered, picked('2027-01-11T19:00/22:00', '2027-01-18T19:00/21:00'))).toEqual([])
   })
 })
 
 describe('restore', () => {
-  const saved = ['2027-01-09T10:00', '2027-01-11T19:00', '2027-01-16T13:00']
+  const saved = ['2027-01-09T10:00/13:00', '2027-01-11T19:00/21:00', '2027-01-16T13:00']
+  const EVENING = range('19:00/21:00')
 
-  it('外した候補を、元の場所に戻す', () => {
-    const list = toggleDays(picked(...saved), ['2027-01-11'], '19:00')
-    expect(toValues(restore(list, '2027-01-11T19:00'))).toEqual(saved)
+  it('外した候補を、元の場所に、元の終わりで戻す', () => {
+    const list = toggleDays(picked(...saved), ['2027-01-11'], EVENING)
+    expect(toValues(list)).toEqual([saved[0], saved[2]])
+    expect(toValues(restore(list, saved[1]))).toEqual(saved)
   })
 
-  it('間違えて外した日を押し直すと、元の時刻で入る。1日に2つあれば、2つとも戻る', () => {
-    const twice = [...saved, '2027-01-16T18:00']
-    const list = toggleDays(picked(...twice), ['2027-01-16'], '19:00')
-    expect(toValues(toggleDays(list, ['2027-01-16'], '19:00', twice))).toEqual(twice)
-    // 保存されていない日は、上の時刻で入る
-    expect(toValues(toggleDays(list, ['2027-01-20'], '19:00', twice)).at(-1)).toBe('2027-01-20T19:00')
+  it('間違えて外した日を押し直すと、元の候補として入る（あとから時間を変えても、元に戻せる）', () => {
+    const again = toggleDays(toggleDays(picked(...saved), ['2027-01-11'], EVENING), ['2027-01-11'], EVENING, saved)
+    expect(toValues(again)).toEqual(saved)
+    const moved = allAt(again, range('20:00/22:00'))
+    expect(toValues(restore(moved, saved[1]))[1]).toBe(saved[1])
+    expect(restore(moved, saved[1])).toHaveLength(3)
   })
 
-  it('時刻を変えた候補は、元の時刻に戻す（変えたあとの候補を残さない）', () => {
-    const list = alignTimes(picked(...saved), '20:00')
-    expect(toValues(list)).toEqual(['2027-01-09T20:00', '2027-01-11T20:00', '2027-01-16T20:00'])
-    expect(toValues(restore(list, '2027-01-11T19:00'))).toEqual(['2027-01-09T20:00', '2027-01-11T19:00', '2027-01-16T20:00'])
+  it('時間を変えた候補は、元の時間に戻す（変えたあとの候補を残さない）', () => {
+    const list = allAt(picked(...saved), range('20:00/22:00'))
+    expect(toValues(list)).toEqual(['2027-01-09T20:00/22:00', '2027-01-11T20:00/22:00', '2027-01-16T20:00/22:00'])
+    expect(toValues(restore(list, saved[2]))).toEqual(['2027-01-09T20:00/22:00', '2027-01-11T20:00/22:00', '2027-01-16T13:00'])
   })
 
-  it('上限まであるときも、時刻を変えた候補は戻せる', () => {
-    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00`)
-    const list = setTime(picked(...values), 5, '20:00')
+  it('時間を変えた候補が並んでいる日に、元の時間で足しても、戻すときに2つとも同じ時刻にならない', () => {
+    const moved = setRange(picked(...saved), 2, range('20:00/22:00'))
+    const both = toggleDays(moved, ['2027-01-11'], EVENING, saved)
+    expect(toValues(both)).toEqual([saved[0], saved[1], '2027-01-11T20:00/22:00', saved[2]])
+    expect(both.filter((c) => c.origin === saved[1])).toHaveLength(1)
+  })
+
+  it('上限まであるときも、時間を変えた候補は戻せる', () => {
+    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00/21:00`)
+    const list = setRange(picked(...values), 5, range('20:00/22:00'))
     expect(canRestore(list, values[4])).toBe(true)
     expect(toValues(restore(list, values[4]))).toEqual(values)
   })
 
   it('外した候補は、ほかの日を足して上限になっていると戻せない', () => {
-    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00`)
-    const removed = toggleDays(picked(...values), ['2027-01-05'], '19:00')
+    const values = daysFrom(MAX_OPTIONS).map((day) => `${day}T19:00/21:00`)
+    const removed = toggleDays(picked(...values), ['2027-01-05'], EVENING)
     expect(canRestore(removed, values[4])).toBe(true)
-    expect(canRestore(toggleDays(removed, ['2027-04-05'], '19:00'), values[4])).toBe(false)
-  })
-
-  it('同じ日に足した時刻は、戻すときに巻き込まない', () => {
-    const first = picked('2027-01-11T19:00')
-    const list = setTime(addTime(first, 1), 1, '18:00')
-    expect(toValues(restore(list, '2027-01-11T19:00'))).toEqual(['2027-01-11T19:00', '2027-01-11T20:00'])
+    expect(canRestore(toggleDays(removed, ['2027-04-05'], EVENING), values[4])).toBe(false)
   })
 })
 
-it('予定のある日ごとに、時刻と題名を並べる。日時の無い予定は出さない', () => {
+it('予定のある日ごとに、時間と題名を並べる。日時の無い予定は出さない', () => {
   const at = (iso: string) => new Date(`${iso}:00.000Z`)
-  expect(busyDays([{ title: '定期練習', date: at('2027-01-11T13:00') }, { title: '発表会', date: at('2027-01-11T18:30') }, { title: '未定', date: null }])).toEqual({
-    '2027-01-11': ['13:00 定期練習', '18:30 発表会'],
-  })
+  expect(
+    busyDays([
+      { title: '定期練習', date: at('2027-01-11T13:00'), endsAt: at('2027-01-11T17:00') },
+      { title: '発表会', date: at('2027-01-11T18:30'), endsAt: null },
+      { title: '未定', date: null, endsAt: null },
+    ])
+  ).toEqual({ '2027-01-11': ['13:00〜17:00 定期練習', '18:30 発表会'] })
 })
 
-it('入力欄の値と行き来できる', () => {
-  expect(toValues(picked('2027-01-16T13:00', '2027-01-11T19:00'))).toEqual(['2027-01-11T19:00', '2027-01-16T13:00'])
-})
-
-it('画面の準備が終わる前に直された時刻を取り込む。元に戻せる', () => {
-  const list = adoptTimes(picked('2027-01-11T19:00', '2027-01-16T13:00'), ['20:00', '13:00'])
-  expect(toValues(list)).toEqual(['2027-01-11T20:00', '2027-01-16T13:00'])
-  expect(toValues(restore(list, '2027-01-11T19:00'))).toEqual(['2027-01-11T19:00', '2027-01-16T13:00'])
+it('保存されている値と行き来できる', () => {
+  expect(toValues(picked('2027-01-16T13:00/17:00', '2027-01-11T22:00/01:00', '2027-01-11T19:00'))).toEqual(['2027-01-11T19:00', '2027-01-11T22:00/01:00', '2027-01-16T13:00/17:00'])
 })

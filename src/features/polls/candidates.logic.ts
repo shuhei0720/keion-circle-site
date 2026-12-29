@@ -1,96 +1,100 @@
 // 日程調整の候補を選ぶ画面の計算（候補の足し引き、カレンダーに出す週）。
-import { dayKey, formatWallClock } from '@/lib/wallclock'
+import { dayKey, endOf, formatPeriod, parseWallClock } from '@/lib/wallclock'
+import { endTimeProblem } from '@/features/schedule/end-time.logic'
 import { buildCalendarWeeks, shiftMonth } from '@/features/shell/shell.logic'
 import { MAX_OPTIONS } from './polls.logic'
 
-export type Candidate = {
+/** 「何時から何時」（どちらも `13:00` 形式）。終わりは、決めないときは空文字。始まりも、欄を空にしている間は空文字 */
+export type TimeRange = { start: string; end: string }
+
+export type Candidate = TimeRange & {
   key: number
   /** `2027-01-11` 形式 */
   day: string
-  /** `19:00` 形式。欄を空にしている間は空文字 */
-  time: string
-  /** 編集のとき、保存されている日時（`2027-01-11T19:00` 形式）。時刻を変えたあとで、元に戻すために使う */
+  /** 編集のとき、保存されている候補（periodValue の形）。時刻を変えたあとで、元に戻すために使う */
   origin?: string
 }
 
-/** 最初に入れておく開始時刻 */
-export const DEFAULT_TIME = '19:00'
+const isSameRange = (a: TimeRange, b: TimeRange) => a.start === b.start && a.end === b.end
+
+/** 時刻だけを比べたり書いたりするために、仮の日を付ける。空なら null（日付だけの値は、0:00 と読まれてしまう） */
+const onSomeDay = (time: string) => (time ? parseWallClock(`2000-01-01T${time}`) : null)
+
+/** `13:00〜17:00` の表記。始まりが空のときは、空文字 */
+export function rangeLabel({ start, end }: TimeRange): string {
+  const from = onSomeDay(start)
+  return from ? formatPeriod(from, endOf(from, end), 'time') : ''
+}
+
+/** 候補に入れられない時間なら、その理由 */
+export function rangeProblem({ start, end }: TimeRange): string | null {
+  const from = onSomeDay(start)
+  return from ? endTimeProblem(from, end) : '始まりの時刻を入れてください'
+}
+
+/** periodValue の形から、時刻だけを取り出す */
+const rangeOf = (value: string): TimeRange => ({ start: value.slice(11, 16), end: value.slice(17) })
+const savedItem = (value: string) => ({ day: value.slice(0, 10), ...rangeOf(value), origin: value })
+
+/** 最近の候補（periodValue の形）で使った時間 */
+export const usedRanges = (recent: string[]) => recent.map(rangeOf)
 
 const nextKey = (list: Candidate[]) => Math.max(0, ...list.map((c) => c.key)) + 1
 
-/** 日付の順に並べて足す。同じ日の中の並びは変えない（時刻を直している途中で、行が動かないようにする） */
+/** 日時の順に並べて足す */
 function insert(list: Candidate[], items: Omit<Candidate, 'key'>[]): Candidate[] {
   const first = nextKey(list)
   const added = items.slice(0, Math.max(0, MAX_OPTIONS - list.length)).map((item, i) => ({ ...item, key: first + i }))
-  return [...list, ...added].sort((a, b) => a.day.localeCompare(b.day))
+  return [...list, ...added].sort((a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start))
 }
 
-const savedItem = (value: string) => ({ day: value.slice(0, 10), time: value.slice(11, 16), origin: value })
-
-/** @param values `2027-01-11T19:00` 形式 */
+/** @param values periodValue の形 */
 export function toCandidates(values: string[]): Candidate[] {
   return insert([], values.map(savedItem))
 }
 
-/** 画面の準備が終わる前に、欄で直された時刻を取り込む */
-export function adoptTimes(list: Candidate[], times: string[]): Candidate[] {
-  return list.map((c, i) => ({ ...c, time: times[i] ?? c.time }))
+export function toValues(list: Candidate[]): string[] {
+  return list.map((c) => `${c.day}T${c.start}${c.end ? `/${c.end}` : ''}`)
 }
 
-export function toValues(list: Candidate[]): string[] {
-  return list.map((c) => `${c.day}T${c.time}`)
+/** その日に、その時間の候補があるか */
+export const hasRange = (list: Candidate[], day: string, range: TimeRange) => list.some((c) => c.day === day && isSameRange(c, range))
+
+const hasStart = (list: Candidate[], day: string, { start }: TimeRange) => list.some((c) => c.day === day && c.start === start)
+
+/** 押すと外れるか。まとめて押すときは、1日だけ終わりを直した日があっても、残りに入っていれば外れる */
+export function areChosen(list: Candidate[], days: string[], range: TimeRange): boolean {
+  const has = days.length === 1 ? hasRange : hasStart
+  return days.every((day) => has(list, day, range)) && days.some((day) => hasRange(list, day, range))
 }
 
 /**
- * 日を押したとき。全部入っていれば外し、足りなければ足りない日だけを足す。曜日でまとめて押すときも同じ。
- * @param saved 編集のとき、保存されている候補。間違えて外した日を押し直したら、元の時刻で入れる（回答が消えない）
+ * 日を押したとき。その時間の候補が全部の日に入っていれば外し、足りなければ足りない日だけに足す。曜日でまとめて押すときも同じ。
+ * 同じ始まりで終わりだけが違う候補があれば、2つは並べられないので足さない。足す日が無ければ終わりを直し、足す日があれば、1日だけ直してあるものをそのまま残す。
+ * @param saved 編集のとき、保存されている候補。間違えて外した日を押し直しても、元に戻せるようにする
  */
-export function toggleDays(list: Candidate[], days: string[], time: string, saved: string[] = []): Candidate[] {
-  const chosen = new Set(list.map((c) => c.day))
-  const missing = days.filter((day) => !chosen.has(day))
-  if (missing.length === 0) return list.filter((c) => !days.includes(c.day))
+export function toggleDays(list: Candidate[], days: string[], range: TimeRange, saved: string[] = []): Candidate[] {
+  if (areChosen(list, days, range)) return list.filter((c) => !(days.includes(c.day) && isSameRange(c, range)))
+  const missing = days.filter((day) => !hasStart(list, day, range))
+  if (missing.length === 0) return list.map((c) => (days.includes(c.day) && c.start === range.start ? { ...c, end: range.end } : c))
   return insert(
     list,
-    missing.flatMap((day) => {
-      const before = saved.filter((value) => value.startsWith(day)).map(savedItem)
-      return before.length > 0 ? before : [{ day, time }]
-    })
+    missing.map((day) => ({ day, start: range.start, end: range.end, origin: unusedOrigin(list, saved, `${day}T${range.start}`) }))
   )
 }
 
-/** 1時間あと（その日にもう入っている時刻は飛ばす）。日をまたぐときは空にして、選んでもらう */
-function hourLater(time: string, used: string[]): string {
-  const [hour, minute] = time.split(':')
-  if (!time || Number(hour) >= 23) return ''
-  const next = `${String(Number(hour) + 1).padStart(2, '0')}:${minute}`
-  return used.includes(next) ? hourLater(next, used) : next
+/** 同じ日時から始まる、保存されている候補。時刻を変えただけでまだ並んでいる候補のものは、使わない（戻すときに2つとも同じ時刻になる） */
+const unusedOrigin = (list: Candidate[], saved: string[], start: string) => saved.find((value) => startOf(value) === start && !list.some((c) => c.origin === value))
+
+/** その候補だけ、時間を変える。並びは変えない（時刻を直している途中で、行が動かないようにする） */
+export function setRange(list: Candidate[], key: number, range: TimeRange): Candidate[] {
+  return list.map((c) => (c.key === key ? { ...c, start: range.start, end: range.end } : c))
 }
 
-/** 同じ日に、もう1つ時刻を足す */
-export function addTime(list: Candidate[], key: number): Candidate[] {
-  const at = list.findIndex((c) => c.key === key)
-  if (at < 0 || list.length >= MAX_OPTIONS) return list
-  const { day, time } = list[at]
-  const used = list.filter((c) => c.day === day).map((c) => c.time)
-  return [...list.slice(0, at + 1), { key: nextKey(list), day, time: hourLater(time, used) }, ...list.slice(at + 1)]
-}
-
-export function setTime(list: Candidate[], key: number, time: string): Candidate[] {
-  return list.map((c) => (c.key === key ? { ...c, time } : c))
-}
-
-/** 時刻をそろえる候補か。1日に2つある日は、そろえると1つになってしまうので対象にしない */
-function isUnaligned(list: Candidate[], candidate: Candidate, time: string): boolean {
-  return candidate.time !== time && list.filter((c) => c.day === candidate.day).length === 1
-}
-
-export function countUnaligned(list: Candidate[], time: string): number {
-  return list.filter((c) => isUnaligned(list, c, time)).length
-}
-
-/** 選んだ日の時刻を、全部そろえる */
-export function alignTimes(list: Candidate[], time: string): Candidate[] {
-  return list.map((c) => (isUnaligned(list, c, time) ? { ...c, time } : c))
+/** このままでは保存できない候補なら、その理由 */
+export function candidateProblem(list: Candidate[], candidate: Candidate): string | null {
+  const isRepeated = list.some((c) => c.key !== candidate.key && c.day === candidate.day && c.start === candidate.start)
+  return rangeProblem(candidate) ?? (isRepeated ? '同じ時刻から始まる候補が、もう1つあります' : null)
 }
 
 type VisibleMonth = { month: string; weeks: ReturnType<typeof buildCalendarWeeks> }
@@ -120,16 +124,19 @@ export function daysOfWeekday(months: VisibleMonth[], weekday: number, today: st
 }
 
 export type AnsweredOption = {
-  /** `2027-01-11T19:00` 形式 */
+  /** periodValue の形 */
   value: string
   /** 答えた人の数 */
   count: number
 }
 
-/** 編集で外した（時刻を変えた）候補のうち、回答が付いているもの。保存すると、その回答は消える */
+/** 始まりの日時（`2027-01-11T19:00`）。回答は、これで見分ける */
+const startOf = (value: string) => value.slice(0, 16)
+
+/** 編集で外した（始まりを変えた）候補のうち、回答が付いているもの。保存すると、その回答は消える。終わりだけを変えた候補は、回答が残る */
 export function lostAnswers(answered: AnsweredOption[], list: Candidate[]): AnsweredOption[] {
-  const left = new Set(toValues(list))
-  return answered.filter((option) => option.count > 0 && !left.has(option.value))
+  const left = new Set(toValues(list).map(startOf))
+  return answered.filter((option) => option.count > 0 && !left.has(startOf(option.value)))
 }
 
 /** 戻せるか。外した候補は、上限まであると戻せない */
@@ -140,15 +147,15 @@ export function canRestore(list: Candidate[], value: string): boolean {
 /** 時刻を変えた候補は元の時刻に、外した候補は元の場所に戻す */
 export function restore(list: Candidate[], value: string): Candidate[] {
   const item = savedItem(value)
-  if (list.some((c) => c.origin === value)) return list.map((c) => (c.origin === value ? { ...c, time: item.time } : c))
+  if (list.some((c) => c.origin === value)) return list.map((c) => (c.origin === value ? { ...c, start: item.start, end: item.end } : c))
   return insert(list, [item])
 }
 
-/** 予定のある日（`2027-01-11` → 「13:00 定期練習」の一覧）。候補を選ぶときに、重なりに気づくために出す */
-export function busyDays(schedules: { title: string; date: Date | null }[]): Record<string, string[]> {
+/** 予定のある日（`2027-01-11` → 「13:00〜17:00 定期練習」の一覧）。候補を選ぶときに、重なりに気づくために出す */
+export function busyDays(schedules: { title: string; date: Date | null; endsAt: Date | null }[]): Record<string, string[]> {
   const days: Record<string, string[]> = {}
-  for (const { title, date } of schedules) {
-    if (date) (days[dayKey(date)] ??= []).push(`${formatWallClock(date, 'time')} ${title}`)
+  for (const { title, date, endsAt } of schedules) {
+    if (date) (days[dayKey(date)] ??= []).push(`${formatPeriod(date, endsAt, 'time')} ${title}`)
   }
   return days
 }

@@ -1,6 +1,6 @@
 {
   "top-poll": {
-    "version": "44c755df",
+    "version": "ee2265a3",
     "seconds": 9.7,
     "steps": [
       {
@@ -10,7 +10,7 @@
     ]
   },
   "top-attendance": {
-    "version": "8c38b14c",
+    "version": "d7d937f7",
     "seconds": 8.1,
     "steps": [
       {
@@ -50,8 +50,8 @@
     ]
   },
   "top-ai": {
-    "version": "6857e555",
-    "seconds": 14.5,
+    "version": "b68d50f4",
+    "seconds": 13.5,
     "steps": [
       {
         "step": 1,

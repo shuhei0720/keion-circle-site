@@ -3,7 +3,7 @@ import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { dayKey, isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { earlyAnswerNote } from '@/features/polls/guests.logic'
-import { MAX_OPTIONS, POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, tallyPoll } from '@/features/polls/polls.logic'
+import { MAX_OPTIONS, POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, periodValue, tallyPoll } from '@/features/polls/polls.logic'
 import {
   cancelPoll,
   createPollAsMember,
@@ -14,14 +14,17 @@ import {
   reopenPoll,
   updatePollAsManager,
 } from '@/features/polls/polls.service'
-import type { PollDetail, PollInput } from '@/features/polls/polls.types'
+import type { PollDetail, PollInput, PollPeriod } from '@/features/polls/polls.types'
+import { afterPartyLabel, afterPartyState, parseAfterParty } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, STATUS_LABEL, isScheduleKind, schedulePath } from '@/features/schedule/schedule.logic'
 import { deadlineLabel, optionLabel, pollPath } from './poll.tools'
 import {
+  AFTER_PARTY_SCHEMA,
   ID_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
   WHOLE_TEXT_SCHEMA,
+  afterPartyInput,
   assertDateTimes,
   changedRows,
   listRow,
@@ -33,7 +36,7 @@ import {
   type ToolInput,
 } from './tool'
 
-const optionsText = (options: Date[]) => options.map(optionLabel).join('\n')
+const optionsText = (options: PollPeriod[]) => options.map(optionLabel).join('\n')
 
 /** @param mapUrl 地図の URL が指定されたかどうか（自動で付く地図のリンクは出さない） */
 function inputRows(input: PollInput, mapUrl: boolean) {
@@ -44,12 +47,13 @@ function inputRows(input: PollInput, mapUrl: boolean) {
     { label: '決まったら', value: `「${KIND_LABEL[input.kind]}」の予定にする` },
     { label: '場所', value: input.location || '（なし）' },
     { label: '地図の URL', value: mapUrl ? (input.locationUrl ?? '') : '' },
+    { label: '懇親会', value: afterPartyLabel(input.afterParty) },
     { label: '説明', value: input.description ?? '' },
   ].filter((row) => row.value)
 }
 
 function pastWarnings(input: PollInput, now: Date): string[] {
-  const past = input.options.filter((date) => isPastDay(date, now)).length
+  const past = input.options.filter(({ startsAt }) => isPastDay(startsAt, now)).length
   return [...(past > 0 ? [`候補のうち${past}件は過ぎた日付です`] : []), ...(input.deadline && isPastDeadline(input.deadline, now) ? ['締切が過ぎた日付です'] : [])]
 }
 
@@ -60,7 +64,10 @@ async function managedPoll({ actor }: ToolContext, input: ToolInput): Promise<Po
   return poll
 }
 
-const OPTIONS_SCHEMA = { type: 'array', items: { type: 'string' }, description: `候補の日時（日本時間）。例: ["2027-01-11T19:00", "2027-01-12T13:00"]。${MAX_OPTIONS}個まで` }
+/** 候補の始まりの部分（終わりは、parsePollInput が確かめる） */
+const startsOf = (options: unknown[]) => options.map((option) => (typeof option === 'string' ? option.split('/')[0] : option))
+
+const OPTIONS_SCHEMA = { type: 'array', items: { type: 'string' }, description: `候補の日時（日本時間）。「始まり/終わりの時刻」で書く。例: ["2027-01-11T19:00/21:00", "2027-01-12T13:00/17:00"]。終わりを言われていなければ、始まりだけを書く（例: "2027-01-11T19:00"）。${MAX_OPTIONS}個まで` }
 const DEADLINE_SCHEMA = { type: 'string', description: '回答の締切の日。例: 2027-01-05' }
 
 export const pollWriteTools: AssistantTool[] = [
@@ -75,19 +82,21 @@ export const pollWriteTools: AssistantTool[] = [
       deadline: DEADLINE_SCHEMA,
       location: { type: 'string' },
       location_url: { type: 'string', description: '地図やお店のページの URL を指定されたときだけ' },
+      after_party: AFTER_PARTY_SCHEMA,
       description: { type: 'string' },
     },
     required: ['title', 'options', 'kind'],
     status: '日程調整を準備中',
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
-      assertDateTimes(Array.isArray(input.options) ? input.options : [null])
+      assertDateTimes(startsOf(Array.isArray(input.options) ? input.options : [null]))
       const raw = {
         title: input.title,
         description: input.description,
         kind: input.kind,
         location: input.location,
         locationUrl: input.location_url,
+        afterParty: afterPartyInput(input),
         deadline: input.deadline,
         options: input.options,
       }
@@ -105,16 +114,15 @@ export const pollWriteTools: AssistantTool[] = [
   {
     name: 'update_poll',
     description:
-      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる。回答が集まっているときは、候補を足せるが、外せない。お知らせメールは届かないので、候補を足したら、答えてもらうように利用者から知らせる必要がある。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, description: WHOLE_TEXT_SCHEMA },
+      '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる（残す候補は、いまの終わりの時刻も付けたまま書く）。回答が集まっているときは、候補を足せるが、外せない（始まりの時刻を変えるのも、外すのと同じ。終わりだけなら変えられる）。お知らせメールは届かないので、候補を足したら、答えてもらうように利用者から知らせる必要がある。実行の前に、画面で利用者の確認が入る。',
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, after_party: AFTER_PARTY_SCHEMA, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     status: '日程調整の変更を準備中',
     writes: true,
     prepare: async (ctx, input) => {
       const poll = await managedPoll(ctx, input)
       if (poll.status !== 'open') throw new ValidationError('受付中の日程調整だけ編集できます')
-      const before = poll.options.map((option) => option.startsAt)
-      if (input.options !== undefined) assertDateTimes(textList(input, 'options') ?? [null])
+      if (input.options !== undefined) assertDateTimes(startsOf(Array.isArray(input.options) ? input.options : [null]))
       const location = optionalText(input, 'location') ?? poll.location ?? ''
       // 場所だけを変えたら、前の場所の地図は残さない
       const keptMap = location === (poll.location ?? '') ? (poll.locationUrl ?? '') : ''
@@ -124,26 +132,29 @@ export const pollWriteTools: AssistantTool[] = [
         kind: input.kind ?? poll.kind,
         location,
         locationUrl: optionalText(input, 'location_url') ?? keptMap,
+        afterParty: afterPartyInput(input) ?? poll.afterParty,
         deadline: optionalText(input, 'deadline') ?? (poll.deadline ? dayKey(poll.deadline) : ''),
-        options: textList(input, 'options') ?? before.map(toWallClockInput),
+        options: textList(input, 'options') ?? poll.options.map(periodValue),
       }
       const next = parsePollInput(raw)
-      const optionItems = (options: Date[]) => options.map((date) => ({ text: optionLabel(date) }))
+      // 終わりだけを変える候補を「外す」と「足す」に分けずに、「変える」と出す
+      const optionItems = (options: PollPeriod[]) => options.map((option) => ({ key: toWallClockInput(option.startsAt), text: optionLabel(option) }))
       const rows = [
-        ...listRow('候補', optionItems(before), optionItems(next.options)),
+        ...listRow('候補', optionItems(poll.options), optionItems(next.options)),
         ...changedRows([
           { label: '題名', before: poll.title, after: next.title },
           { label: '締切', before: deadlineLabel(poll.deadline), after: deadlineLabel(next.deadline) },
           { label: '予定の種類', before: KIND_LABEL[poll.kind], after: KIND_LABEL[next.kind] },
           { label: '場所', before: poll.location ?? '', after: next.location ?? '' },
           { label: '地図の URL', before: input.location_url === undefined ? '' : (poll.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
+          { label: '懇親会', before: afterPartyState(poll.afterParty), after: afterPartyState(next.afterParty) },
           { label: '説明', before: poll.description ?? '', after: next.description ?? '' },
         ]),
       ]
       if (rows.length === 0) throw new ValidationError('変わるところがありません')
-      const kept = new Set(next.options.map((date) => date.getTime()))
+      const kept = new Set(next.options.map(({ startsAt }) => startsAt.getTime()))
       // 外した候補への回答は消えて戻せない。AI には行わせず、編集画面に任せる
-      if (allAnswers(poll).length > 0 && before.some((date) => !kept.has(date.getTime()))) {
+      if (allAnswers(poll).length > 0 && poll.options.some(({ startsAt }) => !kept.has(startsAt.getTime()))) {
         throw new ValidationError(`回答が集まっているので、候補は外せません。外すと回答が消えます。編集画面（${pollPath(poll.id)}/edit）で行うように、利用者に伝えてください`)
       }
       return {
@@ -164,6 +175,7 @@ export const pollWriteTools: AssistantTool[] = [
       option_id: { type: 'string', description: '決める候補' },
       title: { type: 'string', description: '予定の題名。省略すると日程調整の題名のまま' },
       location: { type: 'string', description: '予定の場所。省略すると日程調整の場所のまま' },
+      after_party: { ...AFTER_PARTY_SCHEMA, description: `${AFTER_PARTY_SCHEMA.description}。省略すると日程調整のまま` },
       kind: KIND_SCHEMA,
     },
     required: ['id', 'option_id'],
@@ -180,22 +192,24 @@ export const pollWriteTools: AssistantTool[] = [
       const title = optionalText(input, 'title')?.trim() || poll.title
       if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
       const location = optionalText(input, 'location') ?? poll.location ?? ''
+      const afterParty = parseAfterParty(afterPartyInput(input) ?? poll.afterParty)
       return {
         confirm: {
           title: `「${poll.title}」の日程を決める`,
           rows: [
-            { label: '日時', value: optionLabel(tally.option.startsAt) },
+            { label: '日時', value: optionLabel(tally.option) },
             { label: '回答', value: `${STATUS_LABEL.yes} ${counts.yes}名、${STATUS_LABEL.maybe} ${counts.maybe}名、${STATUS_LABEL.no} ${counts.no}名` },
             { label: '作る予定', value: `${title}（${KIND_LABEL[kind]}）` },
             ...(location ? [{ label: '場所', value: location }] : []),
+            ...(afterParty === null ? [] : [{ label: '懇親会', value: afterPartyLabel(afterParty) }]),
           ],
           warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), ...(early ? [early] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
         },
         run: async () => {
-          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location }, poll.version)
+          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location, afterParty }, poll.version)
           ctx.defer('poll.notifyDecided', () => notifyPollDecided(ctx.actor.id, poll.id))
           const path = schedulePath(schedule.kind, schedule.id)
-          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option.startsAt)} に決めて予定を作りました`, href: path } }
+          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option)} に決めて予定を作りました`, href: path } }
         },
       }
     },

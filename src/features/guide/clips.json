@@ -14,8 +14,8 @@
     ]
   },
   "attendance": {
-    "version": "9f0547e7",
-    "seconds": 8.4,
+    "version": "19e63c27",
+    "seconds": 8.3,
     "steps": [
       {
         "step": 1,
@@ -32,8 +32,8 @@
     ]
   },
   "poll-answer": {
-    "version": "ff824997",
-    "seconds": 14.2,
+    "version": "8ef39fc9",
+    "seconds": 14.1,
     "steps": [
       {
         "step": 1,
@@ -41,13 +41,13 @@
       },
       {
         "step": 2,
-        "at": 9.4
+        "at": 9.3
       }
     ]
   },
   "poll-new": {
-    "version": "5a9de749",
-    "seconds": 18.2,
+    "version": "fe4aac60",
+    "seconds": 26.8,
     "steps": [
       {
         "step": 1,
@@ -59,15 +59,15 @@
       },
       {
         "step": 3,
-        "at": 8.5
+        "at": 11.5
       },
       {
         "step": 4,
-        "at": 12.3
+        "at": 19.5
       },
       {
         "step": 5,
-        "at": 15.2
+        "at": 23.7
       }
     ]
   },
@@ -130,7 +130,7 @@
     ]
   },
   "own-tasks": {
-    "version": "8f2bcea8",
+    "version": "ed77150e",
     "seconds": 13,
     "steps": [
       {
@@ -162,8 +162,8 @@
     ]
   },
   "calendar": {
-    "version": "71b28836",
-    "seconds": 11,
+    "version": "46b01ad1",
+    "seconds": 10.7,
     "steps": [
       {
         "step": 1,
@@ -171,11 +171,11 @@
       },
       {
         "step": 2,
-        "at": 2.9
+        "at": 2.8
       },
       {
         "step": 3,
-        "at": 4.5
+        "at": 4.4
       }
     ]
   },
@@ -232,8 +232,8 @@
     ]
   },
   "assistant": {
-    "version": "3cbf154f",
-    "seconds": 6.1,
+    "version": "6ec46ae8",
+    "seconds": 7.1,
     "steps": [
       {
         "step": 1,
@@ -246,8 +246,8 @@
     ]
   },
   "assistant-report": {
-    "version": "fc5c4475",
-    "seconds": 13.7,
+    "version": "4d63ff87",
+    "seconds": 14,
     "steps": [
       {
         "step": 1,
@@ -259,16 +259,16 @@
       },
       {
         "step": 3,
-        "at": 6.5
+        "at": 6.6
       },
       {
         "step": 4,
-        "at": 9.6
+        "at": 9.9
       }
     ]
   },
   "poll-decide": {
-    "version": "855e99e9",
+    "version": "f2be8f8f",
     "seconds": 10.2,
     "steps": [
       {
@@ -277,13 +277,13 @@
       },
       {
         "step": 2,
-        "at": 6
+        "at": 5.9
       }
     ]
   },
   "schedule-new": {
-    "version": "37296928",
-    "seconds": 12.2,
+    "version": "00090dad",
+    "seconds": 12.7,
     "steps": [
       {
         "step": 1,
@@ -295,13 +295,13 @@
       },
       {
         "step": 3,
-        "at": 8.1
+        "at": 8.5
       }
     ]
   },
   "tasks": {
-    "version": "0f239c37",
-    "seconds": 17.2,
+    "version": "b96b2214",
+    "seconds": 17.3,
     "steps": [
       {
         "step": 1,
@@ -313,7 +313,7 @@
       },
       {
         "step": 4,
-        "at": 13.3
+        "at": 13.4
       }
     ]
   },
@@ -344,8 +344,8 @@
     ]
   },
   "report": {
-    "version": "e9b4208b",
-    "seconds": 13,
+    "version": "3415f498",
+    "seconds": 13.1,
     "steps": [
       {
         "step": 1,
@@ -357,7 +357,7 @@
       },
       {
         "step": 4,
-        "at": 8.7
+        "at": 8.9
       }
     ]
   },

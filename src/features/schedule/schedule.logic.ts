@@ -1,8 +1,10 @@
 // 予定の判定・集計・変換（純粋関数）。
-import { daysUntil, formatWallClock, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { daysUntil, formatPeriod, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
 import { instrumentChoice, instrumentMark } from '@/lib/instruments'
 import { oneLine } from '@/lib/text'
+import { afterPartyLabel, parseAfterParty } from './after-party.logic'
+import { parseEndsAt } from './end-time.logic'
 import {
   ATTENDANCE_STATUSES,
   type AttendanceCounts,
@@ -205,6 +207,10 @@ export function parseScheduleInput(raw: {
   kind: unknown
   title: unknown
   date: unknown
+  /** 終わりの時刻（`17:00`）。無ければ空 */
+  endTime?: unknown
+  /** 懇親会のありなし（parseAfterParty が読む値） */
+  afterParty?: unknown
   location: unknown
   locationUrl: unknown
   content: unknown
@@ -217,6 +223,7 @@ export function parseScheduleInput(raw: {
   if (title.length > 100) throw new ValidationError('タイトルは100文字以内で入力してください')
   const date = parseWallClock(text(raw.date))
   if (!date) throw new ValidationError('日時を入力してください')
+  const endsAt = parseEndsAt(date, raw.endTime)
   const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
   const locationUrl = parseMapUrl(rawUrl, location)
@@ -225,15 +232,20 @@ export function parseScheduleInput(raw: {
     if (song.sheetUrl && !httpUrlOrNull(song.sheetUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の楽譜の URL が正しくありません`)
     if (song.youtubeUrl && !httpUrlOrNull(song.youtubeUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の YouTube の URL が正しくありません`)
   }
-  return { kind: raw.kind, title, date, location, locationUrl, content: text(raw.content) || null, songs }
+  return { kind: raw.kind, title, date, endsAt, afterParty: parseAfterParty(raw.afterParty), location, locationUrl, content: text(raw.content) || null, songs }
 }
 
 const compactUtc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
 
-/** Google カレンダーへ追加する URL（2時間の予定として入れる） */
-export function googleCalendarUrl(item: { title: string; date: Date; location: string | null }, detailUrl: string): string {
-  const start = wallClockToInstant(item.date)
-  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+/** カレンダーに入れる、始まりと終わり。終わりの時刻が無い予定は、2時間とする */
+function calendarSpan({ date, endsAt }: { date: Date; endsAt: Date | null }): { start: Date; end: Date } {
+  const start = wallClockToInstant(date)
+  return { start, end: endsAt ? wallClockToInstant(endsAt) : new Date(start.getTime() + 2 * 60 * 60 * 1000) }
+}
+
+/** Google カレンダーへ追加する URL */
+export function googleCalendarUrl(item: { title: string; date: Date; endsAt: Date | null; location: string | null }, detailUrl: string): string {
+  const { start, end } = calendarSpan(item)
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: item.title,
@@ -255,12 +267,11 @@ const icsEscape = (value: string) =>
     .replace(/[\u0000-\u001f\u007f]/g, ' ')
     .replace(/([,;])/g, '\\$1')
 
-type CalendarItem = { id: string; title: string; date: Date; location: string | null }
+type CalendarItem = { id: string; title: string; date: Date; endsAt: Date | null; location: string | null }
 
-/** 予定1件分の行。長さは分からないので、2時間とする */
+/** 予定1件分の行 */
 function eventLines(item: CalendarItem, detailUrl: string, stamp: Date): string[] {
-  const start = wallClockToInstant(item.date)
-  const end = new Date(start.getTime() + 2 * 60 * 60 * 1000)
+  const { start, end } = calendarSpan(item)
   return [
     'BEGIN:VEVENT',
     `UID:${item.id}@bold-keion`,
@@ -297,13 +308,14 @@ export function buildCalendarFeed(items: (CalendarItem & { detailUrl: string; up
 
 /** 部のチャットなどに貼る案内文 */
 export function buildScheduleCopyText(
-  item: { kind: ScheduleKind; title: string; date: Date | null; location: string | null; locationUrl: string | null; content: string | null; songs: Song[] },
+  item: { kind: ScheduleKind; title: string; date: Date | null; endsAt: Date | null; afterParty: boolean | null; location: string | null; locationUrl: string | null; content: string | null; songs: Song[] },
   detailUrl: string
 ): string {
   const lines: string[] = [`【${item.title}】`, '']
-  if (item.date) lines.push(`■ 日時: ${formatWallClock(item.date, 'full')}`)
+  if (item.date) lines.push(`■ 日時: ${formatPeriod(item.date, item.endsAt)}`)
   if (item.location) lines.push(`■ 場所: ${item.location}`)
   if (item.locationUrl) lines.push(`■ 地図: ${item.locationUrl}`)
+  if (item.afterParty !== null) lines.push(`■ 懇親会: ${afterPartyLabel(item.afterParty)}`)
   if (item.content) lines.push('', '■ 内容', item.content)
   item.songs.forEach((song, index) => {
     lines.push('', `■ 課題曲${index + 1}: ${song.title}`)

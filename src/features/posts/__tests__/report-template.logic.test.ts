@@ -52,7 +52,7 @@ describe('buildReportDraft', () => {
   const person = (id: string, name: string | null) => ({ id, name, avatarUrl: null })
   const schedule: ScheduleDetail = {
     version: '2026-12-01T00:00:00.000Z',
-    kind: 'activity', id: 's1', title: '定期練習', date: parseWallClock('2026-12-23T19:00'), location: 'スタジオ（梅田）', locationUrl: 'https://maps.example.com/1',
+    kind: 'activity', id: 's1', title: '定期練習', date: parseWallClock('2026-12-23T19:00'), endsAt: null, afterParty: null, location: 'スタジオ（梅田）', locationUrl: 'https://maps.example.com/1',
     counts: { yes: 2, maybe: 1, no: 1 }, myStatus: null, myAnsweredAt: null, commentCount: 0, reportPostId: null, draftPostId: null,
     content: '年内最後の練習です。', songs: [], comments: [], createdBy: null,
     attendees: [
