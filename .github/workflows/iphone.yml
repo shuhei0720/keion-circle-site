@@ -90,15 +90,6 @@ jobs:
           for i in $(seq 1 60); do curl -sf http://localhost:3000/ > /dev/null && break; sleep 1; done
           curl -sf -o /dev/null -w '%{http_code}\n' http://localhost:3000/
 
-      - name: Mac Safari
-        if: matrix.script == 'probe'
-        run: |
-          sudo safaridriver --enable
-          safaridriver --version
-          safaridriver -p 4545 &
-          sleep 3
-          node scripts/iphone/mac-time.js || true
-
       - name: Boot simulator
         run: |
           xcodebuild -version

@@ -66,6 +66,19 @@ export async function waitReady(target: Locator): Promise<void> {
   await expect.poll(() => target.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true)
 }
 
+/**
+ * 時刻の欄を、人と同じように、時・分（と午前・午後）を1つずつ消して空にする。
+ * fill('') はプログラムで空にするので、Safari と同じ仕組みのブラウザでは「正しくない入力」が残り、フォームが送れない（https://bugs.webkit.org/show_bug.cgi?id=269641）
+ */
+export async function clearTime(field: Locator): Promise<void> {
+  await field.focus()
+  for (let part = 0; part < 3; part++) {
+    await field.press('Backspace')
+    await field.press('ArrowRight')
+  }
+  await expect(field).toHaveValue('')
+}
+
 /** 日程を決める画面の「スタジオの予約」［これから・済み］ */
 export const booking = (page: Page) => page.getByRole('radiogroup', { name: 'スタジオの予約' })
 

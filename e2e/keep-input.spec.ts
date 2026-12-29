@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
-import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
+import { addDays, formatWallClock, instantToWallClock, startOfDay } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { booking, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { booking, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -165,6 +165,22 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await waitReady(page.getByRole('button', { name: '動画の曲を直す' }))
     await expect(field).toHaveCount(0)
     await expect(notice(page)).toHaveCount(0)
+  })
+
+  test('予定を直す: 消した終わりの時刻は、空のまま戻って、そのまま更新できる', async ({ page }) => {
+    await loginAsNewMember(page, 'admin')
+    const date = startOfDay(inDays(10))
+    const { id } = await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title: uniqueTitle('続きから直す'), content: '', date, endsAt: new Date(date.getTime() + 17 * 3_600_000) }, select: { id: true } }))
+    await page.goto(`/activity-schedules/${id}/edit`)
+    const end = page.getByLabel('終わりの時刻')
+    await expect(end).toHaveValue('17:00')
+    await clearTime(end)
+    await reloadAfterKept(page, '"endTime"')
+    await expect(notice(page)).toBeVisible()
+    await expect(end).toHaveValue('')
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(`/activity-schedules/${id}`)
+    await expect.poll(() => withDatabase((prisma) => prisma.activitySchedule.findUnique({ where: { id }, select: { endsAt: true } }))).toEqual({ endsAt: null })
   })
 
   test('日程を決める: 選んだ日時と場所が戻る。「元に戻す」と「キャンセル」で消える', async ({ page }) => {
