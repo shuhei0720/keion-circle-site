@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { addDays, dayKey, instantToWallClock, parseWallClock } from '@/lib/wallclock'
 import { STUDIOS } from '@/features/studios/studio-list'
 import { withDatabase } from './database'
-import { askBox, cutActions, loginAsNewMember, uniqueTitle } from './helpers'
+import { askBox, booking, cutActions, loginAsNewMember, uniqueTitle, waitReady } from './helpers'
 
 /** 自分の日程調整を作り、「日程を決める」画面の URL を返す。候補は、10日後の 13:00〜17:00 と、17日後の 19:00（終わりは無し） */
 async function pollToDecide(page: Page, title: string): Promise<string> {
@@ -22,6 +22,12 @@ async function pollToDecide(page: Page, title: string): Promise<string> {
 const forget = (name: string) => withDatabase((prisma) => prisma.usualStudio.deleteMany({ where: { id: STUDIOS.find((studio) => studio.name === name)!.id } }))
 
 const usual = (page: Page, name: string) => page.getByRole('list', { name: 'いつもの店' }).getByRole('listitem', { name })
+/** 店を場所に入れる。画面の準備の前に押しても、何も起きない */
+const choose = async (page: Page, name: string) => {
+  const button = usual(page, name).getByRole('button', { name: 'ここにする' })
+  await waitReady(button)
+  await button.click()
+}
 const found = (page: Page, name: string) => page.getByRole('list', { name: '探した店' }).getByRole('listitem', { name })
 const times = (page: Page, name: string) => usual(page, name).getByRole('list', { name: '近い時間の空き' }).getByRole('listitem')
 
@@ -41,14 +47,103 @@ test.describe('スタジオの空き', () => {
     await expect(times(page, 'スタジオ246 JUSO')).toHaveText(['18:00〜20:00○', '19:00〜21:00○', '20:00〜22:00○'])
     await expect(usual(page, 'スタジオ246 JUSO').getByText('空き', { exact: true })).toBeVisible()
 
-    await usual(page, 'スタジオ246 JUSO').getByRole('button', { name: 'ここにする' }).click()
+    await choose(page, 'スタジオ246 JUSO')
     await expect(page.getByLabel('場所', { exact: true })).toHaveValue('スタジオ246 JUSO')
     await expect(usual(page, 'スタジオ246 JUSO').getByRole('button', { name: 'ここにした' })).toHaveAttribute('aria-pressed', 'true')
     await expect(usual(page, 'ベースオントップ アメ村店').getByRole('button', { name: 'ここにする' })).toBeVisible()
 
+    await booking(page).getByRole('radio', { name: '済み' }).check()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.getByRole('main').getByText('スタジオ246 JUSO').first()).toBeVisible()
+    // 予約が済んでいれば、準備は残らない
+    await expect(page.locator('#tasks').getByRole('listitem')).toHaveCount(0)
+  })
+
+  test('スタジオの予約がこれからなら、決めた人の「やること」に残り、済みにすると消える。選ばないと決められない', async ({ page }) => {
+    const title = uniqueTitle('予約はこれから')
+    await page.goto(await pollToDecide(page, title))
+    // 場所を入れるまでは、出ない
+    await expect(page.getByLabel('場所', { exact: true })).toHaveValue('')
+    await expect(booking(page)).toBeHidden()
+    await choose(page, 'スタジオ246 JUSO')
+    await expect(booking(page)).toBeVisible()
+    await expect(booking(page).getByRole('radio', { checked: true })).toHaveCount(0)
+
+    // ライブを選ぶか、場所を消すと、出ない
+    await page.getByRole('radio', { name: 'ライブ' }).check()
+    await expect(booking(page)).toBeHidden()
+    await page.getByRole('radio', { name: '練習' }).check()
+    await expect(booking(page)).toBeVisible()
+    await page.getByLabel('場所', { exact: true }).fill(' ')
+    await expect(booking(page)).toBeHidden()
+    await choose(page, 'スタジオ246 JUSO')
+
+    // 選ばずに押しても、決まらない。ブラウザの確かめを通り抜けても、サーバーが断る
+    const decide = page.getByRole('button', { name: 'この日程に決める' })
+    await decide.click()
+    expect(await booking(page).getByRole('radio').first().evaluate((radio: HTMLInputElement) => radio.validity.valueMissing)).toBe(true)
+    await page.locator('form').filter({ has: decide }).evaluate((form: HTMLFormElement) => (form.noValidate = true))
+    await decide.click()
+    await expect(page.getByRole('alert').filter({ hasText: 'スタジオの予約が「これから」か「済み」かを選んでください' })).toBeVisible()
+
+    await booking(page).getByRole('radio', { name: 'これから' }).check()
+    await decide.click()
+    await page.waitForURL(/\/activity-schedules\//)
+    const url = new URL(page.url()).pathname
+    const task = page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })
+    await expect(task).toContainText(/担当: (?!未定)/)
+
+    await page.goto('/')
+    const todo = page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'スタジオの予約' })
+    await todo.getByRole('link').click()
+    await page.waitForURL(`${url}#tasks`)
+    await page.getByRole('button', { name: '「スタジオの予約」を済みにする' }).click()
+    await expect(page.getByRole('button', { name: '「スタジオの予約」を済みにする' })).toHaveCount(0)
+    await page.goto('/')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(todo).toHaveCount(0)
+  })
+
+  test('場所を決めない練習と、場所の決まったライブでは、スタジオの予約を選ばなくても決まる', async ({ page }) => {
+    await page.goto(await pollToDecide(page, uniqueTitle('場所はあとで')))
+    // 「これから」を選んだあとに隠れたときは、選んだものを使わない
+    await choose(page, 'スタジオ246 JUSO')
+    await booking(page).getByRole('radio', { name: 'これから' }).check()
+    await page.getByLabel('場所', { exact: true }).fill('')
+    await expect(booking(page)).toBeHidden()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await page.waitForURL(/\/activity-schedules\//)
+    await expect(page.locator('#tasks').getByRole('listitem')).toHaveCount(0)
+
+    // 一度出て、選ばないうちに隠れたときも決められる
+    await page.context().clearCookies()
+    await page.goto(await pollToDecide(page, uniqueTitle('会場の決まったライブ')))
+    await choose(page, 'スタジオ246 JUSO')
+    await expect(booking(page)).toBeVisible()
+    await page.getByRole('radio', { name: 'ライブ' }).check()
+    await expect(booking(page)).toBeHidden()
+    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await page.waitForURL(/\/events\//)
+    await expect(page.locator('#tasks').getByRole('listitem')).toHaveCount(0)
+  })
+
+  test('画面の準備ができる前でも、場所を打つとスタジオの予約が出て、選んで決められる', async ({ page, browser }) => {
+    const url = await pollToDecide(page, uniqueTitle('準備の前の予約'))
+    const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
+    const early = await context.newPage()
+    await early.goto(url)
+    await expect(booking(early)).toBeHidden()
+    await early.getByLabel('場所', { exact: true }).fill('スタジオ梅田')
+    await expect(booking(early)).toBeVisible()
+    await early.getByRole('radio', { name: 'ライブ' }).check()
+    await expect(booking(early)).toBeHidden()
+    await early.getByRole('radio', { name: '練習' }).check()
+    await booking(early).getByRole('radio', { name: 'これから' }).check()
+    await early.getByRole('button', { name: 'この日程に決める' }).click()
+    await early.waitForURL(/\/activity-schedules\//)
+    await expect(early.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(/担当: (?!未定)/)
+    await context.close()
   })
 
   test('電話と予約ページが付く。空きを読めない店・受付前の店でも使える。ライブを選ぶと、空きは出ない', async ({ page }) => {

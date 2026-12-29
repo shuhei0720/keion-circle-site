@@ -2,6 +2,7 @@
 import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { dayKey, isPastDay, toWallClockInput } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
+import { BOOKING_CHOICES, BOOKING_LABEL, asksBooking, parseBooking } from '@/features/polls/booking.logic'
 import { earlyAnswerNote } from '@/features/polls/guests.logic'
 import { MAX_OPTIONS, POLL_STATUS_LABEL, allAnswers, canManagePoll, isPastDeadline, parsePollInput, periodValue, tallyPoll } from '@/features/polls/polls.logic'
 import {
@@ -55,6 +56,11 @@ function inputRows(input: PollInput, mapUrl: boolean) {
 function pastWarnings(input: PollInput, now: Date): string[] {
   const past = input.options.filter(({ startsAt }) => isPastDay(startsAt, now)).length
   return [...(past > 0 ? [`候補のうち${past}件は過ぎた日付です`] : []), ...(input.deadline && isPastDeadline(input.deadline, now) ? ['締切が過ぎた日付です'] : [])]
+}
+
+function bookingInput(input: ToolInput) {
+  if (input.studio_booking === undefined) throw new ValidationError(`${BOOKING_LABEL}が「これから」か「済み」かが分かりません。利用者に聞いてから、studio_booking を付けて呼び直してください`)
+  return parseBooking(input.studio_booking)
 }
 
 /** 変更・確定・中止できる人かどうかを、確認の枠を出す前に確かめる（実行するときは service がもう一度確かめる） */
@@ -176,6 +182,11 @@ export const pollWriteTools: AssistantTool[] = [
       title: { type: 'string', description: '予定の題名。省略すると日程調整の題名のまま' },
       location: { type: 'string', description: '予定の場所。省略すると日程調整の場所のまま' },
       after_party: { ...AFTER_PARTY_SCHEMA, description: `${AFTER_PARTY_SCHEMA.description}。省略すると日程調整のまま` },
+      studio_booking: {
+        type: 'string',
+        enum: BOOKING_CHOICES.map(({ value }) => value),
+        description: '練習で場所が決まっているときは必須（ライブと、過ぎた日のときは要らない）。スタジオの予約がこれから（todo）か、済み（done）か。推測せず、利用者に聞く。todo なら、頼んだ人が担当の準備「スタジオの予約」が、予定と一緒にできる（結果の booking_task が true のときだけ。要らないときに渡しても、準備はできない）',
+      },
       kind: KIND_SCHEMA,
     },
     required: ['id', 'option_id'],
@@ -193,6 +204,8 @@ export const pollWriteTools: AssistantTool[] = [
       if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
       const location = optionalText(input, 'location') ?? poll.location ?? ''
       const afterParty = parseAfterParty(afterPartyInput(input) ?? poll.afterParty)
+      const isPast = isPastDay(tally.option.startsAt, ctx.now)
+      const booking = asksBooking({ kind, location, isPast }) ? bookingInput(input) : null
       return {
         confirm: {
           title: `「${poll.title}」の日程を決める`,
@@ -201,15 +214,16 @@ export const pollWriteTools: AssistantTool[] = [
             { label: '回答', value: `${STATUS_LABEL.yes} ${counts.yes}名、${STATUS_LABEL.maybe} ${counts.maybe}名、${STATUS_LABEL.no} ${counts.no}名` },
             { label: '作る予定', value: `${title}（${KIND_LABEL[kind]}）` },
             ...(location ? [{ label: '場所', value: location }] : []),
+            ...(booking ? [{ label: BOOKING_LABEL, value: BOOKING_CHOICES.find(({ value }) => value === booking)!.label }] : []),
             ...(afterParty === null ? [] : [{ label: '懇親会', value: afterPartyLabel(afterParty) }]),
           ],
-          warnings: [...(isPastDay(tally.option.startsAt, ctx.now) ? ['過ぎた日付です'] : []), ...(early ? [early] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
+          warnings: [...(isPast ? ['過ぎた日付です'] : []), ...(early ? [early] : []), MAIL_WARNING, '決めると回答の受付を終了します'],
         },
         run: async () => {
-          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location, afterParty }, poll.version)
+          const schedule = await decidePoll(ctx.actor, poll.id, { optionId: tally.option.id, kind, title, location, afterParty, booking }, { baseVersion: poll.version, now: ctx.now })
           ctx.defer('poll.notifyDecided', () => notifyPollDecided(ctx.actor.id, poll.id))
           const path = schedulePath(schedule.kind, schedule.id)
-          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path }, done: { label: `「${title}」を ${optionLabel(tally.option)} に決めて予定を作りました`, href: path } }
+          return { result: { ok: true, kind: schedule.kind, id: schedule.id, path, booking_task: booking === 'todo' }, done: { label: `「${title}」を ${optionLabel(tally.option)} に決めて予定を作りました`, href: path } }
         },
       }
     },

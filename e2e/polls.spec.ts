@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
+import { booking, copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -156,12 +156,14 @@ test.describe('日程調整', () => {
     const early = await slow.newPage()
     await early.goto(page.url())
     await withDatabase((prisma) => prisma.poll.update({ where: { id: pollUrl.split('/').at(-1) }, data: { updatedAt: new Date() } }))
+    await booking(early).getByRole('radio', { name: '済み' }).check()
     await early.getByRole('button', { name: 'この日程に決める' }).click()
     await expect(early.getByRole('alert').filter({ hasText: '更新されました' })).toBeVisible()
     await slow.close()
 
     await page.reload()
     await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
+    await booking(page).getByRole('radio', { name: '済み' }).check()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
 
     // 予定ができ、回答が出欠として入っている
@@ -295,6 +297,7 @@ test.describe('日程調整', () => {
 
     await page.goto(`${url}/decide`)
     await pick()
+    await booking(page).getByRole('radio', { name: '済み' }).check()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.getByRole('main').getByRole('link', { name: /地図/ }).first()).toHaveAttribute('href', map)
@@ -931,6 +934,7 @@ test.describe('日程調整', () => {
     // 決めると、予定の出欠の表に、登録していない人の名前が出る。回答のページでは、もう答えられない
     await page.getByRole('link', { name: '日程を決める' }).click()
     await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
+    await booking(page).getByRole('radio', { name: '済み' }).check()
     await page.getByRole('button', { name: 'この日程に決める' }).click()
     await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('row').filter({ hasText: '○ 参加' })).toContainText('登録していない人（1）: 体験の佐藤')

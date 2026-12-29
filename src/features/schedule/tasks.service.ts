@@ -10,8 +10,8 @@ import { headlineText } from './notices.logic'
 import { isScheduleKind, schedulePath } from './schedule.logic'
 import { findScheduleDate } from './schedule.repository'
 import { getScheduleHeadline } from './schedule.service'
-import { assignedTitles, canAssignTask, canFinishTask, parseTaskTitles } from './tasks.logic'
-import { createTasks, deleteTask, findOpenTasks, findTasks, setTaskAssignee, setTaskDoneAt, withLockedTasks } from './tasks.repository'
+import { BOOKING_TASK, assignedTitles, canAssignTask, canFinishTask, parseTaskTitles } from './tasks.logic'
+import { createAssignedTask, createTasks, deleteTask, findOpenTasks, findTasks, setTaskAssignee, setTaskDoneAt, withLockedTasks } from './tasks.repository'
 import type { Assigned, AssigneeChange, OpenTask, ScheduleTarget, ScheduleTask } from './tasks.types'
 
 const MISSING = '準備が見つかりませんでした。ページを読み込み直してください'
@@ -45,6 +45,14 @@ export async function addScheduleTasks(actor: Actor, target: ScheduleTarget, tex
   const titles = await readNewTasks(actor, target, text)
   await createTasks(target, titles)
   return titles
+}
+
+/**
+ * 日程を決めた人の「やること」に、スタジオの予約を入れる。
+ * 「だれが決めてよいか」は日程調整の側で確かめてあるので、ここでは役割を問わない。予定の作成と同じトランザクションで行う
+ */
+export function addBookingTask(actor: Actor, target: ScheduleTarget, tx: Parameters<typeof createAssignedTask>[0]): Promise<void> {
+  return createAssignedTask(tx, target, BOOKING_TASK, actor.id)
 }
 
 /**

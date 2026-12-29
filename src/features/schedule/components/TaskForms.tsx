@@ -6,11 +6,14 @@ import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
 import { displayName, type PersonRef } from '@/features/members/members.types'
-import { USUAL_TASKS } from '../tasks.logic'
+import { suggestedTasks } from '../tasks.logic'
 import type { ScheduleTask } from '../tasks.types'
 
-/** 準備を足すフォーム（管理者）。1つも無い予定では、いつもの準備を入れておく */
-export function AddTasksForm({ action, empty }: { action: FormAction; empty: boolean }) {
+/**
+ * 準備を足すフォーム（管理者）。よくある準備を入れておく
+ * @param existing いまある準備の名前
+ */
+export function AddTasksForm({ action, existing }: { action: FormAction; existing: string[] }) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   return (
     // 画面の準備が終わる前に押すと、ページが作り直される。そのときも結果が見えるように、開いておく
@@ -19,7 +22,7 @@ export function AddTasksForm({ action, empty }: { action: FormAction; empty: boo
       <form {...form}>
         <FormError message={state.error} />
         <label htmlFor="task-titles">準備（1行に1つ）</label>
-        <TextArea id="task-titles" name="titles" rows={3} required defaultValue={empty ? USUAL_TASKS.join('\n') : ''} />
+        <TextArea id="task-titles" name="titles" rows={3} required defaultValue={suggestedTasks(existing).join('\n')} />
         <div className="button-row">
           <SubmitButton pendingLabel="保存中">足す</SubmitButton>
         </div>

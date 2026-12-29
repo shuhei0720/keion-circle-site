@@ -31,6 +31,11 @@ export function withLockedTasks<T>(target: ScheduleTarget, run: (tx: TaskTx, tas
   })
 }
 
+/** 担当の決まった準備を1つ足す */
+export async function createAssignedTask(tx: TaskTx, target: ScheduleTarget, title: string, userId: string): Promise<void> {
+  await tx.scheduleTask.create({ data: { ...parentOf(target), title, userId } })
+}
+
 /** 書いた順に並ぶように、1ミリ秒ずつずらす。同じ名前のものは足さない */
 export async function createTasks(target: ScheduleTarget, titles: string[]): Promise<void> {
   const start = Date.now()

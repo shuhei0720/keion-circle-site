@@ -321,6 +321,10 @@ export const SCENES = {
       await show(found, 0.3)
       await wait(1800)
       step(4)
+      const booking = page.getByRole('radiogroup', { name: 'スタジオの予約' })
+      await show(booking, 0.4)
+      await tap(booking.getByText('これから'), { after: 1000 })
+      step(5)
       await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
       await wait(800)
     },

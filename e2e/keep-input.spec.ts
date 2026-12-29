@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { escapeRegExp, holdScripts, logOut, loginAsAdminRole, loginAsMember, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { booking, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { E2E_USERS } from './users'
 
 const inDays = (days: number) => addDays(instantToWallClock(new Date()), days)
@@ -96,12 +96,16 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await page.goto(`${url}/decide`)
     const store = page.getByRole('list', { name: 'いつもの店' }).getByRole('listitem').filter({ hasText: studio })
     const [place, map] = [page.getByLabel('場所', { exact: true }), page.locator('input[name="locationUrl"]')]
+    await waitReady(store.getByRole('button', { name: 'ここにする' }))
     await store.getByRole('button', { name: 'ここにする' }).click()
     await expect(map).toHaveValue(mapUrl)
-    await reloadAfterKept(page, studio)
+    // 予約してから戻ってくる人もいる
+    await booking(page).getByRole('radio', { name: 'これから' }).check()
+    await reloadAfterKept(page, '"booking"')
     await expect(notice(page)).toBeVisible()
     await expect(place).toHaveValue(studio)
     await expect(map).toHaveValue(mapUrl)
+    await expect(booking(page).getByRole('radio', { name: 'これから' })).toBeChecked()
     await expect(store.getByRole('button', { name: 'ここにした' })).toBeVisible()
 
     const release = await holdScripts(page)

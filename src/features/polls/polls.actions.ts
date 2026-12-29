@@ -87,8 +87,9 @@ export async function decidePollAction(pollId: string, _prev: FormState, formDat
         location: formText(formData, 'location'),
         locationUrl: formText(formData, 'locationUrl'),
         afterParty: formText(formData, 'afterParty'),
+        booking: formText(formData, 'booking'),
       },
-      formText(formData, 'baseVersion')
+      { baseVersion: formText(formData, 'baseVersion'), now: new Date() }
     )
   } catch (err) {
     return actionError('poll.decide', err)

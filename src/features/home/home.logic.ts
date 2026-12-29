@@ -4,6 +4,7 @@ import type { PollSummary } from '@/features/polls/polls.types'
 import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
 import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
+import { BOOKING_TASK } from '@/features/schedule/tasks.logic'
 import type { OpenTask } from '@/features/schedule/tasks.types'
 import type { SongPollSummary } from '@/features/songs/songs.types'
 import { isOverdue, ownUnsettled } from '@/features/fees/fees.logic'
@@ -80,7 +81,8 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
   const answerable = upcoming.filter((item) => item.date === null || !hasPassed(item.date, now))
   const schedulesToAnswer = answerable.some(isUnanswered) ? answerable.filter((item) => isUnanswered(item) || isJustAnswered(item, now)) : []
   const asked = new Set(schedulesToAnswer)
-  const tasks = [...openTasks].sort(byScheduleDate)
+  // 過ぎた日のスタジオの予約は、もうすることが無い（写真や報告は、終わったあとにすることがある）
+  const tasks = openTasks.filter((task) => !(task.title === BOOKING_TASK && task.schedule.date && isPastDay(task.schedule.date, now))).sort(byScheduleDate)
   const ownFees = fees.filter((sheet) => ownUnsettled(sheet, viewer.id))
   return {
     todo: {

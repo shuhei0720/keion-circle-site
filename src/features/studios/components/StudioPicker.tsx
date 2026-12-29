@@ -75,7 +75,7 @@ export function StudioPicker({ usual, wanted, wantedLabel, place, onChoose }: Pr
   return (
     <div className="studios">
       <p className="studios-title">{wantedLabel} の空き</p>
-      <span className="hint">予約はまだ入りません。電話か予約ページで取ってください。</span>
+      <span className="hint">ここでは予約できません。電話か予約ページで取ってください。</span>
       {usual.length > 0 && (
         <ul className="studio-list" aria-label="いつもの店">
           {usual.map((studio) => (

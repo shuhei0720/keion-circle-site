@@ -266,7 +266,7 @@ test('任意の質問だけなら、何も答えずに送れる。「中止」�
   await loginAsAdminRole(page)
   await open(page)
   await pressOnceShown(page, '答える')
-  await ask(page, `活動報告を作って「${title}」`)
+  await ask(page, `活動報告を作って「${title}」2026-11-08`)
   await pressed(page, '答える')
   await expect(question(page, /当日の様子は？/)).toBeVisible()
   // パソコンで、空の欄に焦点が残ったまま Enter を押しても送らない
@@ -390,9 +390,11 @@ test('作る前に内容を見せる。「キャンセル」なら作らず、�
 })
 
 test('自分の出欠は、確認なしですぐに答えられる', async ({ page }) => {
+  const title = uniqueTitle('すぐに答える練習')
+  await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2037-03-07T13:00:00Z') } }))
   await loginAsNewMember(page)
   await open(page)
-  await ask(page, '出欠を参加にして「E2E 見本の練習」')
+  await ask(page, `出欠を参加にして「${title}」2037-03-07`)
   await expect(log(page)).toContainText('の出欠を「参加」にしました')
   await expect(confirmBox(page)).toBeHidden()
   await log(page).getByRole('link', { name: /の出欠を「参加」にしました/ }).click()
@@ -482,7 +484,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await prisma.activitySchedule.create({ data: { title, content: '', date: new Date('2026-11-07T19:00:00Z'), location: 'スタジオ梅田', userId: user.id } })
     })
     await open(page)
-    await ask(page, `活動報告を作って「${title}」`)
+    await ask(page, `活動報告を作って「${title}」2026-11-07`)
     await expect(question(page, /当日の様子は？/)).toBeVisible()
 
     // 送り終わるのを待たずに「答える」を押せる。終わったら、そのまま送る

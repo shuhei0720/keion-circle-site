@@ -41,7 +41,7 @@ async function create(options = ['2037-03-06T19:00', '2037-03-13T19:00']) {
 const answer = ({ key, options }: { key: unknown; options: string[] }, name: unknown, choices: (string | undefined)[], { guestId = null as string | null, comment = '', address = LOCAL } = {}) =>
   saveGuestAnswer(key, { guestId, name, comment, answers: Object.fromEntries(options.map((id, i) => [id, choices[i]])) }, address, NOW)
 
-const decide = ({ id, options }: { id: string; options: string[] }, version: string) => decidePoll(owner, id, { optionId: options[0], title: '練習', kind: 'activity', location: '' }, version)
+const decide = ({ id, options }: { id: string; options: string[] }, version: string) => decidePoll(owner, id, { optionId: options[0], title: '練習', kind: 'activity', location: '' }, { baseVersion: version, now: NOW })
 
 const guestNamed = (poll: PollDetail, name: string) => poll.guests.find((guest) => guest.name === name)!
 
