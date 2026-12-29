@@ -248,4 +248,10 @@ describe('buildHomeView', () => {
     expect(view(member)).toEqual({ count: 3, mine: ['60日前', '来週', '日時未定'], free: [] })
     expect(view(admin)).toEqual({ count: 5, mine: ['60日前', '来週', '日時未定'], free: [['s1', '空き1'], ['s2', '空き2', '空き3']] })
   })
+
+  it('過ぎた日のスタジオの予約は、済みにし忘れていても出さない', () => {
+    const booking = (day: string): OpenTask => ({ id: day, title: 'スタジオの予約', assigneeId: 'viewer', schedule: { kind: 'activity', id: day, title: '練習', date: at(`${day}T19:00`) } })
+    const { todo } = buildHomeView([], [], member, now, [], [], [booking('2027-01-09'), booking('2027-01-10')])
+    expect(todo.tasksToDo.map((t) => t.id)).toEqual(['2027-01-10'])
+  })
 })

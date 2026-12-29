@@ -1,8 +1,14 @@
-import { assignedTitles, canAssignTask, canFinishTask, parseTaskTitles } from '../tasks.logic'
+import { assignedTitles, canAssignTask, canFinishTask, parseTaskTitles, suggestedTasks } from '../tasks.logic'
 
 const member = { id: 'm1', isAdmin: false }
 const admin = { id: 'a1', isAdmin: true }
 const person = (id: string) => ({ id, name: id, avatarUrl: null })
+
+it.each([
+  ['準備が無い', [], ['スタジオの予約', '写真の撮影', '活動報告']],
+  ['日程を決めたときに入った分だけ', ['スタジオの予約'], ['写真の撮影', '活動報告']],
+  ['自分で足した準備がある', ['スタジオの予約', '写真の撮影'], []],
+])('足す欄に入れておく準備: %s', (_name, existing, expected) => expect(suggestedTasks(existing)).toEqual(expected))
 
 describe('足す準備の読み方', () => {
   it('1行に1つで読む。空の行・行頭の「・」・同じ名前・もうある名前は除く', () => {

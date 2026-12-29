@@ -13,6 +13,7 @@ import type { PastPlace, ScheduleKind } from '@/features/schedule/schedule.types
 import { StudioPicker } from '@/features/studios/components/StudioPicker'
 import { isSameStudio, mapUrlOf } from '@/features/studios/studios.logic'
 import type { Studio, WantedTime } from '@/features/studios/studios.types'
+import { asksBooking, BOOKING_CHOICES, BOOKING_LABEL } from '../booking.logic'
 
 type Props = {
   action: FormAction
@@ -25,8 +26,10 @@ type Props = {
     counts: string
     /** `2月7日(日) 13:00〜17:00` */
     period: string
-    /** スタジオの空きを調べる時間。過ぎた日なら null */
-    wanted: WantedTime | null
+    /** 過ぎた日か。スタジオの空きも、予約のことも出さない */
+    isPast: boolean
+    /** スタジオの空きを調べる時間 */
+    wanted: WantedTime
   }[]
   /** null なら、どれも選ばずに出す */
   defaultOptionId: string | null
@@ -46,6 +49,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   const [picked, setPicked] = useState({ optionId: defaultOptionId, kind: defaultKind })
   const [placeName, setPlaceName] = useState(defaultLocation)
+  const [ready, setReady] = useState(false)
   const place = useRef<PlaceHandle>(null)
   const { ref } = form
   // 遅い回線では、画面の準備が終わる前に選べる。React はそれを取り込まないので、最初に1度だけ読む
@@ -53,12 +57,15 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
     const data = new FormData(ref.current!)
     setPicked({ optionId: data.get('optionId') as string | null, kind: data.get('kind') as ScheduleKind })
     setPlaceName(String(data.get('location')))
+    setReady(true)
   }, [ref])
   const option = options.find(({ id }) => id === picked.optionId)
   /** 前に付けた地図の URL */
   const mapOf = (name: string) => mapUrlOf([{ name: defaultLocation, url: defaultLocationUrl }, ...places], name)
   // ライブの会場はスタジオではない
-  const wanted = picked.kind === 'activity' ? (option?.wanted ?? null) : null
+  const wanted = picked.kind === 'activity' && option && !option.isPast ? option.wanted : null
+  // 日時を選ぶ前は、過ぎた日かどうかが分からないので出しておく
+  const booking = asksBooking({ kind: picked.kind, location: placeName, isPast: option?.isPast ?? false })
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
@@ -72,7 +79,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             <td>
               {options.map((option) => (
                 <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
-                  <input data-pinned type="radio" name="optionId" value={option.id} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
+                  <input data-pinned type="radio" name="optionId" value={option.id} data-past={option.isPast || undefined} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
                 </label>
               ))}
             </td>
@@ -106,12 +113,33 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
                 ref={place}
                 id="decide-location"
                 defaultValue={defaultLocation}
+                placeholder=" "
                 places={wanted ? places.filter(({ name }) => !studios.some((studio) => isSameStudio(name, studio))) : places}
                 map={{ defaultUrl: defaultLocationUrl, shown: false }}
                 onName={setPlaceName}
               />
               <span className="hint">あとで変更できます。</span>
               <StudioPicker usual={studios} wanted={wanted} wantedLabel={option?.period ?? ''} place={placeName} onChoose={(name) => place.current?.pick({ name, url: mapOf(name) })} />
+            </td>
+          </tr>
+          {/*
+            種類や場所を変えて戻したときも、選んだものが残るように、消さずに隠す。
+            画面の準備の前は、打った場所が分からないので、出すかどうかを CSS が決める
+          */}
+          <tr hidden={ready && !booking} className={ready || booking ? undefined : 'booking-early'}>
+            <th scope="row">
+              {BOOKING_LABEL}
+              <span className="required">必須</span>
+            </th>
+            <td>
+              <div role="radiogroup" aria-label={BOOKING_LABEL} style={{ display: 'flex', flexWrap: 'wrap', columnGap: 18 }}>
+                {BOOKING_CHOICES.map(({ value, label }) => (
+                  <label key={value} className="check">
+                    <input type="radio" name="booking" value={value} required={booking} />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
             </td>
           </tr>
           <tr>

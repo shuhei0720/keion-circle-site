@@ -5,12 +5,14 @@ import { rateLimitKey, takeQuota } from '@/lib/rate-limit'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { oneLine } from '@/lib/text'
-import { formatPeriod, formatWallClock } from '@/lib/wallclock'
+import { formatPeriod, formatWallClock, isPastDay } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import { parseAfterParty } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, isScheduleKind, parseLocation, parseMapUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
 import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { addBookingTask } from '@/features/schedule/tasks.service'
+import { asksBooking, parseBooking } from './booking.logic'
 import { guestsAsMembers, nameKey, onlyMemberNamed } from './guests.logic'
 import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
 import {
@@ -122,14 +124,15 @@ export async function withdrawAnswer(actor: Actor, id: string): Promise<void> {
 /**
  * 日程を確定する。確定した日時で予定を作り、その候補への回答を出欠として入れる。
  * 予定の作成と「決定」への切り替えは、1つのトランザクションで行う（片方だけ成功することがない）。
- * @param raw locationUrl を省略すると、場所が同じなら日程調整の地図、変わっていれば新しい場所の地図になる
- * @param baseVersion 決める画面を開いたときの version。その後に編集されていたら、古い題名・場所では作らない
+ * スタジオの予約がこれからなら、決めた人が担当の準備も一緒に作る。
+ * @param raw locationUrl を省略すると、場所が同じなら日程調整の地図、変わっていれば新しい場所の地図になる。booking は、予約のことを聞く日程（asksBooking）だけで使う
+ * @param opened baseVersion は決める画面を開いたときの version。その後に編集されていたら、古い題名・場所では作らない
  */
 export async function decidePoll(
   actor: Actor,
   id: string,
-  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown; locationUrl?: string; afterParty?: unknown },
-  baseVersion: string
+  raw: { optionId: unknown; kind: unknown; title: unknown; location: unknown; locationUrl?: string; afterParty?: unknown; booking?: unknown },
+  { baseVersion, now }: { baseVersion: string; now: Date }
 ): Promise<{ kind: ScheduleKind; id: string }> {
   const poll = await getManagedPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
@@ -142,6 +145,7 @@ export async function decidePoll(
   const location = typeof raw.location === 'string' ? parseLocation(raw.location) : poll.location
   const locationUrl = raw.locationUrl === undefined && location === poll.location ? poll.locationUrl : parseMapUrl(raw.locationUrl ?? '', location)
   const afterParty = raw.afterParty === undefined ? poll.afterParty : parseAfterParty(raw.afterParty)
+  const booking = asksBooking({ kind, location, isPast: isPastDay(option.startsAt, now) }) ? parseBooking(raw.booking) : null
 
   const members = await listActiveMembers()
   return runInTransaction(async (tx) => {
@@ -159,6 +163,7 @@ export async function decidePoll(
     )
     await moveGuestsToMembers(tx, id, guestsAsMembers(members, latest).map(({ member, guest }) => ({ userId: member.id, guest })))
     const schedule = { kind, id: scheduleId }
+    if (booking === 'todo') await addBookingTask(actor, schedule, tx)
     // 同時に確定が押された場合、あとから来たほうはここで弾かれ、作りかけた予定ごと取り消される
     if (!(await markDecided(tx, id, option.id, schedule))) throw new ValidationError('この日程調整は受付を終了しています')
     return schedule

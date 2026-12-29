@@ -66,6 +66,9 @@ export async function waitReady(target: Locator): Promise<void> {
   await expect.poll(() => target.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true)
 }
 
+/** 日程を決める画面の「スタジオの予約」［これから・済み］ */
+export const booking = (page: Page) => page.getByRole('radiogroup', { name: 'スタジオの予約' })
+
 /**
  * 画面を動かすプログラムが届くのを止める（遅い回線のまね）。画面は waitUntil: 'commit' で開く。
  * 戻り値は、止めた分を届かせて、target の準備を待つ

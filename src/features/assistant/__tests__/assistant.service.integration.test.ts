@@ -483,11 +483,28 @@ describe('確認の枠', () => {
     expect(poll.afterParty).toBe(true)
     await approve({ name: 'update_poll', input: { id: poll.id, location: 'スタジオ天王寺' } })
     expect((await prisma.poll.findUniqueOrThrow({ where: { id: poll.id } })).afterParty).toBe(true)
-    expect(await approve({ name: 'decide_poll', input: { id: poll.id, option_id: poll.options[0].id } })).toContainEqual(party('あり'))
+    expect(await approve({ name: 'decide_poll', input: { id: poll.id, option_id: poll.options[0].id, studio_booking: 'done' } })).toContainEqual(party('あり'))
     const made = await prisma.activitySchedule.findFirstOrThrow({ where: { title } })
     expect(made.afterParty).toBe(true)
     expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, after_party: 'undecided' } })).toEqual([party('あり → 未定')])
     expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).afterParty).toBeNull()
+  })
+
+  it('過ぎた日に決めるときは、スタジオの予約を渡されても使わず、準備を作っていないと AI へ返す', async () => {
+    const admin = await createTestUser('admin')
+    const poll = await prisma.poll.create({
+      data: { title: '終わった練習', kind: 'activity', location: 'スタジオ梅田', userId: admin.id, options: { create: { startsAt: new Date('2027-03-20T13:00:00Z') } } },
+      select: { id: true, options: { select: { id: true } } },
+    })
+    const chat = openChat(admin)
+    const at = new Date('2027-03-21T03:00:00Z')
+    const { confirm } = await chat.say('決めて。予約はこれから', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: poll.options[0].id, studio_booking: 'todo' } }] }], [], { at })
+    if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていない')
+    expect(confirm.items[0].rows.map((row) => row.label)).not.toContain('スタジオの予約')
+    const { seen } = await chat.send({ type: 'decision', approved: true, digest: confirm.digest }, [{ text: '決めました' }], { at })
+    const made = JSON.parse(lastResults(seen)[0].content) as { id: string; booking_task: boolean }
+    expect(made.booking_task).toBe(false)
+    expect(await prisma.scheduleTask.count({ where: { activityScheduleId: made.id } })).toBe(0)
   })
 
   it('入力が正しくなければ、確認を出さずに理由を AI へ返す', async () => {
@@ -804,10 +821,19 @@ describe('日程調整から活動報告まで', () => {
     expect(new Map(response.answers.map((a) => [a.optionId, a.value]))).toEqual(new Map([[first.id, 'yes'], [second.id, 'maybe']]))
 
     const chat = openChat(admin)
-    const decide = await chat.say('1つ目に決めて', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: first.id } }] }])
-    expect(decide.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '回答', value: '参加 1名、未定 0名、不参加 0名' }]) }] })
-    const decided = await chat.send({ type: 'decision', approved: true, digest: decide.confirm!.type === 'confirm' ? decide.confirm!.digest : '' }, [{ text: '決めました' }])
-    const schedule = JSON.parse(lastResults(decided.seen)[0].content) as { id: string }
+    // スタジオの予約がこれからか済みかは、推測で決めずに、聞いてもらう（練習の前の日に決める）
+    const at = new Date('2027-03-19T03:00:00Z')
+    const unasked = await chat.say('1つ目に決めて', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: first.id } }] }, { text: 'スタジオの予約は？' }], [], { at })
+    expect(unasked.confirm).toBeUndefined()
+    expect(lastResults(unasked.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('利用者に聞いてから、studio_booking を付けて') })
+    const decide = await chat.say('これから', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: first.id, studio_booking: 'todo' } }] }], [], { at })
+    expect(decide.confirm).toMatchObject({
+      items: [{ rows: expect.arrayContaining([{ label: '回答', value: '参加 1名、未定 0名、不参加 0名' }, { label: 'スタジオの予約', value: 'これから' }]) }],
+    })
+    const decided = await chat.send({ type: 'decision', approved: true, digest: decide.confirm!.type === 'confirm' ? decide.confirm!.digest : '' }, [{ text: '決めました' }], { at })
+    const schedule = JSON.parse(lastResults(decided.seen)[0].content) as { id: string; booking_task: boolean }
+    expect(schedule.booking_task).toBe(true)
+    expect(await prisma.scheduleTask.findMany({ where: { activityScheduleId: schedule.id }, select: { title: true, userId: true } })).toEqual([{ title: 'スタジオの予約', userId: admin.id }])
 
     // 下書きは確認なしで作れる。出欠から参加者が入る
     const draft = await chat.say('この練習の報告を下書きして', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: schedule.id } }] }, { text: '作りました' }])

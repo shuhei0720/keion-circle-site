@@ -310,7 +310,8 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
           options={tallies.map((t) => ({
             id: t.option.id,
             period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
-            wanted: isPastDay(t.option.startsAt, new Date()) ? null : wantedTime(t.option.startsAt, t.option.endsAt),
+            isPast: isPastDay(t.option.startsAt, new Date()),
+            wanted: wantedTime(t.option.startsAt, t.option.endsAt),
             counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
           }))}
         />

@@ -151,4 +151,12 @@
     min-height: 40px;
     margin-top: 4px;
   }
+
+  /*
+   * 「スタジオの予約」の行。画面の準備が終わるまでは、ライブ・場所が空・過ぎた日なら、ここで隠す。
+   * :has() の無いブラウザでは、準備が終わるまで出たままになる
+   */
+  form:has([name="kind"][value="event"]:checked, [name="location"]:placeholder-shown, [data-past]:checked) .booking-early {
+    display: none;
+  }
 }

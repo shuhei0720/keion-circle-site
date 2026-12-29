@@ -2,8 +2,10 @@
 import { ValidationError } from '@/lib/errors'
 import type { Assigned, AssigneeChange, ScheduleTask } from './tasks.types'
 
-/** 準備が1つも無い予定で、足す欄に入れておくもの */
-export const USUAL_TASKS = ['スタジオの予約', '写真の撮影', '活動報告']
+/** 日程を決めたときに、予約がこれからなら自動で入る準備 */
+export const BOOKING_TASK = 'スタジオの予約'
+/** よくある準備 */
+export const USUAL_TASKS = [BOOKING_TASK, '写真の撮影', '活動報告']
 
 const TITLE_MAX = 100
 const TASKS_MAX = 20
@@ -21,6 +23,12 @@ export function parseTaskTitles(text: string, existing: string[]): string[] {
   if (added.length === 0) throw new ValidationError('同じ準備がもうあります')
   if (existing.length + added.length > TASKS_MAX) throw new ValidationError(`準備は1つの予定に${TASKS_MAX}個までです`)
   return added
+}
+
+/** 足す欄に入れておく準備。自分で足した準備がもうある予定では、何も入れない */
+export function suggestedTasks(existing: string[]): string[] {
+  if (existing.some((title) => title !== BOOKING_TASK)) return []
+  return USUAL_TASKS.filter((title) => !existing.includes(title))
 }
 
 type Viewer = { id: string; isAdmin: boolean }

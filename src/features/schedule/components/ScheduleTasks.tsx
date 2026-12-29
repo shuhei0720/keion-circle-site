@@ -43,7 +43,7 @@ export function ScheduleTasks({ target, tasks, viewer, members }: Props) {
       )}
       {admin && (
         <KeepInput name="tasks" userId={viewer.id} notice="new">
-          <AddTasksForm action={addTasksAction.bind(null, target)} empty={tasks.length === 0} />
+          <AddTasksForm action={addTasksAction.bind(null, target)} existing={tasks.map((task) => task.title)} />
         </KeepInput>
       )}
       {admin && open.length > 0 && (

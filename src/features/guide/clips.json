@@ -268,8 +268,8 @@
     ]
   },
   "poll-decide": {
-    "version": "36fa16c6",
-    "seconds": 20.4,
+    "version": "5752e44c",
+    "seconds": 22.8,
     "steps": [
       {
         "step": 1,
@@ -277,15 +277,19 @@
       },
       {
         "step": 2,
-        "at": 5.9
+        "at": 6.1
       },
       {
         "step": 3,
-        "at": 11.7
+        "at": 11.9
       },
       {
         "step": 4,
-        "at": 16.2
+        "at": 16.6
+      },
+      {
+        "step": 5,
+        "at": 19.3
       }
     ]
   },
