@@ -29,9 +29,17 @@
     font-size: 14px;
   }
 
-  .choice.time-choices {
+  .candidates-step small {
+    color: var(--ink-soft);
+    font-size: 13px;
+    font-weight: normal;
+  }
+
+  .choice.time-choices,
+  .time-more {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
     max-width: 420px;
     margin-bottom: 14px;
@@ -47,7 +55,8 @@
   }
 
   /* 「10:00〜12:00」が、スマホでも3つずつ並ぶ */
-  .choice.time-choices.is-ranges .opt {
+  .choice.time-choices.is-ranges .opt,
+  .choice.time-choices.is-ranges .time-add {
     min-width: calc((100% - 12px) / 3);
   }
 
@@ -60,6 +69,16 @@
 
   .choice.time-choices input:focus-visible + label {
     border-radius: 999px;
+  }
+
+  /* 押すと、時刻の欄が1行増える。選ぶボタンと見分けられるように、点線にする */
+  .time-add {
+    min-height: 40px;
+    border-style: dashed;
+    border-radius: 999px;
+    padding: 0 10px;
+    font-size: 14px;
+    white-space: nowrap;
   }
 
   .choice.time-choices input:checked + label {
@@ -88,6 +107,11 @@
 
   .candidates > .time-range {
     margin: -4px 0 14px;
+  }
+
+  .candidates > .candidates-step + .time-range,
+  .time-more .meta {
+    margin-top: 0;
   }
 
   .time-problem {

@@ -254,21 +254,28 @@ await check('マイページのボタンを押すと、iPhone がカレンダー
 await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {
   await open('/polls/new')
   await phone.typeWeb('#poll-title', 'iPhone の試し')
+  await phone.tapWeb('.time-choices.is-ranges .opt:nth-child(2)')
   await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
   const count = () => phone.run('return document.querySelectorAll(".candidates-list li").length')
   const saturdays = await count()
   for (let i = 0; i < 3; i++) await phone.tapWeb('.day-picker .day:not(:disabled)[aria-pressed="false"]')
+  // 「ほかの時間」を足すと、同じ日に2つずつ入る
+  await phone.tapWeb('.time-add')
   await phone.shot('poll-new')
+  await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
   // 操作の道具が、返した値の一部（拡大率）を落とすことがあるので、1つの文字にして受け取る
   const measured = await phone.run(`
     const rows = [...document.querySelectorAll('.candidates-list li')]
     // 日付とボタンが、1行に収まっているか
     const box = (row, css) => row.querySelector(css).getBoundingClientRect()
     const wrapped = rows.filter((row) => box(row, '.btn:last-of-type').top > box(row, '.candidates-day').bottom).length
-    return [rows.length, visualViewport.scale, wrapped].join()`)
-  const [total, scale, wrapped] = measured.split(',').map(Number)
-  const place = `土曜 ${saturdays}件、合わせて ${total}件、拡大 ${scale}倍、折り返した行 ${wrapped}`
-  if (saturdays < 1 || total !== saturdays + 3 || scale !== 1) throw new Error(place)
+    // 足した時刻の欄と「外す」も、1行に収まっているか
+    const typed = document.querySelector('.candidates > .time-range')
+    const folded = box(typed, '.btn').top > box(typed, 'input').bottom ? 1 : 0
+    return [rows.length, visualViewport.scale, wrapped, folded].join()`)
+  const [total, scale, wrapped, folded] = measured.split(',').map(Number)
+  const place = `土曜 ${saturdays}件、合わせて ${total}件、拡大 ${scale}倍、折り返した行 ${wrapped}、時刻の欄の折り返し ${folded}`
+  if (saturdays < 1 || total !== saturdays * 2 + 3 || scale !== 1 || folded !== 0) throw new Error(place)
   await phone.tapWeb('form .btn-primary')
   await phone.until('/^\\/polls\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
   await wait(2000)
