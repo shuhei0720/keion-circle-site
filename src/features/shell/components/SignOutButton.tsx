@@ -1,14 +1,16 @@
 'use client'
 
+import { removeUnsavedInputs } from '@/lib/unsaved-input'
 import { clearChats } from '@/features/assistant/assistant.store'
 import { removeUnsavedPosts } from '@/features/posts/unsaved-post'
 import { removeMoveSessions } from '@/features/youtube/upload/move-session'
 import { signOutAction } from '../shell.actions'
 
-/** この端末に残した会話・書きかけ・動画の送信用 URL を消す（同じ端末を使うほかの人に見せない）。通知は ClearDevice が止める */
+/** この端末に残した会話・書きかけ・入力の続き・動画の送信用 URL を消す（同じ端末を使うほかの人に見せない）。通知は ClearDevice が止める */
 function clearDevice(): void {
   clearChats()
   removeUnsavedPosts()
+  removeUnsavedInputs(Date.now())
   removeMoveSessions()
 }
 

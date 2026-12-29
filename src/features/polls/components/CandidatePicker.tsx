@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import { WEEKDAYS, formatWallClock, monthKey, parseWallClock } from '@/lib/wallclock'
+import { useKeptState } from '@/components/useKeptState'
 import { shiftMonth } from '@/features/shell/shell.logic'
 import {
   areAllChosen,
@@ -9,6 +10,7 @@ import {
   daysOfWeekday,
   hasRange,
   lostAnswers,
+  parseCandidates,
   rangeLabel,
   restore,
   toCandidates,
@@ -16,9 +18,10 @@ import {
   visibleMonths,
   usedRanges,
   type AnsweredOption,
+  type Candidate,
 } from '../candidates.logic'
 import { MAX_OPTIONS } from '../polls.logic'
-import { chooseLength, firstPick, isReady, lengthChoices, pickedRanges } from '../time-choice.logic'
+import { chooseLength, firstPick, isReady, lengthChoices, parsePick, pickedRanges } from '../time-choice.logic'
 import { CandidateList } from './CandidateList'
 import { TimeChoice } from './TimeChoice'
 
@@ -47,10 +50,12 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
   const used = [...own, ...past]
   const [pick, setPick] = useState(() => firstPick(own, past))
   const thisMonth = today.slice(0, 7)
-  const [month, setMonth] = useState(() => {
-    const first = list.find((c) => c.day >= today)
+  /** 開いたときに出す月。いちばん早い候補のある月 */
+  const firstMonth = (from: Candidate[]) => {
+    const first = from.find((c) => c.day >= today)
     return first ? monthKey(parseWallClock(first.day)!) : thisMonth
-  })
+  }
+  const [month, setMonth] = useState(() => firstMonth(list))
 
   const months = visibleMonths(month, today)
   const ranges = pickedRanges(pick)
@@ -60,6 +65,14 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
   const lost = lostAnswers(answered, list)
   const toggle = (days: string[]) => setList((current) => toggleRanges(current, days, ranges, defaults))
 
+  const kept = useKeptState('candidates', { list, pick }, (raw) => {
+    const { list: rows, pick: times } = raw as { list?: unknown; pick?: unknown }
+    const [candidates, chosen] = [parseCandidates(rows), parsePick(times)]
+    if (!candidates || !chosen) return
+    setList(candidates)
+    setPick(chosen)
+    setMonth(firstMonth(candidates))
+  })
   // 遅い回線では、画面の準備が終わる前に時間を選べる。React はそれを取り込まないので、最初に1度だけ読む（日を押せるようになる前に読み終える）
   const root = useRef<HTMLDivElement>(null)
   const first = useRef({ pick, used })
@@ -75,6 +88,7 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
 
   return (
     <div className="candidates" role="group" aria-label="候補の日時" ref={root}>
+      <input {...kept} />
       <TimeChoice pick={pick} onPick={setPick} lengths={lengthChoices(own, past)} used={used} />
 
       <p className="candidates-step">

@@ -1,7 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -40,7 +40,7 @@ export function SongDecideForm({ action, cancelHref, songs, events, defaultEvent
             <td>
               {songs.map((song) => (
                 <label key={song.candidate.id} className="check">
-                  <input type="checkbox" name="candidateId" value={song.candidate.id} defaultChecked={isTop(song)} />
+                  <input data-pinned type="checkbox" name="candidateId" value={song.candidate.id} defaultChecked={isTop(song)} />
                   <span>
                     {songLabel(song.candidate)}
                     <span className="meta">
@@ -73,7 +73,7 @@ export function SongDecideForm({ action, cancelHref, songs, events, defaultEvent
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           この曲に決める
         </SubmitButton>
-        <Link href={cancelHref}>キャンセル</Link>
+        <CancelLink href={cancelHref} />
       </div>
       <p className="meta">決めるとメンバーにお知らせメールが届きます。</p>
     </form>

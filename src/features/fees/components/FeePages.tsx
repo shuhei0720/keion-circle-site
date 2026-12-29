@@ -11,6 +11,7 @@ import { dayKey, formatInstant, formatWallClock } from '@/lib/wallclock'
 import { ActionForm } from '@/components/ActionForm'
 import { RichText } from '@/components/RichText'
 import { CopyButton } from '@/components/CopyButton'
+import { KeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName, type PersonRef } from '@/features/members/members.types'
@@ -182,13 +183,15 @@ export async function FeeSheetNewPage({ from }: { from: unknown }) {
     <>
       <h1 className="page-title">集金の表を作る</h1>
       <ScheduleChoices label="予定から作る" items={choices} hrefOf={(item) => `/fees/new?from=${item.kind}:${item.id}`} />
-      <FeeSheetForm
-        chosenFrom={String(from)}
-        lastGuests={lastGuests}
-        defaults={{ editing: null, title: schedule.title, direction: 'collect', note: '', deadline: '', amount: '', guests: '' }}
-        members={members.map((member) => formMember(member, { chosen: schedule.userIds.has(member.id) }))}
-        cancelHref="/fees"
-      />
+      <KeepInput name="fee" userId={user.id} notice="new">
+        <FeeSheetForm
+          chosenFrom={String(from)}
+          lastGuests={lastGuests}
+          defaults={{ editing: null, title: schedule.title, direction: 'collect', note: '', deadline: '', amount: '', guests: '' }}
+          members={members.map((member) => formMember(member, { chosen: schedule.userIds.has(member.id) }))}
+          cancelHref="/fees"
+        />
+      </KeepInput>
     </>
   )
 }
@@ -210,20 +213,22 @@ export async function FeeSheetEditPage({ id }: { id: string }) {
   return (
     <>
       <h1 className="page-title">集金の表の編集</h1>
-      <FeeSheetForm
-        defaults={{
-          editing: { id: sheet.id, version: sheet.version },
-          title: sheet.title,
-          direction: sheet.direction,
-          note: sheet.note ?? '',
-          deadline: sheet.deadline ? dayKey(sheet.deadline) : '',
-          amount: common === null ? '' : String(common),
-          guests: waiting.flatMap((entry) => (entry.userId ? [] : [guestLine(entry, ownAmount(entry) === '')])).join('\n'),
-        }}
-        members={members}
-        settled={settled.map(({ id: entryId, name, amount }) => ({ id: entryId, label: `${name} ${formatYen(amount)}` }))}
-        cancelHref={`/fees/${sheet.id}`}
-      />
+      <KeepInput name="fee" userId={user.id} notice="edit">
+        <FeeSheetForm
+          defaults={{
+            editing: { id: sheet.id, version: sheet.version },
+            title: sheet.title,
+            direction: sheet.direction,
+            note: sheet.note ?? '',
+            deadline: sheet.deadline ? dayKey(sheet.deadline) : '',
+            amount: common === null ? '' : String(common),
+            guests: waiting.flatMap((entry) => (entry.userId ? [] : [guestLine(entry, ownAmount(entry) === '')])).join('\n'),
+          }}
+          members={members}
+          settled={settled.map(({ id: entryId, name, amount }) => ({ id: entryId, label: `${name} ${formatYen(amount)}` }))}
+          cancelHref={`/fees/${sheet.id}`}
+        />
+      </KeepInput>
     </>
   )
 }

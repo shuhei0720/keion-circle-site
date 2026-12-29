@@ -1,7 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -124,7 +124,7 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
           <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
             {editing ? '更新する' : '登録する'}
           </SubmitButton>
-          <Link href={cancelHref}>キャンセル</Link>
+          <CancelLink href={cancelHref} />
         </div>
         <p className="meta">{editing ? 'これからの予定の日時か場所を変えると、メンバーにお知らせメールが届きます。' : 'これからの予定を登録すると、メンバーにお知らせメールが届きます。'}</p>
       </form>

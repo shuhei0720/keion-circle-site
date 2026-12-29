@@ -109,8 +109,10 @@ test.describe('マイページ', () => {
     await name.fill('   ')
     await page.getByRole('button', { name: '保存する' }).click()
     await expect(page.getByRole('alert').filter({ hasText: '名前を入力してください' })).toBeVisible()
+    // 読み直すと、入力の続きが出る。もとの名前は変わっていない
     await page.reload()
-    await expect(page.getByLabel(/^名前/)).toHaveValue(E2E_USERS.member.name)
+    await pressAndAgree(page.getByRole('button', { name: '元に戻す' }))
+    await expect(name).toHaveValue(E2E_USERS.member.name)
   })
 })
 

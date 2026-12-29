@@ -11,6 +11,7 @@ import { CommentForm } from '@/components/CommentForm'
 import { CommentList } from '@/components/CommentList'
 import { RichText } from '@/components/RichText'
 import { CopyButton } from '@/components/CopyButton'
+import { KeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { displayName } from '@/features/members/members.types'
 import { PhotoGrid } from '@/features/media/components/PhotoGrid'
@@ -69,7 +70,13 @@ export default async function PostPage({ params }: Props) {
       <div className="entry-body">
         <RichText text={post.content} />
 
-        <PostVideos videos={videos} songs={songs} editor={canEditSongs ? { choices, action: savePostSongsAction.bind(null, post.id) } : null} canDownload={admin} />
+        {user && canEditSongs ? (
+          <KeepInput name="video-songs" userId={user.id} notice="edit">
+            <PostVideos videos={videos} songs={songs} editor={{ choices, action: savePostSongsAction.bind(null, post.id) }} canDownload={admin} />
+          </KeepInput>
+        ) : (
+          <PostVideos videos={videos} songs={songs} editor={null} canDownload={admin} />
+        )}
 
         <PhotoGrid urls={post.images} />
 
@@ -126,7 +133,9 @@ export default async function PostPage({ params }: Props) {
           <h2 className="section-title">コメント ({post.comments.length})</h2>
           <CommentList comments={post.comments} viewer={user} deleteAction={deletePostCommentAction} />
           {user ? (
-            <CommentForm action={addPostCommentAction.bind(null, post.id)} />
+            <KeepInput name="comment" userId={user.id}>
+              <CommentForm action={addPostCommentAction.bind(null, post.id)} />
+            </KeepInput>
           ) : (
             <p className="meta" style={{ marginTop: 8 }}>
               コメントするには<Link href={`/auth/signin?callbackUrl=${encodeURIComponent(`/posts/${post.id}`)}`}>ログイン</Link>してください。

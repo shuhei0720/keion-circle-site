@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -108,7 +108,7 @@ export function CandidateForm({ action, editing }: Props) {
         <SubmitButton className={editing ? 'btn btn-primary' : 'btn'} pendingLabel="保存中…">
           {editing ? '更新する' : '候補に足す'}
         </SubmitButton>
-        {editing && <Link href={editing.cancelHref}>キャンセル</Link>}
+        {editing && <CancelLink href={editing.cancelHref} />}
       </div>
     </form>
   )

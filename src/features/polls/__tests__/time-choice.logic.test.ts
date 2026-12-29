@@ -8,6 +8,7 @@ import {
   isReady,
   lengthChoices,
   lengthLabel,
+  parsePick,
   pickedRanges,
   removeTyped,
   startChoices,
@@ -214,5 +215,29 @@ describe('長さを選び直す', () => {
   it('「ほか」から長さに戻すと、始まりを残して、終わりが長さから決まる', () => {
     const other = changeTyped(chooseLength(four, OTHER, []), 0, { start: '11:15', end: '' })
     expect(shown(chooseLength(other, '120', []))).toEqual(['11:15〜13:15'])
+  })
+})
+
+describe('parsePick（端末に残した、選んでいる時間を読む）', () => {
+  const pick: TimePick = { length: '180', starts: ['13:00', '16:00'], typed: [{ key: 4, start: '19:00', end: '' }, { key: 7, start: '', end: '', isSuggested: true }] }
+
+  it('残したものを、そのまま読む。番号は付け直す', () => {
+    expect(parsePick(JSON.parse(JSON.stringify(pick)))).toEqual({ ...pick, typed: [{ key: 0, start: '19:00', end: '' }, { key: 1, start: '', end: '', isSuggested: true }] })
+    expect(parsePick({ length: OTHER, starts: [], typed: [] })).toEqual({ length: OTHER, starts: [], typed: [] })
+  })
+
+  it.each([
+    ['無い', undefined],
+    ['空', null],
+    ['長さが無い', { ...pick, length: undefined }],
+    ['長さが数でない', { ...pick, length: 'x' }],
+    ['長さが0', { ...pick, length: '0' }],
+    ['長さが分でない', { ...pick, length: '1e-9' }],
+    ['始まりが並びでない', { ...pick, starts: '13:00' }],
+    ['始まりが空', { ...pick, starts: [''] }],
+    ['始まりの形が違う', { ...pick, starts: ['25:00'] }],
+    ['手で入れた行の形が違う', { ...pick, typed: [{ start: '19:00' }] }],
+  ])('形が違えば使わない: %s', (_label, raw) => {
+    expect(parsePick(raw)).toBeNull()
   })
 })

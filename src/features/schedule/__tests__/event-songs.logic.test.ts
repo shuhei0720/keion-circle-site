@@ -1,4 +1,4 @@
-import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, playerMatcher, renamedSongs } from '../event-songs.logic'
+import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, playerMatcher, renamedSongs } from '../event-songs.logic'
 import type { EventWithSongs, Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
@@ -198,5 +198,27 @@ describe('課題曲の題名を直す', () => {
   it('直すと選んだ行だけを読む', () => {
     expect(renamedSongs(JSON.stringify([{ title: ' Karma ', was: 'カルマ' }, { title: '宿命' }, { title: '', was: 'A' }, null]))).toEqual([{ from: 'カルマ', to: 'Karma' }])
     expect(renamedSongs('{}')).toEqual([])
+  })
+})
+
+describe('parseSongRows（端末に残した、入力の途中の課題曲を読む）', () => {
+  it('残したものを、そのまま読む。番号は付け直し、知らない項目は落とす', () => {
+    const kept = [{ key: 3, ...song('曲A', { parts: [bass, { instrument: '', player: '' }] }), was: '曲', keepsVideos: true }, { key: 5, ...song(''), extra: 1 }]
+    expect(parseSongRows(JSON.parse(JSON.stringify(kept)))).toEqual([
+      { ...kept[0], key: 0 },
+      { ...song(''), key: 1 },
+    ])
+    expect(parseSongRows([])).toEqual([])
+  })
+
+  it.each([
+    ['並びでない', 'x'],
+    ['無い', undefined],
+    ['空の行', [null]],
+    ['題名が無い', [{ sheetUrl: '', youtubeUrl: '', parts: [] }]],
+    ['担当が並びでない', [{ ...song('曲'), parts: {} }]],
+    ['担当の名前が文字でない', [{ ...song('曲'), parts: [{ instrument: 'bass', player: 1 }] }]],
+  ])('形が違えば使わない: %s', (_label, raw) => {
+    expect(parseSongRows(raw)).toBeNull()
   })
 })

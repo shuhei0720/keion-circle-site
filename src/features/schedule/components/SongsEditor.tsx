@@ -1,17 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { canRenameInVideos } from '../event-songs.logic'
+import { useKeptState } from '@/components/useKeptState'
+import { canRenameInVideos, parseSongRows, type SongRow } from '../event-songs.logic'
 import type { Song } from '../schedule.types'
 import { SongFields } from './SongFields'
-
-type Row = Song & {
-  key: number
-  /** 画面を開いたときの題名。足した行には無い */
-  was?: string
-  /** 題名を直しても、動画に付いた曲はそのままにする */
-  keepsVideos?: boolean
-}
 
 type Props = {
   name: string
@@ -23,15 +16,23 @@ type Props = {
 
 /** 課題曲の入力欄（ライブ用）。内容は JSON にして hidden で送る */
 export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props) {
-  const [songs, setSongs] = useState<Row[]>(() => defaultSongs.map((song, index) => ({ ...song, key: index, was: song.title })))
+  const [songs, setSongs] = useState<SongRow[]>(() => defaultSongs.map((song, index) => ({ ...song, key: index, was: song.title })))
   const [nextKey, setNextKey] = useState(defaultSongs.length)
+
+  const kept = useKeptState('songs', songs, (raw) => {
+    const rows = parseSongRows(raw)
+    if (!rows) return
+    // 画面の準備が終わる前に打った分があれば（SongFields が先に読んでいる）、そちらを残す
+    setSongs((current) => (current === songs ? rows : current))
+    setNextKey((n) => Math.max(n, rows.length))
+  })
 
   function addSong() {
     setSongs((current) => [...current, { key: nextKey, title: '', sheetUrl: '', youtubeUrl: '', parts: [] }])
     setNextKey((n) => n + 1)
   }
 
-  const change = (key: number, patch: Partial<Row>) => setSongs((current) => current.map((s) => (s.key === key ? { ...s, ...patch } : s)))
+  const change = (key: number, patch: Partial<SongRow>) => setSongs((current) => current.map((s) => (s.key === key ? { ...s, ...patch } : s)))
   const sent = songs.map((song) => {
     const { title, sheetUrl, youtubeUrl, parts, was, keepsVideos } = song
     return { title, sheetUrl, youtubeUrl, parts, ...(!keepsVideos && canRenameInVideos(song, songs, videoTitles) && { was }) }
@@ -40,6 +41,7 @@ export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props)
   return (
     <div>
       <input type="hidden" name={name} value={JSON.stringify(sent)} />
+      <input {...kept} />
       {songs.map((song, index) => (
         <SongFields
           key={song.key}

@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -72,7 +72,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             <td>
               {options.map((option) => (
                 <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
-                  <input type="radio" name="optionId" value={option.id} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
+                  <input data-pinned type="radio" name="optionId" value={option.id} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
                 </label>
               ))}
             </td>
@@ -126,7 +126,7 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
         <SubmitButton className="btn btn-primary" pendingLabel="作成中…">
           この日程に決める
         </SubmitButton>
-        <Link href={`/polls/${pollId}`}>キャンセル</Link>
+        <CancelLink href={`/polls/${pollId}`} />
       </div>
     </form>
   )

@@ -56,7 +56,7 @@ export async function GuestAnswerPage({ shareKey, edit }: { shareKey: string; ed
         <section id="answer">
           <h2 className="section-title">{guest ? '出欠を変更する' : '出欠を入力する'}</h2>
           {edit && !guest && <p className="note">直そうとした回答は、削除されています。新しく入力してください。</p>}
-          <GuestForm poll={poll} guest={guest} now={now} />
+          <GuestForm poll={poll} guest={guest} now={now} userId={null} />
           <p className="meta" style={{ marginTop: 16 }}>
             サイトに登録している人は、<Link href={`/auth/signin?callbackUrl=${encodeURIComponent(memberPath)}`}>ログイン</Link>してから入力してください。
           </p>

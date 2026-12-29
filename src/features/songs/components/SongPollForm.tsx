@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useRef } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { cutText } from '@/lib/text'
+import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -28,6 +28,8 @@ type Props = {
   cancelHref: string
 }
 
+const titleOf = (event: EventChoice) => cutText(`${event.title}の曲`, 100)
+
 /** 曲の投票の作成・編集フォーム */
 export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props) {
   const [state, form] = useFormAction(saveSongPollAction, EMPTY_FORM_STATE)
@@ -37,8 +39,10 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
   const filled = useRef('')
 
   function fillTitle(event: EventChoice | undefined) {
-    if (!title.current || (title.current.value !== '' && title.current.value !== filled.current)) return
-    filled.current = event ? cutText(`${event.title}の曲`, 100) : ''
+    // 作るときは、入力の続きで戻った題名かもしれないので、どのライブの題名でも、入れたものとみなす
+    const automatic = ['', filled.current, ...(editing ? [] : events.map(titleOf))]
+    if (!title.current || !automatic.includes(title.current.value)) return
+    filled.current = event ? titleOf(event) : ''
     title.current.value = filled.current
   }
 
@@ -107,7 +111,7 @@ export function SongPollForm({ defaults, events, carryOver, cancelHref }: Props)
         <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
           {editing ? '更新する' : '作成する'}
         </SubmitButton>
-        <Link href={cancelHref}>キャンセル</Link>
+        <CancelLink href={cancelHref} />
       </div>
       {!editing && <p className="meta">作成するとメンバーにお知らせメールが届きます。</p>}
     </form>

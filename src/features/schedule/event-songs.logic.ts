@@ -106,6 +106,30 @@ export const playerNames = (members: PersonRef[]): string[] => [...new Set(membe
 /** 同じ曲名か。書き方の違い（全角と半角、大文字と小文字、空白）は無視する */
 export const isSameSong = (a: string, b: string) => plain(a) === plain(b)
 
+/** 編集画面の、課題曲の1行 */
+export type SongRow = Song & {
+  key: number
+  /** 画面を開いたときの題名。足した行には無い */
+  was?: string
+  /** 題名を直しても、動画に付いた曲はそのままにする */
+  keepsVideos?: boolean
+}
+
+/** 端末から読んだ、入力の途中の課題曲を確かめる。形が違えば null */
+export function parseSongRows(raw: unknown): SongRow[] | null {
+  const hasTexts = (value: unknown, names: string[]) => typeof value === 'object' && value !== null && names.every((name) => typeof (value as Record<string, unknown>)[name] === 'string')
+  if (!Array.isArray(raw) || !raw.every((row) => hasTexts(row, ['title', 'sheetUrl', 'youtubeUrl']) && Array.isArray(row.parts) && row.parts.every((part: unknown) => hasTexts(part, ['instrument', 'player'])))) return null
+  return raw.map(({ title, sheetUrl, youtubeUrl, parts, was, keepsVideos }: SongRow, key) => ({
+    key,
+    title,
+    sheetUrl,
+    youtubeUrl,
+    parts: parts.map(({ instrument, player }) => ({ instrument, player })),
+    ...(typeof was === 'string' && { was }),
+    ...(keepsVideos === true && { keepsVideos }),
+  }))
+}
+
 /** was は、編集画面を開いたときの題名。足した行には無い */
 type EditedSong = { title: string; was?: string }
 

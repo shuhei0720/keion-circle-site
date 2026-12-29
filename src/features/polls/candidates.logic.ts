@@ -53,6 +53,16 @@ export function toCandidates(values: string[]): Candidate[] {
   return insert([], values.map(savedItem))
 }
 
+const isTime = (value: unknown): value is string => typeof value === 'string' && (value === '' || onSomeDay(value) !== null)
+/** 端末から読んだ値が、時間の形か（直している途中の、時刻が空のものも通す） */
+export const isTimeRange = (value: unknown): value is TimeRange => typeof value === 'object' && value !== null && 'start' in value && 'end' in value && isTime(value.start) && isTime(value.end)
+
+/** 端末から読んだ候補を確かめる。形が違えば null */
+export function parseCandidates(raw: unknown): Candidate[] | null {
+  if (!Array.isArray(raw) || !raw.every((item) => isTimeRange(item) && 'day' in item && typeof item.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.day) && parseWallClock(item.day))) return null
+  return raw.slice(0, MAX_OPTIONS).map(({ day, start, end, origin }: Candidate, i) => ({ key: i + 1, day, start, end, ...(typeof origin === 'string' && { origin }) }))
+}
+
 export function toValues(list: Candidate[]): string[] {
   return list.map((c) => `${c.day}T${c.start}${c.end ? `/${c.end}` : ''}`)
 }
