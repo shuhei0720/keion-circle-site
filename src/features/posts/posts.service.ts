@@ -6,15 +6,17 @@ import type { Actor } from '@/lib/session'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { cutText } from '@/lib/text'
 import { keepExistingUserIds } from '@/features/members/members.service'
+import { listNextLiveSongs } from '@/features/schedule/event-songs.service'
 import { findExistingSchedules, getSchedule, listScheduleWords, scheduleKey } from '@/features/schedule/schedule.service'
 import type { ScheduleKind, ScheduleWords } from '@/features/schedule/schedule.types'
 import { listVideoInfos, removePostImages, removeVideos } from '@/features/media/media.service'
 import { thumbnailUrl } from '@/features/youtube/youtube.logic'
 import { findMoves } from '@/features/youtube/youtube-move.service'
 import { removeSiteVideos, syncVideoTexts } from '@/features/youtube/youtube.service'
+import { buildReportDraft, type ReportParts } from './report-template.logic'
 import { searchPosts, type PostHit } from './post-search'
 import { syncPostThumbnails } from './post-thumbnails.service'
-import { buildReportDraft, monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
+import { monthRange, parsePostInput, splitMediaByStore, youtubeIds } from './posts.logic'
 import {
   addLike,
   countPostsByMonth,
@@ -127,12 +129,13 @@ export async function getReportDraft(
   actor: Actor,
   kind: ScheduleKind,
   id: string
-): Promise<{ title: string; content: string; participantIds: string[]; source: PostSource; existingPostId: string | null; existingPostPath: string | null }> {
+): Promise<{ title: string; parts: ReportParts; participantIds: string[]; nextSongs: { title: string }[]; source: PostSource; existingPostId: string | null; existingPostPath: string | null }> {
   assertAdmin(actor)
   const schedule = await getSchedule(actor, kind, id)
   // すでに報告があれば、新しく書かせずに、そちらへ案内する（公開済みなら報告そのもの、下書きなら編集画面）
   const existingPostPath = schedule.reportPostId ? `/posts/${schedule.reportPostId}` : schedule.draftPostId ? `/posts/${schedule.draftPostId}/edit` : null
-  return { ...buildReportDraft(schedule), source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId, existingPostPath }
+  const nextSongs = kind === 'activity' && schedule.date ? await listNextLiveSongs(schedule.date) : []
+  return { ...buildReportDraft(schedule), nextSongs, source: { kind, id }, existingPostId: schedule.reportPostId ?? schedule.draftPostId, existingPostPath }
 }
 
 async function getScheduleIfExists(viewer: Actor, { kind, id }: PostSource) {

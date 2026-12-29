@@ -57,8 +57,8 @@ test.describe('練習とライブの一覧', () => {
     await expect(row('次のライブ')).toContainText('🎤 さくら')
     await expect(row('次のライブ')).toContainText('さくら 未定')
     // 専用の絵がある楽器は、絵文字と同じ大きさの絵で出る
-    const box = async (name: string) => (await row('次のライブ').getByRole('img', { name, exact: true }).first().boundingBox())!
-    const [bass, vocal] = [await box('ベース'), await box('ボーカル')]
+    // 一覧は下から出てくる。2つを別々に測ると、動いた分だけずれる
+    const [bass, vocal] = await row('次のライブ').evaluate((item) => ['ベース', 'ボーカル'].map((name) => item.querySelector(`[role="img"][aria-label="${name}"]`)!.getBoundingClientRect().toJSON() as DOMRect))
     expect(Math.abs(bass.width - vocal.width)).toBeLessThan(4)
     expect(bass.width).toBeGreaterThan(12)
     expect(Math.abs(bass.y + bass.height / 2 - vocal.y - vocal.height / 2)).toBeLessThan(4)
@@ -614,6 +614,12 @@ test.describe('開催後の活動報告', () => {
     await expect(member.getByRole('group', { name: `${title}の出欠` }).getByRole('button', { pressed: true })).toHaveText(/参加/)
     await member.context().close()
 
+    // 同じ日の、次のライブ
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      await prisma.event.create({ data: { title: `${title} のライブ`, date: new Date('2026-11-07T00:00:00Z'), songs: JSON.stringify([{ title: '朝の歌', sheetUrl: '', youtubeUrl: '', parts: [] }]), userId } })
+    })
+
     // 予定を過去の日付に変える（開催が終わった状態にする）
     await page.goto(`${scheduleUrl}/edit`)
     await page.getByLabel('日時').fill('2026-11-07T19:00')
@@ -624,10 +630,22 @@ test.describe('開催後の活動報告', () => {
     await page.getByRole('link', { name: /報告を書く/ }).first().click()
     await expect(page).toHaveURL(/\/activity-schedules\/c[a-z0-9]+\/report$/)
     await expect(page.getByLabel('題名')).toHaveValue(`11月7日 ${title} 活動報告`)
-    // 参加した人は、本文ではなく「参加メンバー」に入る
-    await expect(page.getByLabel('本文')).not.toHaveValue(new RegExp(E2E_USERS.member.name))
+    // 本文には見出しがあり、日時と、参加した人の名前と、次のライブの課題曲が入っている
+    await expect(page.getByText('曲は次のライブの課題曲です。合わせていない曲は消してください。')).toBeVisible()
+    const body = page.getByLabel('本文')
+    await expect(body).toHaveValue(new RegExp(`📅 日時\n  2026年11月7日\\(土\\) 19:00\n[^]*👥 参加メンバー\n  ${E2E_USERS.member.name}\n[^]*🎵 練習した曲\n  1. 朝の歌\n[^]*📝 当日の様子\n`))
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
-    await expect(page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })).not.toBeChecked()
+    const other = page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })
+    await expect(other).not.toBeChecked()
+
+    // 参加メンバーのチェックを変えると、本文の名前も変わる。手で書いた文と、手で足した人は残る
+    await body.fill((await body.inputValue()).replace(E2E_USERS.member.name, `${E2E_USERS.member.name} / 見学の人`) + 'サビがそろいました。')
+    await other.check()
+    await expect(body).toHaveValue(new RegExp(`  ${E2E_USERS.member.name} / 見学の人 / ${E2E_USERS.member2.name}\n[^]*サビがそろいました。$`))
+    await page.getByRole('button', { name: 'すべて外す' }).click()
+    await expect(body).toHaveValue(/👥 参加メンバー\n {2}見学の人\n/)
+    await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
+    await expect(body).toHaveValue(new RegExp(`  見学の人 / ${E2E_USERS.member.name}\n`))
 
     // まず下書き保存 → 予定の側は「下書きを編集」になる
     await page.getByRole('button', { name: '下書き保存' }).click()
@@ -650,6 +668,7 @@ test.describe('開催後の活動報告', () => {
     await page.waitForURL(postUrl)
     await expect(page.getByText('管理者にだけ表示')).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: `11月7日 ${title} 活動報告` })).toBeVisible()
+    await expect(page.getByText('サビがそろいました。')).toBeVisible()
 
     // 公開したあとに「報告を書く」の画面を開くと、公開した報告へ送る
     await page.goto(`${scheduleUrl}/report`)

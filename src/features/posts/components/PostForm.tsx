@@ -16,6 +16,7 @@ import { detachNote } from '@/features/youtube/youtube.logic'
 import { discardUnsavedMediaAction } from '../posts.actions'
 import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
+import { replacePeople } from '../report-template.logic'
 import { isWrittenElsewhere, loadUnsavedPost, type UnsavedPlace, type UnsavedPost } from '../unsaved-post'
 import { useUnsavedPost } from './useUnsavedPost'
 import { VIDEO_DESTINATIONS } from './video-destinations'
@@ -109,13 +110,15 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
   const published = defaults.status === 'published'
   const { state, form, written, keep, finish } = useUnsavedPost({ place, ready, saved, resumed: unsaved !== null, sending: photosPending + videosPending })
 
-  const toggle = (id: string, on: boolean) =>
-    setChecked((current) => {
-      const next = new Set(current)
-      if (on) next.add(id)
-      else next.delete(id)
-      return next
-    })
+  /** 参加メンバーを選び直す。本文の「参加メンバー」の名前も合わせる */
+  function choose(next: Set<string>) {
+    setChecked(next)
+    const body = form.ref.current?.querySelector<HTMLTextAreaElement>('textarea[name="content"]')
+    if (!body) return
+    const names = (ids: Set<string>) => members.filter((member) => ids.has(member.id)).map(displayName)
+    body.value = replacePeople(body.value, names(checked), names(next)) ?? body.value
+  }
+  const toggle = (id: string, on: boolean) => choose(new Set(on ? [...checked, id] : [...checked].filter((other) => other !== id)))
 
   /** 書きかけを、送った写真・動画ごと消す */
   function discard() {
@@ -177,7 +180,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-content">本文</label>
             </th>
             <td>
-              <TextArea id="post-content" name="content" rows={12} maxLength={20000} defaultValue={defaults.content} />
+              <TextArea id="post-content" name="content" rows={Math.max(12, defaults.content.split('\n').length)} maxLength={20000} defaultValue={defaults.content} />
               <span className="hint">URL はリンクになります。</span>
             </td>
           </tr>
@@ -223,11 +226,11 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <p className="hint" style={{ marginBottom: 6 }}>
                 {checked.size}名を選択中
                 <span className="sep">|</span>
-                <button type="button" className="linklike" onClick={() => setChecked(new Set(members.map((m) => m.id)))}>
+                <button type="button" className="linklike" onClick={() => choose(new Set(members.map((m) => m.id)))}>
                   全員を選ぶ
                 </button>
                 <span className="sep">|</span>
-                <button type="button" className="linklike" onClick={() => setChecked(new Set())}>
+                <button type="button" className="linklike" onClick={() => choose(new Set())}>
                   すべて外す
                 </button>
               </p>

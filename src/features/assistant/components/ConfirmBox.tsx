@@ -24,8 +24,8 @@ export function ConfirmBox({ ref, confirm, busy, notice, onDecide }: Props) {
         <div key={index} className="confirm-item">
           <h3>{item.title}</h3>
           <dl>
-            {item.rows.map((row) => (
-              <div key={row.label}>
+            {item.rows.map((row, i) => (
+              <div key={i}>
                 <dt>{row.label}</dt>
                 <dd>{row.value}</dd>
               </div>

@@ -109,6 +109,22 @@ test.describe('活動報告', () => {
     await expect(page.getByLabel('題名')).toHaveValue(new RegExp(title))
   })
 
+  test('予定を選ばずに書くときも、見出しが入っている。何も書かなかった見出しは、公開すると消える', async ({ page }) => {
+    const title = uniqueTitle('見出し')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    const body = page.getByLabel('本文')
+    await expect(body).toHaveValue(/^📅 日時\n[^]*📍 場所\n[^]*👥 参加メンバー\n[^]*🎵 曲\n[^]*📝 当日の様子\n\n$/)
+    await body.fill((await body.inputValue()) + '新曲を合わせました。')
+    await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    const report = page.getByRole('article')
+    await expect(report).toContainText(/👥 参加メンバー\s+.+\s+━+\s+📝 当日の様子\s+新曲を合わせました。/)
+    await expect(report).not.toContainText(/日時|場所|🎵/)
+  })
+
   test('書いている途中で画面を閉じても、続きから書ける。公開したら、新しい報告は空で始まる', async ({ page }) => {
     const title = uniqueTitle('書きかけ')
     await loginAsAdminRole(page)

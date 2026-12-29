@@ -6,8 +6,10 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { notifyPostPublished } from '@/features/posts/post-notices.service'
 import { extractYouTubeId, parsePostInput } from '@/features/posts/posts.logic'
+import { EMPTY_REPORT, dropEmptyHeadings, replacePeople, reportRows, reportTemplate, type ReportParts } from '@/features/posts/report-template.logic'
 import { createPostAsAdmin, getPost, getReportDraft, syncPostVideos, updatePostAsAdmin } from '@/features/posts/posts.service'
 import type { PostDetail, PostInput } from '@/features/posts/posts.types'
+import { isSameSong } from '@/features/schedule/event-songs.logic'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { pickFiles } from '../assistant.files'
 import type { Confirmation } from '../assistant.types'
@@ -51,16 +53,22 @@ const videoCount = (post: Pick<PostInput, 'videoUrls' | 'youtubeUrls'>) => post.
 /** 会話の中で送ったものは本数だけを、利用者が URL で伝えた YouTube は、そのまま見せる */
 const pastedUrls = (ctx: ToolContext, urls: string[]) => urls.filter((url) => !ctx.files.some((file) => file.url === url)).join('\n')
 
+const isSameNames = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n')
+
 async function publishConfirmation(ctx: ToolContext, post: PostInput): Promise<Confirmation> {
   const pasted = pastedUrls(ctx, post.youtubeUrls)
   const schedule = post.source ? await getSchedule(ctx.actor, post.source.kind, post.source.id) : null
+  const names = (await participantItems(post.participantIds)).map((item) => item.text)
+  const body = reportRows(post.content)
+  const inBody = body.find(({ label }) => label === '参加メンバー')?.value.split(' / ') ?? []
   return {
     title: '活動報告を公開する',
     rows: [
       { label: '予定', value: schedule ? [schedule.title, schedule.date && formatWallClock(schedule.date, 'full')].filter(Boolean).join('、') : '（なし）' },
       { label: '題名', value: post.title },
-      { label: '本文', value: post.content || '（なし）' },
-      { label: '参加者', value: (await participantItems(post.participantIds)).map((item) => item.text).join('、') || '（なし）' },
+      ...body,
+      // 本文の名前と同じ顔ぶれなら、2回は出さない
+      ...(names.length > 0 && isSameNames(names, inBody) ? [] : [{ label: '登録済みの参加者', value: names.join('、') || '（なし）' }]),
       { label: '写真', value: `${post.images.length}枚` },
       { label: '動画', value: `${videoCount(post)}本` },
       ...(pasted ? [{ label: 'YouTube', value: pasted }] : []),
@@ -70,17 +78,57 @@ async function publishConfirmation(ctx: ToolContext, post: PostInput): Promise<C
   }
 }
 
+/** 名前や曲名の一覧。空のものは除く */
+const filledList = (input: ToolInput, name: string) => textList(input, name)?.map((text) => text.trim()).filter(Boolean)
+
+/** 新しい報告の参加者。登録していない人の欄に、登録済みの人の名前が入っていれば、参加者に加える */
+async function reportParticipants(input: ToolInput, going: string[]): Promise<string[]> {
+  const names = textList(input, 'participants')
+  const guests = filledList(input, 'guests') ?? []
+  const members = await listActiveMembers()
+  const registered = guests.flatMap((name) => {
+    const found = members.filter((member) => displayName(member) === name)
+    return found.length === 1 ? [found[0].id] : []
+  })
+  return [...new Set([...(names ? await memberIds(names) : going), ...registered])]
+}
+
+/** 新しい報告の、見出しごとの中身 */
+async function reportParts(input: ToolInput, base: { parts: ReportParts; participantIds: string[] } | null, participantIds: string[]): Promise<ReportParts> {
+  const parts = base?.parts ?? EMPTY_REPORT
+  // 出欠から入った人は、名簿に出ない人（前の記録）でも、予定に出ている名前のままにする
+  const going = new Map(base?.participantIds.map((id, index) => [id, parts.people[index]]))
+  const people = (await participantItems(participantIds)).map(({ key, text }) => going.get(key) ?? text)
+  // 課題曲と同じ曲なら、担当も残す。同じ題名の曲が2つあれば、順に当てる
+  const rest = [...parts.songs]
+  const pick = (title: string) => {
+    const at = rest.findIndex((song) => isSameSong(song.title, title))
+    return at < 0 ? { title } : rest.splice(at, 1)[0]
+  }
+  return {
+    ...parts,
+    date: optionalText(input, 'date') || parts.date,
+    place: optionalText(input, 'place') || parts.place,
+    people: [...people, ...(filledList(input, 'guests') ?? []).filter((name) => !people.includes(name))],
+    songs: filledList(input, 'songs')?.map(pick) ?? parts.songs,
+    story: optionalText(input, 'story') ?? '',
+  }
+}
+
 /** いまの内容に、変えるところを重ねる */
 async function mergePost(ctx: ToolContext, current: PostDetail, input: ToolInput) {
   const names = textList(input, 'participants')
+  const participantIds = names ? await memberIds(names) : current.participants.map((p) => p.id)
   const added = await pickMedia(ctx, input)
+  const newPeople = names && replacePeople(current.content, current.participants.map(displayName), (await participantItems(participantIds)).map((item) => item.text))
   return {
     title: optionalText(input, 'title') ?? current.title,
-    content: optionalText(input, 'content') ?? current.content,
+    // 参加した人だけを変えたときは、本文の名前も合わせる
+    content: optionalText(input, 'content') ?? newPeople ?? current.content,
     youtubeUrls: [...current.youtubeUrls, ...added.youtubeUrls],
     videoUrls: [...current.videoUrls, ...added.videoUrls],
     images: [...current.images, ...added.images],
-    participantIds: names ? await memberIds(names) : current.participants.map((p) => p.id),
+    participantIds,
     status: input.publish === true ? 'published' : current.status,
     sourceKind: current.source?.kind,
     sourceId: current.source?.id,
@@ -91,13 +139,17 @@ export const postWriteTools: AssistantTool[] = [
   {
     name: 'create_report',
     description:
-      '活動報告を作る。予定を指定すると、日時・場所・参加した人・課題曲が自動で入る（title と content を省略すれば、その自動の文面になる）。publish: true なら公開され、メンバー全員にお知らせメールが届く（実行の前に、画面で利用者の確認が入る）。公開しなければ下書きになり、管理者にしか見えず、メールも飛ばない。',
+      '活動報告を作る。本文は、書く画面と同じ見出し（日時・場所・参加メンバー・曲・当日の様子）で自動で作られる。予定を指定すると、日時・場所・参加した人と、ライブなら課題曲と担当が入る。中身の無い見出しは公開すると消える。publish: true なら公開され、メンバー全員にお知らせメールが届く（実行の前に、画面で利用者の確認が入る）。公開しなければ下書きになり、管理者にしか見えず、メールも飛ばない。',
     properties: {
       schedule_kind: KIND_SCHEMA,
       schedule_id: { type: 'string', description: 'もとになる予定の id' },
-      title: { type: 'string', description: '100文字まで' },
-      content: { type: 'string', description: '本文。予定を指定して省略すると自動で作られる。書くときは、自動の文面と同じ「日時: …」「場所: …」「課題曲1: …」の行を並べ、1行空けて当日の様子を書いて、全体を渡す。参加した人は participants で渡し、本文には書かない' },
+      title: { type: 'string', description: '100文字まで。予定を指定するときは省略する（自動で付く）。予定を指定しないときは、同じ形にする（例: 12月20日 自主練 活動報告）' },
+      story: { type: 'string', description: '当日の様子。見出しは付けない。日時・場所・参加した人・曲名の一覧は、ほかの見出しに入るので書かない' },
+      songs: { type: 'array', items: { type: 'string' }, description: '練習した曲・演奏した曲の題名。ライブで省略すると課題曲が入る（一部だけを並べても、課題曲の担当は残る）。練習では自動で入らない' },
       participants: { ...PARTICIPANTS_SCHEMA, description: '参加したメンバーの名前。予定を指定して省略すると、出欠で「参加」の人が入る' },
+      guests: { type: 'array', items: { type: 'string' }, description: 'サイトに登録していない参加者や見学の人のうち、利用者が名前を挙げた人（例: 西村さん（見学））。「参加メンバー」に足す。道具で調べた結果の名前（without_login など）は入れない' },
+      date: { type: 'string', description: '開催した日時（例: 2026年12月20日(日) 13:00）。予定を指定して省略すると、予定の日時が入る' },
+      place: { type: 'string', description: '開催した場所。予定を指定して省略すると、予定の場所が入る' },
       ...MEDIA_SCHEMA,
       publish: { type: 'boolean', description: 'true で公開、省略すると下書き' },
     },
@@ -109,13 +161,13 @@ export const postWriteTools: AssistantTool[] = [
       const source = input.schedule_id ? { kind: requiredKind({ kind: input.schedule_kind }), id: requiredText(input, 'schedule_id') } : null
       const base = source ? await getReportDraft(actor, source.kind, source.id) : null
       if (base?.existingPostPath) throw new ValidationError(`この予定の活動報告は、すでにあります（${base.existingPostPath}）`)
-      const names = textList(input, 'participants')
+      const participantIds = await reportParticipants(input, base?.participantIds ?? [])
       const publishing = input.publish === true
       const raw = {
         title: optionalText(input, 'title') || base?.title,
-        content: optionalText(input, 'content') || base?.content,
+        content: reportTemplate(await reportParts(input, base, participantIds)),
         ...(await pickMedia(ctx, input)),
-        participantIds: names ? await memberIds(names) : (base?.participantIds ?? []),
+        participantIds,
         status: publishing ? 'published' : 'draft',
         sourceKind: source?.kind,
         sourceId: source?.id,
@@ -143,7 +195,7 @@ export const postWriteTools: AssistantTool[] = [
       id: ID_SCHEMA,
       version: { type: 'string', description: 'get_post の結果にある version をそのまま渡す（読んだあとに、ほかの人が直していないかを確かめるため）' },
       title: { type: 'string' },
-      content: { type: 'string', description: '本文の全体。一部だけ直すときも、直さないところを省かずに全体を渡す' },
+      content: { type: 'string', description: '本文の全体。一部だけ直すときも、直さないところを省かずに全体を渡す。見出しと区切り線は、いまの本文の形のまま残す。参加した人だけを変えるときは省略する（本文の「参加メンバー」が「 / 」で区切った1行なら、名前も合わせて変わる。違う書き方なら content も渡す）' },
       participants: PARTICIPANTS_SCHEMA,
       ...MEDIA_SCHEMA,
       publish: { type: 'boolean' },
@@ -172,7 +224,7 @@ export const postWriteTools: AssistantTool[] = [
       // 本文は長いので、前と後を分けて見せる
       if (current.content !== next.content) rows.push({ label: '前の本文', value: current.content || '（なし）' }, { label: '新しい本文', value: next.content || '（なし）' })
       if (rows.length === 0 && !publishing) throw new ValidationError('変わるところがありません')
-      const warnings = next.content.length < current.content.length / 2 ? ['本文が今の半分より短くなります'] : []
+      const warnings = next.content.length < dropEmptyHeadings(current.content).length / 2 ? ['本文が今の半分より短くなります'] : []
       const published = publishing ? await publishConfirmation(ctx, next) : null
       return {
         confirm: published

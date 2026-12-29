@@ -7,7 +7,7 @@ import { instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher } from './event-songs.logic'
-import { changeEventSongs, findEventsFrom, findEventsWithSongs, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
+import { changeEventSongs, findEventsFrom, findEventsWithSongs, findNextEventSongs, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
 import { isSongInstrument } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
@@ -49,6 +49,11 @@ export async function listPlayedSongs(now: Date): Promise<PlayedSong[]> {
 export async function getSongsForReport(eventId: string | null, day: Date): Promise<EventWithSongs | null> {
   const events = await findEventsWithSongs()
   return eventId ? (events.find(({ id, songs }) => id === eventId && songs.some((song) => song.title)) ?? null) : eventForDay(events, startOfDay(day))
+}
+
+/** その日からあとで、いちばん近いライブの課題曲（題名だけ） */
+export async function listNextLiveSongs(day: Date): Promise<{ title: string }[]> {
+  return (await findNextEventSongs(startOfDay(day))).flatMap(({ title }) => (title ? [{ title }] : []))
 }
 
 /** この名前の人が担当に入っている曲（新しいライブから）。だれが入れたかの記録は無いので、名前で見分ける */

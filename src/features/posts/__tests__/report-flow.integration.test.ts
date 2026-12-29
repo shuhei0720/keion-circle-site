@@ -18,6 +18,7 @@ import {
   setLike,
   updatePostAsAdmin,
 } from '../posts.service'
+import { reportTemplate } from '../report-template.logic'
 
 const now = new Date('2027-04-01T03:00:00Z')
 // 出欠は、予定（3月20日）の前に答える
@@ -63,9 +64,30 @@ describe('開催後の報告づくり', () => {
     const draft = await getReportDraft(admin, 'activity', schedule.id)
     expect(draft.title).toBe('3月20日 結合テストの定期練習 活動報告')
     expect(draft.participantIds).toEqual([going.id])
-    expect(draft.content).toContain('場所: スタジオ梅田')
+    expect(draft.parts).toMatchObject({ place: 'スタジオ梅田', people: ['参加した人'], songs: [] })
     expect(draft.source).toEqual({ kind: 'activity', id: schedule.id })
     expect(draft.existingPostId).toBeNull()
+  })
+
+  it('練習には、次のライブの課題曲を用意する。前のライブ・日時未定のライブ・その次のライブの曲は出さない', async () => {
+    const admin = await createTestUser('admin')
+    const live = (title: string, date: string | null, song: string | null) =>
+      prisma.event.create({ data: { title, content: '', date: date ? new Date(date) : null, songs: song && JSON.stringify([{ title: song, sheetUrl: '', youtubeUrl: '', parts: [] }]), userId: admin.id } })
+    const practice = await createScheduleAsAdmin(admin, scheduleInput({ date: '2097-03-20T19:00' }))
+    const { date } = await getSchedule(admin, 'activity', practice.id)
+    const after = (days: number) => new Date(date!.getTime() + days * 86_400_000).toISOString()
+    const lives = [await live('前のライブ', after(-1), '前の曲'), await live('未定のライブ', null, '未定の曲'), await live('その次のライブ', after(9), '先の曲'), await live('次のライブ', after(8), '次の曲')]
+    try {
+      expect(await getReportDraft(admin, 'activity', practice.id)).toMatchObject({ parts: { songs: [] }, nextSongs: [{ title: '次の曲' }] })
+      // 同じ日のライブは、その練習が向かうライブ。課題曲がまだ無ければ、先のライブの曲で埋めない
+      lives.push(await live('課題曲の無いライブ', after(1), null))
+      expect((await getReportDraft(admin, 'activity', practice.id)).nextSongs).toEqual([])
+      lives.push(await live('同じ日のライブ', after(0), '当日の曲'))
+      expect((await getReportDraft(admin, 'activity', practice.id)).nextSongs).toEqual([{ title: '当日の曲' }])
+      expect(await getReportDraft(admin, 'event', lives[0].id)).toMatchObject({ parts: { kind: 'event', songs: [{ title: '前の曲' }] }, nextSongs: [] })
+    } finally {
+      await prisma.event.deleteMany({ where: { id: { in: lives.map(({ id }) => id) } } })
+    }
   })
 
   it('報告を公開すると、予定の側から報告へたどれる。同じ予定の報告は2つ作れない', async () => {
@@ -74,7 +96,7 @@ describe('開催後の報告づくり', () => {
     const schedule = await createScheduleAsAdmin(admin, scheduleInput())
     const draft = await getReportDraft(admin, 'activity', schedule.id)
 
-    const saved = await createPostAsAdmin(admin, postInput({ title: draft.title, content: draft.content, status: 'draft', sourceKind: 'activity', sourceId: schedule.id }))
+    const saved = await createPostAsAdmin(admin, postInput({ title: draft.title, content: reportTemplate(draft.parts), status: 'draft', sourceKind: 'activity', sourceId: schedule.id }))
     expect(saved.newlyPublished).toBe(false)
     // 下書きのあいだは、予定の側には「下書きあり」とだけ出る
     expect(await getSchedule(admin, 'activity', schedule.id)).toMatchObject({ reportPostId: null, draftPostId: saved.id })

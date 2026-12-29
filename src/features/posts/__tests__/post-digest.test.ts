@@ -1,4 +1,5 @@
 import { albumTiles, digestPost, excerpt } from '../post-digest'
+import { EMPTY_REPORT, reportTemplate } from '../report-template.logic'
 
 // これまでの活動報告と同じ書き方の本文
 const OLD_STYLE = `9月練習 - 活動報告
@@ -45,6 +46,36 @@ describe('digestPost', () => {
     expect(digestPost(content)).toEqual({ facts: ['2025年9月6日(土)'], text: '課題曲: 今宵の月のように、ワタリドリ' })
     expect(digestPost('課題曲1: ワタリドリ（ボーカル: 佐藤）\n課題曲2: 宿命')).toEqual({ facts: [], text: '課題曲: ワタリドリ、宿命' })
     expect(digestPost('課題曲1: ワタリドリ（🎤\u00a0佐藤 / 🎸ベース\u00a0鈴木）\n課題曲2: 宿命')).toEqual({ facts: [], text: '課題曲: ワタリドリ、宿命' })
+  })
+
+  it('いまのひな形は、当日の様子を抜粋にする。書かれていなければ、曲名を並べる（担当は出さない）', () => {
+    const live = {
+      ...EMPTY_REPORT, kind: 'event' as const, date: '2026年12月19日(土) 17:00', place: 'ライブハウス 心斎橋', people: ['さくら'],
+      songs: [{ title: '雨あがりの街', parts: [{ instrument: 'vocal' as const, player: 'さくら' }, { instrument: 'other' as const, player: 'りく' }] }, { title: '放課後メロディ' }],
+    }
+    const facts = ['2026年12月19日(土) 17:00', 'ライブハウス 心斎橋']
+    expect(digestPost(reportTemplate({ ...live, story: '満員でした。' }))).toEqual({ facts, text: '満員でした。' })
+    expect(digestPost(reportTemplate(live))).toEqual({ facts, text: '演奏した曲: 雨あがりの街、放課後メロディ' })
+    expect(digestPost(reportTemplate({ ...live, kind: 'activity' })).text).toBe('練習した曲: 雨あがりの街、放課後メロディ')
+    expect(digestPost(reportTemplate(EMPTY_REPORT))).toEqual({ facts: [], text: '' })
+  })
+
+  it('途中の曲を消して、空いた行や番号だけが残っても、残りの曲は曲として読む', () => {
+    const songs = '🎵 練習した曲\n  1. 朝焼けドライブ\n  \n  3. スタートライン\n  4.\n'
+    expect(digestPost(songs).text).toBe('練習した曲: 朝焼けドライブ、スタートライン')
+    expect(digestPost(`${songs}\n楽しかったです。`).text).toBe('楽しかったです。')
+  })
+
+  it('番号の無い曲名は、空いた行をはさんでも、区切り線までは曲として読む', () => {
+    const story = '━━━━━\n📝 当日の様子\n\n通しで3回。'
+    expect(digestPost(`🎵 曲\n\n朝焼けドライブ\nスタートライン\n\n${story}`).text).toBe('通しで3回。')
+    expect(digestPost(`🎵 曲\n朝焼けドライブ\n\nスタートライン\n${story}`).text).toBe('通しで3回。')
+  })
+
+  it('曲の下に、区切り線も見出しも無しで続く文章は、本文として扱う。番号の無い曲名も読む', () => {
+    expect(digestPost('🎵 練習した曲\n  ・朝焼けドライブ\n  スタートライン\n\n楽しかったです。').text).toBe('楽しかったです。')
+    expect(digestPost('🎵 練習した曲\n\n\n楽しかったです。').text).toBe('楽しかったです。')
+    expect(digestPost('🎵 練習した曲\n  ・朝焼けドライブ\n  スタートライン').text).toBe('練習した曲: 朝焼けドライブ、スタートライン')
   })
 
   it('参加メンバーの下に、飾り線なしで続く文章は本文として扱う', () => {

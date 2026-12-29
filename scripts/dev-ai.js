@@ -148,9 +148,9 @@ function decide(messages) {
     }
     if (results.length > 2) return { text: '終わりました。' }
     const [[story]] = told.answers
-    const content = [story === 'なし' ? '' : story, told.written].filter(Boolean).join('\n')
+    const text = [story === 'なし' ? '' : story, told.written].filter(Boolean).join('\n')
     const media = { photos: files.filter((name) => name.startsWith('写真')), videos: files.filter((name) => name.startsWith('動画')) }
-    return { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...(content ? { content } : {}), ...media, publish: true }] }
+    return { tool: ['create_report', { schedule_kind: schedule.kind, schedule_id: schedule.id, ...(text ? { story: text } : {}), ...media, publish: true }] }
   }
   // ホームの「AIに頼む」から来た頼み
   if (ask.includes('出欠を答えたい')) {

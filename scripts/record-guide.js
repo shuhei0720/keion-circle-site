@@ -127,11 +127,11 @@ function hands(page, recorder) {
     )
   const unmark = () => page.evaluate(() => document.getElementById('guide-tap')?.classList.remove('on')).catch(() => undefined)
 
-  /** 見せたい場所が画面の中ほどに来るまで送る。ブラウザに送らせながら撮ると、上が白く抜けたこまが混ざる */
-  async function show(target, position = 0.45) {
+  /** 見せたい場所が画面の中ほどに来るまで送る。down は、縦のどこを見せるか（0〜1）。ブラウザに送らせながら撮ると、上が白く抜けたこまが混ざる */
+  async function show(target, position = 0.45, down = 0.5) {
     const box = await target.boundingBox()
     if (!box) return
-    const distance = box.y + box.height / 2 - SIZE.height * position
+    const distance = box.y + box.height * down - SIZE.height * position
     if (box.y > 70 && box.y + box.height < SIZE.height - 60) return
     const from = await page.evaluate(() => window.scrollY)
     const moves = Array.from({ length: SCROLL_SHOTS }, (_, i) => () => {
@@ -147,19 +147,19 @@ function hands(page, recorder) {
     await recorder.shootEach(moves)
     await wait(200)
   }
-  async function tap(target, { after = 700 } = {}) {
+  async function tap(target, { after = 700, down = 0.5 } = {}) {
     await target.waitFor()
-    await show(target)
+    await show(target, 0.45, down)
     const box = await target.boundingBox()
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    const [x, y] = [box.x + box.width / 2, box.y + box.height * down]
     await mark(x, y)
     await wait(550)
     // 印を残すと、押したあとに出てきた別のボタンを押したように見える
     await Promise.all([page.touchscreen.tap(x, y), unmark()])
     await wait(150 + after)
   }
-  async function type(target, text) {
-    await tap(target, { after: 150 })
+  async function type(target, text, down) {
+    await tap(target, { after: 150, down })
     await target.pressSequentially(text, { delay: 70 })
     await wait(400)
   }

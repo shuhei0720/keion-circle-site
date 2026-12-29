@@ -10,6 +10,7 @@ import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { listVideoTitles } from '@/features/posts/post-songs.service'
 import { getReportDraft } from '@/features/posts/posts.service'
+import { reportTemplate } from '@/features/posts/report-template.logic'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, carriedMapUrl, scheduleListPath, schedulePath } from '../schedule.logic'
 import { playerNames } from '../event-songs.logic'
@@ -109,18 +110,23 @@ export async function ScheduleReportPage({ kind, id }: { kind: ScheduleKind; id:
   const [draft, members, youtube] = await Promise.all([orNotFound(getReportDraft(user, kind, id)), listActiveMembers(), youtubeState()])
   // すでに報告がある予定では、2つ目を書かせない（古いリンクや「戻る」で開いた場合）
   if (draft.existingPostPath) redirect(draft.existingPostPath)
+  const parts = { ...draft.parts, songs: draft.parts.songs.length > 0 ? draft.parts.songs : draft.nextSongs }
+  const filled = [parts.date && '日時', parts.place && '場所', parts.people.length > 0 && '参加した人', parts.songs.length > 0 && '曲'].filter(Boolean)
   return (
     <>
       <h1 className="page-title">活動報告を書く</h1>
-      <p className="note">
-        日時・場所・参加した人は入力済みです。写真や動画、感想を足してください。
-      </p>
+      {filled.length > 0 && (
+        <p className="note">
+          {filled.join('・')}は入力済みです。違うところは直してください。
+          {draft.nextSongs.length > 0 && '曲は次のライブの課題曲です。合わせていない曲は消してください。'}
+        </p>
+      )}
       <PostForm
         userId={user.id}
         members={members}
         youtube={youtube}
         cancelHref={path}
-        defaults={{ id: null, version: null, title: draft.title, content: draft.content, youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
+        defaults={{ id: null, version: null, title: draft.title, content: reportTemplate(parts), youtubeUrls: [], images: [], videos: [], participantIds: draft.participantIds, status: null, source: draft.source }}
       />
     </>
   )

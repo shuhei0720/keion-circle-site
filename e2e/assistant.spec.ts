@@ -468,7 +468,9 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await question(page, /当日の様子は？/).getByRole('textbox').fill('新曲を通しで合わせた。')
     await page.getByRole('button', { name: '答える', exact: true }).click()
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
-    await expect(confirmBox(page)).toContainText('新曲を通しで合わせた。')
+    // 書く画面と同じ見出しごとに出る。「当日の様子」は、枠の中を送らなくても読める
+    await expect(confirmBox(page)).toContainText('日時2026年11月7日(土) 19:00場所スタジオ梅田当日の様子新曲を通しで合わせた。')
+    await expect(confirmBox(page).getByText('新曲を通しで合わせた。', { exact: true })).toBeInViewport()
     // 入力欄より上に出るので、画面の外に出たままにしない
     await expect(confirmBox(page).getByText('この内容で実行しますか？')).toBeInViewport()
     await expect(confirmBox(page).getByRole('button', { name: '実行する' })).toBeInViewport()

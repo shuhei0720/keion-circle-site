@@ -1,11 +1,10 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
-import { cutText } from '@/lib/text'
-import { formatWallClock, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
+import { parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
-import { isScheduleKind, partText } from '@/features/schedule/schedule.logic'
-import type { ScheduleDetail } from '@/features/schedule/schedule.types'
+import { isScheduleKind } from '@/features/schedule/schedule.logic'
 import { watchUrl } from '@/features/youtube/youtube.logic'
+import { dropEmptyHeadings } from './report-template.logic'
 import type { MovableVideo, PostInput, PostSource, PostStatus, YouTubeVideo } from './posts.types'
 
 /** YouTube の URL から動画 ID を取り出す。YouTube の URL でなければ null */
@@ -87,7 +86,7 @@ export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput 
   const title = typeof raw.title === 'string' ? raw.title.trim() : ''
   if (!title) throw new ValidationError('タイトルを入力してください')
   if (title.length > 100) throw new ValidationError('タイトルは100文字以内で入力してください')
-  const content = typeof raw.content === 'string' ? raw.content.replace(/\r\n/g, '\n').trim() : ''
+  const content = typeof raw.content === 'string' ? raw.content.replace(/\r\n/g, '\n') : ''
   if (content.length > 20000) throw new ValidationError('本文が長すぎます（2万文字まで）')
 
   const youtubeUrls = unique(strings(raw.youtubeUrls))
@@ -115,28 +114,8 @@ export function parsePostInput(raw: RawPostInput, rules: MediaRules): PostInput 
   const source: PostSource | null =
     isScheduleKind(raw.sourceKind) && typeof raw.sourceId === 'string' && raw.sourceId ? { kind: raw.sourceKind, id: raw.sourceId } : null
 
-  return { title, content, youtubeUrls, videoUrls, images, participantIds: unique(strings(raw.participantIds)), status, source }
-}
-
-/**
- * 開催した予定から、活動報告の下書きを組み立てる。そのまま公開できる内容にする。
- * 参加した人は、本文の下の「参加メンバー」に出るので、本文には書かない。予定の内容（集合時間や持ち物など、開催前の案内）も入れない
- */
-export function buildReportDraft(schedule: ScheduleDetail): { title: string; content: string; participantIds: string[] } {
-  const going = schedule.attendees.filter((a) => a.status === 'yes')
-  const lines: string[] = []
-  if (schedule.date) lines.push(`日時: ${formatWallClock(schedule.date, 'full')}`)
-  if (schedule.location) lines.push(`場所: ${schedule.location}`)
-  for (const [index, song] of schedule.songs.entries()) {
-    const parts = song.parts.filter((p) => p.player).map(partText)
-    lines.push(`課題曲${index + 1}: ${song.title}${parts.length ? `（${parts.join(' / ')}）` : ''}`)
-  }
-  const day = schedule.date ? `${formatWallClock(schedule.date, 'shortDate').replace(/\(.\)$/, '')} ` : ''
-  return {
-    title: cutText(`${day}${schedule.title} 活動報告`, 100),
-    content: lines.join('\n'),
-    participantIds: going.map((a) => a.user.id),
-  }
+  // 書いている途中（下書き）では、ひな形の見出しと、その下の空いた行を残す
+  return { title, content: status === 'published' ? dropEmptyHeadings(content) : content, youtubeUrls, videoUrls, images, participantIds: unique(strings(raw.participantIds)), status, source }
 }
 
 /** 公開中の報告を先にする。その中の順は変えない */
