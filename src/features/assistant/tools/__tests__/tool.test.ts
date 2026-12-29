@@ -1,7 +1,25 @@
-import { changedRows, listRow } from '../tool'
+import { afterPartyInput, assertDateTimes, changedRows, listRow } from '../tool'
 
 const items = (...texts: string[]) => texts.map((text) => ({ text }))
 const song = (key: string, text = key) => ({ key, text })
+
+describe('assertDateTimes', () => {
+  it('時刻まである日時だけを通す', () => {
+    expect(() => assertDateTimes(['2027-01-11T19:00', '2027-01-11T19:00:00'])).not.toThrow()
+    // 終わりを一緒に書かれたら断る。前だけを読むと、終わりが黙って消える
+    for (const value of ['2027-01-11', '2027-01-11T19:00〜21:00', '2027-01-11T19:00/21:00', null]) expect(() => assertDateTimes([value])).toThrow('2027-01-11T19:00 の形で')
+  })
+})
+
+describe('afterPartyInput', () => {
+  it('省かれたものと null は、言われていないとみなす', () => {
+    expect([afterPartyInput({}), afterPartyInput({ after_party: null }), afterPartyInput({ after_party: 'undecided' })]).toEqual([undefined, undefined, 'undecided'])
+  })
+
+  it.each(['あり', 'true', true, ''])('知らない値（%s）は、未定にせずに断る', (value) => {
+    expect(() => afterPartyInput({ after_party: value })).toThrow('yes・no・undecided')
+  })
+})
 
 describe('changedRows', () => {
   it('変わる項目だけを「前 → 後」で並べる。空は（なし）', () => {

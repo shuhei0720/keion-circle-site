@@ -33,7 +33,7 @@ export const generalTools: AssistantTool[] = [
       // ホームは、答えたばかりの予定を同じ場所に残す（myAnsweredAt）。AI には、まだ答えていないものだけを渡す
       const { todo, next } = buildHomeView(schedules.map((item) => ({ ...item, myAnsweredAt: null })), polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
       const describeFees = (sheets: typeof fees) => sheets.map((sheet) => describeFeeSheet(sheet, actor.id, now))
-      const describeTarget = ({ kind, id, title, date }: OpenTask['schedule']) => ({ kind, id, path: schedulePath(kind, id), schedule: title, date: dateLabel(date) })
+      const describeTarget = ({ kind, id, title, date }: OpenTask['schedule']) => ({ kind, id, path: schedulePath(kind, id), schedule: title, date: dateLabel({ date }) })
       return {
         attendance_to_answer: todo.schedulesToAnswer.map((item) => describeSchedule(item, now)),
         polls_to_answer: todo.pollsToAnswer.map((poll) => describePoll(poll, now)),

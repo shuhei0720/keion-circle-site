@@ -1,9 +1,10 @@
 // 予定（練習・ライブ）を調べる・出欠を答える道具。
 import { ValidationError } from '@/lib/errors'
-import { addDays, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
+import { addDays, formatPeriod, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { listScheduleGuests } from '@/features/polls/guests.service'
+import { afterPartyState } from '@/features/schedule/after-party.logic'
 import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, partMark, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
 import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { listScheduleTasks } from '@/features/schedule/tasks.service'
@@ -18,7 +19,7 @@ export function requiredKind(input: ToolInput): ScheduleKind {
   return input.kind
 }
 
-export const dateLabel = (date: Date | null) => (date ? formatWallClock(date, 'full') : '未定')
+export const dateLabel = ({ date, endsAt = null }: { date: Date | null; endsAt?: Date | null }) => (date ? formatPeriod(date, endsAt) : '未定')
 
 export function describeSchedule(item: ScheduleSummary, now: Date) {
   return {
@@ -26,7 +27,7 @@ export function describeSchedule(item: ScheduleSummary, now: Date) {
     id: item.id,
     path: schedulePath(item.kind, item.id),
     title: item.title,
-    date: dateLabel(item.date),
+    date: dateLabel(item),
     location: item.location,
     my_attendance: item.myStatus ? STATUS_LABEL[item.myStatus] : '未回答',
     attendance: { 参加: item.counts.yes, 未定: item.counts.maybe, 不参加: item.counts.no },
@@ -74,6 +75,7 @@ export const scheduleTools: AssistantTool[] = [
       return {
         ...describeSchedule(item, now),
         location_url: item.locationUrl,
+        after_party: afterPartyState(item.afterParty),
         content: item.content,
         songs: describeSongs(item.songs),
         attendees: item.attendees.map((a) => ({ name: displayName(a.user), status: STATUS_LABEL[a.status] })),
@@ -97,7 +99,7 @@ export const scheduleTools: AssistantTool[] = [
       const kind = requiredKind(input)
       const schedule = await getSchedule(actor, kind, requiredText(input, 'id'))
       const { status } = input
-      const target = `「${schedule.title}」（${dateLabel(schedule.date)}）の出欠を`
+      const target = `「${schedule.title}」（${dateLabel(schedule)}）の出欠を`
       return {
         also: `${target}${isAttendanceStatus(status) ? `「${STATUS_LABEL[status]}」にする` : '未回答に戻す'}`,
         run: async () => {
@@ -130,7 +132,7 @@ export const scheduleTools: AssistantTool[] = [
         confirm: {
           title: 'ほかの人の出欠を入れる',
           rows: [
-            { label: '予定', value: `${schedule.title}\n${dateLabel(schedule.date)}` },
+            { label: '予定', value: `${schedule.title}\n${dateLabel(schedule)}` },
             { label: 'メンバー', value: name },
             { label: '出欠', value: `${attendanceLabel(current)} → ${attendanceLabel(status)}` },
           ],

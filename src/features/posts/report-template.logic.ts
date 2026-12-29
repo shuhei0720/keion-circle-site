@@ -1,6 +1,6 @@
 // 活動報告の本文のひな形（純粋関数）。予定から書く画面・新しく書く画面・「AIに頼む」で、同じ形にする。
 import { cutText } from '@/lib/text'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { displayName, tightName } from '@/features/members/members.types'
 import { partText } from '@/features/schedule/schedule.logic'
 import type { ScheduleDetail, ScheduleKind } from '@/features/schedule/schedule.types'
@@ -94,7 +94,7 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; par
   const dated = [...title.normalize('NFKC').matchAll(/(\d+)\s*[月/]/g)].some(([, month]) => day.startsWith(`${Number(month)}月`))
   return {
     title: cutText(`${day && !dated ? `${day} ` : ''}${title}${title.includes('活動報告') ? '' : ' 活動報告'}`, 100),
-    parts: { kind, date: date ? formatWallClock(date, 'full') : '', place: schedule.location ?? '', people: going.map((a) => displayName(a.user)), songs: schedule.songs.filter((song) => song.title), story: '', next: '' },
+    parts: { kind, date: date ? formatPeriod(date, schedule.endsAt) : '', place: schedule.location ?? '', people: going.map((a) => displayName(a.user)), songs: schedule.songs.filter((song) => song.title), story: '', next: '' },
     participantIds: going.map((a) => a.user.id),
   }
 }

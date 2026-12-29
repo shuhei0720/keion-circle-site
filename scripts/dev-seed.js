@@ -254,7 +254,7 @@ async function main() {
       location: 'スタジオ（梅田）',
       deadline: wallClock(7, 23),
       userId: members[1].id,
-      options: { create: [{ startsAt: wallClock(21, 13) }, { startsAt: wallClock(22, 13) }, { startsAt: wallClock(28, 18) }] },
+      options: { create: [{ startsAt: wallClock(21, 13), endsAt: wallClock(21, 17) }, { startsAt: wallClock(22, 13), endsAt: wallClock(22, 17) }, { startsAt: wallClock(28, 18), endsAt: wallClock(28, 21) }] },
     },
     include: { options: { orderBy: { startsAt: 'asc' } } },
   })

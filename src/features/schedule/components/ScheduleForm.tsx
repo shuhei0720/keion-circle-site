@@ -10,6 +10,7 @@ import { useFormAction } from '@/components/useFormAction'
 import { saveScheduleAction } from '../schedule.actions'
 import { KIND_LABEL } from '../schedule.logic'
 import type { PastPlace, ScheduleKind, Song } from '../schedule.types'
+import { AfterPartyChoice } from './AfterPartyChoice'
 import { PlaceInput } from './PlaceInput'
 import { SongsEditor } from './SongsEditor'
 
@@ -22,6 +23,10 @@ type ScheduleFormDefaults = {
   title: string
   /** `2027-01-11T19:00` 形式。未入力なら空文字 */
   date: string
+  /** 終わりの時刻（`21:00` 形式）。決めていなければ空文字 */
+  endTime: string
+  /** 懇親会があるか。決まっていなければ null */
+  afterParty: boolean | null
   location: string
   locationUrl: string
   content: string
@@ -73,6 +78,11 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
             <td>
               {/* 5分刻み（step）にしない。iPhone の選ぶ画面は刻みを無視するので、21:03 などを選ぶと、理由の分からないまま登録できなくなる */}
               <input id="schedule-date" name="date" type="datetime-local" required defaultValue={defaults.date} style={{ width: 'auto' }} />
+              <span className="end-time">
+                〜
+                <input name="endTime" type="time" defaultValue={defaults.endTime} aria-label="終わりの時刻" />
+                <span className="meta">終わり（空けてもよい）</span>
+              </span>
             </td>
           </tr>
           <tr>
@@ -81,6 +91,12 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
             </th>
             <td>
               <PlaceInput id="schedule-location" defaultValue={defaults.location} placeholder="例: スタジオ ○○ 梅田店" places={places} map={{ defaultUrl: defaults.locationUrl, shown: true }} />
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">懇親会</th>
+            <td>
+              <AfterPartyChoice defaultValue={defaults.afterParty} />
             </td>
           </tr>
           <tr>

@@ -176,6 +176,9 @@ describe('parseScheduleInput', () => {
     [{ title: 'あ'.repeat(101) }, '100文字'],
     [{ date: '' }, '日時'],
     [{ date: '2027-02-30T10:00' }, '日時'],
+    [{ endTime: '18:00' }, '終わりが、始まりと同じ時刻'],
+    [{ endTime: '17:59' }, '終わりが、始まりより前の時刻'],
+    [{ endTime: '26:00' }, '終わりの時刻が正しくありません'],
     [{ kind: 'party' }, '種類'],
     [{ locationUrl: 'javascript:alert(1)' }, 'URL'],
     [{ locationUrl: 'maps.google.com' }, 'URL'],
@@ -243,7 +246,7 @@ describe('refreshMapUrl', () => {
 describe('カレンダー連携', () => {
   it('題名や場所に改行（CR だけ・CRLF を含む）や制御文字を混ぜても、行は増えない', () => {
     const ics = buildIcs(
-      { id: 'a1', title: '練習\rATTENDEE:mailto:x@evil.example\r\nDESCRIPTION:偽の説明\n3行目', date: parseWallClock('2027-01-11T19:00')!, location: 'スタジオ\u0000A\tB' },
+      { id: 'a1', title: '練習\rATTENDEE:mailto:x@evil.example\r\nDESCRIPTION:偽の説明\n3行目', date: parseWallClock('2027-01-11T19:00')!, endsAt: null, location: 'スタジオ\u0000A\tB' },
       'https://example.com/activity-schedules/a1',
       new Date('2026-12-25T03:00:00.000Z')
     )
@@ -255,13 +258,19 @@ describe('カレンダー連携', () => {
     expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/)
   })
 
-  const item = { id: 's1', title: '定期練習', date: at('2027-01-11T18:00'), location: 'スタジオ, 梅田' }
+  const item = { id: 's1', title: '定期練習', date: at('2027-01-11T18:00'), endsAt: null, location: 'スタジオ, 梅田' }
 
   it('Google カレンダーには本来の時刻（UTC）で渡す。18:00 開始は 09:00Z', () => {
     const url = new URL(googleCalendarUrl(item, 'https://example.com/activity-schedules/s1'))
     expect(url.searchParams.get('dates')).toBe('20270111T090000Z/20270111T110000Z')
     expect(url.searchParams.get('text')).toBe('定期練習')
     expect(url.searchParams.get('location')).toBe('スタジオ, 梅田')
+  })
+
+  it('終わりの時刻があれば、その長さで入る。次の日に終わるときも', () => {
+    const until = (end: string) => ({ ...item, endsAt: at(end) })
+    expect(new URL(googleCalendarUrl(until('2027-01-11T21:30'), 'https://example.com/')).searchParams.get('dates')).toBe('20270111T090000Z/20270111T123000Z')
+    expect(buildIcs(until('2027-01-12T01:00'), 'https://example.com/', NOW)).toContain('DTEND:20270111T160000Z')
   })
 
   it('iCalendar も本来の時刻で書き、区切り文字を逃がす', () => {
@@ -276,23 +285,25 @@ describe('カレンダー連携', () => {
 describe('buildScheduleCopyText', () => {
   it('日時は保存された数字のまま（9時間ずれない）', () => {
     const text = buildScheduleCopyText(
-      { kind: 'activity', title: '定期練習', date: at('2027-01-11T19:00'), location: 'スタジオ梅田', locationUrl: 'https://maps.example/x', content: '持ち物：楽器', songs: [] },
+      { kind: 'activity', title: '定期練習', date: at('2027-01-11T19:00'), endsAt: null, afterParty: true, location: 'スタジオ梅田', locationUrl: 'https://maps.example/x', content: '持ち物：楽器', songs: [] },
       'https://example.com/activity-schedules/s1'
     )
-    expect(text).toContain('■ 日時: 2027年1月11日(月) 19:00')
+    expect(text).toContain('■ 日時: 2027年1月11日(月) 19:00\n')
     expect(text).toContain('■ 場所: スタジオ梅田')
+    expect(text).toContain('■ 懇親会: あり\n')
     expect(text.endsWith('出欠はこちらから\nhttps://example.com/activity-schedules/s1')).toBe(true)
   })
 
   it('課題曲は、楽譜の URL と日本語の楽器名を入れる。担当者が空のパートは省く', () => {
     const text = buildScheduleCopyText(
       {
-        kind: 'event', title: '春の発表会', date: null, location: null, locationUrl: null, content: null,
+        kind: 'event', title: '春の発表会', date: null, endsAt: null, afterParty: null, location: null, locationUrl: null, content: null,
         songs: [{ title: '課題曲A', sheetUrl: 'https://example.com/a.pdf', youtubeUrl: 'https://youtu.be/x', parts: [{ instrument: 'electric_guitar', player: '伊藤' }, { instrument: 'drums', player: '' }] }],
       },
       'https://example.com/events/e1'
     )
     expect(text).toContain('■ 課題曲1: 課題曲A')
+    expect(text).not.toContain('懇親会')
     expect(text).toContain('担当: 🎸\u00a0伊藤')
     expect(text).not.toContain('🥁')
     expect(text).toContain('楽譜: https://example.com/a.pdf')
@@ -310,7 +321,7 @@ it.each([
 ])('近い予定の目印: %s', (value, label) => expect(soonLabel(at(value), new Date('2026-12-25T03:00:00Z'))).toBe(label))
 
 describe('カレンダーアプリが読みに来る中身', () => {
-  const item = { id: 'c1', title: '定期練習', date: parseWallClock('2027-01-16T13:00')!, location: null, detailUrl: 'https://example.com/activity-schedules/c1', updatedAt: new Date('2027-01-10T03:00:00.000Z') }
+  const item = { id: 'c1', title: '定期練習', date: parseWallClock('2027-01-16T13:00')!, endsAt: null, location: null, detailUrl: 'https://example.com/activity-schedules/c1', updatedAt: new Date('2027-01-10T03:00:00.000Z') }
 
   it('名前と更新の間隔が入り、予定が1件ずつ続く', () => {
     const lines = buildCalendarFeed([item, { ...item, id: 'c2', title: 'ライブ', location: '梅田, 難波' }]).split('\r\n')

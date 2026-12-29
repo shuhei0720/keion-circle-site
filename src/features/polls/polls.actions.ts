@@ -25,16 +25,18 @@ import {
 export async function savePollAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser('/polls')
   const id = formText(formData, 'targetId')
-  // 候補は、日付と時刻の欄が同じ順に並んで届く
-  const times = formTexts(formData, 'optionTimes')
+  // 候補は、日付・始まり・終わりの欄が同じ順に並んで届く
+  const starts = formTexts(formData, 'optionTimes')
+  const ends = formTexts(formData, 'optionEnds')
   const raw = {
     title: formText(formData, 'title'),
     description: formText(formData, 'description'),
     kind: formText(formData, 'kind'),
     location: formText(formData, 'location'),
     locationUrl: formText(formData, 'locationUrl'),
+    afterParty: formText(formData, 'afterParty'),
     deadline: formText(formData, 'deadline'),
-    options: formTexts(formData, 'optionDays').map((day, i) => `${day}T${times[i] ?? ''}`),
+    options: formTexts(formData, 'optionDays').map((day, i) => `${day}T${starts[i] ?? ''}${ends[i] ? `/${ends[i]}` : ''}`),
   }
   let pollId = id
   try {
@@ -84,6 +86,7 @@ export async function decidePollAction(pollId: string, _prev: FormState, formDat
         title: formText(formData, 'title'),
         location: formText(formData, 'location'),
         locationUrl: formText(formData, 'locationUrl'),
+        afterParty: formText(formData, 'afterParty'),
       },
       formText(formData, 'baseVersion')
     )

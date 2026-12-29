@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -70,11 +70,14 @@ export function AnswerForm({ action, options, memberName, current, savedNote }: 
       )}
       <ul className="answer-list">
         {options.map((option) => {
-          const label = formatWallClock(option.startsAt, 'slash')
+          const label = formatPeriod(option.startsAt, option.endsAt, 'slash')
+          const [day, time] = label.split(' ')
           const chosen = lost ? undefined : current ? current.answers[option.id] : 'no'
           return (
             <li key={option.id}>
-              <span>{label}</span>
+              <span>
+                <span className="no-break">{day}</span> <span className="no-break">{time}</span>
+              </span>
               <span className="choice rounds" role="radiogroup" aria-label={`${label} の都合`}>
                 {ATTENDANCE_STATUSES.map((value) => {
                   const id = `answer-${option.id}-${value}`

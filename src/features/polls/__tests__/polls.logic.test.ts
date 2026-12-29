@@ -11,6 +11,7 @@ import {
   parseAnswers,
   parsePollInput,
   partlyAnswered,
+  periodValue,
   tallyPoll,
   toPollStatus,
   topOptions,
@@ -21,7 +22,7 @@ import {
 const person = (id: string) => ({ id, name: `${id}さん`, avatarUrl: null })
 const guest = (name: string, answers: Record<string, 'yes' | 'maybe' | 'no'> = {}) => ({ id: `g-${name}`, name, comment: null, answers })
 const at = (iso: string) => new Date(`${iso}:00.000Z`)
-const option = (id: string, iso: string) => ({ id, startsAt: at(iso) })
+const option = (id: string, iso: string, end?: string) => ({ id, startsAt: at(iso), endsAt: end ? at(end) : null })
 
 const rawInput = (over: Record<string, unknown> = {}) => ({
   title: ' 1月の練習 ',
@@ -40,7 +41,7 @@ describe('parsePollInput', () => {
   it('前後の空白を取り、候補を日時の順に並べる', () => {
     const input = parsePollInput(rawInput({ options: ['2027-01-18T19:00', '2027-01-11T19:00'] }))
     expect(input.title).toBe('1月の練習')
-    expect(input.options).toEqual([at('2027-01-11T19:00'), at('2027-01-18T19:00')])
+    expect(input.options).toEqual([{ startsAt: at('2027-01-11T19:00'), endsAt: null }, { startsAt: at('2027-01-18T19:00'), endsAt: null }])
     expect(input.description).toBeNull()
     expect(input.deadline).toBeNull()
   })
@@ -56,11 +57,32 @@ describe('parsePollInput', () => {
   })
 
   it('候補の日時は、入力した数字のまま保存する（19:00 と入れたら 19:00）', () => {
-    expect(parsePollInput(rawInput({ options: ['2027-01-11T19:00'] })).options[0].toISOString()).toBe('2027-01-11T19:00:00.000Z')
+    expect(parsePollInput(rawInput({ options: ['2027-01-11T19:00'] })).options[0].startsAt.toISOString()).toBe('2027-01-11T19:00:00.000Z')
   })
 
   it.each(['2027-01-11', '2027-01-11T', '2027-01-11T9:00'])('開始時刻の無い候補（%s）は、0:00 にせずに断る', (value) => {
-    expect(() => parsePollInput(rawInput({ options: [value] }))).toThrow('候補の開始時刻を入力してください')
+    expect(() => parsePollInput(rawInput({ options: [value] }))).toThrow('候補の始まりの時刻を入力してください')
+  })
+
+  it('「何時から何時」で受け取る。始まりより早い時刻は、次の日に終わる', () => {
+    const values = ['2027-01-11T13:00/17:00', '2027-01-11T22:00/01:00', '2027-01-18T19:00']
+    const { options } = parsePollInput(rawInput({ options: values }))
+    expect(options.map(({ endsAt }) => endsAt)).toEqual([at('2027-01-11T17:00'), at('2027-01-12T01:00'), null])
+    expect(options.map(periodValue)).toEqual(values)
+  })
+
+  it('同じ「何時から何時」は1つにまとめる。始まりが同じで終わりが違うものは、片方を捨てずに断る', () => {
+    expect(parsePollInput(rawInput({ options: ['2027-01-11T13:00/17:00', '2027-01-11T13:00/17:00'] })).options).toHaveLength(1)
+    expect(() => parsePollInput(rawInput({ options: ['2027-01-11T13:00/17:00', '2027-01-11T13:00/16:00'] }))).toThrow('1月11日(月) 13:00 から始まる候補が2つあります。1つにしてください')
+    expect(() => parsePollInput(rawInput({ options: ['2027-01-11T13:00', '2027-01-11T13:00/16:00'] }))).toThrow('から始まる候補が2つあります')
+  })
+
+  it.each([
+    ['2027-01-11T13:00/13:00', '1月11日(月) 13:00 の候補: 終わりが、始まりと同じ時刻になっています'],
+    ['2027-01-11T18:00/17:00', '1月11日(月) 18:00 の候補: 終わりが、始まりより前の時刻になっています'],
+    ['2027-01-11T13:00/2027-01-11T17:00', '1月11日(月) 13:00 の候補: 終わりの時刻が正しくありません'],
+  ])('終わりがおかしい候補（%s）は、どの候補かを出して断る', (value, message) => {
+    expect(() => parsePollInput(rawInput({ options: ['2027-01-09T13:00/17:00', value] }))).toThrow(message)
   })
 
   it('締切は日付だけで受け取り、その日の終わりまで有効にする', () => {
@@ -84,6 +106,8 @@ describe('parsePollInput', () => {
     ['候補が無い', { options: [] }, '候補の日時を1つ以上'],
     ['候補が配列でない', { options: '2027-01-11T19:00' }, '候補の日時を1つ以上'],
     ['候補の日時が読めない', { options: ['来週の月曜'] }, '候補の日時が正しくありません'],
+    ['終わりの書き方が違う', { options: ['2027-01-11T13:00〜17:00'] }, '候補の日時が正しくありません'],
+    ['終わりが2つある', { options: ['2027-01-11T13:00/17:00/19:00'] }, '終わりの時刻が正しくありません'],
     ['候補が多すぎる', { options: manyOptions(51) }, '50個まで'],
     ['地図の URL が http でない', { locationUrl: 'javascript:alert(1)' }, 'http://'],
     ['締切が読めない', { deadline: 'あした' }, '締切の日付'],
@@ -167,7 +191,7 @@ describe('groupByDay', () => {
 
 describe('topOptions', () => {
   const NOW = new Date('2027-01-10T12:00:00.000Z')
-  const tally = (id: string, day: string, yes: number, maybe = 0) => ({ option: { id, startsAt: new Date(`${day}T19:00:00.000Z`) }, counts: { yes, maybe, no: 0 }, best: false })
+  const tally = (id: string, day: string, yes: number, maybe = 0) => ({ option: { id, startsAt: new Date(`${day}T19:00:00.000Z`), endsAt: null }, counts: { yes, maybe, no: 0 }, best: false })
   const ids = (...tallies: ReturnType<typeof tally>[]) => topOptions(tallies, NOW).map(({ option }) => option.id)
 
   it('○ の多い順、△ の多い順、早い順に並べ、3つまで出す', () => {
@@ -304,6 +328,7 @@ describe('文面', () => {
     title: '1月の練習',
     description: '新曲を合わせます',
     location: 'スタジオ梅田',
+    afterParty: null,
     deadline: at('2027-01-05T23:59'),
     options: [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00')],
   }
@@ -322,6 +347,13 @@ describe('文面', () => {
     const text = buildPollCopyText({ ...poll, description: null, location: null, deadline: null }, 'https://example.com/polls/p1')
     expect(text).not.toContain('締切')
     expect(text).not.toContain('場所')
+  })
+
+  it('懇親会は、決まっているときだけ書く', () => {
+    const party = (afterParty: boolean | null) => buildPollCopyText({ ...poll, afterParty }, 'https://example.com/polls/p1')
+    expect(party(true)).toContain('\n■ 懇親会: あり\n')
+    expect(party(false)).toContain('\n■ 懇親会: なし\n')
+    expect(party(null)).not.toContain('懇親会')
   })
 
   it('催促には、まだ答えていない人の名前が入る', () => {

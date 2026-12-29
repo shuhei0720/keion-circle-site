@@ -69,6 +69,14 @@ describe('中身', () => {
     expect(await feedOf(admin)).not.toContain('カレンダーの練習')
   })
 
+  it('終わりの時刻があれば、その長さで載る。無ければ2時間', async () => {
+    const id = await create('カレンダーの長さ', '2037-06-25T13:00')
+    const lines = async () => (await feedOf(admin)).split('BEGIN:VEVENT').find((event) => event.includes('SUMMARY:カレンダーの長さ'))
+    expect(await lines()).toContain('DTEND:20370625T060000Z')
+    await prisma.activitySchedule.update({ where: { id }, data: { endsAt: parseWallClock('2037-06-25T17:00') } })
+    expect(await lines()).toContain('DTEND:20370625T080000Z')
+  })
+
   it('1年前の日から載せる', async () => {
     await create('カレンダーの1年前', '2036-06-04T00:00')
     await create('カレンダーのもっと前', '2036-06-03T23:59')

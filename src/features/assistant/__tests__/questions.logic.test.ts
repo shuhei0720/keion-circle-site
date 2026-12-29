@@ -155,7 +155,7 @@ describe('答え方', () => {
   it('何も答えずに送ったら、どれも「なし」と並べる。写真を選んでいれば、並べない', () => {
     const questions = [question({ text: '様子は？', optional: true }), question({ text: '場所は？', optional: true })]
     const empty = { answers: [[], []], typed: ['', ''], text: '' }
-    expect(answerText(questions, empty)).toBe('様子は: なし\n場所は: なし')
+    expect(answerText(questions, empty)).toBe('様子は: 未回答\n場所は: 未回答')
     expect(answerText(questions, empty, true)).toBe('')
     expect(answerText(questions, { ...empty, text: 'あとで書く' })).toBe('あとで書く')
     expect(answerText(questions, { ...empty, typed: ['', '駅前'] })).toBe('場所は: 駅前')

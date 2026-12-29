@@ -37,7 +37,7 @@ export const scheduleTaskTools: AssistantTool[] = [
       const text = (textList(input, 'titles') ?? []).join('\n')
       const titles = await readNewTasks(actor, target, text)
       return {
-        confirm: { title: '予定に準備を足す', rows: [{ label: '予定', value: `${schedule.title}\n${dateLabel(schedule.date)}` }, { label: '準備', value: titles.join('\n') }], warnings: [] },
+        confirm: { title: '予定に準備を足す', rows: [{ label: '予定', value: `${schedule.title}\n${dateLabel(schedule)}` }, { label: '準備', value: titles.join('\n') }], warnings: [] },
         run: async () => {
           const added = await addScheduleTasks(actor, target, text)
           return { result: { ok: true, added }, done: { label: `「${schedule.title}」に準備を${added.length}つ足しました`, href: `${schedulePath(target.kind, target.id)}#tasks` } }
@@ -64,7 +64,7 @@ export const scheduleTaskTools: AssistantTool[] = [
         confirm: {
           title: '準備の担当を決める',
           rows: [
-            { label: '予定', value: `${schedule.title}\n${dateLabel(schedule.date)}` },
+            { label: '予定', value: `${schedule.title}\n${dateLabel(schedule)}` },
             { label: '準備', value: task.title },
             { label: '担当', value: `${task.assignee ? displayName(task.assignee) : '未定'} → ${displayName(member)}` },
           ],
@@ -90,7 +90,7 @@ export const scheduleTaskTools: AssistantTool[] = [
       if (task.doneAt) throw new ValidationError(`「${task.title}」は、もう済んでいます`)
       if (!canFinishTask(viewer, task)) throw new ValidationError('済みにできるのは、担当の人と管理者だけです')
       return {
-        confirm: { title: '準備を済みにする', rows: [{ label: '予定', value: `${schedule.title}\n${dateLabel(schedule.date)}` }, { label: '準備', value: task.title }], warnings: [] },
+        confirm: { title: '準備を済みにする', rows: [{ label: '予定', value: `${schedule.title}\n${dateLabel(schedule)}` }, { label: '準備', value: task.title }], warnings: [] },
         run: async () => {
           await finishScheduleTask(ctx.actor, target, task.id, true, ctx.now)
           return { result: { ok: true }, done: { label: `「${schedule.title}」の「${task.title}」を済みにしました`, href } }

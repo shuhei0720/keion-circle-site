@@ -34,6 +34,8 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
     kind: formText(formData, 'kind'),
     title: formText(formData, 'title'),
     date: formText(formData, 'date'),
+    endTime: formText(formData, 'endTime'),
+    afterParty: formText(formData, 'afterParty'),
     location: formText(formData, 'location'),
     locationUrl: formText(formData, 'locationUrl'),
     content: formText(formData, 'content'),

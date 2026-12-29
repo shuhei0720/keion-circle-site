@@ -2,8 +2,9 @@
 import { ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { oneLine } from '@/lib/text'
-import { isPastDay, toWallClockInput } from '@/lib/wallclock'
+import { isPastDay, toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { listVideoTitles, renameVideoSongs } from '@/features/posts/post-songs.service'
+import { afterPartyLabel, afterPartyState } from '@/features/schedule/after-party.logic'
 import { canRenameInVideos } from '@/features/schedule/event-songs.logic'
 import { announcedChange } from '@/features/schedule/notices.logic'
 import { KIND_LABEL, isSongInstrument, parseScheduleInput, partText, schedulePath } from '@/features/schedule/schedule.logic'
@@ -18,12 +19,14 @@ import {
 import type { ScheduleDetail, ScheduleInput, Song } from '@/features/schedule/schedule.types'
 import { dateLabel, requiredKind } from './schedule.tools'
 import {
+  AFTER_PARTY_SCHEMA,
   DATETIME_SCHEMA,
   ID_SCHEMA,
   INSTRUMENT_SCHEMA,
   KIND_SCHEMA,
   MAIL_WARNING,
   WHOLE_TEXT_SCHEMA,
+  afterPartyInput,
   assertDateTimes,
   changedRows,
   commentText,
@@ -115,6 +118,8 @@ const SONGS_SCHEMA = {
   },
 }
 
+const END_TIME_SCHEMA = { type: 'string', description: '終わりの時刻。言われたときだけ書く。例: 21:00。始まりより早い時刻は、次の日になる（次の日に終わるときは、長さは12時間まで。2日以上にまたがる予定は、終わりを書かずに content に書く）' }
+
 const pastWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? [PAST_WARNING] : [])
 /** 過ぎた予定を登録したときは、お知らせメールは届かない */
 const createWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? PAST_WARNING : MAIL_WARNING)
@@ -127,9 +132,10 @@ function inputRows(input: ScheduleInput, mapUrl: boolean) {
   return [
     { label: '種類', value: KIND_LABEL[input.kind] },
     { label: '題名', value: input.title },
-    { label: '日時', value: dateLabel(input.date) },
+    { label: '日時', value: dateLabel(input) },
     { label: '場所', value: input.location || '（なし）' },
     { label: '地図の URL', value: mapUrl ? (input.locationUrl ?? '') : '' },
+    { label: '懇親会', value: afterPartyLabel(input.afterParty) },
     { label: '内容', value: input.content ?? '' },
     { label: '課題曲', value: input.songs.map(songText).join('\n') || (input.kind === 'event' ? '（なし）' : '') },
   ].filter((row) => row.value)
@@ -143,8 +149,10 @@ function mergeSchedule(current: ScheduleDetail, input: ToolInput) {
     kind: current.kind,
     title: optionalText(input, 'title') ?? current.title,
     date: optionalText(input, 'date') ?? (current.date ? toWallClockInput(current.date) : ''),
+    endTime: optionalText(input, 'end_time') ?? toTimeInput(current.endsAt),
     location: location ?? current.location ?? '',
     locationUrl: locationUrl ?? current.locationUrl ?? '',
+    afterParty: afterPartyInput(input) ?? current.afterParty,
     content: optionalText(input, 'content') ?? current.content ?? '',
     songs: input.songs === undefined ? current.songs : toSongs(input.songs, current.songs),
   }
@@ -169,9 +177,10 @@ async function updatePlan(ctx: ToolContext, input: ToolInput) {
   const rows = [
     ...changedRows([
       { label: '題名', before: current.title, after: next.title },
-      { label: '日時', before: dateLabel(current.date), after: dateLabel(next.date) },
+      { label: '日時', before: dateLabel(current), after: dateLabel(next) },
       { label: '場所', before: current.location ?? '', after: next.location ?? '' },
       { label: '地図の URL', before: input.location_url === undefined ? '' : (current.locationUrl ?? ''), after: input.location_url === undefined ? '' : (next.locationUrl ?? '') },
+      { label: '懇親会', before: afterPartyState(current.afterParty), after: afterPartyState(next.afterParty) },
       { label: '内容', before: current.content ?? '', after: next.content ?? '' },
     ]),
     ...listRow('課題曲', songItems(current.songs, new Map(isObjectList(input.songs) ? titledSongs(input.songs).map(({ from, title }) => [from, title]) : [])), songItems(next.songs), true),
@@ -191,9 +200,11 @@ export const scheduleWriteTools: AssistantTool[] = [
       kind: KIND_SCHEMA,
       title: { type: 'string', description: '100文字まで' },
       date: DATETIME_SCHEMA,
+      end_time: END_TIME_SCHEMA,
       location: { type: 'string', description: '場所の名前。地図のリンクは自動で付く' },
       location_url: { type: 'string', description: '地図やお店のページの URL を指定されたときだけ' },
-      content: { type: 'string', description: '内容・持ち物など。終わりの時刻を言われたら、ここに「13:00〜16:00」の形で書く' },
+      after_party: AFTER_PARTY_SCHEMA,
+      content: { type: 'string', description: '内容・持ち物など' },
       songs: SONGS_SCHEMA,
     },
     required: ['kind', 'title', 'date'],
@@ -202,7 +213,7 @@ export const scheduleWriteTools: AssistantTool[] = [
     writes: true,
     prepare: async ({ actor, now, defer }, input) => {
       assertDateTimes([input.date])
-      const raw = { kind: input.kind, title: input.title, date: input.date, location: input.location, locationUrl: input.location_url, content: input.content, songs: toSongs(input.songs ?? undefined) }
+      const raw = { kind: input.kind, title: input.title, date: input.date, endTime: input.end_time, location: input.location, locationUrl: input.location_url, afterParty: afterPartyInput(input), content: input.content, songs: toSongs(input.songs ?? undefined) }
       const parsed = parseScheduleInput(raw)
       return {
         confirm: { title: '予定を登録する', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [createWarning(parsed, now)] },
@@ -218,7 +229,7 @@ export const scheduleWriteTools: AssistantTool[] = [
   {
     name: 'update_schedule',
     description: '予定の内容を変える。変える項目だけを指定する（指定しない項目はそのまま。空にするときは空文字）。これからの予定の日時か場所を変えると、メンバー全員にお知らせメールが届く。日時を変えても、集まっている出欠はそのまま残る（日程調整で決めた予定なら、決めた日の回答のまま）ので、変えたあとに利用者へ伝える。実行の前に、画面で利用者の確認が入る。',
-    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, content: WHOLE_TEXT_SCHEMA, songs: SONGS_SCHEMA },
+    properties: { kind: KIND_SCHEMA, id: ID_SCHEMA, title: { type: 'string' }, date: DATETIME_SCHEMA, end_time: { ...END_TIME_SCHEMA, description: `${END_TIME_SCHEMA.description}。省くと、いまの終わりの時刻のまま。無くすときは空文字` }, location: { type: 'string' }, location_url: { type: 'string' }, after_party: AFTER_PARTY_SCHEMA, content: WHOLE_TEXT_SCHEMA, songs: SONGS_SCHEMA },
     required: ['kind', 'id'],
     adminOnly: true,
     status: '予定の変更を準備中',

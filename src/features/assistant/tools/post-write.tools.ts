@@ -1,7 +1,7 @@
 // 活動報告を作る・変える・公開する道具。写真・動画・YouTube は足すだけで、外すことはできない（外すと、元のファイルも消えるため）。
 import { ValidationError } from '@/lib/errors'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName, tightName } from '@/features/members/members.types'
 import { notifyPostPublished } from '@/features/posts/post-notices.service'
@@ -63,7 +63,7 @@ async function publishConfirmation(ctx: ToolContext, post: PostInput): Promise<C
   const body = reportRows(post.content)
   const inBody = body.find(({ label }) => label === '参加メンバー')?.value.split('、') ?? []
   // 本文と同じ日時は、2回は出さない（スマホで「実行する」が画面の下へはみ出さないように、短くする）
-  const date = schedule?.date ? formatWallClock(schedule.date, 'full') : ''
+  const date = schedule?.date ? formatPeriod(schedule.date, schedule.endsAt) : ''
   const isDateInBody = body.some(({ label, value }) => label === '日時' && value === date)
   return {
     title: '活動報告を公開する',

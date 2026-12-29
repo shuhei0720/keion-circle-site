@@ -1,13 +1,13 @@
 // 予定のお知らせ（メールと、コピーして貼る催促の文面、自動の催促を送る日）。送る処理は schedule.service.ts・reminders.service.ts と src/lib/notifications.ts。
 import type { ReminderDays } from '@/lib/reminder-time'
-import { formatWallClock, isPastDay } from '@/lib/wallclock'
+import { formatPeriod, isPastDay } from '@/lib/wallclock'
 
 /** お知らせに載せる、予定の題名・日時・場所 */
-export type ScheduleHeadline = { title: string; date: Date | null; location: string | null }
+export type ScheduleHeadline = { title: string; date: Date | null; endsAt: Date | null; location: string | null }
 export type ScheduleChange = { before: ScheduleHeadline; after: ScheduleHeadline }
 
-const headlineOf = ({ title, date, location }: ScheduleHeadline): ScheduleHeadline => ({ title, date, location })
-const dateText = (date: Date | null) => (date ? formatWallClock(date, 'full') : '未定')
+const headlineOf = ({ title, date, endsAt, location }: ScheduleHeadline): ScheduleHeadline => ({ title, date, endsAt, location })
+const dateText = ({ date, endsAt }: Pick<ScheduleHeadline, 'date' | 'endsAt'>) => (date ? formatPeriod(date, endsAt) : '未定')
 
 /**
  * メンバーに知らせる変更なら、変わる前と後を返す。知らせないなら null。
@@ -18,7 +18,7 @@ export function announcedChange(before: ScheduleHeadline, after: ScheduleHeadlin
   const coming = [before.date, after.date].some((date) => date && !isPastDay(date, now))
   if (!coming) return null
   // メールに出る形で比べる（秒や前後の空白だけの違いは、読む人には同じに見える）
-  const moved = dateText(before.date) !== dateText(after.date)
+  const moved = dateText(before) !== dateText(after)
   const relocated = (before.location ?? '').trim() !== (after.location ?? '').trim()
   return moved || relocated ? { before: headlineOf(before), after: headlineOf(after) } : null
 }
@@ -29,15 +29,16 @@ export function announcedCancellation(schedule: ScheduleHeadline, now: Date): Sc
 }
 
 /** 題名・日時・場所 */
-export function headlineText({ title, date, location }: ScheduleHeadline): string {
-  return [title, `日時: ${dateText(date)}`, ...(location ? [`場所: ${location}`] : [])].join('\n')
+export function headlineText(schedule: ScheduleHeadline): string {
+  const { title, location } = schedule
+  return [title, `日時: ${dateText(schedule)}`, ...(location ? [`場所: ${location}`] : [])].join('\n')
 }
 
 /** 変わる前と後。変わっていない項目は、いまの値だけを書く */
 export function changeText({ before, after }: ScheduleChange): string {
   const row = (label: string, from: string, to: string) => `${label}: ${from === to ? to : `${from} → ${to}`}`
   const places = [before.location || '未定', after.location || '未定'] as const
-  return [after.title, row('日時', dateText(before.date), dateText(after.date)), ...(places.every((place) => place === '未定') ? [] : [row('場所', ...places)])].join('\n')
+  return [after.title, row('日時', dateText(before), dateText(after)), ...(places.every((place) => place === '未定') ? [] : [row('場所', ...places)])].join('\n')
 }
 
 /** まだ出欠を答えていない人への、催促の文面 */

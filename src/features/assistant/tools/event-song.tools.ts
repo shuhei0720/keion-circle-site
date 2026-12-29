@@ -20,7 +20,7 @@ export const eventSongTools: AssistantTool[] = [
         total: songs.length,
         songs: songs.slice(0, 50).map((song) => ({
           title: song.title,
-          played: song.times.map(({ event, parts }) => ({ date: dateLabel(event.date), event: event.title, path: schedulePath('event', event.id), parts: parts.map(partText) })),
+          played: song.times.map(({ event, parts }) => ({ date: dateLabel(event), event: event.title, path: schedulePath('event', event.id), parts: parts.map(partText) })),
         })),
       }
     },

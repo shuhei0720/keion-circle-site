@@ -128,7 +128,7 @@ export function listRow(label: string, before: ListItem[], after: ListItem[], or
 
 /** 時刻まで指定された日時かどうかを確かめる（時刻が無いと 0:00 になり、間違ったまま全員に知らせてしまう） */
 export function assertDateTimes(values: unknown[]): void {
-  if (!values.every((value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value))) {
+  if (!values.every((value) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value))) {
     throw new ValidationError('日時は 2027-01-11T19:00 の形で、時刻まで指定してください。時刻が分からなければ、利用者に聞いてください')
   }
 }
@@ -153,4 +153,14 @@ export const KIND_SCHEMA = { type: 'string', enum: ['activity', 'event'], descri
 /** 担当の楽器。結果に出る印（絵文字）と、画面での名前を並べる */
 export const INSTRUMENT_SCHEMA = { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${partMark(key)}（${instrumentName(key)}）`).join('、') }
 export const ID_SCHEMA = { type: 'string', description: '対象の id。調べる道具の結果にある値を使う' }
+export const AFTER_PARTY_SCHEMA = { type: 'string', enum: ['yes', 'no', 'undecided'], description: '懇親会（打ち上げ・飲み会）があるか。yes = あり、no = なし、undecided = 未定に戻す。言われたときだけ書く' }
+
+/** AFTER_PARTY_SCHEMA の値を取り出す。省かれたら undefined。知らない値を「未定」と読むと、言われた「あり」が消える */
+export function afterPartyInput(input: ToolInput): string | undefined {
+  const value = input.after_party
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'string' && AFTER_PARTY_SCHEMA.enum.includes(value)) return value
+  throw new ValidationError('after_party は yes・no・undecided のどれかで指定してください')
+}
+
 export const DATETIME_SCHEMA = { type: 'string', description: '日本時間の日時。例: 2027-01-11T19:00' }

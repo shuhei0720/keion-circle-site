@@ -2,12 +2,14 @@
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
-import { dayKey, formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
+import { dayKey, formatPeriod, formatWallClock, isPastDay, parseWallClock, toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
+import { afterPartyLabel, parseAfterParty } from '@/features/schedule/after-party.logic'
+import { endTimeProblem, parseEndsAt } from '@/features/schedule/end-time.logic'
 import { isAttendanceStatus, isScheduleKind, parseLocation, parseMapUrl } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus } from '@/features/schedule/schedule.types'
 import { guestsAsMembers, type NamedMember } from './guests.logic'
-import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollResponseRow, PollStatus } from './polls.types'
+import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollPeriod, PollResponseRow, PollStatus } from './polls.types'
 
 /** 土日祝が13日ある月に、1日3つの時刻を入れても収まる数 */
 export const MAX_OPTIONS = 50
@@ -18,8 +20,33 @@ export function toPollStatus(value: string | null | undefined): PollStatus {
   return value === 'decided' || value === 'canceled' ? value : 'open'
 }
 
+/** 候補を1つの文字にする（`2027-01-11T13:00/17:00`。終わりが無ければ `2027-01-11T13:00`）。フォームと AI は、この形で候補を渡す */
+export const periodValue = ({ startsAt, endsAt }: PollPeriod): string => `${toWallClockInput(startsAt)}${endsAt ? `/${toTimeInput(endsAt)}` : ''}`
+
+/** 候補の一覧を確かめる。まったく同じ候補は1つにまとめる */
+function parsePeriods(values: string[]): PollPeriod[] {
+  const byStart = new Map<number, PollPeriod>()
+  for (const value of values) {
+    if (/^\d{4}-\d{2}-\d{2}(?!T\d{2}:\d{2})/.test(value)) throw new ValidationError('候補の始まりの時刻を入力してください')
+    const [start, ...rest] = value.split('/')
+    const end = rest.join('/')
+    // 読める所だけを使うと、「13:00〜17:00」と書かれた終わりを、黙って捨ててしまう
+    const startsAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(start) ? parseWallClock(start) : null
+    if (!startsAt) throw new ValidationError(`候補の日時が正しくありません: ${value.slice(0, 30)}`)
+    const label = formatWallClock(startsAt, 'short')
+    const problem = endTimeProblem(startsAt, end)
+    if (problem) throw new ValidationError(`${label} の候補: ${problem}`)
+    const period = { startsAt, endsAt: parseEndsAt(startsAt, end) }
+    const known = byStart.get(startsAt.getTime())
+    // 回答は始まりの日時で見分けるので、終わりだけが違う候補は並べられない
+    if (known && toTimeInput(known.endsAt) !== toTimeInput(period.endsAt)) throw new ValidationError(`${label} から始まる候補が2つあります。1つにしてください`)
+    byStart.set(startsAt.getTime(), period)
+  }
+  return [...byStart.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+}
+
 /** 作成・編集フォームの値を検証して、保存する形にする */
-export function parsePollInput(raw: { title: unknown; description: unknown; kind: unknown; location: unknown; locationUrl: unknown; deadline: unknown; options: unknown }): PollInput {
+export function parsePollInput(raw: { title: unknown; description: unknown; kind: unknown; location: unknown; locationUrl: unknown; deadline: unknown; options: unknown; afterParty?: unknown }): PollInput {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const title = oneLine(raw.title)
   if (!title) throw new ValidationError('題名を入力してください')
@@ -37,19 +64,11 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
   const deadline = rawDeadline ? parseWallClock(`${rawDeadline.slice(0, 10)}T23:59`) : null
   if (rawDeadline && !deadline) throw new ValidationError('締切の日付が正しくありません')
 
-  const rawOptions = (Array.isArray(raw.options) ? raw.options : []).map(text).filter(Boolean)
-  const byTime = new Map<number, Date>()
-  for (const value of rawOptions) {
-    if (/^\d{4}-\d{2}-\d{2}(?!T\d{2}:\d{2})/.test(value)) throw new ValidationError('候補の開始時刻を入力してください')
-    const date = parseWallClock(value)
-    if (!date) throw new ValidationError(`候補の日時が正しくありません: ${value.slice(0, 30)}`)
-    byTime.set(date.getTime(), date)
-  }
-  const options = [...byTime.values()].sort((a, b) => a.getTime() - b.getTime())
+  const options = parsePeriods((Array.isArray(raw.options) ? raw.options : []).map(text).filter(Boolean))
   if (options.length === 0) throw new ValidationError('候補の日時を1つ以上入力してください')
   if (options.length > MAX_OPTIONS) throw new ValidationError(`候補は${MAX_OPTIONS}個までです`)
 
-  return { title, description: description || null, kind: raw.kind, location, locationUrl, deadline, options }
+  return { title, description: description || null, kind: raw.kind, location, locationUrl, afterParty: parseAfterParty(raw.afterParty), deadline, options }
 }
 
 /** 回答フォームの値を取り出す。候補ごとの値は `answer:<候補のID>` の名前で届く */
@@ -172,12 +191,13 @@ export function isPastDeadline(deadline: Date | null, now: Date): boolean {
 }
 
 /** 部のチャットなどに貼る、回答のお願いの文面 */
-export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description' | 'location' | 'deadline' | 'options'>, url: string): string {
+export function buildPollCopyText(poll: Pick<PollDetail, 'title' | 'description' | 'location' | 'afterParty' | 'deadline' | 'options'>, url: string): string {
   const lines = [`【日程調整】${poll.title}`, '']
   if (poll.description) lines.push(poll.description, '')
   if (poll.location) lines.push(`■ 場所: ${poll.location}`)
+  if (poll.afterParty !== null) lines.push(`■ 懇親会: ${afterPartyLabel(poll.afterParty)}`)
   lines.push('■ 候補')
-  for (const option of poll.options) lines.push(`・${formatWallClock(option.startsAt, 'short')}`)
+  for (const option of poll.options) lines.push(`・${formatPeriod(option.startsAt, option.endsAt, 'short')}`)
   if (poll.deadline) lines.push('', `■ 締切: ${formatWallClock(poll.deadline, 'shortDate')}`)
   lines.push('', '回答はこちらから', url)
   return lines.join('\n')

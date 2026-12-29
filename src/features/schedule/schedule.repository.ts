@@ -12,6 +12,7 @@ const LIST_SELECT = {
   id: true,
   title: true,
   date: true,
+  endsAt: true,
   locationUrl: true,
   participants: { select: { userId: true, status: true, createdAt: true } },
   _count: { select: { comments: true } },
@@ -42,6 +43,7 @@ type Row = {
   id: string
   title: string
   date: Date | null
+  endsAt: Date | null
   location: string | null
   locationUrl: string | null
   participants: { userId: string; status: string; createdAt: Date }[]
@@ -56,6 +58,7 @@ function toSummary(kind: ScheduleKind, row: Row, viewerId: string | null, report
     id: row.id,
     title: row.title,
     date: row.date,
+    endsAt: row.endsAt,
     location: row.location,
     locationUrl: row.locationUrl,
     counts: countAttendance(row.participants),
@@ -93,6 +96,7 @@ const DETAIL_SELECT = {
   ...LIST_SELECT,
   updatedAt: true,
   content: true,
+  afterParty: true,
   user: { select: PERSON_SELECT },
   participants: { select: { userId: true, status: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
   comments: { select: { id: true, content: true, createdAt: true, user: { select: PERSON_SELECT } }, orderBy: { createdAt: 'asc' } },
@@ -111,6 +115,7 @@ export async function findScheduleDetail(kind: ScheduleKind, id: string, viewerI
     ...toSummary(kind, row, viewerId, reports),
     version: row.updatedAt.toISOString(),
     content: row.content,
+    afterParty: row.afterParty,
     songs: 'songs' in row ? parseSongs(row.songs as string | null) : [],
     attendees: row.participants.map((p) => ({ user: p.user, status: toAttendanceStatus(p.status) })),
     comments: row.comments,
@@ -121,7 +126,7 @@ export async function findScheduleDetail(kind: ScheduleKind, id: string, viewerI
 export async function createSchedule(input: ScheduleInput, userId: string): Promise<string> {
   if (input.kind === 'activity') {
     const created = await prisma.activitySchedule.create({
-      data: { title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content, userId },
+      data: { title: input.title, date: input.date, endsAt: input.endsAt, afterParty: input.afterParty, location: input.location, locationUrl: input.locationUrl, content: input.content, userId },
       select: { id: true },
     })
     return created.id
@@ -130,6 +135,8 @@ export async function createSchedule(input: ScheduleInput, userId: string): Prom
     data: {
       title: input.title,
       date: input.date,
+      endsAt: input.endsAt,
+      afterParty: input.afterParty,
       locationName: input.location,
       locationUrl: input.locationUrl,
       content: input.content,
@@ -147,7 +154,7 @@ export async function updateSchedule(id: string, input: ScheduleInput, expectedU
   if (input.kind === 'activity') {
     const { count } = await prisma.activitySchedule.updateMany({
       where,
-      data: { title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content },
+      data: { title: input.title, date: input.date, endsAt: input.endsAt, afterParty: input.afterParty, location: input.location, locationUrl: input.locationUrl, content: input.content },
     })
     return count === 1
   }
@@ -156,6 +163,8 @@ export async function updateSchedule(id: string, input: ScheduleInput, expectedU
     data: {
       title: input.title,
       date: input.date,
+      endsAt: input.endsAt,
+      afterParty: input.afterParty,
       locationName: input.location,
       locationUrl: input.locationUrl,
       content: input.content,
@@ -166,8 +175,8 @@ export async function updateSchedule(id: string, input: ScheduleInput, expectedU
 }
 
 /** 予定を消して、消した時点の題名・日時・場所を返す。予定が無ければ null */
-export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<Pick<ScheduleBeforeEdit, 'title' | 'date' | 'location'> | null> {
-  const select = { title: true, date: true }
+export async function deleteSchedule(kind: ScheduleKind, id: string): Promise<Pick<ScheduleBeforeEdit, 'title' | 'date' | 'endsAt' | 'location'> | null> {
+  const select = { title: true, date: true, endsAt: true }
   try {
     if (kind === 'activity') return await prisma.activitySchedule.delete({ where: { id }, select: { ...select, location: true } })
     const { locationName, ...rest } = await prisma.event.delete({ where: { id }, select: { ...select, locationName: true } })
@@ -199,11 +208,11 @@ export async function findScheduleWords(kind: ScheduleKind, ids: string[]): Prom
   return rows.map(({ locationName, songs, ...row }) => ({ ...row, location: locationName, songs: parseSongs(songs).map((song) => song.title) }))
 }
 
-type ScheduleBeforeEdit = { title: string; date: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date }
+type ScheduleBeforeEdit = { title: string; date: Date | null; endsAt: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date }
 
 /** 編集・削除の前の内容（地図の URL を作り直すか、メンバーに知らせる変更かの判断に使う）。予定が無ければ null */
 export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promise<ScheduleBeforeEdit | null> {
-  const select = { title: true, date: true, locationUrl: true, updatedAt: true }
+  const select = { title: true, date: true, endsAt: true, locationUrl: true, updatedAt: true }
   if (kind === 'activity') return prisma.activitySchedule.findUnique({ where: { id }, select: { ...select, location: true } })
   const row = await prisma.event.findUnique({ where: { id }, select: { ...select, locationName: true } })
   if (!row) return null
@@ -211,12 +220,12 @@ export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promi
   return { ...rest, location: locationName }
 }
 
-export type ScheduleAnswers = { kind: ScheduleKind; id: string; title: string; date: Date | null; location: string | null; createdAt: Date; answeredUserIds: string[] }
+export type ScheduleAnswers = { kind: ScheduleKind; id: string; title: string; date: Date | null; endsAt: Date | null; location: string | null; createdAt: Date; answeredUserIds: string[] }
 
 /** 期間内の予定と、出欠を答えた人（未定・不参加も含む）の ID。日付の近い順 */
 export async function findScheduleAnswers(range: { from: Date; before: Date }): Promise<ScheduleAnswers[]> {
   const where = { date: { gte: range.from, lt: range.before } }
-  const select = { id: true, title: true, date: true, createdAt: true, participants: { select: { userId: true } } }
+  const select = { id: true, title: true, date: true, endsAt: true, createdAt: true, participants: { select: { userId: true } } }
   const activities = await prisma.activitySchedule.findMany({ where, select: { ...select, location: true } })
   const events = await prisma.event.findMany({ where, select: { ...select, locationName: true } })
   return [
@@ -280,7 +289,7 @@ export async function createScheduleWithAttendance(
   if (input.kind === 'activity') {
     const created = await tx.activitySchedule.create({
       data: {
-        title: input.title, date: input.date, location: input.location, locationUrl: input.locationUrl, content: input.content, userId,
+        title: input.title, date: input.date, endsAt: input.endsAt, afterParty: input.afterParty, location: input.location, locationUrl: input.locationUrl, content: input.content, userId,
         participants: { create: attendance },
       },
       select: { id: true },
@@ -289,7 +298,7 @@ export async function createScheduleWithAttendance(
   }
   const created = await tx.event.create({
     data: {
-      title: input.title, date: input.date, locationName: input.location, locationUrl: input.locationUrl, content: input.content,
+      title: input.title, date: input.date, endsAt: input.endsAt, afterParty: input.afterParty, locationName: input.location, locationUrl: input.locationUrl, content: input.content,
       songs: input.songs.length > 0 ? JSON.stringify(input.songs) : null, userId,
       participants: { create: attendance },
     },

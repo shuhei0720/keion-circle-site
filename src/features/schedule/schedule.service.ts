@@ -46,7 +46,7 @@ export async function getScheduleIcs(viewer: Actor, kind: unknown, id: string): 
   if (!isScheduleKind(kind)) throw new ValidationError('予定の種類が正しくありません')
   const schedule = await getSchedule(viewer, kind, id)
   if (!schedule.date) throw new ValidationError('日時が未定の予定はカレンダーに追加できません')
-  return buildIcs({ id: schedule.id, title: schedule.title, date: schedule.date, location: schedule.location }, `${siteBaseUrl()}${schedulePath(kind, id)}`, new Date())
+  return buildIcs({ id: schedule.id, title: schedule.title, date: schedule.date, endsAt: schedule.endsAt, location: schedule.location }, `${siteBaseUrl()}${schedulePath(kind, id)}`, new Date())
 }
 
 async function loadSchedule(kind: unknown, id: string): Promise<{ kind: ScheduleKind; date: Date | null }> {
@@ -133,7 +133,7 @@ export async function listScheduleWords(_actor: Actor, refs: ScheduleRef[]): Pro
 /** お知らせメールに載せる、予定の題名・日時・場所。予定が無ければ null */
 export async function getScheduleHeadline(kind: ScheduleKind, id: string): Promise<ScheduleHeadline | null> {
   const schedule = await findScheduleDetail(kind, id, null)
-  return schedule ? { title: schedule.title, date: schedule.date, location: schedule.location } : null
+  return schedule ? { title: schedule.title, date: schedule.date, endsAt: schedule.endsAt, location: schedule.location } : null
 }
 
 /** @returns メンバーに知らせる取り消しなら、消した予定の題名・日時・場所。終わった予定なら null */
@@ -200,7 +200,7 @@ export async function removeScheduleComment(actor: Actor, commentId: string): Pr
 }
 
 /** 新しい予定のお知らせメールを送る。作成した本人には送らない。過ぎた予定（あとから記録のために入れたもの）は、もう出欠を答えられないので送らない */
-export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'location'>, now: Date): Promise<void> {
+export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'endsAt' | 'location'>, now: Date): Promise<void> {
   if (input.date && isPastDay(input.date, now)) return
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {

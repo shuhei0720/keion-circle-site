@@ -20,12 +20,12 @@ export async function calendarTokenExists(token: string): Promise<boolean> {
   return (await prisma.calendarFeed.count({ where: { token } })) > 0
 }
 
-export type CalendarEntry = { kind: ScheduleKind; id: string; title: string; date: Date; location: string | null; updatedAt: Date }
+export type CalendarEntry = { kind: ScheduleKind; id: string; title: string; date: Date; endsAt: Date | null; location: string | null; updatedAt: Date }
 
 /** 渡した日時からあとの予定。日時が未定のものは入らない */
 export async function findCalendarEntries(from: Date): Promise<CalendarEntry[]> {
   const where = { date: { gte: from } }
-  const select = { id: true, title: true, date: true, updatedAt: true }
+  const select = { id: true, title: true, date: true, endsAt: true, updatedAt: true }
   const activities = await prisma.activitySchedule.findMany({ where, select: { ...select, location: true } })
   const events = await prisma.event.findMany({ where, select: { ...select, locationName: true } })
   return [

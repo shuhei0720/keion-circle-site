@@ -312,18 +312,46 @@ describe('予定の管理', () => {
 
     expect(await update({ title: '題名だけ直す', content: '持ち物: 譜面台' })).toBeNull()
     expect(await update({ date: '2027-06-12T19:00', location: 'スタジオ梅田' })).toEqual({
-      before: { title: '題名だけ直す', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' },
-      after: { title: '結合テストの予定', date: new Date('2027-06-12T19:00:00.000Z'), location: 'スタジオ梅田' },
+      before: { title: '題名だけ直す', date: new Date('2027-06-05T19:00:00.000Z'), endsAt: null, location: 'スタジオ難波' },
+      after: { title: '結合テストの予定', date: new Date('2027-06-12T19:00:00.000Z'), endsAt: null, location: 'スタジオ梅田' },
     })
     // 終わったあとの記録の直しは、知らせない
     expect(await update({ date: '2027-06-12T20:00' }, new Date('2027-07-01T03:00:00Z'))).toBeNull()
+  })
+
+  it.each(['activity', 'event'] as const)('終わりの時刻を入れて、直して、空にできる。終わりだけ変えたときも知らせる（%s）', async (kind) => {
+    const admin = await createTestUser('admin')
+    const { id } = await createScheduleAsAdmin(admin, input({ kind, endTime: '21:00' }))
+    const endsAt = async () => (await getSchedule(admin, kind, id)).endsAt?.toISOString() ?? null
+    expect(await endsAt()).toBe('2027-06-05T21:00:00.000Z')
+    expect(await getScheduleIcs(admin, kind, id)).toContain('DTSTART:20270605T100000Z\r\nDTEND:20270605T120000Z')
+    const update = async (over: Record<string, unknown>) => (await updateScheduleAsAdmin(admin, id, input({ kind, ...over }), await versionOf(admin, id, kind), BEFORE)).change
+
+    // 早い時刻なら、翌日まで
+    expect(await update({ endTime: '01:00' })).toMatchObject({ before: { endsAt: new Date('2027-06-05T21:00:00.000Z') }, after: { endsAt: new Date('2027-06-06T01:00:00.000Z') } })
+    expect(await update({ endTime: '01:00' })).toBeNull()
+    await expect(update({ endTime: '18:00' })).rejects.toThrow('終わりが、始まりより前の時刻になっています')
+    expect(await endsAt()).toBe('2027-06-06T01:00:00.000Z')
+    await update({ endTime: '' })
+    expect(await endsAt()).toBeNull()
+  })
+
+  it.each(['activity', 'event'] as const)('懇親会のありなしを入れて、直して、未定に戻せる。懇親会だけの変更では知らせない（%s）', async (kind) => {
+    const admin = await createTestUser('admin')
+    const { id } = await createScheduleAsAdmin(admin, input({ kind }))
+    const afterParty = async () => (await getSchedule(admin, kind, id)).afterParty
+    expect(await afterParty()).toBeNull()
+    for (const [value, expected] of [['yes', true], ['no', false], ['', null]] as const) {
+      const { change } = await updateScheduleAsAdmin(admin, id, input({ kind, afterParty: value }), await versionOf(admin, id, kind), BEFORE)
+      expect([change, await afterParty()]).toEqual([null, expected])
+    }
   })
 
   it.each(['activity', 'event'] as const)('これからの予定を消したときだけ、知らせる内容を返す（%s）', async (kind) => {
     const admin = await createTestUser('admin')
     const coming = await createScheduleAsAdmin(admin, input({ kind }))
     const past = await createScheduleAsAdmin(admin, input({ kind }))
-    expect(await deleteScheduleAsAdmin(admin, kind, coming.id, BEFORE)).toEqual({ title: '結合テストの予定', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' })
+    expect(await deleteScheduleAsAdmin(admin, kind, coming.id, BEFORE)).toEqual({ title: '結合テストの予定', date: new Date('2027-06-05T19:00:00.000Z'), endsAt: null, location: 'スタジオ難波' })
     expect(await deleteScheduleAsAdmin(admin, kind, past.id, new Date('2027-07-01T03:00:00Z'))).toBeNull()
     await expect(deleteScheduleAsAdmin(admin, kind, past.id, BEFORE)).rejects.toThrow(NotFoundError)
   })
@@ -332,7 +360,7 @@ describe('予定の管理', () => {
     const admin = await createTestUser('admin', { emailNotifications: true })
     const member = await createTestUser('member', { emailNotifications: true })
     const off = await createTestUser('member', { emailNotifications: false })
-    const before = { title: '定期練習', date: new Date('2027-06-05T19:00:00.000Z'), location: 'スタジオ難波' }
+    const before = { title: '定期練習', date: new Date('2027-06-05T19:00:00.000Z'), endsAt: null, location: 'スタジオ難波' }
 
     /** 送られたメールのうち、member に届いた1通 */
     const received = async (notify: () => Promise<void>) => {

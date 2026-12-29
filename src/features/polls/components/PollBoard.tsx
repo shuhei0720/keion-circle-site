@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { formatWallClock } from '@/lib/wallclock'
+import { formatPeriod } from '@/lib/wallclock'
 import { StatusMark } from '@/features/schedule/components/StatusMark'
 import { STATUS_LABEL } from '@/features/schedule/schedule.logic'
 import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
@@ -7,6 +7,7 @@ import { commentLine, shownComment } from '../comment.logic'
 import { allAnswers, groupByDay, tallyPoll } from '../polls.logic'
 import type { AnswerValue, PollDetail } from '../polls.types'
 import { BoardComment } from './BoardComment'
+import { BoardScroll } from './BoardScroll'
 import { DayLabel } from './DayLabel'
 
 /** 表に並べる、答えた人 */
@@ -26,7 +27,7 @@ export function PollBoard({ poll, people }: { poll: PollDetail; people: BoardPer
   return (
     <div>
       {open && people.some((person) => person.editHref) && <p className="meta">下線のある名前を押すと、回答を直せます。</p>}
-      <div className="table-scroll board-scroll">
+      <BoardScroll>
         <table className="grid-table board-table">
           <thead>
             <tr>
@@ -59,7 +60,7 @@ export function PollBoard({ poll, people }: { poll: PollDetail; people: BoardPer
                       </th>
                     )}
                     <th scope="row" className="board-time">
-                      {formatWallClock(option.startsAt, 'time')}
+                      {formatPeriod(option.startsAt, option.endsAt, 'time')}
                       {marked && <span className="board-best">{decided ? '決定' : '最多'}</span>}
                     </th>
                     {ATTENDANCE_STATUSES.map((value) => (
@@ -98,7 +99,7 @@ export function PollBoard({ poll, people }: { poll: PollDetail; people: BoardPer
             </tbody>
           )}
         </table>
-      </div>
+      </BoardScroll>
     </div>
   )
 }

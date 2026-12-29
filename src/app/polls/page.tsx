@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { requireUser } from '@/lib/session'
-import { formatInstant, formatWallClock } from '@/lib/wallclock'
+import { formatInstant, formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { POLL_STATUS_LABEL, isPastDeadline } from '@/features/polls/polls.logic'
 import { listPolls } from '@/features/polls/polls.service'
@@ -31,10 +31,10 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
             {isPastDeadline(poll.deadline, now) && '（締切後も回答可）'}
           </>
         )}
-        {poll.decidedAt && (
+        {poll.decided && (
           <>
             <span className="sep">|</span>
-            {formatWallClock(poll.decidedAt, 'short')} に決定
+            {formatPeriod(poll.decided.startsAt, poll.decided.endsAt, 'short')} に決定
           </>
         )}
         {poll.schedule && (

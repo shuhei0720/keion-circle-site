@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { formatInstant, formatWallClock } from '@/lib/wallclock'
+import { formatInstant, formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { Mark } from '@/components/Mark'
 import { RichText } from '@/components/RichText'
 import { displayName } from '@/features/members/members.types'
+import { afterPartyLabel } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, schedulePath } from '@/features/schedule/schedule.logic'
 import { POLL_STATUS_LABEL, allAnswers, isPastDeadline } from '../polls.logic'
 import type { PollDetail } from '../polls.types'
@@ -24,6 +25,7 @@ export function PollHead({ poll, now, member }: Props) {
         <Mark emoji="📍" label="場所" /> {poll.locationUrl ? <a href={poll.locationUrl} target="_blank" rel="noopener noreferrer">{poll.location}</a> : poll.location}
       </>
     ),
+    poll.afterParty !== null && <>懇親会: {afterPartyLabel(poll.afterParty)}</>,
     poll.deadline && (
       <>
         回答の締切: {formatWallClock(poll.deadline, 'shortDate')}
@@ -48,7 +50,7 @@ export function PollHead({ poll, now, member }: Props) {
 
       {poll.status === 'decided' && (
         <p className="note">
-          <strong>{decided ? formatWallClock(decided.startsAt, 'full') : ''} に決定</strong>
+          <strong>{decided ? formatPeriod(decided.startsAt, decided.endsAt) : ''} に決定</strong>
           {member && poll.schedule && (
             <>
               {' '}
