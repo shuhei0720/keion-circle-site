@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { booking, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { test } from './test'
 import { E2E_USERS } from './users'
 
 const inDays = (days: number) => addDays(instantToWallClock(new Date()), days)

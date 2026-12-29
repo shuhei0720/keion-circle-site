@@ -56,6 +56,16 @@ const eslintConfig = defineConfig([
       "no-restricted-globals": ["error", "confirm", "alert"],
     },
   },
+  // 別の人の画面を閉じ忘れないように、終わったら閉じる test を使う（docs/rules/testing.md）
+  {
+    files: ["e2e/**/*.spec.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: ["@playwright/test", "playwright/test"].map((name) => ({ name, importNames: ["test", "default"], message: "./test の test を使ってください" })) },
+      ],
+    },
+  },
   // Allow 'any' type in test files
   {
     files: ["**/__tests__/**", "**/*.test.*", "**/*.spec.*"],

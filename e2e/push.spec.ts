@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { IPHONE, fakePush } from './fake-push'
 import { cutActions, loginAsMember, loginAsNewMember, logOut } from './helpers'
+import { test } from './test'
 
 // Playwright がふだん使う「画面なし専用」の Chromium は、通知の許可を必ず断る。ふつうの Chromium で動かす
 test.use({ channel: [({ browserName }, use) => use(browserName === 'chromium' ? 'chromium' : undefined), { scope: 'worker' }] })

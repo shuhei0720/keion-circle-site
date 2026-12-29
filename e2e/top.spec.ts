@@ -1,5 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { loginAsMember } from './helpers'
+import { test } from './test'
 
 const TITLES = ['日程調整', '予定と出欠', '曲の投票', '写真と動画', '集金', 'AIに頼む']
 

@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { loginAsAdminRole, loginAsMember, pressAndAgree, uniqueTitle } from './helpers'
 import { attachOldVideo } from './old-video'
+import { test } from './test'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
 

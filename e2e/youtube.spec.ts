@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, type Page, type Request } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
 import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
 import { attachOldVideo, keepOriginal } from './old-video'
+import { test } from './test'
 import { resetYouTube } from './youtube-state'
 
 // YouTube と Google の認証は、代役（node scripts/dev-storage.js）を使う。

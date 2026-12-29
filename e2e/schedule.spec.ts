@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { deleteByTitle, withDatabase } from './database'
 import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
+import { test } from './test'
 import { E2E_PASSWORD, E2E_USERS } from './users'
 
 /** 管理者として予定を登録し、個別ページまで進む */

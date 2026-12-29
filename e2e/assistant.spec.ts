@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
 import { holdScripts, loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
+import { test } from './test'
 import { rateLimitKey } from '@/lib/rate-limit'
 
 // AI は代役（scripts/dev-ai.js）が、決まった言い方に決まった動きを返す。ここで確かめるのは、画面と安全装置のほう。

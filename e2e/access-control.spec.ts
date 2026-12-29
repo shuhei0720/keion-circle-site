@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { test } from './test'
 
 const ADMIN_PAGES = ['/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new']
 
