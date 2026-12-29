@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { askBox, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { test } from './test'
 
 const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url))
 

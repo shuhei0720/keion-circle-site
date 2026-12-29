@@ -1,7 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { withDatabase } from './database'
 import { loginAsMember, loginWith, logOut } from './helpers'
 import { createLinkUser } from './temp-users'
+import { test } from './test'
 import { E2E_PASSWORD, E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 // 登録・再設定のメールには、接続元ごとに1日の上限がある。いくつものブラウザで流しても上限に達しないように、数え直す

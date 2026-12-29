@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { Clip } from '@/features/guide/guide.logic'
 import { loginAsAdminRole, loginAsSiteAdmin } from './helpers'
+import { test } from './test'
 
 const CLIPS: Record<string, Clip> = JSON.parse(readFileSync('src/features/guide/clips.json', 'utf8'))
 

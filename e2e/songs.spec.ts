@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page, type Request, type Route } from '@playwright/test'
+import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { test } from './test'
 import { E2E_USERS } from './users'
 
 /** 投票と候補を、データベースに直接用意する */

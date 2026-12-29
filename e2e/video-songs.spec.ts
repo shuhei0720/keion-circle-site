@@ -1,7 +1,8 @@
 // 活動報告の動画に付けた曲と、演奏のページ。YouTube の埋め込みは、同じ知らせをやり取りする代役のページにする。
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { withDatabase } from './database'
 import { loginAsAdminRole, loginAsNewMember, uniqueTitle } from './helpers'
+import { test } from './test'
 
 const VIDEO_ID = 'aqz-KE-bpKQ'
 

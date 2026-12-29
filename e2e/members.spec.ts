@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
-import { expect, request, test, type Locator } from '@playwright/test'
+import { expect, request, type Locator } from '@playwright/test'
 import { askBox, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree } from './helpers'
+import { test } from './test'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))

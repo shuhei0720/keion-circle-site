@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { test } from './test'
 
 test.describe('バックアップ', () => {
   test('サイト管理者は、今すぐ保存して一覧で確かめられる', async ({ page }) => {

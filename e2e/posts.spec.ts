@@ -1,7 +1,8 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { test } from './test'
 import { E2E_USERS } from './users'
 
 test.describe('活動報告を探す', () => {

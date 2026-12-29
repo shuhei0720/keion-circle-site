@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './test'
 
 test.describe('配色の切り替え', () => {
   test('紫の配色に切り替えられ、読み込み直しても覚えている。標準にも戻せる', async ({ page }) => {

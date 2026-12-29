@@ -1,9 +1,10 @@
 // 「日程を決める」画面の、スタジオの空き。予約サイトは代役（scripts/lib/dev-studios.js）で、店ごとの空きはそこに書いてある。
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { addDays, dayKey, instantToWallClock, parseWallClock } from '@/lib/wallclock'
 import { STUDIOS } from '@/features/studios/studio-list'
 import { withDatabase } from './database'
 import { askBox, booking, cutActions, loginAsNewMember, uniqueTitle, waitReady } from './helpers'
+import { test } from './test'
 
 /** 自分の日程調整を作り、「日程を決める」画面の URL を返す。候補は、10日後の 13:00〜17:00 と、17日後の 19:00（終わりは無し） */
 async function pollToDecide(page: Page, title: string): Promise<string> {

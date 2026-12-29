@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { addDays, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { test } from './test'
 import { E2E_USERS } from './users'
 
 const me = E2E_USERS.member.name

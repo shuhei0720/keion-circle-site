@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
 import { createTestDevice } from '@/test-support/push-device'
 import { withDatabase } from './database'
 import { DEV_PUSH, fakePush, IPHONE } from './fake-push'
 import { loginAsNewMember } from './helpers'
+import { test } from './test'
 
 // 通知の許可を扱えるのは、ふつうの Chromium だけ（push.spec.ts と同じ）
 test.use({ channel: [({ browserName }, use) => use(browserName === 'chromium' ? 'chromium' : undefined), { scope: 'worker' }] })

@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
 import { loginAsSiteAdmin } from './helpers'
+import { test } from './test'
 import { E2E_PREFIX, E2E_USERS } from './users'
 
 /** 画面が横にはみ出していないか（スマホで、左右に動かさないと読めない状態になっていないか） */

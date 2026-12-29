@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { withDatabase } from './database'
 import { askBox, loginAsAdminRole, loginAsNewMember, pressAndAgree, uniqueTitle } from './helpers'
+import { test } from './test'
 
 /** 取り直しの分（? が付く）も含む */
 const CHUNKS = '**/_next/static/chunks/**/*.js*'

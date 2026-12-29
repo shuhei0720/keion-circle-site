@@ -69,6 +69,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
   CI はブラウザ3種類（Chrome・Firefox・Android に見立てた Chrome）を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
+- `test` は `e2e/test.ts` から読み込む。テストの中で開いた別の人の画面を、終わったら自動で閉じる（残すと、あとのテストの間も裏で動き続ける）
 - はじめて流す前に、`npx playwright install chromium` でテスト用のブラウザを入れる
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
   `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
