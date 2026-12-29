@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { imagePublicBase, videoPublicBase } from '@/lib/storage-urls'
 import { formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
-import { displayName } from '@/features/members/members.types'
+import { displayName, tightName } from '@/features/members/members.types'
 import { notifyPostPublished } from '@/features/posts/post-notices.service'
 import { extractYouTubeId, parsePostInput } from '@/features/posts/posts.logic'
 import { EMPTY_REPORT, dropEmptyHeadings, replacePeople, reportRows, reportTemplate, type ReportParts } from '@/features/posts/report-template.logic'
@@ -21,7 +21,8 @@ import { ID_SCHEMA, KIND_SCHEMA, MAIL_WARNING, changedRows, listRow, optionalTex
 const postPath = (id: string) => `/posts/${id}`
 const editPath = (id: string) => `/posts/${id}/edit`
 
-const memberIds = async (names: string[]) => (await findMembersByName(names)).map((member) => member.id)
+/** 同じ人が2回（「佐藤 健」と「佐藤健」など）渡されても、1人にする */
+const memberIds = async (names: string[]) => [...new Set((await findMembersByName(names)).map((member) => member.id))]
 
 async function participantItems(ids: string[]) {
   const names = new Map((await listActiveMembers()).map((m) => [m.id, displayName(m)]))
@@ -58,19 +59,21 @@ const isSameNames = (a: string[], b: string[]) => a.length === b.length && [...a
 async function publishConfirmation(ctx: ToolContext, post: PostInput): Promise<Confirmation> {
   const pasted = pastedUrls(ctx, post.youtubeUrls)
   const schedule = post.source ? await getSchedule(ctx.actor, post.source.kind, post.source.id) : null
-  const names = (await participantItems(post.participantIds)).map((item) => item.text)
+  const names = (await participantItems(post.participantIds)).map((item) => tightName(item.text))
   const body = reportRows(post.content)
-  const inBody = body.find(({ label }) => label === '参加メンバー')?.value.split(' / ') ?? []
+  const inBody = body.find(({ label }) => label === '参加メンバー')?.value.split('、') ?? []
+  // 本文と同じ日時は、2回は出さない（スマホで「実行する」が画面の下へはみ出さないように、短くする）
+  const date = schedule?.date ? formatWallClock(schedule.date, 'full') : ''
+  const isDateInBody = body.some(({ label, value }) => label === '日時' && value === date)
   return {
     title: '活動報告を公開する',
     rows: [
-      { label: '予定', value: schedule ? [schedule.title, schedule.date && formatWallClock(schedule.date, 'full')].filter(Boolean).join('、') : '（なし）' },
+      { label: '予定', value: schedule ? [schedule.title, isDateInBody ? '' : date].filter(Boolean).join('、') : '（なし）' },
       { label: '題名', value: post.title },
       ...body,
       // 本文の名前と同じ顔ぶれなら、2回は出さない
-      ...(names.length > 0 && isSameNames(names, inBody) ? [] : [{ label: '登録済みの参加者', value: names.join('、') || '（なし）' }]),
-      { label: '写真', value: `${post.images.length}枚` },
-      { label: '動画', value: `${videoCount(post)}本` },
+      ...(names.length > 0 && isSameNames(names, inBody) ? [] : [{ label: '登録済みの人', value: names.join('、') || '（なし）', names: true as const }]),
+      { label: '写真・動画', value: `${post.images.length}枚・${videoCount(post)}本` },
       ...(pasted ? [{ label: 'YouTube', value: pasted }] : []),
     ],
     photos: post.images,
@@ -87,7 +90,7 @@ async function reportParticipants(input: ToolInput, going: string[]): Promise<st
   const guests = filledList(input, 'guests') ?? []
   const members = await listActiveMembers()
   const registered = guests.flatMap((name) => {
-    const found = members.filter((member) => displayName(member) === name)
+    const found = members.filter((member) => tightName(displayName(member)) === tightName(name))
     return found.length === 1 ? [found[0].id] : []
   })
   return [...new Set([...(names ? await memberIds(names) : going), ...registered])]
@@ -109,9 +112,10 @@ async function reportParts(input: ToolInput, base: { parts: ReportParts; partici
     ...parts,
     date: optionalText(input, 'date') || parts.date,
     place: optionalText(input, 'place') || parts.place,
-    people: [...people, ...(filledList(input, 'guests') ?? []).filter((name) => !people.includes(name))],
+    people: [...people, ...(filledList(input, 'guests') ?? []).filter((name) => !people.some((own) => tightName(own) === tightName(name)))],
     songs: filledList(input, 'songs')?.map(pick) ?? parts.songs,
     story: optionalText(input, 'story') ?? '',
+    next: optionalText(input, 'next_time') ?? '',
   }
 }
 
@@ -139,12 +143,13 @@ export const postWriteTools: AssistantTool[] = [
   {
     name: 'create_report',
     description:
-      '活動報告を作る。本文は、書く画面と同じ見出し（日時・場所・参加メンバー・曲・当日の様子）で自動で作られる。予定を指定すると、日時・場所・参加した人と、ライブなら課題曲と担当が入る。中身の無い見出しは公開すると消える。publish: true なら公開され、メンバー全員にお知らせメールが届く（実行の前に、画面で利用者の確認が入る）。公開しなければ下書きになり、管理者にしか見えず、メールも飛ばない。',
+      '活動報告を作る。本文は、書く画面と同じ見出し（日時・場所・参加メンバー・曲・当日の様子・次回に向けて）で自動で作られる。予定を指定すると、日時・場所・参加した人と、ライブなら課題曲と担当が入る。中身の無い見出しは公開すると消える。publish: true なら公開され、メンバー全員にお知らせメールが届く（実行の前に、画面で利用者の確認が入る）。公開しなければ下書きになり、管理者にしか見えず、メールも飛ばない。',
     properties: {
       schedule_kind: KIND_SCHEMA,
       schedule_id: { type: 'string', description: 'もとになる予定の id' },
       title: { type: 'string', description: '100文字まで。予定を指定するときは省略する（自動で付く）。予定を指定しないときは、同じ形にする（例: 12月20日 自主練 活動報告）' },
       story: { type: 'string', description: '当日の様子。見出しは付けない。日時・場所・参加した人・曲名の一覧は、ほかの見出しに入るので書かない' },
+      next_time: { type: 'string', description: '次回に向けて（次までにやること、直したいこと）。見出しは付けない。利用者が話したときだけ入れ、story には重ねて書かない' },
       songs: { type: 'array', items: { type: 'string' }, description: '練習した曲・演奏した曲の題名。ライブで省略すると課題曲が入る（一部だけを並べても、課題曲の担当は残る）。練習では自動で入らない' },
       participants: { ...PARTICIPANTS_SCHEMA, description: '参加したメンバーの名前。予定を指定して省略すると、出欠で「参加」の人が入る' },
       guests: { type: 'array', items: { type: 'string' }, description: 'サイトに登録していない参加者や見学の人のうち、利用者が名前を挙げた人（例: 西村さん（見学））。「参加メンバー」に足す。道具で調べた結果の名前（without_login など）は入れない' },
@@ -195,7 +200,7 @@ export const postWriteTools: AssistantTool[] = [
       id: ID_SCHEMA,
       version: { type: 'string', description: 'get_post の結果にある version をそのまま渡す（読んだあとに、ほかの人が直していないかを確かめるため）' },
       title: { type: 'string' },
-      content: { type: 'string', description: '本文の全体。一部だけ直すときも、直さないところを省かずに全体を渡す。見出しと区切り線は、いまの本文の形のまま残す。参加した人だけを変えるときは省略する（本文の「参加メンバー」が「 / 」で区切った1行なら、名前も合わせて変わる。違う書き方なら content も渡す）' },
+      content: { type: 'string', description: '本文の全体。一部だけ直すときも、直さないところを省かずに全体を渡す。見出しと区切り線は、いまの本文の形のまま残す。参加した人だけを変えるときは省略する（本文の「👥 参加メンバー」が、名前を全角の空きで並べた形なら、名前も並べ直される。読点や「 / 」で区切ってあれば content も渡す）' },
       participants: PARTICIPANTS_SCHEMA,
       ...MEDIA_SCHEMA,
       publish: { type: 'boolean' },

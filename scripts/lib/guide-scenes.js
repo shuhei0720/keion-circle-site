@@ -376,8 +376,10 @@ export const SCENES = {
       step(1)
       await tap(page.getByRole('link', { name: '報告を書く' }).first(), { after: 1300 })
       step(2)
-      // 本文のいちばん下の「当日の様子」に書く
-      await type(page.getByLabel('本文'), '新曲を通しで合わせた。', 0.96)
+      // 本文の「当日の様子」の、すぐ下の行に書く
+      const body = page.getByLabel('本文')
+      const lines = (await body.inputValue()).split('\n')
+      await type(body, '新曲を通しで合わせた。', (lines.indexOf('📝 当日の様子') + 1.5) / lines.length)
       const photos = page.locator('input[type="file"]').first()
       await show(photos)
       await photos.setInputFiles(files.slice(0, 2))

@@ -1,6 +1,6 @@
 // 活動報告の本文から、一覧に出す内容を取り出す純粋関数。
 //
-// 報告は「📅 日時」「📍 場所」「👥 参加メンバー」「📝 当日の様子」のような見出しで書かれている（report-template.logic.ts。前の報告は見出しが少し違う）。
+// 報告は「📅 日時: …」「📍 場所: …」「👥 参加メンバー」「📝 当日の様子」のような見出しで書かれている（report-template.logic.ts。前の報告は見出しが少し違う）。
 // 先頭から切り取ると、題名・日時・地図の URL だけで終わってしまうので、開催日と場所を分け、活動の内容だけを抜粋にする。
 
 type PostDigest = {
@@ -17,10 +17,12 @@ const RULE = /^[━─=＝ー\-*＿_]{3,}$/
 const URLS = /https?:\/\/\S+/g
 const MARKED_HEADING = /^(?:[\p{Extended_Pictographic}♪■●◆▼【]\uFE0F?\uFE0E?)\s*(.{1,24})$/u
 const LABEL = /^(日時|日程|場所|会場|参加(?:メンバー|者)?|課題曲\s*\d*|活動内容|内容)\s*[:：]\s*(.*)$/
+/** 「📅 日時: …」の絵文字。「日時: …」と同じに読む */
+const LABEL_ICON = /^(?:📅|📍)\s*(?=(?:日時|場所)\s*[:：])/u
 
-/** 「🎵 演奏した曲」で、曲名の下に並ぶ担当。曲名より深く下げてある */
-const PLAYERS = /^\s{4}/
 const LISTED = /^(\d+\.|・)\s*/
+/** 並んだ曲名の終わり。前の報告は、見出しの前に区切り線がある */
+const SETLIST_END = /^([━─=＝ー\-*＿_]{3,}|\S*\s*(当日の様子|次回に向けて))$/
 
 function sectionOf(name: string): Section {
   if (/^(日時|日程)/.test(name)) return 'date'
@@ -36,6 +38,8 @@ export function digestPost(content: string | null | undefined): PostDigest {
   let place = ''
   const songs: string[] = []
   let songsLabel = '課題曲'
+  /** 番号の付いた曲名の字下げ。これより深い行と、字下げして絵文字で始まる行（「  🎤 さくら」）は、その曲の担当 */
+  let songIndent = Infinity
   const body: string[] = []
   // いま読んでいる見出し、その中身をもう読んだか、見出しのあとに空行があったか
   const at: { section: Section; filled: boolean; gap: boolean } = { section: 'body', filled: false, gap: false }
@@ -61,7 +65,7 @@ export function digestPost(content: string | null | undefined): PostDigest {
 
   const lines = (content ?? '').split('\n')
   for (const [index, raw] of lines.entries()) {
-    const line = raw.replace(/^#+\s*/, '').trim()
+    const line = raw.replace(/^#+\s*/, '').trim().replace(LABEL_ICON, '')
     if (RULE.test(line)) {
       open('body')
       continue
@@ -73,9 +77,11 @@ export function digestPost(content: string | null | undefined): PostDigest {
       continue
     }
     if (at.section === 'setlist') {
-      if (PLAYERS.test(raw)) continue
-      // 番号の無い行は、下に区切り線があれば曲名、無ければ曲のあとに続けて書いた文章
-      if (at.gap && !LISTED.test(line) && !lines.slice(index).some((below) => RULE.test(below.trim()))) open('body')
+      const indent = raw.search(/\S/)
+      if (LISTED.test(line)) songIndent = indent
+      else if (indent > songIndent || (indent > 0 && /^\p{Extended_Pictographic}/u.test(line))) continue
+      // 番号の無い行は、下に「当日の様子」があれば曲名、無ければ曲のあとに続けて書いた文章
+      if (at.gap && !LISTED.test(line) && !lines.slice(index).some((below) => SETLIST_END.test(below.trim()))) open('body')
     }
     const label = LABEL.exec(line)
     const heading = label ? null : MARKED_HEADING.exec(line)
@@ -88,7 +94,10 @@ export function digestPost(content: string | null | undefined): PostDigest {
       if (label[2]) open('body')
     } else if (heading) {
       open(sectionOf(heading[1]))
-      if (at.section === 'setlist') songsLabel = heading[1]
+      if (at.section === 'setlist') {
+        songsLabel = heading[1]
+        songIndent = Infinity
+      }
     } else if (!(at.section === 'body' && body.length === 0 && /活動報告$/.test(line))) {
       take(line)
     }

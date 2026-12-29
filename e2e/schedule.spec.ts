@@ -633,19 +633,19 @@ test.describe('開催後の活動報告', () => {
     // 本文には見出しがあり、日時と、参加した人の名前と、次のライブの課題曲が入っている
     await expect(page.getByText('曲は次のライブの課題曲です。合わせていない曲は消してください。')).toBeVisible()
     const body = page.getByLabel('本文')
-    await expect(body).toHaveValue(new RegExp(`📅 日時\n  2026年11月7日\\(土\\) 19:00\n[^]*👥 参加メンバー\n  ${E2E_USERS.member.name}\n[^]*🎵 練習した曲\n  1. 朝の歌\n[^]*📝 当日の様子\n`))
+    await expect(body).toHaveValue(new RegExp(`📅 日時: 2026年11月7日\\(土\\) 19:00\n[^]*👥 参加メンバー\n  ${E2E_USERS.member.name}\n[^]*🎵 練習した曲\n1. 朝の歌\n[^]*📝 当日の様子\n[^]*💭 次回に向けて\n`))
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
     const other = page.getByRole('checkbox', { name: E2E_USERS.member2.name, exact: true })
     await expect(other).not.toBeChecked()
 
     // 参加メンバーのチェックを変えると、本文の名前も変わる。手で書いた文と、手で足した人は残る
-    await body.fill((await body.inputValue()).replace(E2E_USERS.member.name, `${E2E_USERS.member.name} / 見学の人`) + 'サビがそろいました。')
+    await body.fill((await body.inputValue()).replace(E2E_USERS.member.name, `${E2E_USERS.member.name}　見学の人`).replace('📝 当日の様子\n', '📝 当日の様子\nサビがそろいました。') + '次は通しで合わせます。')
     await other.check()
-    await expect(body).toHaveValue(new RegExp(`  ${E2E_USERS.member.name} / 見学の人 / ${E2E_USERS.member2.name}\n[^]*サビがそろいました。$`))
+    await expect(body).toHaveValue(new RegExp(`  ${E2E_USERS.member.name}　${E2E_USERS.member2.name}\n  見学の人\n[^]*サビがそろいました。\n[^]*💭 次回に向けて\n次は通しで合わせます。$`))
     await page.getByRole('button', { name: 'すべて外す' }).click()
     await expect(body).toHaveValue(/👥 参加メンバー\n {2}見学の人\n/)
     await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
-    await expect(body).toHaveValue(new RegExp(`  見学の人 / ${E2E_USERS.member.name}\n`))
+    await expect(body).toHaveValue(new RegExp(`  見学の人　${E2E_USERS.member.name}\n`))
 
     // まず下書き保存 → 予定の側は「下書きを編集」になる
     await page.getByRole('button', { name: '下書き保存' }).click()

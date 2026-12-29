@@ -76,7 +76,7 @@ describe('parsePostInput', () => {
 
   it('公開するときは、何も書かなかった見出しを消す。下書きでは、続きを書けるように、下の空いた行も残す', () => {
     const content = reportTemplate({ ...EMPTY_REPORT, story: '新曲を合わせました。' })
-    expect(parsePostInput({ ...base, content }, rules).content).toBe(`${'━'.repeat(16)}\n📝 当日の様子\n\n新曲を合わせました。`)
+    expect(parsePostInput({ ...base, content }, rules).content).toBe('📝 当日の様子\n新曲を合わせました。')
     expect(parsePostInput({ ...base, content: reportTemplate(EMPTY_REPORT), status: 'draft' }, rules).content).toBe(reportTemplate(EMPTY_REPORT))
     // 見出しに何も書かずに、写真だけで公開する
     expect(parsePostInput({ ...base, content: reportTemplate(EMPTY_REPORT) }, rules).content).toBe('')

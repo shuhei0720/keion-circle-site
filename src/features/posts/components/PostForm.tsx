@@ -16,7 +16,7 @@ import { detachNote } from '@/features/youtube/youtube.logic'
 import { discardUnsavedMediaAction } from '../posts.actions'
 import { extractYouTubeId } from '../posts.logic'
 import type { PostSource, PostStatus } from '../posts.types'
-import { replacePeople } from '../report-template.logic'
+import { replacePeople, screenLines } from '../report-template.logic'
 import { isWrittenElsewhere, loadUnsavedPost, type UnsavedPlace, type UnsavedPost } from '../unsaved-post'
 import { useUnsavedPost } from './useUnsavedPost'
 import { VIDEO_DESTINATIONS } from './video-destinations'
@@ -180,7 +180,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-content">本文</label>
             </th>
             <td>
-              <TextArea id="post-content" name="content" rows={Math.max(12, defaults.content.split('\n').length)} maxLength={20000} defaultValue={defaults.content} />
+              <TextArea id="post-content" name="content" rows={Math.max(12, screenLines(defaults.content))} maxLength={20000} defaultValue={defaults.content} />
               <span className="hint">URL はリンクになります。</span>
             </td>
           </tr>

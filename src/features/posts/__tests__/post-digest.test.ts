@@ -66,8 +66,21 @@ describe('digestPost', () => {
     expect(digestPost(`${songs}\n楽しかったです。`).text).toBe('楽しかったです。')
   })
 
-  it('番号の無い曲名は、空いた行をはさんでも、区切り線までは曲として読む', () => {
-    const story = '━━━━━\n📝 当日の様子\n\n通しで3回。'
+  it('絵文字の付いた「📅 日時: …」「📍 場所: …」も、開催日と場所として読む', () => {
+    const post = '📅 日時: 2026年12月20日(日) 13:00\n📍 場所: スタジオ（梅田）\n👥 参加メンバー\n  けんた　さくら\n  りく\n🎵 練習した曲\n1. 朝焼け\n\n📝 当日の様子\n通しで3回。'
+    expect(digestPost(post)).toEqual({ facts: ['2026年12月20日(日) 13:00', 'スタジオ（梅田）'], text: '通しで3回。' })
+    expect(digestPost('📅 日時: \n📍 場所: \n👥 参加メンバー\n\n🎵 曲\n\n\n📝 当日の様子\n\n\n💭 次回に向けて\n')).toEqual({ facts: [], text: '' })
+    expect(digestPost(`${post}\n\n💭 次回に向けて\nテンポを戻す。`).text).toBe('通しで3回。 テンポを戻す。')
+  })
+
+  it('番号を消した曲名の下でも、担当は曲名として読まない', () => {
+    const songs = '🎵 演奏した曲\n朝の歌\n  🎤 さくら\n夜の歌\n  🎸 けんた'
+    expect(digestPost(songs).text).toBe('演奏した曲: 朝の歌、夜の歌')
+    expect(digestPost(`${songs}\n\n📝 当日の様子\n楽しかった`).text).toBe('楽しかった')
+  })
+
+  it('番号の無い曲名は、空いた行をはさんでも、「当日の様子」までは曲として読む', () => {
+    const story = '📝 当日の様子\n\n通しで3回。'
     expect(digestPost(`🎵 曲\n\n朝焼けドライブ\nスタートライン\n\n${story}`).text).toBe('通しで3回。')
     expect(digestPost(`🎵 曲\n朝焼けドライブ\n\nスタートライン\n${story}`).text).toBe('通しで3回。')
   })

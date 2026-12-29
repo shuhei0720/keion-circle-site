@@ -774,7 +774,7 @@ describe('日程調整から活動報告まで', () => {
     const youtube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
     const publish = await chat.say('この動画を付けて公開して', [{ tools: [{ name: 'update_post', input: { id: postId, version, add_youtube_urls: [youtube], publish: true } }] }])
     // 同時に変えたものも、すべて枠に出る
-    expect(publish.confirm).toMatchObject({ items: [{ title: '活動報告を公開する', rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI進行のメンバー' }, { label: 'YouTube', value: youtube }]) }] })
+    expect(publish.confirm).toMatchObject({ items: [{ title: '活動報告を公開する', rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI進行のメンバー', names: true }, { label: 'YouTube', value: youtube }]) }] })
     await chat.send({ type: 'decision', approved: true, digest: publish.confirm!.type === 'confirm' ? publish.confirm!.digest : '' }, [{ text: '公開しました' }])
     expect((await prisma.post.findUniqueOrThrow({ where: { id: postId } })).status).toBe('published')
     expect(chat.deferred).toEqual(['poll.notifyDecided', 'post.syncVideos', 'post.syncVideos', 'post.notify'])
@@ -1235,14 +1235,14 @@ describe('会話の中で選んだ写真と動画', () => {
     expect(asked).toContain('いま選んだもの: 写真1、写真2、動画1')
     expect(asked).not.toContain('event-reports')
     expect(confirm).toMatchObject({
-      items: [{ title: '活動報告を公開する', photos: [photo(1).url, photo(2).url], rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI見学の人' }, { label: '練習した曲', value: '1. AIの新曲' }, { label: '当日の様子', value: '新曲を通しで合わせた。' }, { label: '写真', value: '2枚' }, { label: '動画', value: '1本' }]), warnings: expect.arrayContaining(['公開すると下書きには戻せません']) }],
+      items: [{ title: '活動報告を公開する', photos: [photo(1).url, photo(2).url], rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI見学の人', names: true }, { label: '練習した曲', value: '1. AIの新曲', names: true }, { label: '当日の様子', value: '新曲を通しで合わせた。' }, { label: '写真・動画', value: '2枚・1本' }]), warnings: expect.arrayContaining(['公開すると下書きには戻せません']) }],
     })
     expect(await prisma.post.count({ where: { activityScheduleId: id } })).toBe(0)
 
     const { done } = await chat.approve(confirm, [{ text: '公開しました' }])
     expect(done).toEqual([expect.stringContaining('を公開しました')])
     // 書く画面と同じ見出しになる。中身の無い見出しは付かない
-    const content = `📅 日時\n  2027年3月20日(土) 19:00\n\n📍 場所\n  スタジオ梅田\n\n👥 参加メンバー\n  AI見学の人\n\n🎵 練習した曲\n  1. AIの新曲\n\n${'━'.repeat(16)}\n📝 当日の様子\n\n新曲を通しで合わせた。`
+    const content = '📅 日時: 2027年3月20日(土) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI見学の人\n🎵 練習した曲\n1. AIの新曲\n\n📝 当日の様子\n新曲を通しで合わせた。'
     expect(await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id } })).toMatchObject({ status: 'published', content, images: [photo(1).url, photo(2).url], videoUrls: [video.url] })
     expect(chat.deferred).toEqual(['post.syncVideos', 'post.notify'])
   })
@@ -1256,17 +1256,17 @@ describe('会話の中で選んだ写真と動画', () => {
     const input = { schedule_kind: 'event', schedule_id: live.id, songs: ['ＡＩ２曲目', 'AI2曲目', 'AIアンコール'], participants: ['AI歌う人'], guests: ['AI歌う人'] }
     await chat.say('ライブの報告を下書きして。1曲目はやってない', [{ tools: [{ name: 'create_report', input }] }, { text: '作りました' }])
     const post = await prisma.post.findFirstOrThrow({ where: { eventId: live.id }, include: { participants: true } })
-    expect(post.content).toContain('👥 参加メンバー\n  AI歌う人\n\n🎵 演奏した曲\n  1. AI2曲目\n     🎤\u00a0AIはじめの人\n  2. AI2曲目\n     🎤\u00a0AI歌う人\n  3. AIアンコール\n\n')
+    expect(post.content).toContain('👥 参加メンバー\n  AI歌う人\n🎵 演奏した曲\n1. AI2曲目\n  🎤\u00a0AIはじめの人\n2. AI2曲目\n  🎤\u00a0AI歌う人\n3. AIアンコール\n\n')
     expect(post.participants.map(({ userId }) => userId)).toEqual([singer.id])
     await prisma.event.delete({ where: { id: live.id } })
   })
 
   it('予定の無い報告でも、言われた日時と場所が同じ見出しに入る', async () => {
     const chat = openChat(await createTestUser('admin'))
-    const input = { title: 'AI予定の無い報告', date: '2026年12月20日(日)', place: 'AIのスタジオ', story: '集まった。' }
+    const input = { title: 'AI予定の無い報告', date: '2026年12月20日(日)', place: 'AIのスタジオ', story: '集まった。', next_time: '曲を決める。' }
     await chat.say('下書きして', [{ tools: [{ name: 'create_report', input }] }, { text: '作りました' }])
     const { content } = await prisma.post.findFirstOrThrow({ where: { title: 'AI予定の無い報告' } })
-    expect(content).toMatch(/^📅 日時\n {2}2026年12月20日\(日\)\n\n📍 場所\n {2}AIのスタジオ\n\n[^]*📝 当日の様子\n\n集まった。$/)
+    expect(content).toMatch(/^📅 日時: 2026年12月20日\(日\)\n📍 場所: AIのスタジオ\n[^]*📝 当日の様子\n集まった。\n\n💭 次回に向けて\n曲を決める。$/)
   })
 
   it('予定と違う日時と場所を本文に入れる。登録済みの人を「登録していない人」に入れても、参加者として記録する', async () => {
@@ -1276,25 +1276,25 @@ describe('会話の中で選んだ写真と動画', () => {
     const chat = openChat(admin)
     const { confirm } = await chat.say('20時からだった。公開して', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, date: '2027年3月22日(月) 20:00', place: 'AI別のスタジオ', guests: ['AIあとから来た人', 'AI見学'], publish: true } }] }])
     // 本文の名前と記録する人が違うときは、両方を見せる
-    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '日時', value: '2027年3月22日(月) 20:00' }, { label: '場所', value: 'AI別のスタジオ' }, { label: '参加メンバー', value: 'AI行くと答えた人 / AIあとから来た人 / AI見学' }, { label: '登録済みの参加者', value: 'AI行くと答えた人、AIあとから来た人' }]) }] })
+    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '予定', value: 'AI日時の違う練習、2027年3月22日(月) 19:00' }, { label: '日時', value: '2027年3月22日(月) 20:00' }, { label: '場所', value: 'AI別のスタジオ' }, { label: '参加メンバー', value: 'AI行くと答えた人、AIあとから来た人、AI見学', names: true }, { label: '登録済みの人', value: 'AI行くと答えた人、AIあとから来た人', names: true }]) }] })
     await chat.approve(confirm, [{ text: '公開しました' }])
     const post = await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id }, include: { participants: true } })
     expect(post.participants.map(({ userId }) => userId).sort()).toEqual([going.id, added.id].sort())
   })
 
-  it('参加した人だけを変えると、本文の名前も変わる。空の見出しが消えるだけなら「短くなる」と言わない', async () => {
-    const [admin, singer] = [await createTestUser('admin'), await createTestUser('member', { name: 'AI残る人' }), await createTestUser('member', { name: 'AI外す人' })]
+  it('参加した人だけを変えると、本文の名前も変わる（つめた名前で伝えられても見つける）。空の見出しが消えるだけなら「短くなる」と言わない', async () => {
+    const [admin, singer] = [await createTestUser('admin'), await createTestUser('member', { name: 'AI残る 人' }), await createTestUser('member', { name: 'AI外す人' })]
     const { id } = await createActivity(admin, 'AI参加者の練習', '2027-03-21T19:00:00Z')
     const chat = openChat(admin)
-    await chat.say('下書きして', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, participants: ['AI残る人', 'AI外す人'], guests: ['AI見学'] } }] }, { text: '作りました' }])
+    await chat.say('下書きして', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, participants: ['AI残る 人', 'AI外す人'], guests: ['AI見学'] } }] }, { text: '作りました' }])
     const post = await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id } })
     const read = await chat.say('見せて', [{ tools: [{ name: 'get_post', input: { id: post.id } }] }, { text: 'こちらです' }])
     const { version } = JSON.parse(lastResults(read.seen)[0].content) as { version: string }
-    const { confirm } = await chat.say('外して公開して', [{ tools: [{ name: 'update_post', input: { id: post.id, version, participants: ['AI残る人'], publish: true } }] }])
-    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI残る人 / AI見学' }]), warnings: expect.not.arrayContaining(['本文が今の半分より短くなります']) }] })
+    const { confirm } = await chat.say('外して公開して', [{ tools: [{ name: 'update_post', input: { id: post.id, version, participants: ['AI残る人', 'AI残る 人'], publish: true } }] }])
+    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '参加メンバー', value: 'AI残る人、AI見学', names: true }]), warnings: expect.not.arrayContaining(['本文が今の半分より短くなります']) }] })
     await chat.approve(confirm, [{ text: '公開しました' }])
     const saved = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, include: { participants: true } })
-    expect(saved.content).toBe('📅 日時\n  2027年3月21日(日) 19:00\n\n📍 場所\n  スタジオ梅田\n\n👥 参加メンバー\n  AI残る人 / AI見学')
+    expect(saved.content).toBe('📅 日時: 2027年3月21日(日) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI残る人　AI見学')
     expect(saved.participants.map(({ userId }) => userId)).toEqual([singer.id])
   })
 
