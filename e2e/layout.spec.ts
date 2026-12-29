@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import sharp from 'sharp'
 import { withDatabase } from './database'
 import { loginAsSiteAdmin } from './helpers'
 import { E2E_PREFIX, E2E_USERS } from './users'
@@ -207,13 +208,15 @@ test.describe('スマホの幅での表示', () => {
 
   test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
     await page.goto('/')
-    const photos = page.locator('.top-photos img')
-    // 5枚とも別の写真で、スマホでも全部出て、読み込めている
+    const photos = page.locator('.top-photos span')
+    // 5枚とも別の写真で、スマホでも全部出て、開ける
     await expect(photos).toHaveCount(5)
-    expect(new Set(await photos.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).src))).size).toBe(5)
+    const urls = await photos.evaluateAll((all) => all.map((element) => /url\("(.+)"\)/.exec(getComputedStyle(element).backgroundImage)?.[1]))
+    expect(new Set(urls).size).toBe(5)
     for (let i = 0; i < 5; i++) {
       await expect(photos.nth(i)).toBeInViewport()
-      await expect.poll(() => photos.nth(i).evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+      expect(urls[i]).toContain('/avatars/top/')
+      expect((await page.request.get(urls[i]!)).headers()['content-type']).toContain('image/')
     }
     await expect(page.locator('.site-header')).toHaveCount(0)
 
@@ -231,6 +234,20 @@ test.describe('スマホの幅での表示', () => {
     await page.goto('/')
     await expect(page.locator('.site-header')).toBeVisible()
     await expect(top).toHaveCount(0)
+  })
+
+  test('ログイン前のトップの写真が読めないときは、帯の色だけになり、題名とボタンは使える', async ({ page }) => {
+    await page.route('**/avatars/top/**', (route) => route.abort())
+    await page.goto('/', { waitUntil: 'load' })
+    await expect(page.getByRole('heading', { level: 1, name: 'BOLD 軽音' })).toBeVisible()
+    await expect(page.locator('.top-photos span')).toHaveCount(5)
+    // 写真の所に、壊れた画像の印や枠が出ていない（どこも同じ色）。
+    // 試しに使う iPhone のブラウザは、どのページでも左上のすみの 1px を少し暗く写すので、すみは見ない
+    const { channels } = await sharp(await page.screenshot({ clip: { x: 10, y: 10, width: 300, height: 140 }, animations: 'disabled' })).stats()
+    expect(channels.map(({ min, max }) => max - min)).toEqual(channels.map(() => 0))
+
+    await page.locator('.top-header').getByRole('link', { name: 'ログイン' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'ログイン' })).toBeVisible()
   })
 
   test('ログイン前のトップは、どの幅でも、題名とボタンが画面に収まり、写真が5枚とも同じ幅で見える', async ({ page }) => {

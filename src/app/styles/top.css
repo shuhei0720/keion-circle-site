@@ -23,18 +23,12 @@
     flex: 1 1 0;
     min-width: 0;
     margin-right: calc(var(--gap) - var(--slant));
+    background: 50% 30% / cover no-repeat;
     clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
   }
 
   .top-photos span:last-child {
     margin-right: 0;
-  }
-
-  .top-photos img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 50% 30%;
   }
 
   /* 両端は画面の外へはみ出す分だけ枠を広くして、顔を内側へ寄せる */
@@ -43,12 +37,12 @@
     flex-basis: calc(var(--slant) / 2);
   }
 
-  .top-photos span:first-child img {
-    object-position: calc(50% + var(--slant) / 4) 30%;
+  .top-photos span:first-child {
+    background-position: calc(50% + var(--slant) / 4) 30%;
   }
 
-  .top-photos span:last-child img {
-    object-position: calc(50% - var(--slant) / 4) 30%;
+  .top-photos span:last-child {
+    background-position: calc(50% - var(--slant) / 4) 30%;
   }
 
   .top-body {

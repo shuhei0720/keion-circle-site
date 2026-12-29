@@ -1,7 +1,7 @@
 // ローカル開発・E2E 用の、ストレージの代役。Supabase Storage・Cloudflare R2（S3 互換）・YouTube のうち、このアプリが使う操作だけを真似る。
 // 使い方: node scripts/dev-storage.js   （ファイルは .dev-storage/ に保存される）
 //
-//   Supabase Storage  POST/DELETE /storage/v1/object/<バケット>/<パス>、GET /storage/v1/object/public/<バケット>/<パス>
+//   Supabase Storage  POST/DELETE /storage/v1/object/<バケット>/<パス>、GET /storage/v1/object/public/<バケット>/<パス>（avatars/top/ は色だけの絵を返す）
 //   R2（S3 API）      /s3/<バケット>/<キー> への PutObject / DeleteObject / ListObjectsV2 / マルチパートアップロード一式。/s3/<バケット> への CreateBucket
 //   R2（公開 URL）    GET /r2/<キー>
 //   YouTube           /youtube/...（scripts/lib/dev-youtube.js）
@@ -133,6 +133,9 @@ function extractMultipartFile(body, contentType) {
 
 async function handleSupabase(req, res, rest) {
   if (rest[0] === 'public' && (req.method === 'GET' || req.method === 'HEAD')) {
+    // ログイン前のトップの写真（top/red-….webp）。人の写真はリポジトリに入れないので、名前の色の絵で代わりをする
+    const color = rest[1] === 'avatars' && rest[2] === 'top' && /^[a-z]+/.exec(rest[3] ?? '')?.[0]
+    if (color) return send(res, 200, `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="${color}"/></svg>`, { 'Content-Type': 'image/svg+xml' })
     return serveFile(req, res, resolveInside('supabase', ...rest.slice(1)))
   }
   if (req.method === 'POST' || req.method === 'PUT') {
