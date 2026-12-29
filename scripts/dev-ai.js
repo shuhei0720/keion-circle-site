@@ -7,6 +7,7 @@
 //   出欠を参加にして「題名」        → list_schedules → answer_attendance
 //   出欠を答えたい                  → ask_user（参加・未定・不参加）→ list_schedules → answer_attendance（まだ答えていない予定）
 //   下書き「題名」                  → list_schedules → create_report
+//     （予定を題名で探す頼みに 2037-03-07 のような日付を書くと、その日だけを調べる。一覧は近い順に30件までなので、書かないと、ほかのテストの予定に押し出される）
 //   活動報告を作って                → list_schedules → ask_user（当日の様子・写真と動画）→ create_report（公開）。題名があれば、その予定
 //   公開して「題名」                → list_schedules → create_report（一緒に選んだ写真と動画を付けて公開）
 //   アイコンにして                  → set_my_avatar（一緒に選んだ写真）
@@ -98,6 +99,8 @@ function decide(messages) {
   if (last?.is_error) return { text: `できませんでした。${last.content}` }
   if (last && last.content.includes('キャンセル')) return { text: '行っていません。' }
 
+  const day = ask.match(/\d{4}-\d{2}-\d{2}/)?.[0]
+  const onDay = day ? { from: day, to: day } : {}
   const findSchedule = () => {
     const { schedules = [] } = JSON.parse(results[0].content)
     return schedules.find((s) => s.title === title)
@@ -135,7 +138,7 @@ function decide(messages) {
     return { tool: ['create_poll', { title, kind: 'activity', options: [daysLater(30, '13:00'), daysLater(31, '13:00')], location: 'スタジオ（AI）' }] }
   }
   if (ask.includes('活動報告を作って')) {
-    if (results.length === 0) return { tool: ['list_schedules', { period: 'past' }] }
+    if (results.length === 0) return { tool: ['list_schedules', { period: 'past', ...onDay }] }
     const { schedules = [] } = JSON.parse(results[0].content)
     const schedule = schedules.find((s) => (ask.includes('「') ? s.title === title : s.report === 'まだ書かれていない'))
     if (!schedule) return { text: '見つかりませんでした。' }
@@ -164,7 +167,7 @@ function decide(messages) {
   if (ask.includes('アイコンにして')) return last ? { text: '変えました。' } : { tool: ['set_my_avatar', { photo: files[0] ?? '写真1' }] }
   const reporting = ask.includes('下書き') || ask.includes('公開して')
   if (ask.includes('出欠を参加にして') || reporting) {
-    if (results.length === 0) return { tool: ['list_schedules', reporting ? { period: 'past' } : {}] }
+    if (results.length === 0) return { tool: ['list_schedules', { ...(reporting ? { period: 'past' } : {}), ...onDay }] }
     if (results.length > 1) return { text: '終わりました。' }
     const schedule = findSchedule()
     if (!schedule) return { text: '見つかりませんでした。' }
