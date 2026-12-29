@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
+import { copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { E2E_USERS } from './users'
 
 /** 今日から days 日後の表記（`1月16日(土)`）。画面のカレンダーは今日から後ろしか押せないので、日付を決め打ちにしない */
@@ -27,8 +27,6 @@ async function addDayOnceReady(page: Page, label: string, times = 1): Promise<vo
     await expect(candidateRows(page)).toHaveCount(before + times, { timeout: 500 })
   }).toPass()
 }
-
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** ログインせずに答えられるページの URL */
 async function answerUrl(pollUrl: string): Promise<string> {

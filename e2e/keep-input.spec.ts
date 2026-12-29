@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { holdScripts, logOut, loginAsAdminRole, loginAsMember, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { escapeRegExp, holdScripts, logOut, loginAsAdminRole, loginAsMember, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { E2E_USERS } from './users'
 
 const inDays = (days: number) => addDays(instantToWallClock(new Date()), days)
@@ -201,7 +201,7 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await loginAsAdminRole(page)
     await page.goto(`${url}/decide`)
     const day = (n: number) => page.getByRole('radio', { name: days[n] })
-    const openings = (n: number) => page.getByText(new RegExp(`^${days[n].replace(/[()]/g, '\\$&')}.* の空き$`))
+    const openings = (n: number) => page.getByText(new RegExp(`^${escapeRegExp(days[n])}.* の空き$`))
     await expect(day(0)).toBeChecked()
     await expect(openings(0)).toBeVisible()
     await page.getByLabel('場所', { exact: true }).fill('スタジオ続き')
