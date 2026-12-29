@@ -158,6 +158,8 @@ test.describe('写真と動画', () => {
     await page.goto(`${postUrl}/edit`)
     // 編集画面にも、元の大きさのままではなく、枠に合わせて小さくした写真を出す（何十枚もあると、スマホで出てこない）
     const thumbnail = page.getByRole('img', { name: '写真 1' })
+    // 写真は、近くまで送ってから読み込まれる（参加メンバーの欄の下にあるので、開いただけでは画面から遠い）
+    await thumbnail.scrollIntoViewIfNeeded()
     await expect.poll(() => thumbnail.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.currentSrc.includes('/_next/image'))).toBe(true)
     await page.getByRole('button', { name: '写真 1 を外す' }).click()
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toHaveCount(0)

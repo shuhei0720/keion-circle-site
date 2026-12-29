@@ -344,8 +344,8 @@
     ]
   },
   "report": {
-    "version": "c7627f14",
-    "seconds": 12.9,
+    "version": "e9b4208b",
+    "seconds": 13,
     "steps": [
       {
         "step": 1,
@@ -357,7 +357,7 @@
       },
       {
         "step": 4,
-        "at": 8.8
+        "at": 8.7
       }
     ]
   },
@@ -380,8 +380,8 @@
     ]
   },
   "video": {
-    "version": "aff68c45",
-    "seconds": 15,
+    "version": "a0b982d0",
+    "seconds": 14.4,
     "steps": [
       {
         "step": 1,
