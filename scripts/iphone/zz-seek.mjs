@@ -1,5 +1,5 @@
 // 測り（あとで消す）。サムネ用の写真を取る流れ（src/features/youtube/thumbnail/take-photos.ts）を、1歩ずつ時間を付けて動かす。ブラウザの中で動く
-export async function seek({ url, cross, asBlob, draw = 'all', keep, rest, attach, frames = 24, limit = 3000 }) {
+export async function seek({ url, cross, asBlob, draw = 'all', keep, rest, attach, frames = 8, limit = 3000 }) {
   const video = document.createElement('video')
   const started = performance.now()
   const now = () => Math.round(performance.now() - started)
@@ -29,7 +29,10 @@ export async function seek({ url, cross, asBlob, draw = 'all', keep, rest, attac
   video.muted = true
   video.playsInline = true
   video.preload = 'auto'
-  if (attach) document.body.append(video)
+  if (attach) {
+    video.style.cssText = attach
+    document.body.append(video)
+  }
   video.src = asBlob ? URL.createObjectURL(await (await fetch(url)).blob()) : url
   video.load()
   if (!(await wait('loadedmetadata'))) return `読めない ${video.error?.code}`
@@ -76,7 +79,7 @@ export async function seek({ url, cross, asBlob, draw = 'all', keep, rest, attac
       steps.push(`やり直し=${await again}(${video.readyState})`)
     }
     for (const type of ['seeking', 'seeked', 'loadeddata', 'canplay', 'waiting', 'stalled', 'emptied', 'timeupdate']) video.removeEventListener(type, note)
-    if (!shown || i < 2 || now() - at > 1000) log.push(`#${i}@${video.currentTime.toFixed(2)} ${shown ? '○' : '×'}(${state}) ${now() - at}ミリ秒 [${events.join(' ')}] ${steps.join(' ')}`)
+    if (!shown || i < 1 || now() - at > 1000) log.push(`#${i}@${video.currentTime.toFixed(2)} ${shown ? '○' : '×'}(${state}) ${now() - at}ミリ秒 [${events.join(' ')}] ${steps.join(' ')}`)
   }
   const total = now()
   video.removeAttribute('src')
@@ -85,11 +88,15 @@ export async function seek({ url, cross, asBlob, draw = 'all', keep, rest, attac
   return `${misses ? '★止まった' : '全部進んだ'} 絵あり${taken} 合計${total}ミリ秒 ${log.join(' / ')}`
 }
 
+const HIDDEN = 'position:fixed;top:0;left:0;pointer-events:none;'
 export const WAYS = {
   いまの形: {},
-  絵を描かない: { draw: 'none' },
-  小さい絵だけ: { draw: 'small' },
-  'canvas を縮めない': { keep: true },
-  間を空ける: { rest: 50 },
-  画面に置く: { attach: true },
+  画面に置く: { attach: 'x' },
+  '透明・1ピクセル': { attach: `${HIDDEN}width:1px;height:1px;opacity:0` },
+  '透明・そのまま': { attach: `${HIDDEN}opacity:0` },
+  'ほぼ透明・1ピクセル': { attach: `${HIDDEN}width:1px;height:1px;opacity:0.01` },
+  '画面の外': { attach: `${HIDDEN}left:-9999px` },
+  '裏に置く': { attach: `${HIDDEN}width:1px;height:1px;z-index:-1` },
+  '見えない指定': { attach: `${HIDDEN}visibility:hidden` },
+  '出さない指定': { attach: 'display:none' },
 }

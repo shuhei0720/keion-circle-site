@@ -222,6 +222,10 @@ jobs:
         run: |
           if [ "${{ matrix.browsers }}" != webkit ]; then npx playwright test zz-check --project=firefox --reporter=list; exit; fi
           npx playwright test zz-check --project=iPhone --reporter=list || true
+          for n in $(grep -nE "^  test\('" e2e/youtube.spec.ts | cut -d: -f1); do
+            echo "== youtube.spec.ts:$n"
+            npx playwright test "e2e/youtube.spec.ts:$n" --project="iPhone youtube" --no-deps --retries=0 --trace=on --reporter=list --output="playwright-report/r$n" 2>&1 | grep -v '^.WebServer.' | cut -c1-600 || true
+          done
         env:
           CI: true
           CI_EXTENDED_BROWSERS: true # Chromium + Firefox + Mobile Chrome

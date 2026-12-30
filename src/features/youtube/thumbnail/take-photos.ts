@@ -1,6 +1,6 @@
 // 動画から、サムネ用の写真を取り出す（ブラウザ専用）。
 import { UploadError } from '@/features/media/upload/upload-api'
-import { blobToBase64 } from '@/features/media/upload/video-poster'
+import { blobToBase64, placeVideo, releaseVideo } from '@/features/media/upload/video-poster'
 import { MAX_PHOTOS, SCORE_WIDTH, chooseCrop, pickFrames, scoreFrame } from './frame.logic'
 import { THUMBNAIL } from './thumbnail.types'
 
@@ -81,12 +81,9 @@ async function takeFrame(video: HTMLVideoElement): Promise<{ sharp: number; scor
  */
 export async function takePhotos(source: File | string, { signal, onProgress }: Options): Promise<TakenPhotos | null> {
   const url = typeof source === 'string' ? source : URL.createObjectURL(source)
-  const video = document.createElement('video')
+  const video = placeVideo()
   // よそから読んだ動画は、これが無いと、コマを取り出せない
   if (typeof source === 'string') video.crossOrigin = 'anonymous'
-  video.muted = true
-  video.playsInline = true
-  video.preload = 'auto'
   try {
     video.src = url
     // iPhone の Safari は、これを呼ばないと、大きさと長さしか読まない（コマの絵が届かない）
@@ -114,8 +111,7 @@ export async function takePhotos(source: File | string, { signal, onProgress }: 
     let length = 0
     return { photos: encoded.filter((photo, index) => (length += photo.length) <= MAX_LENGTH || index === 0), blurred, complete: misses < MAX_MISSES }
   } finally {
-    video.removeAttribute('src')
-    video.load()
+    releaseVideo(video)
     if (typeof source !== 'string') URL.revokeObjectURL(url)
   }
 }

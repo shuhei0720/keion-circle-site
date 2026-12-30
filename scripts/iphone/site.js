@@ -22,14 +22,19 @@ async function check(name, run) {
     const note = await run()
     results.push([true, name, note ?? ''])
   } catch (error) {
-    results.push([false, name, error.message])
+    const record = await touches().catch(() => '')
+    results.push([false, name, record && !error.message.includes(record) ? `${error.message}（指の動き: ${record}）` : error.message])
     await phone.shot('error', { source: true }).catch(() => {})
     await closePicker(phone).catch(() => {})
   }
   console.log(results.at(-1).join(' | '))
 }
 
-const open = (path) => phone.open(SITE + path)
+/** ページを開く。落ちたときに原因を追えるように、指の動きを記録しはじめる */
+async function open(path) {
+  await phone.open(SITE + path)
+  await recordTouches()
+}
 
 /** iPhone 側の画面で、名前の合うボタンがあれば押す */
 async function pressIfShown(labels, timeout) {
@@ -42,10 +47,25 @@ async function pressIfShown(labels, timeout) {
 
 /** 指が触れてから、押したことになるまでの動きを記録する */
 const recordTouches = () =>
-  phone.run(`window.touches = []; const from = performance.now()
-    for (const type of ['touchstart', 'touchend', 'touchcancel', 'mousemove', 'mousedown', 'click', 'submit', 'focusin', 'focusout', 'scroll', 'invalid'])
-      addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - from) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
+  phone.run(`const first = !window.touches; window.touches = []; window.touchesFrom = performance.now()
+    for (const type of first ? ['touchstart', 'touchend', 'touchcancel', 'mousemove', 'mousedown', 'click', 'submit', 'focusin', 'focusout', 'scroll', 'invalid'] : [])
+      addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - window.touchesFrom) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
 const touches = () => phone.run('return window.touches.filter((touch, i, all) => touch.split("@")[0] !== all[i - 1]?.split("@")[0]).slice(-14).join(" ")')
+
+/**
+ * 送信のボタンを押し、条件（JavaScript の式）のとおりになるまで待つ。
+ * GitHub の Mac が遅いと、指が触れた合図と離した合図がほぼ同時に届き、押したと扱われないことがある。
+ * 押した合図（click）が画面に届いていないときだけ、もう1度押す。届いたのに進まなければ、サイトの不具合
+ */
+async function pressToSend(css, expression) {
+  const pressed = 'window.touches?.some((touch) => touch.startsWith("click@"))'
+  await recordTouches()
+  await phone.tapWeb(css)
+  if (await phone.until(`${expression} || ${pressed}`, 10_000).catch(() => false)) return phone.until(expression, 60_000)
+  console.log(`押し直す: ${await touches()}`)
+  await phone.tapWeb(css)
+  return phone.until(expression, 60_000)
+}
 
 /** 違うパスワードを入れ、キーボードをどうにかしてから、ログインを1回押す。断られたら、指の動きの記録を返す */
 async function pressSignIn(close, keyboard) {
@@ -240,8 +260,7 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
   const locks = await phone.run('return window.wakeLocks')
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await wait(3000)
   await phone.shot('post')
   // 1回目は選ぶ画面を開くとき、2回目が送っている間の分
@@ -430,8 +449,7 @@ await check('YouTube の動画を1回押して再生', async () => {
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'YouTube の試し')
   await phone.typeWeb('[name=youtubeUrls]', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ')
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await wait(2000)
   await phone.tapWeb('.media-box .play')
   await phone.until('document.querySelector(".media-box iframe") !== null')
@@ -449,8 +467,7 @@ await check('YouTube につないで動画を付けると、Safari が動画か�
   await phone.typeWeb('#post-title', 'サムネの試し')
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'thumbnail-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 120_000)
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await open('/posts/videos')
   await open(await phone.until('document.querySelector(".video-list a[href^=\\"/posts/videos/\\"]")?.getAttribute("href")', 30_000))
   await phone.until('document.querySelector(".thumbnail-now")?.naturalWidth === 1920', 60_000)

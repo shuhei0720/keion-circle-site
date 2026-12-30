@@ -12,8 +12,11 @@ let unreadable: (index: number) => boolean
 let asked: number[]
 /** 読めないコマで、失敗の知らせも来ない（回線が黙って止まる） */
 let silent: boolean
+/** 画面に置いてある動画。置いていない動画からは、絵を取り出せないブラウザがある */
+let placed: Set<unknown>
 
 class FakeVideo extends EventTarget {
+  style = { cssText: '' }
   videoWidth = 1920
   videoHeight = 1080
   duration = DURATION
@@ -29,20 +32,30 @@ class FakeVideo extends EventTarget {
     if (!this.loading || (silent && unreadable(index))) return
     queueMicrotask(() => this.dispatchEvent(new Event(unreadable(index) ? 'error' : 'seeked')))
   }
+  setAttribute() {}
   removeAttribute() {}
   load() {
     this.loading = true
   }
+  remove() {
+    placed.delete(this)
+  }
 }
 
-const fakeCanvas = () => ({
-  width: 0,
-  height: 0,
-  // 白と黒が交互に並ぶ、はっきりした絵
-  getContext: () => ({ drawImage() {}, getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data: Uint8ClampedArray.from({ length: PIXELS }, (_, i) => ((i >> 2) % 2) * 255) }) }),
-  // jsdom の Blob には、中身を読む arrayBuffer が無い
-  toBlob: (done: (blob: NodeBlob) => void) => done(new NodeBlob(['jpeg'])),
-})
+function fakeCanvas() {
+  let drawn = 0
+  return {
+    width: 0,
+    height: 0,
+    // 白と黒が交互に並ぶ、はっきりした絵
+    getContext: () => ({
+      drawImage: (video: unknown) => (drawn = placed.has(video) ? 255 : 0),
+      getImageData: (_x: number, _y: number, width: number, height: number) => ({ width, height, data: Uint8ClampedArray.from({ length: PIXELS }, (_, i) => ((i >> 2) % 2) * drawn) }),
+    }),
+    // jsdom の Blob には、中身を読む arrayBuffer が無い
+    toBlob: (done: (blob: NodeBlob) => void) => done(new NodeBlob(['jpeg'])),
+  }
+}
 
 const createElement = document.createElement.bind(document)
 const options = () => ({ signal: new AbortController().signal })
@@ -51,6 +64,8 @@ beforeEach(() => {
   asked = []
   silent = false
   unreadable = () => false
+  placed = new Set()
+  jest.spyOn(document.body, 'append').mockImplementation((video) => void placed.add(video))
   jest.spyOn(document, 'createElement').mockImplementation((tag: string) => (tag === 'video' ? new FakeVideo() : tag === 'canvas' ? fakeCanvas() : createElement(tag)) as unknown as HTMLElement)
 })
 afterEach(() => jest.restoreAllMocks())
@@ -61,6 +76,7 @@ describe('takePhotos', () => {
     expect(taken).toMatchObject({ blurred: false, complete: true })
     expect(taken!.photos).toHaveLength(6)
     expect(asked).toHaveLength(24)
+    expect(placed.size).toBe(0)
   })
 
   it('続けて2コマまでの失敗なら、最後まで見る。3コマ続いたら、そこでやめる', async () => {
@@ -101,6 +117,7 @@ describe('takePhotos', () => {
     asked = []
     await expect(takePhotos(SOURCE, { signal: AbortSignal.abort() })).resolves.toBeNull()
     expect(asked).toEqual([])
+    expect(placed.size).toBe(0)
   })
 })
 

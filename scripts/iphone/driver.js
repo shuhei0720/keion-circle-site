@@ -137,7 +137,9 @@ export async function openSafari(udid, out, more = {}) {
     },
     /**
      * 画面の中が、条件（JavaScript の式）のとおりになるまで待つ。
-     * ページを移った直後の問いかけは、消える前のページに送られて、返事が来ないことがある。そのときは、1度だけ聞き直す
+     * 次の2つのときは、1度だけ聞き直す。
+     * - ページを移った直後の問いかけが、消える前のページに送られて、返事が来ない
+     * - 動画の再生のボタンなどが重なっていて、窓は無いのに「窓がふさいでいる」と断られる
      */
     async until(expression, timeout = 30_000) {
       let until = Date.now() + timeout
@@ -147,8 +149,13 @@ export async function openSafari(udid, out, more = {}) {
           const value = await post('/execute/sync', { script: `return ${expression}`, args: [] }, ANSWER_TIMEOUT)
           if (value) return value
         } catch (error) {
-          if (askedAgain || error.code !== NO_ANSWER) throw error
+          const blocked = error.message.includes('modal dialog')
+          if (askedAgain || !(blocked || error.code === NO_ANSWER)) throw error
           console.log(`聞き直す: ${error.message}`)
+          if (blocked) {
+            await phone.dismissWindow()
+            await phone.web()
+          }
           askedAgain = true
           until = Date.now() + timeout
         }
