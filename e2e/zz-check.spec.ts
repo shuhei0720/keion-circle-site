@@ -22,17 +22,13 @@ async function put(name: string, [file, type]: string[]) {
 
 for (const [name, file] of Object.entries(FILES)) {
   test(`測る: ${name}`, async ({ page, browser }) => {
-    test.setTimeout(280_000)
+    test.setTimeout(400_000)
     console.log(`【${browser.browserType().name()} ${browser.version()}】`)
-    page.on('response', async (response) => {
-      if (response.url().includes('/videos/')) console.log(`   通信 ${response.status()} range=${(await response.request().allHeaders()).range} → ${(await response.allHeaders())['content-range']}`)
-    })
     await page.goto('/auth/signin')
     const place = await put(name, file)
     for (const [label, way] of Object.entries(WAYS)) {
       console.log(`${name} 保存先・${label}: ${await page.evaluate(seek, { url: `${place}?${label}`, cross: true, ...way })}`)
       console.log(`${name} 端末・${label}: ${await page.evaluate(seek, { url: `${place}?${label}b`, asBlob: true, ...way })}`)
     }
-    console.log(`${name} 保存先・cross なし: ${await page.evaluate(seek, { url: `${place}?x` })}`)
   })
 }

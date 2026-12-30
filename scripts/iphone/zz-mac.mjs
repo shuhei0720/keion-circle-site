@@ -32,7 +32,7 @@ const send = async (method, path, body) => {
 const { sessionId, capabilities } = await send('POST', '/session', { capabilities: { alwaysMatch: BROWSER } })
 console.log(`【${capabilities.browserName} ${capabilities.browserVersion}】`)
 const base = `/session/${sessionId}`
-await send('POST', `${base}/timeouts`, { script: 60_000 })
+await send('POST', `${base}/timeouts`, { script: 120_000 })
 await send('POST', `${base}/url`, { url: 'http://localhost:3998/' })
 const run = (args) => send('POST', `${base}/execute/async`, { script: `const done = arguments[arguments.length - 1]; (${seek})(arguments[0]).then(done, (e) => done('失敗 ' + e))`, args: [args] })
 for (const name of Object.keys(FILES))
