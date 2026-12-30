@@ -169,9 +169,18 @@ it.each([
   ['date', '2027-02-06'],
   ['time', '17:00'],
   ['datetime-local', '2027-02-06T13:00'],
-])('消した日付・時刻の欄は、欄の種類を変えずに空に戻す（%s）', (type, value) => {
+])('日付・時刻の欄を空に戻すときだけ、種類を一度替えて、中を作り直す（%s）', (type, value) => {
   document.body.innerHTML = `<form><input name="at" type="${type}" value="${value}"></form>`
-  putChanged(document.querySelector('form')!, { at: { was: value, now: '' } }, true)
+  const form = document.querySelector('form')!
+  const changes = new MutationObserver(() => {})
+  changes.observe(form, { subtree: true, attributeFilter: ['type'] })
+
+  putChanged(form, { at: { was: value, now: value.replace('2', '1').replace('17', '18') } }, true)
+  expect(changes.takeRecords()).toHaveLength(0)
+  document.querySelector<HTMLInputElement>('[name=at]')!.value = value
+
+  putChanged(form, { at: { was: value, now: '' } }, true)
+  expect(changes.takeRecords()).toHaveLength(2)
   expect(field('[name=at]')).toMatchObject({ value: '', type, defaultValue: value })
 })
 

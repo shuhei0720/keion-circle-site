@@ -632,12 +632,12 @@
   /* スマホでは、名前を縦書きにして列を細くする。9人までは、横に送らずに全員が見える */
   @media (max-width: 560px) {
     .board-view {
-      margin: 0 -10px;
+      margin: 0 -14px;
     }
 
     /* 画面の準備の前は、いちばん細い日付に合わせておく（広いと、時間の列が ○ の人数に重なる） */
     .board-scroll {
-      --day: 42px;
+      --day: 40px;
     }
 
     .board-table th,
@@ -649,9 +649,10 @@
       display: none;
     }
 
+    /* iPhone の字は幅が広い。これより大きいと、「10/23」のような日付のとき、9人が入らない */
     .board-table .day-label,
     .board-table .board-time {
-      font-size: 13px;
+      font-size: 12px;
     }
 
     .board-table .board-best {

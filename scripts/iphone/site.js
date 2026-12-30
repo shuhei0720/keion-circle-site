@@ -2,6 +2,7 @@
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
+import { PrismaClient } from '@prisma/client'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -85,6 +86,30 @@ await check('ログイン', async () => {
   while (++taps < 3 && !(await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 30_000).catch(() => false)))
   await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 1000)
   return `${taps}回押した`
+})
+
+await check('日程調整の表: 4けたの日付でも、9人まで横に送らずに見える', async () => {
+  const prisma = new PrismaClient()
+  const at = (time) => new Date(`${new Date().getUTCFullYear() + 1}-10-23T${time}:00.000Z`)
+  const poll = await prisma.poll.create({
+    data: { title: '9人の表', options: { create: [{ startsAt: at('13:00'), endsAt: at('17:00') }, { startsAt: at('18:00'), endsAt: at('21:00') }] } },
+    select: { id: true, options: { select: { id: true } } },
+  })
+  for (let i = 1; i <= 9; i++) await prisma.pollGuest.create({ data: { pollId: poll.id, name: `見学${i}`, answers: { create: poll.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+  await prisma.$disconnect()
+  await open(`/polls/${poll.id}`)
+  await phone.reveal('.board-table')
+  await phone.shot('poll-board')
+  // この iPhone の画面は 402。多くの iPhone は 390 なので、その分を引いた幅にも収まるかを見る
+  const [screen, seen, least] = (await phone.run(`
+    const table = document.querySelector('.board-table')
+    table.style.cssText = 'width:min-content;min-width:0'
+    const least = table.getBoundingClientRect().width
+    table.style.cssText = ''
+    return [innerWidth, document.querySelector('.board-scroll').clientWidth, least].join()`)).split(',').map(Number)
+  const place = `画面 ${screen}、見える幅 ${seen}、いちばん狭くした表 ${least}`
+  if (!(least <= seen - (screen - 390))) throw new Error(place)
+  return place
 })
 
 /** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */

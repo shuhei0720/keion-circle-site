@@ -12,6 +12,7 @@ on:
     paths:
       - '.github/workflows/iphone.yml'
       - 'scripts/iphone/**'
+      - 'src/app/styles/polls.css'
       - 'src/features/media/**'
       - 'src/features/youtube/thumbnail/**'
       - 'src/features/assistant/components/FilePicker.tsx'
