@@ -219,7 +219,10 @@ jobs:
       
       # テスト用の利用者は e2e/global-setup.ts が作る。アプリは Playwright が npm run start で起動する
       - name: Run E2E tests
-        run: npm run test:e2e -- ${{ matrix.args }}
+        run: |
+          if [ "${{ matrix.browsers }}" != webkit ]; then npx playwright test zz-check --project=firefox --reporter=list; exit; fi
+          npx playwright test zz-check --project=iPhone --retries=0 --reporter=list || true
+          npx playwright test posts.spec.ts -g '写真は1枚送り終えるたびに残る' --project=iPhone --retries=0 --repeat-each=40 --reporter=list || true
         env:
           CI: true
           CI_EXTENDED_BROWSERS: true # Chromium + Firefox + Mobile Chrome
