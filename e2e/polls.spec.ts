@@ -93,7 +93,7 @@ async function commentOf(page: Page, name: string): Promise<string> {
 
 /**
  * 日程の表の縦書きの名前とコメントのうち、隣の人の列に重なっているもの。Safari は、縦書きの幅を列に数えないことがある。
- * 箱の幅は CSS で決めているので、中の文を測る
+ * 箱の幅は CSS で決めているので、中の字を測る。行の幅はフォントによって字より広いので、行の真ん中から字の大きさの分だけを見る
  */
 const overlapped = (page: Page) =>
   page.locator('.board-person > *, .board-comment').evaluateAll((items) =>
@@ -101,8 +101,10 @@ const overlapped = (page: Page) =>
       .filter((item) => {
         const text = document.createRange()
         text.selectNodeContents(item)
-        const [inner, cell] = [text, item.closest('th, td')!].map((target) => target.getBoundingClientRect())
-        return inner.left < cell.left - 1 || inner.right > cell.right + 1
+        const half = parseFloat(getComputedStyle(item).fontSize) / 2
+        const middles = [...text.getClientRects()].map((line) => (line.left + line.right) / 2)
+        const cell = item.closest('th, td')!.getBoundingClientRect()
+        return Math.min(...middles) - half < cell.left - 1 || Math.max(...middles) + half > cell.right + 1
       })
       .map((item) => item.textContent),
   )

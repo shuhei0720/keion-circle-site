@@ -165,6 +165,16 @@ describe('もとの値が、ほかの人の操作で変わる欄（data-pinned�
   })
 })
 
+it.each([
+  ['date', '2027-02-06'],
+  ['time', '17:00'],
+  ['datetime-local', '2027-02-06T13:00'],
+])('消した日付・時刻の欄は、欄の種類を変えずに空に戻す（%s）', (type, value) => {
+  document.body.innerHTML = `<form><input name="at" type="${type}" value="${value}"></form>`
+  putChanged(document.querySelector('form')!, { at: { was: value, now: '' } }, true)
+  expect(field('[name=at]')).toMatchObject({ value: '', type, defaultValue: value })
+})
+
 it('準備の前に打った文は、変えた欄とみなす（TextArea が、もとの文を data-was に置く）', () => {
   document.body.innerHTML = '<form><textarea name="note" data-was="もとの文">打った文</textarea></form>'
   const form = document.querySelector('form')!

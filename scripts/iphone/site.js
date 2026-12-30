@@ -2,7 +2,6 @@
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
-import { PrismaClient } from '@prisma/client'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -67,6 +66,15 @@ async function pressSignIn(close, keyboard) {
 const warmedUp = phone.dismissWindow().then(() => pressSignIn(async () => {}, true))
 console.log(`慣らす | ${await warmedUp.catch((error) => `うまくいかなかった: ${error.message}`)}`)
 
+// パスワードを入れたあと、キーボードをどう閉じても、ログインのボタンが1回で効くか
+for (const [name, close, keyboard] of [
+  ['キーボードを出したまま', async () => {}, true],
+  ['「✓」でキーボードを閉じて', () => phone.closeKeyboard()],
+  ['画面の側でキーボードを閉じて', () => phone.run('document.activeElement.blur()').then(() => wait(1500))],
+]) {
+  for (const round of [1, 2]) await check(`ログインを1回押す: ${name}（${round}）`, () => pressSignIn(close, keyboard))
+}
+
 await check('ログイン', async () => {
   await open('/auth/signin')
   await phone.typeWeb('#signin-email', 'admin@example.com')
@@ -78,47 +86,6 @@ await check('ログイン', async () => {
   await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 1000)
   return `${taps}回押した`
 })
-
-const WAYS = {
-  now: '',
-  small: '.board-table .day-label, .board-table .board-time { font-size: 12px !important }',
-  tight: '.board-table .day-label, .board-table .board-time { letter-spacing: -0.6px !important }',
-  thin: '.board-table .day-label, .board-table .day-label *, .board-table .board-time { font-weight: 400 !important }',
-  wide: '.board-view { margin: 0 -14px !important }',
-  both: '.board-table .day-label, .board-table .board-time { font-size: 12px !important } .board-view { margin: 0 -14px !important }',
-}
-await check('日程調整の表の測り', async () => {
-  const prisma = new PrismaClient()
-  const notes = []
-  for (const date of ['2027-02-06', '2027-02-14', '2027-10-23']) {
-    const at = (time) => new Date(`${date}T${time}:00.000Z`)
-    const poll = await prisma.poll.create({
-      data: { title: '1月の練習', options: { create: [{ startsAt: at('13:00'), endsAt: at('17:00') }, { startsAt: at('18:00'), endsAt: at('21:00') }] } },
-      select: { id: true, options: { select: { id: true } } },
-    })
-    const names = ['相川 花', '井上 蓮', '上田 葵', '江口 湊', '小野 凛', '加藤 陽', '木村 楓', '久保 樹', '小林 澪']
-    for (const [i, name] of names.entries()) await prisma.pollGuest.create({ data: { pollId: poll.id, name, answers: { create: poll.options.map(({ id }, n) => ({ optionId: id, value: ['yes', 'yes', 'maybe', 'no'][(i + n) % 4] })) } } })
-    await open(`/polls/${poll.id}`)
-    for (const [name, css] of Object.entries(WAYS)) {
-      await phone.run(`document.querySelector('#try')?.remove(); const style = document.createElement('style'); style.id = 'try'; style.textContent = ${JSON.stringify(css)}; document.head.append(style); return 1`)
-      await phone.reveal('.board-table')
-      await wait(700)
-      if (date !== '2027-02-06') await phone.shot(`board-${date.slice(5)}-${name}`)
-      notes.push(date.slice(5) + ' ' + name + ' ' + await phone.run(`
-        const wide = (css) => Math.round(document.querySelector(css).getBoundingClientRect().width * 10) / 10
-        const box = document.querySelector('.board-scroll'), table = document.querySelector('.board-table')
-        const now = '画面' + innerWidth + ' 見える幅' + box.clientWidth + ' 表' + box.scrollWidth + ' 日付' + wide('.board-table tbody .board-day') + ' 時間' + wide('.board-table tbody .board-time') + ' 1人' + wide('.board-table thead .board-person')
-        table.style.cssText = 'width:min-content;min-width:0'
-        const least = Math.round(table.getBoundingClientRect().width * 10) / 10
-        table.style.cssText = ''
-        return now + ' 最小' + least`))
-    }
-  }
-  await prisma.$disconnect()
-  return '\n' + notes.join('\n')
-})
-await phone.close()
-process.exit(0)
 
 /** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */
 async function askWithKeyboard(text) {

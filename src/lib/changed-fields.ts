@@ -19,7 +19,27 @@ const NONE = ''
 const chosenMark = (value: string) => `=${value}`
 
 const isPinned = (element: Element) => element.hasAttribute('data-pinned')
-const valueField = (element: HTMLInputElement | HTMLTextAreaElement, was: string): Field => ({ was, now: element.value, element, put: (value) => (element.value = value), isPinned: isPinned(element) })
+
+/** 日付・時刻の欄 */
+const PICKERS = ['date', 'time', 'datetime-local']
+
+function valueField(element: HTMLInputElement | HTMLTextAreaElement, was: string): Field {
+  return {
+    was,
+    now: element.value,
+    element,
+    put: (value) => {
+      const { type } = element
+      // 日付・時刻の欄は、値を空にするだけだと、Mac の Safari が「正しくない入力」とみなして、フォームの送信を止める
+      // （https://bugs.webkit.org/show_bug.cgi?id=269641）。種類を一度替えると、欄の中が作り直されて直る
+      const isEmptied = element instanceof HTMLInputElement && PICKERS.includes(type) && value === ''
+      if (isEmptied) element.type = 'text'
+      element.value = value
+      if (isEmptied) element.type = type
+    },
+    isPinned: isPinned(element),
+  }
+}
 
 function radioField(element: HTMLInputElement, group: HTMLInputElement[]): Field {
   const mark = (radio: HTMLInputElement | undefined) => (radio ? chosenMark(radio.value) : NONE)

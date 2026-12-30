@@ -71,12 +71,16 @@ export async function waitReady(target: Locator): Promise<void> {
  * fill('') はプログラムで空にするので、Safari と同じ仕組みのブラウザでは「正しくない入力」が残り、フォームが送れない（https://bugs.webkit.org/show_bug.cgi?id=269641）
  */
 export async function clearTime(field: Locator): Promise<void> {
+  const { keyboard } = field.page()
   await field.focus()
+  // field.press は、押すたびに欄を選び直すので、WebKit では毎回「時」に戻る
   for (let part = 0; part < 3; part++) {
-    await field.press('Backspace')
-    await field.press('ArrowRight')
+    await keyboard.press('Backspace')
+    await keyboard.press('ArrowRight')
   }
   await expect(field).toHaveValue('')
+  // 一部だけ消えたときも、値は空になる
+  expect(await field.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(false)
 }
 
 /** 日程を決める画面の「スタジオの予約」［これから・済み］ */

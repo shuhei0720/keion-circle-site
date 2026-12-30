@@ -218,8 +218,11 @@ jobs:
         run: node scripts/dev-ai.js > dev-ai.log 2>&1 &
       
       # テスト用の利用者は e2e/global-setup.ts が作る。アプリは Playwright が npm run start で起動する
+      - name: 測り用のフォント
+        run: sudo apt-get install -y fonts-noto-cjk && fc-list | grep -iE 'cjk|ipa|wqy|unifont' | head -20
+
       - name: Run E2E tests
-        run: npx playwright test zz-check keep-input schedule -g '測る|終わりの時刻|予定の編集と削除' ${{ matrix.browsers == 'webkit' && '--project=iPhone' || '--project=chromium --project=firefox' }}
+        run: npx playwright test zz-check keep-input schedule polls -g '測る|終わりの時刻|予定の編集と削除|10人の答えとコメント' ${{ matrix.browsers == 'webkit' && '--project=iPhone' || '--project=chromium --project=firefox' }}
         env:
           CI: true
           CI_EXTENDED_BROWSERS: true # Chromium + Firefox + Mobile Chrome
