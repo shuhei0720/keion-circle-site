@@ -79,11 +79,12 @@ export async function abortUpload(target: UploadTarget): Promise<void> {
 
 /** 写真を1枚保存して、公開 URL を返す */
 export function uploadImageBlob(blob: Blob, purpose: 'post' | 'avatar', signal?: AbortSignal): Promise<string> {
+  // 送り終わるまで持っておく。WebKit（Safari の中身）は、通信が待たされている間に、使い終わったと見た中身を片付けて、写真を空で送る
+  const form = new FormData()
+  form.set('purpose', purpose)
+  form.set('file', blob, 'photo.jpg')
   return withRetry(
     async () => {
-      const form = new FormData()
-      form.set('purpose', purpose)
-      form.set('file', blob, 'photo.jpg')
       let response: Response
       try {
         response = await fetch('/api/media/images', { method: 'POST', body: form, signal })

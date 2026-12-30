@@ -1,4 +1,4 @@
-import { UploadError, withRetry } from '../upload-api'
+import { UploadError, uploadImageBlob, withRetry } from '../upload-api'
 
 const lost = () => new UploadError('サーバーに接続できませんでした。', { retryable: true })
 
@@ -74,5 +74,32 @@ describe('withRetry', () => {
       )
     ).rejects.toThrow('想定外')
     expect(calls).toBe(1)
+  })
+})
+
+describe('uploadImageBlob', () => {
+  const original = global.fetch
+  afterEach(() => {
+    jest.useRealTimers()
+    global.fetch = original
+  })
+
+  it('通信が切れてやり直すときも、同じ写真を送る', async () => {
+    jest.useFakeTimers()
+    const sent: (File | null)[] = []
+    global.fetch = jest.fn(async (_url: unknown, init: RequestInit) => {
+      const form = init.body as FormData
+      expect(form.get('purpose')).toBe('post')
+      sent.push(form.get('file') as File)
+      if (sent.length === 1) throw new TypeError('Load failed')
+      return { ok: true, status: 200, json: async () => ({ url: '/storage/1.jpg' }) }
+    }) as unknown as typeof fetch
+    const uploading = uploadImageBlob(new Blob(['photo'], { type: 'image/jpeg' }), 'post')
+    await jest.advanceTimersByTimeAsync(1000)
+    await expect(uploading).resolves.toBe('/storage/1.jpg')
+    expect(sent.map((file) => [file?.name, file?.size, file?.type])).toEqual([
+      ['photo.jpg', 5, 'image/jpeg'],
+      ['photo.jpg', 5, 'image/jpeg'],
+    ])
   })
 })
