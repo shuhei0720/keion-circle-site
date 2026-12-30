@@ -33,7 +33,8 @@ async function check(name, run) {
 /** ページを開く。落ちたときに原因を追えるように、指の動きを記録しはじめる */
 async function open(path) {
   await phone.open(SITE + path)
-  await recordTouches()
+  // 記録を始められなくても、試しは続ける
+  await recordTouches().catch(() => {})
 }
 
 /** iPhone 側の画面で、名前の合うボタンがあれば押す */
@@ -58,12 +59,15 @@ const touches = () => phone.run('return window.touches.filter((touch, i, all) =>
  * 押した合図（click）が画面に届いていないときだけ、もう1度押す。届いたのに進まなければ、サイトの不具合
  */
 async function pressToSend(css, expression) {
-  const pressed = 'window.touches?.some((touch) => touch.startsWith("click@"))'
+  const arrived = `(${expression} || window.touches?.some((touch) => touch.startsWith("click@")))`
   await recordTouches()
   await phone.tapWeb(css)
-  if (await phone.until(`${expression} || ${pressed}`, 10_000).catch(() => false)) return phone.until(expression, 60_000)
-  console.log(`押し直す: ${await touches()}`)
-  await phone.tapWeb(css)
+  await phone.until(arrived, 10_000).catch(() => {})
+  // 返事が来なかっただけかもしれないので、押し直す前に、届いていないことを確かめる
+  if ((await phone.until(`${arrived} ? "arrived" : "lost"`)) === 'lost') {
+    console.log(`押し直す: ${await touches()}`)
+    await phone.tapWeb(css)
+  }
   return phone.until(expression, 60_000)
 }
 

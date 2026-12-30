@@ -194,6 +194,8 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     const left = `残した動画${Date.now()}`
     await page.goto('/posts/new')
     await sendVideo(page, `${left}.mp4`)
+    // 手が止まってから少しあとに、書きかけとして残る
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')).toContain('watch?v=')
 
     await page.request.post(`${YOUTUBE}/dev/revoke`)
     await page.goto('/posts/new')

@@ -68,7 +68,11 @@ beforeEach(() => {
   jest.spyOn(document.body, 'append').mockImplementation((video) => void placed.add(video))
   jest.spyOn(document, 'createElement').mockImplementation((tag: string) => (tag === 'video' ? new FakeVideo() : tag === 'canvas' ? fakeCanvas() : createElement(tag)) as unknown as HTMLElement)
 })
-afterEach(() => jest.restoreAllMocks())
+afterEach(() => {
+  jest.restoreAllMocks()
+  // うまくいかなかったときも、動画を画面に残さない
+  expect(placed.size).toBe(0)
+})
 
 describe('takePhotos', () => {
   it('24コマを見て、6枚を選ぶ', async () => {
@@ -76,7 +80,6 @@ describe('takePhotos', () => {
     expect(taken).toMatchObject({ blurred: false, complete: true })
     expect(taken!.photos).toHaveLength(6)
     expect(asked).toHaveLength(24)
-    expect(placed.size).toBe(0)
   })
 
   it('続けて2コマまでの失敗なら、最後まで見る。3コマ続いたら、そこでやめる', async () => {
@@ -117,7 +120,12 @@ describe('takePhotos', () => {
     asked = []
     await expect(takePhotos(SOURCE, { signal: AbortSignal.abort() })).resolves.toBeNull()
     expect(asked).toEqual([])
-    expect(placed.size).toBe(0)
+  })
+
+  it('途中で中止したら、そこでやめる', async () => {
+    const stop = new AbortController()
+    await expect(takePhotos(SOURCE, { signal: stop.signal, onProgress: () => asked.length === 3 && stop.abort() })).rejects.toThrow()
+    expect(asked.length).toBeLessThan(6)
   })
 })
 

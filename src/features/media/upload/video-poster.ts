@@ -24,7 +24,7 @@ export function placeVideo(): HTMLVideoElement {
   video.muted = true
   video.playsInline = true
   video.preload = 'auto'
-  // 画面に置いていない動画からは、絵を取り出せないブラウザがある（失敗せずに、何も描かれない）
+  // 画面の中に無い動画からは、絵を取り出せないブラウザがある（失敗せずに、何も描かれない）。画面の外や display: none も同じ
   video.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none'
   video.setAttribute('aria-hidden', 'true')
   document.body.append(video)
