@@ -13,6 +13,23 @@
     padding-bottom: 4px;
   }
 
+  /* « » は、字は小さいまま、押せる範囲だけを広げる（字の位置は変えない） */
+  .calendar caption a {
+    display: inline-block;
+    padding-block: 14px;
+    margin-block: -14px;
+  }
+
+  .calendar caption a:first-child {
+    padding-inline: 28px 8px;
+    margin-inline: -28px -8px;
+  }
+
+  .calendar caption a:last-child {
+    padding-inline: 8px 28px;
+    margin-inline: -8px -28px;
+  }
+
   .calendar th,
   .calendar td {
     padding: 2px 0;

@@ -1,5 +1,5 @@
 import type { VideoInfo } from '@/features/media/media.types'
-import { attachedSongs, parseStart, parseTypedSongs, parseVideoSongs, postVideos } from '../post-songs.logic'
+import { attachedSongs, parseStart, parseTypedSongs, parseVideoSongs, postVideos, reportFirst } from '../post-songs.logic'
 
 describe('始まりの位置を読む', () => {
   it.each([
@@ -41,6 +41,13 @@ describe('動画に付ける曲を確かめる', () => {
     expect(() => parse(null)).toThrow('ページを読み込み直してください')
     expect(() => parse(...Array.from({ length: 101 }, (_, start) => ({ videoUrl: first, title: '曲A', start })))).toThrow('曲は100個まで')
   })
+})
+
+it('「自分の演奏」では、ライブの報告を先にする。ほかの報告は、もとの順のまま後ろに並べる', () => {
+  const posts = [{ id: 'practice2' }, { id: 'live' }, { id: 'practice1' }]
+  expect(reportFirst(posts, 'live').map(({ id }) => id)).toEqual(['live', 'practice2', 'practice1'])
+  expect(reportFirst(posts, null)).toEqual(posts)
+  expect(reportFirst(posts, 'gone')).toEqual(posts)
 })
 
 it('外された動画の曲を除く。同じ動画の URL の書き方が変わっていたら、いまの書き方にする', () => {

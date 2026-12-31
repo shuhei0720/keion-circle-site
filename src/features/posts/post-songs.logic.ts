@@ -88,3 +88,8 @@ export function postVideos(post: Media, infos: VideoInfo[]): PlayableVideo[] {
   })
   return [...youtube, ...infos.map((info, index) => ({ url: info.url, youtubeId: null, info, label: `動画 ${index + 1}` }))]
 }
+
+/** 「自分の演奏」に出す報告の順。そのライブの報告を先にし、ほか（練習の報告）は、もとの順のまま後ろに並べる */
+export function reportFirst<T extends { id: string }>(posts: T[], reportId: string | null): T[] {
+  return [...posts.filter(({ id }) => id === reportId), ...posts.filter(({ id }) => id !== reportId)]
+}

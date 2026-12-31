@@ -207,6 +207,64 @@ test.describe('スマホの幅での表示', () => {
     }
   })
 
+  test('スマホで文字を大きくしても、メニューは折り返して、右端が画面の外に出ない', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await page.setViewportSize({ width: 390, height: 800 })
+    await page.goto('/')
+    const nav = page.locator('.site-nav')
+    const rightEdge = () => nav.evaluate((el) => Math.max(...[...el.querySelectorAll('a')].map((link) => link.getBoundingClientRect().right)) - window.innerWidth)
+    const rowHeight = () => nav.evaluate((el) => Math.round(el.querySelector('a')!.getBoundingClientRect().height))
+    // ふだんの大きさでは、1行のまま
+    expect(await rowHeight()).toBe(44)
+    // 端末の設定は試しから変えられないので、同じことを項目の文字で起こす（150% と 200%）
+    for (const scale of [1.5, 2]) {
+      await nav.evaluate((el, times) => {
+        for (const link of el.querySelectorAll('a')) {
+          link.style.fontSize = ''
+          link.style.fontSize = `${parseFloat(getComputedStyle(link).fontSize) * times}px`
+        }
+      }, scale)
+      expect(await rightEdge(), `文字 ${scale * 100}%`).toBeLessThanOrEqual(0)
+      await expectNoSideScroll(page, `文字 ${scale * 100}% のメニュー`)
+    }
+    expect(await rowHeight()).toBeGreaterThan(44)
+  })
+
+  test('右上の名前は、全部入る幅のときだけ出る（途中で切らない）', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'メニューが1列に並ぶ幅で試す')
+    await loginAsSiteAdmin(page)
+    const who = page.locator('.site-nav .who')
+    /** 名前の文字が、1行ぶんの枠の中に、端から端まで見えているか */
+    const shown = () =>
+      who.evaluate((el) => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        const [box, text] = [el.getBoundingClientRect(), range.getBoundingClientRect()]
+        return text.top < box.bottom - 1 && text.left >= box.left - 1 && text.right <= box.right + 1
+      })
+    for (const [width, whole] of [[1280, true], [768, false]] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      expect(await shown(), `幅 ${width}px`).toBe(whole)
+      // メニューの高さは変わらない
+      expect(await page.locator('.site-nav').evaluate((el) => Math.round(el.getBoundingClientRect().height))).toBe(48)
+      await expectNoSideScroll(page, `幅 ${width}px`)
+    }
+  })
+
+  test('カレンダーの « » は、字より広い範囲で押せる', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await page.goto('/')
+    for (const name of ['前の月', '次の月']) {
+      const box = (await page.locator('.calendar caption').getByRole('link', { name }).boundingBox())!
+      expect(box.width, name).toBeGreaterThanOrEqual(40)
+      expect(box.height, name).toBeGreaterThanOrEqual(40)
+    }
+    // 広げた範囲の端を押しても、月が替わる
+    await page.locator('.calendar caption').getByRole('link', { name: '次の月' }).click({ position: { x: 38, y: 44 } })
+    await expect(page).toHaveURL(/\/schedule\?month=\d{4}-\d{2}$/)
+  })
+
   test('ログイン前のトップだけ、写真と題名の大きな帯が出る', async ({ page }) => {
     await page.goto('/')
     const photos = page.locator('.top-photos span')

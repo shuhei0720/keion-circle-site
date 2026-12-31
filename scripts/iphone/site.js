@@ -446,7 +446,7 @@ await check('予定: キーボードの改行では登録されない。日時�
   await wait(3000)
   if ((await phone.run('return location.pathname')) !== '/activity-schedules/new') throw new Error('キーボードの改行で、フォームが送られた')
   // 日時の欄は、開いて「✓」で閉じるだけで今の時刻が入る（閉じるボタンの名前は、キーボードと同じ）
-  await phone.tapWeb('#schedule-date')
+  await phone.tapWeb('#schedule-date', { native: true })
   await wait(2000)
   await phone.shot('schedule-date', { source: true })
   await phone.closeKeyboard()
@@ -461,7 +461,7 @@ await check('予定: キーボードの改行では登録されない。日時�
   await phone.until('/^\\/activity-schedules\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
   await wait(2000)
   await phone.shot('schedule')
-  await phone.tapWeb('a[href^="/api/schedule/ics"]')
+  await phone.tapWeb('a[href^="/api/schedule/ics"]', { native: true })
   await wait(5000)
   await phone.shot('ics', { source: true })
   await pressIfShown(['Cancel', 'Close', 'Done', 'キャンセル', '閉じる'], 2000)
@@ -523,6 +523,7 @@ await check('保存してある動画を YouTube へ移して「すべて付け�
   if (count !== 6) throw new Error(`写真が${count}枚`)
 })
 
+const cancelled = phone.cancelledTaps()
 await phone.close()
-console.log(`\n${results.filter(([ok]) => ok).length} / ${results.length} 件できた`)
+console.log(`\n${results.filter(([ok]) => ok).length} / ${results.length} 件できた（iPhone が指を取り消して押し直した回数: ${cancelled}）`)
 process.exit(results.every(([ok]) => ok) ? 0 : 1)

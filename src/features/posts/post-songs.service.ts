@@ -8,7 +8,7 @@ import { listVideoInfos } from '@/features/media/media.service'
 import { isSameSong } from '@/features/schedule/event-songs.logic'
 import { getSongsForReport, listOwnSongs } from '@/features/schedule/event-songs.service'
 import { getSchedule } from '@/features/schedule/schedule.service'
-import { attachedSongs, mediaUrls, parseVideoSongs, postVideos, sortVideoSongs } from './post-songs.logic'
+import { attachedSongs, mediaUrls, parseVideoSongs, postVideos, reportFirst, sortVideoSongs } from './post-songs.logic'
 import { findEventReports, findPostSongs, findPublishedSongs, findVideoTitles, renamePostSongs, replacePostSongs, type StoredSong } from './post-songs.repository'
 import type { Performance, PlayableVideo, SongChoices, VideoSong } from './post-songs.types'
 import { getPost } from './posts.service'
@@ -78,7 +78,8 @@ export async function listPerformances(name: string | null, now: Date): Promise<
         const song = eventId === event.id && played.find((one) => isSameSong(title, one.title))
         return song ? [{ ...row, song }] : []
       })
-      const posts = [...new Map(rows.map(({ post }) => [post.id, post])).values()]
+      const report = reports.find(({ eventId }) => eventId === event.id) ?? null
+      const posts = reportFirst([...new Map(rows.map(({ post }) => [post.id, post])).values()], report?.id ?? null)
       return {
         event,
         videos: posts.flatMap(({ id, title, ...media }) =>
@@ -88,7 +89,7 @@ export async function listPerformances(name: string | null, now: Date): Promise<
           })
         ),
         others: played.filter((one) => !rows.some(({ song }) => song === one)),
-        report: reports.find(({ eventId }) => eventId === event.id) ?? null,
+        report,
       }
     })
     .filter(({ event, videos }) => hasPassed(event.date, now) || videos.length > 0)

@@ -7,7 +7,8 @@ import { listPostMonths, listPosts } from '@/features/posts/posts.service'
 import { monthLabel } from '@/features/posts/posts.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
 import { KIND_LABEL, schedulePath } from '@/features/schedule/schedule.logic'
-import { CalendarBox } from './CalendarBox'
+import { calendarLinks } from '../calendar.logic'
+import { SideCalendar } from './SideCalendar'
 
 /**
  * 右側（スマホでは下）に並ぶ、管理メニュー・カレンダー・これからの予定・最近の報告・月別の一覧。
@@ -27,12 +28,6 @@ export async function Sidebar({ user }: { user: Actor | null }) {
   ])
 
   const dated = schedules.filter((s) => s.date).sort((a, b) => a.date!.getTime() - b.date!.getTime())
-  const calendarLinks = new Map<string, string>()
-  for (const s of dated) {
-    const key = dayKey(s.date!)
-    // 同じ日に2つ以上あれば、どちらも選べるように、その月の一覧へ送る
-    calendarLinks.set(key, calendarLinks.has(key) ? `/schedule?month=${monthKey(s.date!)}` : schedulePath(s.kind, s.id))
-  }
   const upcoming = dated.filter((s) => s.date!.getTime() >= today.getTime()).slice(0, 4)
 
   return (
@@ -82,7 +77,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
         <>
           <section className="side-box">
             <h2>カレンダー</h2>
-            <CalendarBox month={month} links={calendarLinks} today={dayKey(today)} />
+            <SideCalendar month={month} links={calendarLinks(dated)} today={dayKey(today)} />
           </section>
 
           <section className="side-box pc-only">
