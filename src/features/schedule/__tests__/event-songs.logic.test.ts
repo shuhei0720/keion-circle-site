@@ -1,4 +1,5 @@
-import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, playerMatcher, renamedSongs } from '../event-songs.logic'
+import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, partRowKeys, playerMatcher, renamedSongs } from '../event-songs.logic'
+import { parseSongs } from '../schedule.logic'
 import type { EventWithSongs, Song } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
@@ -69,6 +70,33 @@ describe('担当に入る・外れる', () => {
     const both = [song('曲', { parts: [bass, drums, { instrument: 'vocal', player: '太郎' }] })]
     expect(leavePart(both, { index: 0, title: '曲' }, 'bass', '太郎')[0].parts).toEqual([drums, { instrument: 'vocal', player: '太郎' }])
     expect(() => leavePart(both, { index: 0, title: '曲' }, 'drums', '太郎')).toThrow('この担当は外れています')
+  })
+
+  it('楽器が名前で入っている担当（以前のデータ）でも、同じ楽器の空きに入る。2回は入れない', () => {
+    const saved = JSON.stringify([{ title: '曲', parts: [{ instrument: 'ドラム', player: '' }, { instrument: 'ベース', player: '太郎' }] }])
+    const joined = joinPart(parseSongs(saved), { index: 0, title: '曲' }, 'drums', '花子')
+    expect(joined[0].parts).toEqual([drums, bass])
+    expect(() => joinPart(parseSongs(saved), { index: 0, title: '曲' }, 'bass', '太郎')).toThrow('もう担当に入っています')
+  })
+})
+
+describe('partRowKeys（担当の行を見分ける番号）', () => {
+  it('数が合っていれば、渡した配列をそのまま返す', () => {
+    const keys = [0, 2]
+    expect(partRowKeys(keys, 2)).toBe(keys)
+    const none: number[] = []
+    expect(partRowKeys(none, 0)).toBe(none)
+  })
+
+  it('行が増えたら、うしろに、まだ無い番号を足す', () => {
+    expect(partRowKeys([], 3)).toEqual([0, 1, 2])
+    // 途中の行を外したあと（[0, 1, 2] → [0, 2]）に足しても、残っている行の番号と重ならない
+    expect(partRowKeys([0, 2], 4)).toEqual([0, 2, 3, 4])
+  })
+
+  it('行が減っていたら、前から残す', () => {
+    expect(partRowKeys([0, 2, 3], 2)).toEqual([0, 2])
+    expect(partRowKeys([4], 0)).toEqual([])
   })
 })
 

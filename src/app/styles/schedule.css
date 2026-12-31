@@ -39,6 +39,11 @@
     margin-top: 8px;
   }
 
+  /* ライブのページの、課題曲の表。担当が長くても、曲名の列を読める幅に保つ（表は、中身の長い列に幅を寄せるので、決めておかないと1〜2文字まで狭くなる） */
+  .song-table th:first-child {
+    min-width: 7em;
+  }
+
   .schedule-info strong {
     font-size: 15px;
     color: var(--heading);

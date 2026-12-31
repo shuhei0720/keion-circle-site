@@ -252,6 +252,12 @@
     white-space: nowrap;
   }
 
+  /* 「その他」に書いた楽器の名前。.nowrap の中でも、途中で折り返す（長い名前で、表や枠を押し広げない） */
+  .long-mark {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   /* 楽器の絵。横に並ぶ絵文字と、大きさと高さをそろえる */
   .instrument-icon {
     display: inline-block;

@@ -37,7 +37,7 @@ export function InstrumentInput({ name, value, onChange, label, required, form, 
   const [typing, setTyping] = useState(!isListed(value))
   const [typed, setTyped] = useState(nameOf(value))
   const [own, setOwn] = useState(value)
-  // 上の行が外れて、別の担当の欄になったとき
+  // 外から値が変わったとき（「戻る」で帰って、書きかけの内容に戻したときなど）
   if (value !== own) {
     setOwn(value)
     setTyping(!isListed(value))

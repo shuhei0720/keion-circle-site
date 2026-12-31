@@ -174,7 +174,8 @@ export function parseSongs(json: string | null | undefined): Song[] {
       youtubeUrl: text(s.youtubeUrl),
       parts: (Array.isArray(s.parts) ? s.parts : [])
         .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
-        .map((p) => ({ instrument: text(p.instrument) || 'other', player: text(p.player) })),
+        // 一覧の楽器が名前（「ドラム」）で入っている担当は、キーにそろえる。そろえないと、同じ楽器の空きに入れず、「未定」が残る
+        .map((p) => ({ instrument: KEY_OF_NAME.get(text(p.instrument)) ?? (text(p.instrument) || OTHER_INSTRUMENT), player: text(p.player) })),
     }))
     .filter((s) => s.title || s.youtubeUrl || s.sheetUrl || s.parts.length > 0)
 }
@@ -360,7 +361,7 @@ export function buildScheduleCopyText(
   if (item.afterParty !== null) lines.push(`■ 懇親会: ${afterPartyLabel(item.afterParty)}`)
   if (item.content) lines.push('', '■ 内容', item.content)
   item.songs.forEach((song, index) => {
-    lines.push('', `■ 課題曲${index + 1}: ${song.title}`)
+    lines.push('', `■ 課題曲${index + 1}: ${song.title || '（曲名なし）'}`)
     const parts = song.parts.filter((p) => p.player).map(partText)
     if (parts.length) lines.push(`  担当: ${parts.join(' / ')}`)
     if (song.sheetUrl) lines.push(`  楽譜: ${song.sheetUrl}`)

@@ -17,11 +17,13 @@ type Props = {
 export function ScheduleSongs({ songs, joining }: Props) {
   if (songs.length === 0) return null
   const isOwn = (player: string) => Boolean(joining?.playerName) && player === joining?.playerName
+  // 担当のいないパートは、これから決まるとき（担当に入れるとき）だけ、パートごとに「未定」と出す。終わったライブでは出さず、担当が1人もいない曲にだけ「未定」と出す
+  const shownParts = (song: Song) => song.parts.filter((p) => joining || p.player)
   return (
     <section>
       <h2 className="section-title">課題曲</h2>
       <div className="table-scroll">
-        <table className="grid-table">
+        <table className="grid-table song-table">
           <thead>
             <tr>
               <th scope="col">曲名</th>
@@ -34,35 +36,34 @@ export function ScheduleSongs({ songs, joining }: Props) {
               <tr key={index}>
                 <td>{song.title || <span className="meta">（曲名なし）</span>}</td>
                 <td>
-                  {song.parts.filter((p) => p.player).length === 0 ? (
+                  {shownParts(song).length === 0 ? (
                     <span className="meta">未定</span>
                   ) : (
-                    song.parts
-                      .filter((p) => p.player)
-                      .map((p, i) => (
-                        <div key={i}>
-                          <PartLabel {...p} />
-                          {joining && isOwn(p.player) && (
-                            <ActionForm action={leaveEventSongAction.bind(null, joining.eventId, { index, title: song.title }, p.instrument)} style={{ display: 'inline' }}>
-                              {' '}
-                              <SubmitButton className="linklike" ariaLabel={`${song.title} の${instrumentName(p.instrument)}から外れる`}>
-                                外れる
-                              </SubmitButton>
-                            </ActionForm>
-                          )}
-                        </div>
-                      ))
+                    shownParts(song).map((p, i) => (
+                      <div key={i} className={p.player ? undefined : 'meta'}>
+                        <PartLabel instrument={p.instrument} player={p.player || '未定'} />
+                        {joining && isOwn(p.player) && (
+                          <ActionForm action={leaveEventSongAction.bind(null, joining.eventId, { index, title: song.title }, p.instrument)} style={{ display: 'inline' }}>
+                            {' '}
+                            <SubmitButton className="linklike" ariaLabel={`${song.title || '（曲名なし）'} の${instrumentName(p.instrument)}から外れる`}>
+                              外れる
+                            </SubmitButton>
+                          </ActionForm>
+                        )}
+                      </div>
+                    ))
                   )}
                 </td>
                 <td>
+                  {/* 列が狭くても、「YouTube」を途中で折らない */}
                   {song.sheetUrl && (
                     <div>
-                      <a href={song.sheetUrl} target="_blank" rel="noopener noreferrer">楽譜</a>
+                      <a className="nowrap" href={song.sheetUrl} target="_blank" rel="noopener noreferrer">楽譜</a>
                     </div>
                   )}
                   {song.youtubeUrl && (
                     <div>
-                      <a href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">{songLinkLabel(song.youtubeUrl)}</a>
+                      <a className="nowrap" href={song.youtubeUrl} target="_blank" rel="noopener noreferrer">{songLinkLabel(song.youtubeUrl)}</a>
                     </div>
                   )}
                 </td>

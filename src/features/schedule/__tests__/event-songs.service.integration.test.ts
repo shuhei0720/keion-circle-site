@@ -110,6 +110,19 @@ describe('課題曲の担当', () => {
     await leaveEventSong(member, id, song, '三味線', NOW)
     expect((await partsOf(id))[0]).toEqual(['bass:担当する人'])
   })
+
+  it('楽器が名前で保存されている担当（以前のデータ）でも、同じ楽器の空きに入る。2回は入れず、外れられる', async () => {
+    const id = await newEvent('2037-07-01T18:00')
+    // 画面からは、この形では保存されない（保存するときにキーへそろえる）。じかに書き込む
+    const parts = [{ instrument: 'ドラム', player: '' }, { instrument: 'ベース', player: '担当する人' }]
+    await prisma.event.update({ where: { id }, data: { songs: JSON.stringify([{ title: '曲A', sheetUrl: '', youtubeUrl: '', parts }]) } })
+    const song = { index: 0, title: '曲A' }
+    await joinEventSong(member, id, song, 'drums', NOW)
+    expect(await partsOf(id)).toEqual([['drums:担当する人', 'bass:担当する人']])
+    await expect(joinEventSong(member, id, song, 'bass', NOW)).rejects.toThrow('もう担当に入っています')
+    await leaveEventSong(member, id, song, 'bass', NOW)
+    expect(await partsOf(id)).toEqual([['drums:担当する人']])
+  })
 })
 
 it('演奏した曲には、終わったライブの曲だけが、新しい順に並ぶ', async () => {

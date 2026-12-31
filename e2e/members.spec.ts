@@ -397,6 +397,22 @@ test('iPhone でアイコンの写真が届かなかったら、やり直し方�
   await context.close()
 })
 
+test('名前の長い人や、楽器の名前が長い人がいても、スマホの幅で、メンバーの一覧が枠に収まり、アイコンがつぶれない', async ({ page }) => {
+  const user = await loginAsNewMember(page)
+  // 名前は40文字、楽器の名前は20文字まで書ける
+  const [name, instrument] = [`${user.name}${'ながいなまえ'.repeat(4)}`, 'あいうえおかきくけこさしすせそたちつてと']
+  await withDatabase((prisma) => prisma.user.update({ where: { email: user.email }, data: { name, instruments: JSON.stringify(['ベース', instrument]) } }))
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.goto('/users')
+  const row = page.getByRole('row').filter({ hasText: name })
+  await expect(row.getByRole('img', { name: instrument, exact: true })).toBeVisible()
+  // 表が枠より広くならない（楽器の名前は、列の中で折り返す）
+  await expect.poll(() => row.evaluate((el) => el.closest('.table-scroll')!.scrollWidth <= el.closest('.table-scroll')!.clientWidth)).toBe(true)
+  // 丸いアイコンは、正方形のまま
+  const avatar = (await row.locator('.avatar').boundingBox())!
+  expect(Math.abs(avatar.width - avatar.height)).toBeLessThan(1)
+})
+
 test('メンバーの一覧から、新しいメンバーを招待する文面をコピーできる', async ({ page, browserName }) => {
   await loginAsMember(page)
   await page.goto('/users')

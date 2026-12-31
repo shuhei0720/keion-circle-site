@@ -133,6 +133,12 @@
     max-width: 100%;
   }
 
+  /* ライブの「担当に入る」と、予定を直す画面では、名前の欄が出たら、行の空いている幅を名前の欄に使う（長い名前を、書きながら読めるように） */
+  .join-song .instrument-input:has(input),
+  .form-table .instrument-input:has(input) {
+    flex: 1 1 auto;
+  }
+
   .instrument-input select {
     width: auto;
   }
@@ -143,8 +149,12 @@
     width: 8.5em;
   }
 
-  .instrument-input input {
-    flex: 1 1 8em;
+  /*
+   * 名前の欄の、もとの幅。選ぶ欄と合わせて、ほかの楽器の選ぶ欄とほぼ同じ幅にする（予定を直す画面で、「その他」の行だけ2段に折れないように）。
+   * [type='text'] は、.form-table の「欄は幅いっぱい」に負けないために付ける
+   */
+  .instrument-input input[type='text'] {
+    flex: 1 1 6em;
     width: 6em;
     min-width: 6em;
   }

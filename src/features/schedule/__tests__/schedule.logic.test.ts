@@ -133,6 +133,12 @@ describe('parseSongs', () => {
     const json = JSON.stringify([{ title: '曲だけ' }, {}, { parts: 'だめ', title: '  ' }, null, 3])
     expect(parseSongs(json)).toEqual([{ title: '曲だけ', sheetUrl: '', youtubeUrl: '', parts: [] }])
   })
+
+  it('一覧の楽器が名前で入っている担当（以前のデータ）は、キーにそろえて読む。書いた名前とキーは、そのまま', () => {
+    const instruments = ['ドラム', 'ギター', 'その他', 'drums', 'guitar', 'タンバリン', 'ドラムス']
+    const json = JSON.stringify([{ title: '曲', parts: instruments.map((instrument) => ({ instrument, player: '' })) }])
+    expect(parseSongs(json)[0].parts.map((part) => part.instrument)).toEqual(['drums', 'guitar', 'other', 'drums', 'guitar', 'タンバリン', 'ドラムス'])
+  })
 })
 
 describe('instrumentName', () => {
@@ -445,6 +451,19 @@ describe('buildScheduleCopyText', () => {
     expect(text).toContain('楽譜: https://example.com/a.pdf')
     expect(text).toContain('YouTube: https://youtu.be/x')
     expect(text).not.toContain('日時')
+  })
+
+  it('曲名の無い課題曲は「（曲名なし）」と書く。曲名があれば、そのまま', () => {
+    const part = { instrument: 'bass', player: '伊藤' }
+    const text = buildScheduleCopyText(
+      {
+        kind: 'event', title: '春の発表会', date: null, endsAt: null, afterParty: null, location: null, locationUrl: null, content: null,
+        songs: [{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [part] }, { title: '', sheetUrl: '', youtubeUrl: '', parts: [part] }],
+      },
+      'https://example.com/events/e1'
+    )
+    expect(text).toContain('■ 課題曲1: 課題曲A\n')
+    expect(text).toContain('■ 課題曲2: （曲名なし）\n')
   })
 })
 
