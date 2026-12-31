@@ -980,8 +980,10 @@ test.describe('日程調整', () => {
     const guest = await outside.newPage()
 
     // ログインし忘れて、自分の名前で答えた
-    await guest.goto(guestUrl)
+    const opened = await guest.goto(guestUrl)
+    // 回答者の名前が載るので、検索に載せない（ページの中と、応答の見出しの両方で断る）
     await expect(guest.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/)
+    expect(opened?.headers()['x-robots-tag']).toBe('noindex, nofollow, noimageindex')
     await guest.getByLabel('名前').fill(me.name)
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '参加', exact: true }).check()
     await guest.getByRole('button', { name: SAVE }).click()

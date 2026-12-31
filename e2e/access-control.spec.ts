@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test'
-import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { withDatabase } from './database'
+import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
 import { test } from './test'
+import { E2E_USERS } from './users'
 
 const ADMIN_PAGES = ['/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new']
 
@@ -87,4 +89,24 @@ test('ほかのサイトに埋め込めない。画面・API・ファイルの�
   await check('/icon.svg', 200)
   // メンバーには「見つからない」と出る画面
   await check('/users/manage', 404)
+})
+
+test('活動報告と、ログインしていない人のトップは、検索に載せない。使い方とログインの画面は載せてよい', async ({ page }) => {
+  const robots = async (path: string) => {
+    const response = await page.request.get(path)
+    expect(response.status(), path).toBe(200)
+    return response.headers()['x-robots-tag']
+  }
+  // ほかのテストに消されない、自分の報告で確かめる
+  const title = uniqueTitle('検索に載せない報告')
+  const { id } = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    return prisma.post.create({ data: { title, content: '本文', status: 'published', youtubeUrls: [], videoUrls: [], images: [], userId }, select: { id: true } })
+  })
+  const post = `/posts/${id}`
+  for (const path of ['/', '/posts', '/posts?page=1', post]) expect(await robots(path), path).toBe('noindex, nofollow, noimageindex')
+  for (const path of ['/guide', '/auth/signin', '/privacy']) expect(await robots(path), path).toBeUndefined()
+  // ログインなしで読めることは変わらない
+  await page.goto(post)
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
 })
