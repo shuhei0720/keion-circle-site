@@ -41,7 +41,7 @@ const INSTRUMENT_TEXT_MAX = 100
 
 /**
  * 書いた楽器を、1行にして、文字の幅（半角カナ・全角の英字）をそろえる。同じ楽器を、同じ値にするため。長すぎるものは null（呼ぶ側が断る）。
- * 幅をそろえる処理は、重ねる記号を何万個も並べた入力で長く止まるので、先に長さを見る
+ * 長さは、そろえる前に見る（断る文字に、そろえる時間を使わない）
  */
 export function instrumentText(raw: unknown): string | null {
   const line = oneLine(raw)

@@ -1,6 +1,6 @@
 // 曲の投票の純粋関数（入力の検証・持ち票・点と順位・文面づくり）。
 import { ValidationError } from '@/lib/errors'
-import { oneLine } from '@/lib/text'
+import { evenWidth, oneLine } from '@/lib/text'
 import { formatWallClock, parseWallClock } from '@/lib/wallclock'
 import type { AddedSong } from '@/features/schedule/schedule.types'
 import {
@@ -77,7 +77,7 @@ export function notVoted<T extends { id: string }>(members: T[], candidates: Pic
  * 表計算ソフトから写した「04:30:00」（4分30秒のつもり）と「0:04:30」も読む
  */
 export function parseLength(value: string): number | null | undefined {
-  const text = value.normalize('NFKC').trim()
+  const text = evenWidth(value).trim()
   if (!text) return null
   const match = /^0?0:(\d{2}):([0-5]\d)$/.exec(text) ?? /^(\d{1,2}):([0-5]\d)(?::00)?$/.exec(text)
   const seconds = match ? Number(match[1]) * 60 + Number(match[2]) : 0
@@ -92,8 +92,8 @@ export function formatLength(seconds: number): string {
 function httpUrl(value: unknown, label: string): string | null {
   const text = typeof value === 'string' ? value.trim() : ''
   if (!text) return null
-  // 「https://youtube.com@別のサイト」のように、行き先を見間違える URL も断る
-  if (!/^https?:\/\/[^\s]+$/i.test(text) || !URL.canParse(text) || new URL(text).username || text.length > 1000) throw new ValidationError(`${label}の URL が正しくありません`)
+  // 長さを先に見る（長いまま URL として読ませると、時間がかかる文字がある）。「https://youtube.com@別のサイト」のように、行き先を見間違える URL も断る
+  if (text.length > 1000 || !/^https?:\/\/[^\s]+$/i.test(text) || !URL.canParse(text) || new URL(text).username) throw new ValidationError(`${label}の URL が正しくありません`)
   return text
 }
 
@@ -132,7 +132,7 @@ export function parseCandidateInput(raw: { title: unknown; artist: unknown; yout
 
 type SongName = Pick<CandidateInput, 'title' | 'artist'>
 
-const plain = (value: string | null) => (value ?? '').normalize('NFKC').toLowerCase().replace(/[\s'’"“”・.,!！?？~〜-]/g, '')
+const plain = (value: string | null) => evenWidth(value ?? '').toLowerCase().replace(/[\s'’"“”・.,!！?？~〜-]/g, '')
 // 記号だけの題名は、そのまま比べる
 const songKey = ({ title, artist }: SongName) => ({ title: plain(title) || title, artist: plain(artist) })
 const isSameKey = (a: ReturnType<typeof songKey>, b: ReturnType<typeof songKey>) => a.title === b.title && (!a.artist || !b.artist || a.artist === b.artist)

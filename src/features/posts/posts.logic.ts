@@ -1,5 +1,6 @@
 // 活動報告の判定・変換（純粋関数）。
 import { ValidationError } from '@/lib/errors'
+import { isTooLongUrl } from '@/lib/text'
 import { parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { isPostImagePath, isVideoKey } from '@/features/media/media.logic'
 import { isScheduleKind } from '@/features/schedule/schedule.logic'
@@ -9,9 +10,11 @@ import type { MovableVideo, PostInput, PostSource, PostStatus, YouTubeVideo } fr
 
 /** YouTube の URL から動画 ID を取り出す。YouTube の URL でなければ null */
 export function extractYouTubeId(url: string): string | null {
+  const text = url.trim()
+  if (isTooLongUrl(text)) return null
   let parsed: URL
   try {
-    parsed = new URL(url.trim())
+    parsed = new URL(text)
   } catch {
     return null
   }

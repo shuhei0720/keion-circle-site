@@ -109,6 +109,16 @@ describe('buildReportDraft', () => {
 })
 
 describe('dropEmptyHeadings', () => {
+  it('見出しのあとに空白が何万個続いても、時間を使わない', () => {
+    // 行の途中に行の区切りの文字（U+2028）があると、見出しにならない。空白の1つ1つから読み直すと、長さの2乗の時間がかかる（この長さで数十秒）
+    const line = `📅 日時:${' '.repeat(100_000)}a\u2028b`
+    const started = Date.now()
+    expect(dropEmptyHeadings(line)).toBe(line)
+    const filled = `📅 日時:${' '.repeat(100_000)}12月20日`
+    expect(dropEmptyHeadings(filled)).toBe(filled)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('中身のある見出しは、そのまま残す', () => {
     expect(dropEmptyHeadings(reportTemplate(parts))).toBe(reportTemplate(parts))
   })

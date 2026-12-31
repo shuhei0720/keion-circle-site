@@ -27,6 +27,22 @@ describe('parseRichText', () => {
     expect(segments.at(-1)).toEqual({ type: 'text', value: rest })
   })
 
+  it('URL の終わりに続く句読点は、いくつあっても落とす。途中の句読点は残す', () => {
+    expect(parseRichText('https://example.com/a.b?c=1:2;!?,.:;')[0].segments).toEqual([
+      { type: 'link', href: 'https://example.com/a.b?c=1:2' },
+      { type: 'text', value: ';!?,.:;' },
+    ])
+    expect(parseRichText('https://...')[0].segments).toEqual([{ type: 'link', href: 'https://' }, { type: 'text', value: '...' }])
+  })
+
+  it('句読点が何万個も続く URL でも、時間を使わない', () => {
+    // 句読点のあとに1文字あると、正規表現の `+$` は長さの2乗の時間がかかる（この長さで10秒ほど）
+    const url = `https://a${'.'.repeat(100_000)}a`
+    const started = Date.now()
+    expect(parseRichText(url)[0].segments).toEqual([{ type: 'link', href: url }])
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('1行に複数の URL があってもすべてリンクにする', () => {
     const links = parseRichText('https://a.example/1 と https://b.example/2')[0].segments.filter((s) => s.type === 'link')
     expect(links).toEqual([
@@ -37,6 +53,15 @@ describe('parseRichText', () => {
 
   it('http(s) 以外はリンクにしない', () => {
     expect(parseRichText('javascript:alert(1) と ftp://example.com')[0].segments).toEqual([{ type: 'text', value: 'javascript:alert(1) と ftp://example.com' }])
+  })
+
+  it('見出しの記号のあとに空白が何万個続いても、時間を使わない', () => {
+    // 行の途中に行の区切りの文字（U+2028）があると、見出しにならない。空白の1つ1つから読み直すと、長さの2乗の時間がかかる（この長さで数秒）
+    const line = `# ${' '.repeat(100_000)}x\u2028y`
+    const started = Date.now()
+    expect(parseRichText(line)).toEqual([{ kind: 'text', segments: [{ type: 'text', value: line }] }])
+    expect(parseRichText(`# ${' '.repeat(100_000)}見出し`)).toEqual([{ kind: 'heading', segments: [{ type: 'text', value: '見出し' }] }])
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 
   it('# で始まる行は見出し（記号は表示しない）', () => {

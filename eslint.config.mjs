@@ -41,6 +41,11 @@ const eslintConfig = defineConfig([
           selector: "CallExpression[callee.name=/^use(FormAction|ActionState)$/] > CallExpression[callee.property.name='bind']",
           message: "Server Action への .bind() は、フォームの部品に渡す側（サーバー側の部品）で行ってください",
         },
+        // じかに呼ぶと、重ねる記号が何万個も続く文字で、長さの2乗の時間がかかる
+        {
+          selector: "CallExpression[callee.property.name='normalize']",
+          message: "文字の幅をそろえるときは、src/lib/text.ts の evenWidth を使ってください",
+        },
       ],
     },
   },

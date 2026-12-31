@@ -80,7 +80,7 @@ describe('instrumentText', () => {
     expect(instrumentText(undefined)).toBe('')
     expect(instrumentText('あ'.repeat(100))).toBe('あ'.repeat(100))
     expect(instrumentText('あ'.repeat(101))).toBeNull()
-    // 重ねる記号を、順番を逆にして何万個も並べたもの。幅をそろえる処理に通すと、長く止まる
+    // 重ねる記号を、順番を逆にして何万個も並べたもの。長すぎるので、幅をそろえる前に断る
     expect(instrumentText(`a${'\u0301'.repeat(20_000)}${'\u0316'.repeat(20_000)}`)).toBeNull()
   })
 })

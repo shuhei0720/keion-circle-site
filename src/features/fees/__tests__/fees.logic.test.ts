@@ -29,6 +29,7 @@ describe('parseYen', () => {
     ['１，０００', 1000],
     ['¥1,250', 1250],
     ['￥500', 500],
+    ['\\3,000', 3000],
     ['1,000,000', 1_000_000],
     ['0', 0],
     ['', null],
@@ -39,8 +40,20 @@ describe('parseYen', () => {
     ['30,00', undefined],
     ['三千', undefined],
     ['1e3', undefined],
+    ['¥ 300 円', 300],
+    ['  ￥　１，２００　円  ', 1200],
+    ['¥円', null],
+    ['300円円', undefined],
+    ['300 円 1', undefined],
   ])('%p → %p', (value, expected) => {
     expect(parseYen(value)).toBe(expected)
+  })
+
+  it('空白が何万個も続く金額も、すぐに断る（「円」の前の空白を正規表現で探すと、10万個で5秒かかる）', () => {
+    const started = performance.now()
+    expect(parseYen(`あ${' '.repeat(100_000)}1`)).toBeUndefined()
+    expect(parseYen(`1${' '.repeat(100_000)}円1`)).toBeUndefined()
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 })
 

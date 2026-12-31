@@ -1,6 +1,6 @@
 // 集金の表の純粋関数（金額の読み方・割り方・直すときの差分・合計・文面）。
 import { ValidationError } from '@/lib/errors'
-import { cutText, oneLine } from '@/lib/text'
+import { cutText, evenWidth, oneLine } from '@/lib/text'
 import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { FEE_DIRECTIONS, type FeeDirection, type FeeEntry, type FeeEntryChanges, type FeePerson, type FeeSheetInput, type FeeSheetSummary } from './fees.types'
@@ -25,7 +25,8 @@ export const toFeeDirection = (value: string): FeeDirection => (isFeeDirection(v
 // ---------- 金額 ----------
 /** 「3,000円」「３０００」のような金額を読む。空なら null、読めなければ undefined */
 export function parseYen(value: unknown): number | null | undefined {
-  const text = oneLine(value).normalize('NFKC').replace(/^[¥\\]\s*|\s*円$/g, '').trim()
+  // 「円」の前の空白は、あとの trim で取る（ここで `\s*円$` と探すと、空白が何万個も続く文字で、長さの2乗の時間がかかる）
+  const text = evenWidth(oneLine(value)).replace(/^[¥\\]|円$/g, '').trim()
   if (!text) return null
   if (!/^(\d+|\d{1,3}(,\d{3})+)$/.test(text)) return undefined
   const amount = Number(text.replaceAll(',', ''))

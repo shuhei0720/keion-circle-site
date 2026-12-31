@@ -1,5 +1,6 @@
 // 貼り付けた文字（表計算ソフトの表や、1行に1曲の文）から、曲の候補を読む（純粋関数）。
 import { ValidationError } from '@/lib/errors'
+import { evenWidth } from '@/lib/text'
 import { MAX_CANDIDATES, parseCandidateInput, parseLength } from './songs.logic'
 import type { CandidateInput } from './songs.types'
 
@@ -17,7 +18,7 @@ const isVideo = (url: string) => /youtu\.?be|nico|vimeo|tiktok|instagram/i.test(
 const isLyrics = (url: string) => /lyric|uta-?(net|map|ten)|musixmatch|genius|kashi/i.test(hostOf(url))
 const isWord = (cell = '') => Boolean(cell) && !isUrl(cell) && !parseLength(cell)
 // 「1」「1.」「1.0」「①」
-const isNumber = (cell = '') => /^\d{1,3}(\.0?)?$/.test(cell.normalize('NFKC'))
+const isNumber = (cell = '') => /^\d{1,3}(\.0?)?$/.test(evenWidth(cell))
 
 /**
  * 表計算ソフトは、改行や引用符の入ったセルを "…" で囲む。中の改行で行が分かれないように、囲みを外して1行にする。
@@ -55,7 +56,7 @@ function hasNumberColumn(rows: string[][]): boolean {
   const numbered = rows.filter(([cell]) => isNumber(cell))
   const others = rows.filter(([cell]) => cell && !isNumber(cell)).length
   // 半々のときは、行の数より大きくない番号のあとに、曲名とアーティストが続いていれば、番号の列とみなす（「39 / 初音の人」のような、数字だけの曲名とまぎれないように）
-  return numbered.length > others || (numbered.length === others && numbered.some(([number, title, artist]) => parseInt(number.normalize('NFKC')) <= rows.length && isWord(title) && isWord(artist)))
+  return numbered.length > others || (numbered.length === others && numbered.some(([number, title, artist]) => parseInt(evenWidth(number)) <= rows.length && isWord(title) && isWord(artist)))
 }
 
 /** 見出しの無い行を、位置と形で読む */

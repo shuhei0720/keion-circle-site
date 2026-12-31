@@ -1,4 +1,5 @@
 // スタジオを探す計算と、選んだ時間の空きの見せ方。
+import { evenWidth } from '@/lib/text'
 import { dayKey, startOfDay } from '@/lib/wallclock'
 import { STUDIOS } from './studio-list'
 import type { Opening, Studio, WantedTime } from './studios.types'
@@ -36,14 +37,22 @@ const SPELLINGS: [string, string][] = [
 
 const toKatakana = (text: string) => text.replace(/[ぁ-ゖ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) + 0x60))
 /** 全角と半角、大文字と小文字、ひらがなとカタカナ、空白の違いを無くす */
-const plain = (text: string) => toKatakana(text.normalize('NFKC').toLowerCase()).replace(/[\s・'’]/g, '')
-const searchKey = (text: string) => SPELLINGS.reduce((key, [from, to]) => key.replaceAll(plain(from), plain(to)), plain(text)).replace(/駅$/, '')
+const plain = (text: string) => toKatakana(evenWidth(text).toLowerCase()).replace(/[\s・'’]/g, '')
+/** 言い換えの表を、比べる形にしたもの（探すたびに作り直さない） */
+const PLAIN_SPELLINGS = SPELLINGS.map(([from, to]) => [plain(from), plain(to)] as const)
+const searchKey = (text: string) => PLAIN_SPELLINGS.reduce((key, [from, to]) => key.replaceAll(from, to), plain(text)).replace(/駅$/, '')
+
+/** 探す言葉は、ここまでを読む。駅名と店の名前には十分で、何万語も送られても時間を使わない */
+const MAX_QUERY = 100
+const MAX_WORDS = 10
+/** 探す言葉を、空白で分けて、比べる形にする（同じ言葉は1つにする） */
+const studioWords = (query: string) => [...new Set(query.trim().slice(0, MAX_QUERY).split(/[\s　]+/).map(searchKey).filter(Boolean))].slice(0, MAX_WORDS)
 
 export const findStudio = (id: unknown): Studio | null => STUDIOS.find((studio) => studio.id === id) ?? null
 
 /** 駅名か店の名前で探す。打ったとおりの駅（「大阪」なら、新大阪より大阪）が先で、あとは駅に近い順（距離の分からない店は後ろ） */
 export function searchStudios(query: string): Studio[] {
-  const words = query.split(/[\s　]+/).map(searchKey).filter(Boolean)
+  const words = studioWords(query)
   if (words.length === 0) return []
   const found = STUDIOS.filter((studio) => {
     const text = [studio.name, ...studio.near.map(({ station }) => station)].map(plain).join('\n')
@@ -59,7 +68,7 @@ export function searchStudios(query: string): Studio[] {
 
 /** 探した駅。駅名で探していなければ、いちばん近い駅 */
 export function nearestStation(studio: Studio, query: string): Studio['near'][number] | null {
-  const words = query.split(/[\s　]+/).map(searchKey).filter(Boolean)
+  const words = studioWords(query)
   const named = (matches: (station: string, word: string) => boolean) => studio.near.find(({ station }) => words.some((word) => matches(plain(station), word)))
   return named((station, word) => station === word) ?? named((station, word) => station.includes(word)) ?? studio.near[0] ?? null
 }
