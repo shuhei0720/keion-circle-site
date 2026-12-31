@@ -3,6 +3,7 @@ import { parseDeadline, type DeadlineCheck } from '@/lib/deadline'
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, oneLine } from '@/lib/text'
 import { formatWallClock } from '@/lib/wallclock'
+import { displayName } from '@/features/members/members.types'
 import type { AddedSong } from '@/features/schedule/schedule.types'
 import {
   VOTE_VALUES,
@@ -75,6 +76,13 @@ export function chosenByRank<T extends { chosen: boolean; votes: { value: VoteVa
 export function notVoted<T extends { id: string }>(members: T[], candidates: Pick<SongCandidate, 'votes'>[]): T[] {
   const voters = new Set(candidates.flatMap((candidate) => candidate.votes.map((vote) => vote.user.id)))
   return members.filter((member) => !voters.has(member.id))
+}
+
+/** 催促する相手の名前（まだ1票も入れていない人）。催促は、送る人がほかの人へ出すものなので、本人は入れない。本人しか残っていなければ空 */
+export function votersToRemind(members: { id: string; name: string | null }[], candidates: Pick<SongCandidate, 'votes'>[], senderId: string): string[] {
+  return notVoted(members, candidates)
+    .filter((member) => member.id !== senderId)
+    .map(displayName)
 }
 
 // ---------- 曲の長さ ----------

@@ -2,7 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { oneLine } from '@/lib/text'
-import { isPastDay, toTimeInput, toWallClockInput } from '@/lib/wallclock'
+import { hasPassed, isPastDay, toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { listVideoTitles, renameVideoSongs } from '@/features/posts/post-songs.service'
 import { afterPartyLabel, afterPartyState } from '@/features/schedule/after-party.logic'
 import { canRenameInVideos } from '@/features/schedule/event-songs.logic'
@@ -39,6 +39,7 @@ import {
 } from './tool'
 
 const PAST_WARNING = '過ぎた日付です'
+const STARTED_WARNING = 'もう始まった予定なので、お知らせメールは届きません'
 
 function songText(song: Song): string {
   const parts = song.parts.filter((p) => p.player).map(partText)
@@ -117,8 +118,8 @@ const SONGS_SCHEMA = {
 const END_TIME_SCHEMA = { type: 'string', description: '終わりの時刻。言われたときだけ書く。例: 21:00。始まりより早い時刻は、次の日になる（次の日に終わるときは、長さは12時間まで。2日以上にまたがる予定は、終わりを書かずに content に書く）' }
 
 const pastWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? [PAST_WARNING] : [])
-/** 過ぎた予定を登録したときは、お知らせメールは届かない */
-const createWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? PAST_WARNING : MAIL_WARNING)
+/** 過ぎた予定と、きょうのもう始まった予定を登録したときは、お知らせメールは届かない（送る側の notifyScheduleCreated と同じ境） */
+const createWarning = (input: ScheduleInput, now: Date) => (isPastDay(input.date, now) ? PAST_WARNING : hasPassed(input.date, now) ? STARTED_WARNING : MAIL_WARNING)
 
 /**
  * 任意の項目のうち、AI が聞くことにしているもの（場所と課題曲）は、無いことも見せる。入れ忘れに気づけるようにする

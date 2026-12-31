@@ -19,7 +19,7 @@ import { playerNames } from '@/features/schedule/event-songs.logic'
 import { listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { addCandidateAction, addSongPartAction, decideSongPollAction, deleteSongPollAction, pasteCandidatesAction, reopenSongPollAction, updateCandidateAction, voteSongsAction } from '../songs.actions'
-import { SONG_POLL_STATUS_LABEL, VOTE_FORM_ID, VOTE_RULE, buildSongPollText, buildSongReminderText, notVoted, rankCandidates, songLabel } from '../songs.logic'
+import { SONG_POLL_STATUS_LABEL, VOTE_FORM_ID, VOTE_RULE, buildSongPollText, buildSongReminderText, notVoted, rankCandidates, songLabel, votersToRemind } from '../songs.logic'
 import { getCarryOver, getSongPoll } from '../songs.service'
 import type { EventRef } from '../songs.types'
 import { CandidateForm } from './CandidateForm'
@@ -64,6 +64,7 @@ export async function SongPollDetailPage({ id }: { id: string }) {
   const chosen = songs.filter((song) => song.candidate.chosen)
   const voted = poll.candidates.some((candidate) => candidate.votes.length > 0)
   const waiting = notVoted(members, poll.candidates).map((member) => displayName(member))
+  const toRemind = votersToRemind(members, poll.candidates, user.id)
   const url = `${siteBaseUrl()}/songs/${poll.id}`
   return (
     <article className="entry">
@@ -148,8 +149,8 @@ export async function SongPollDetailPage({ id }: { id: string }) {
             </p>
           )}
           <div className="button-row">
-            {voted && waiting.length > 0 ? (
-              <CopyButton text={buildSongReminderText(poll, waiting, url)} className="btn">
+            {voted && toRemind.length > 0 ? (
+              <CopyButton text={buildSongReminderText(poll, toRemind, url)} className="btn">
                 催促の文面をコピー
               </CopyButton>
             ) : (

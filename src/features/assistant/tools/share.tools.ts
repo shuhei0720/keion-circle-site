@@ -2,7 +2,7 @@
 import { ForbiddenError, ValidationError } from '@/lib/errors'
 import { siteBaseUrl } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
-import { isPastDay } from '@/lib/wallclock'
+import { hasPassed, isPastDay } from '@/lib/wallclock'
 import { buildFeeReminderText, feeTotals } from '@/features/fees/fees.logic'
 import { getFeeSheet } from '@/features/fees/fees.service'
 import { inviteText } from '@/features/members/members.logic'
@@ -16,7 +16,7 @@ import { getPost } from '@/features/posts/posts.service'
 import { buildAttendanceReminderText } from '@/features/schedule/notices.logic'
 import { buildScheduleCopyText, schedulePath, unansweredAttendance } from '@/features/schedule/schedule.logic'
 import { getSchedule } from '@/features/schedule/schedule.service'
-import { buildSongPollText, buildSongReminderText, notVoted } from '@/features/songs/songs.logic'
+import { buildSongPollText, buildSongReminderText, notVoted, votersToRemind } from '@/features/songs/songs.logic'
 import { getSongPoll } from '@/features/songs/songs.service'
 import { feePath } from './fee.tools'
 import { requiredKind } from './schedule.tools'
@@ -54,7 +54,7 @@ async function schedule({ actor, now }: ToolContext, input: ToolInput): Promise<
 
 async function scheduleReminder({ actor, now }: ToolContext, input: ToolInput): Promise<ShareText> {
   const found = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
-  if (found.date && isPastDay(found.date, now)) return noNeed('終わった予定なので、催促は要らない')
+  if (found.date && hasPassed(found.date, now)) return noNeed('もう始まった予定なので、催促は要らない')
   const waiting = unansweredAttendance(await listActiveMembers(), found.attendees)
   if (waiting.length === 0) return noNeed('全員が回答済みなので、催促は要らない')
   const others = waiting.filter((member) => member.id !== actor.id)
@@ -76,10 +76,10 @@ async function songPollReminder({ actor }: ToolContext, input: ToolInput): Promi
   const found = await getSongPoll(actor, requiredText(input, 'id'))
   if (found.status !== 'open') return noNeed('受付が終わっているので、催促は要らない')
   if (found.candidates.length === 0) return noNeed('候補がまだ無いので、催促はできない。候補を出してもらうなら song_poll を使う')
-  const waiting = notVoted(await listActiveMembers(), found.candidates)
-  if (waiting.length === 0) return noNeed('全員が投票済みなので、催促は要らない')
-  const others = waiting.filter((member) => member.id !== actor.id)
-  return others.length === 0 ? noNeed(ONLY_SELF) : { text: buildSongReminderText(found, others.map(displayName), siteUrl(songPollPath(found.id))) }
+  const members = await listActiveMembers()
+  if (notVoted(members, found.candidates).length === 0) return noNeed('全員が投票済みなので、催促は要らない')
+  const others = votersToRemind(members, found.candidates, actor.id)
+  return others.length === 0 ? noNeed(ONLY_SELF) : { text: buildSongReminderText(found, others, siteUrl(songPollPath(found.id))) }
 }
 
 async function feeReminder({ actor }: ToolContext, input: ToolInput): Promise<ShareText> {

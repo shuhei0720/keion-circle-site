@@ -67,6 +67,8 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
   /** 直そうとした、登録していない人の回答が、もう無い。自分の欄を出す */
   const gone = Boolean(edit) && !forGuest
   const { unanswered, partly } = waitingNames(poll, members, now)
+  // 催促する相手（見ている本人は入れない）。本人しか残っていなければ、催促のボタンは出さない
+  const toRemind = namesToRemind(poll, members, now, user.id)
   const blanks = own ? blankOptions(poll.options, own.answers, now).length : 0
   const people = [
     ...poll.responses.map(({ user: member, ...row }) => ({ ...row, key: member.id, name: displayName(member), editHref: member.id === user.id ? `${path}#answer` : null })),
@@ -158,11 +160,13 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
           </p>
           {unanswered.length + partly.length > 0 && (
             <>
-              <div className="button-row">
-                <CopyButton text={buildReminderText(poll, namesToRemind(poll, members, now, user.id), url)} className="btn">
-                  催促の文面をコピー
-                </CopyButton>
-              </div>
+              {toRemind.length > 0 && (
+                <div className="button-row">
+                  <CopyButton text={buildReminderText(poll, toRemind, url)} className="btn">
+                    催促の文面をコピー
+                  </CopyButton>
+                </div>
+              )}
               {remindsBeforeDeadline(poll.deadline, now) && <p className="meta">未回答の人には、締切の前日の18時台にメールが届きます（お知らせメールを止めている人を除く）。</p>}
             </>
           )}

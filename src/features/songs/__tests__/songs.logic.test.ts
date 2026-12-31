@@ -13,6 +13,7 @@ import {
   pasteResultText,
   rankCandidates,
   toEventSong,
+  votersToRemind,
   withoutKnownSongs,
 } from '../songs.logic'
 import type { SongCandidate, VoteValue } from '../songs.types'
@@ -199,4 +200,25 @@ it('決まった曲は、アーティスト名を題名に添えて、動画と�
 it('投票のお願いには、題名・URL・締切が入る', () => {
   const text = buildSongPollText({ title: '春のライブの曲', deadline: new Date('2027-02-10T23:59:00.000Z') }, 'https://example.com/songs/a')
   expect(text).toBe('【曲の投票】春のライブの曲\nhttps://example.com/songs/a\n候補を出して、投票をお願いします。\n締切: 2月10日(水)')
+})
+
+describe('votersToRemind（催促する相手）', () => {
+  const members = [
+    { id: 'me', name: 'わたし' },
+    { id: 'a', name: 'あおい' },
+    { id: 'b', name: null },
+  ]
+  const votedBy = (...ids: string[]) => [{ votes: ids.map((id) => ({ value: 'best' as const, user: { id, name: id, avatarUrl: null } })) }]
+
+  it('まだ1票も入れていない人の名前を返す。送る本人は、まだでも入れない', () => {
+    expect(votersToRemind(members, votedBy(), 'me')).toEqual(['あおい', '名前未設定'])
+    expect(votersToRemind(members, votedBy('a'), 'me')).toEqual(['名前未設定'])
+    // 本人が投票済みなら、ほかのまだの人をそのまま返す
+    expect(votersToRemind(members, votedBy('me'), 'me')).toEqual(['あおい', '名前未設定'])
+  })
+
+  it('残っているのが送る本人だけなら、空（催促のボタンは出さない）。全員が済んでいても空', () => {
+    expect(votersToRemind(members, votedBy('a', 'b'), 'me')).toEqual([])
+    expect(votersToRemind(members, votedBy('me', 'a', 'b'), 'me')).toEqual([])
+  })
 })
