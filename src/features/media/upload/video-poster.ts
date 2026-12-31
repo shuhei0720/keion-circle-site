@@ -18,6 +18,26 @@ export async function canvasToPoster(canvas: HTMLCanvasElement | OffscreenCanvas
   return blob ? blobToBase64(blob) : null
 }
 
+/** 絵を取り出すための動画。見えないように画面に置く。使い終わったら releaseVideo で片付ける */
+export function placeVideo(): HTMLVideoElement {
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.preload = 'auto'
+  // 画面の中に無い動画からは、絵を取り出せないブラウザがある（失敗せずに、何も描かれない）。画面の外や display: none も同じ
+  video.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none'
+  video.setAttribute('aria-hidden', 'true')
+  document.body.append(video)
+  return video
+}
+
+/** 読み込みをやめ、画面から外す */
+export function releaseVideo(video: HTMLVideoElement): void {
+  video.removeAttribute('src')
+  video.load()
+  video.remove()
+}
+
 /**
  * 変換できないときの保険として、ブラウザの再生機能で動画の大きさ・長さ・静止画を取り出す。
  * 取り出せなければ、分かった分だけを返す。
@@ -25,10 +45,7 @@ export async function canvasToPoster(canvas: HTMLCanvasElement | OffscreenCanvas
 export async function probeWithVideoElement(file: File): Promise<VideoMeta> {
   const empty: VideoMeta = { width: null, height: null, duration: null, poster: null }
   const url = URL.createObjectURL(file)
-  const video = document.createElement('video')
-  video.muted = true
-  video.playsInline = true
-  video.preload = 'auto'
+  const video = placeVideo()
   const once = (event: string, ms: number) =>
     new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), ms)
@@ -51,8 +68,7 @@ export async function probeWithVideoElement(file: File): Promise<VideoMeta> {
   } catch {
     return empty
   } finally {
-    video.removeAttribute('src')
-    video.load()
+    releaseVideo(video)
     URL.revokeObjectURL(url)
   }
 }

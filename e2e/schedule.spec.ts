@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { deleteByTitle, withDatabase } from './database'
-import { copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearTime, copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_PASSWORD, E2E_USERS } from './users'
@@ -215,7 +215,7 @@ test.describe('予定と出欠', () => {
     // 終わりは、あとから空にできる
     await page.getByRole('link', { name: '編集', exact: true }).click()
     await expect(page.getByLabel('終わりの時刻')).toHaveValue('23:30')
-    await page.getByLabel('終わりの時刻').fill('')
+    await clearTime(page.getByLabel('終わりの時刻'))
     await page.getByRole('radiogroup', { name: '懇親会' }).getByRole('radio', { name: '未定' }).check()
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page.getByRole('row', { name: /^日時/ })).toContainText(/21:03(?!〜)/)

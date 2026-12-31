@@ -137,24 +137,30 @@ export async function openSafari(udid, out, more = {}) {
     },
     /**
      * 画面の中が、条件（JavaScript の式）のとおりになるまで待つ。
-     * ページを移った直後の問いかけは、消える前のページに送られて、返事が来ないことがある。そのときは、1度だけ聞き直す
+     * ページを移った直後の問いかけは、消える前のページに送られて、返事が来ないことがある。そのときは、1度だけ聞き直す。
+     * 返事に2秒を超えると、Appium は窓が出ていないかを見て、出ていれば断る。このとき、コメントの欄（文字の欄とボタン）を窓と見まちがえる。断られたら、時間いっぱいまで聞き直す
      */
     async until(expression, timeout = 30_000) {
       let until = Date.now() + timeout
       let askedAgain = false
+      let refused = ''
       while (Date.now() < until) {
         try {
           const value = await post('/execute/sync', { script: `return ${expression}`, args: [] }, ANSWER_TIMEOUT)
           if (value) return value
         } catch (error) {
-          if (askedAgain || error.code !== NO_ANSWER) throw error
-          console.log(`聞き直す: ${error.message}`)
-          askedAgain = true
-          until = Date.now() + timeout
+          if (error.message.includes('modal dialog')) {
+            refused = `（断られた: ${error.message}）`
+          } else {
+            if (askedAgain || error.code !== NO_ANSWER) throw error
+            console.log(`聞き直す: ${error.message}`)
+            askedAgain = true
+            until = Date.now() + timeout
+          }
         }
         await wait(500)
       }
-      throw new Error(`${timeout / 1000}秒待っても、こうならない: ${expression}`)
+      throw new Error(`${timeout / 1000}秒待っても、こうならない: ${expression}${refused}`)
     },
     /** native の画面で、条件に合う部品を探す。見つかるまで待つ */
     async find(predicate, { timeout = 15_000 } = {}) {

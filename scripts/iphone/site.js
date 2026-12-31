@@ -2,6 +2,7 @@
 // 使い方: node scripts/iphone/site.js <シミュレータの番号> <写真を置く場所>（先に npm run dev:seed でデータを入れ、サイトを起動しておく）
 import { execFileSync } from 'node:child_process'
 import { createServer, request } from 'node:http'
+import { PrismaClient } from '@prisma/client'
 import { assertLocalDatabase } from '../lib/assert-local-database.js'
 import { openSafari, wait } from './driver.js'
 import { closePicker, pickFromLibrary } from './picker.js'
@@ -21,14 +22,20 @@ async function check(name, run) {
     const note = await run()
     results.push([true, name, note ?? ''])
   } catch (error) {
-    results.push([false, name, error.message])
+    const record = await touches().catch(() => '')
+    results.push([false, name, record && !error.message.includes(record) ? `${error.message}（指の動き: ${record}）` : error.message])
     await phone.shot('error', { source: true }).catch(() => {})
     await closePicker(phone).catch(() => {})
   }
   console.log(results.at(-1).join(' | '))
 }
 
-const open = (path) => phone.open(SITE + path)
+/** ページを開く。落ちたときに原因を追えるように、指の動きを記録しはじめる */
+async function open(path) {
+  await phone.open(SITE + path)
+  // 記録を始められなくても、試しは続ける
+  await recordTouches().catch(() => {})
+}
 
 /** iPhone 側の画面で、名前の合うボタンがあれば押す */
 async function pressIfShown(labels, timeout) {
@@ -41,10 +48,28 @@ async function pressIfShown(labels, timeout) {
 
 /** 指が触れてから、押したことになるまでの動きを記録する */
 const recordTouches = () =>
-  phone.run(`window.touches = []; const from = performance.now()
-    for (const type of ['touchstart', 'touchend', 'touchcancel', 'mousemove', 'mousedown', 'click', 'submit', 'focusin', 'focusout', 'scroll', 'invalid'])
-      addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - from) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
+  phone.run(`const first = !window.touches; window.touches = []; window.touchesFrom = performance.now()
+    for (const type of first ? ['touchstart', 'touchend', 'touchcancel', 'mousemove', 'mousedown', 'click', 'submit', 'focusin', 'focusout', 'scroll', 'invalid'] : [])
+      addEventListener(type, (event) => window.touches.push(type + '@' + Math.round(performance.now() - window.touchesFrom) + (event.target.id ? '#' + event.target.id : ':' + (event.target.tagName || 'page'))), { capture: true, passive: true })`)
 const touches = () => phone.run('return window.touches.filter((touch, i, all) => touch.split("@")[0] !== all[i - 1]?.split("@")[0]).slice(-14).join(" ")')
+
+/**
+ * 送信のボタンを押し、条件（JavaScript の式）のとおりになるまで待つ。
+ * GitHub の Mac が遅いと、指が触れた合図と離した合図がほぼ同時に届き、押したと扱われないことがある。
+ * 押した合図（click）が画面に届いていないときだけ、もう1度押す。届いたのに進まなければ、サイトの不具合
+ */
+async function pressToSend(css, expression) {
+  const arrived = `(${expression} || window.touches?.some((touch) => touch.startsWith("click@")))`
+  await recordTouches()
+  await phone.tapWeb(css)
+  await phone.until(arrived, 10_000).catch(() => {})
+  // 返事が来なかっただけかもしれないので、押し直す前に、届いていないことを確かめる
+  if ((await phone.until(`${arrived} ? "arrived" : "lost"`)) === 'lost') {
+    console.log(`押し直す: ${await touches()}`)
+    await phone.tapWeb(css)
+  }
+  return phone.until(expression, 60_000)
+}
 
 /** 違うパスワードを入れ、キーボードをどうにかしてから、ログインを1回押す。断られたら、指の動きの記録を返す */
 async function pressSignIn(close, keyboard) {
@@ -85,6 +110,30 @@ await check('ログイン', async () => {
   while (++taps < 3 && !(await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 30_000).catch(() => false)))
   await phone.until('document.querySelector(".site-nav")?.innerText.includes("マイページ")', 1000)
   return `${taps}回押した`
+})
+
+await check('日程調整の表: 4けたの日付でも、9人まで横に送らずに見える', async () => {
+  const prisma = new PrismaClient()
+  const at = (time) => new Date(`${new Date().getUTCFullYear() + 1}-10-23T${time}:00.000Z`)
+  const poll = await prisma.poll.create({
+    data: { title: '9人の表', options: { create: [{ startsAt: at('13:00'), endsAt: at('17:00') }, { startsAt: at('18:00'), endsAt: at('21:00') }] } },
+    select: { id: true, options: { select: { id: true } } },
+  })
+  for (let i = 1; i <= 9; i++) await prisma.pollGuest.create({ data: { pollId: poll.id, name: `見学${i}`, answers: { create: poll.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+  await prisma.$disconnect()
+  await open(`/polls/${poll.id}`)
+  await phone.reveal('.board-table')
+  await phone.shot('poll-board')
+  // この iPhone の画面は 402。多くの iPhone は 390 なので、その分を引いた幅にも収まるかを見る
+  const [screen, seen, least] = (await phone.run(`
+    const table = document.querySelector('.board-table')
+    table.style.cssText = 'width:min-content;min-width:0'
+    const least = table.getBoundingClientRect().width
+    table.style.cssText = ''
+    return [innerWidth, document.querySelector('.board-scroll').clientWidth, least].join()`)).split(',').map(Number)
+  const place = `画面 ${screen}、見える幅 ${seen}、いちばん狭くした表 ${least}`
+  if (!(least <= seen - (screen - 390))) throw new Error(place)
+  return place
 })
 
 /** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */
@@ -215,8 +264,7 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
   const locks = await phone.run('return window.wakeLocks')
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await wait(3000)
   await phone.shot('post')
   // 1回目は選ぶ画面を開くとき、2回目が送っている間の分
@@ -405,8 +453,7 @@ await check('YouTube の動画を1回押して再生', async () => {
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'YouTube の試し')
   await phone.typeWeb('[name=youtubeUrls]', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ')
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await wait(2000)
   await phone.tapWeb('.media-box .play')
   await phone.until('document.querySelector(".media-box iframe") !== null')
@@ -424,8 +471,7 @@ await check('YouTube につないで動画を付けると、Safari が動画か�
   await phone.typeWeb('#post-title', 'サムネの試し')
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'thumbnail-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 120_000)
-  await phone.tapWeb('button[value=publish]')
-  await phone.until('/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)', 60_000)
+  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
   await open('/posts/videos')
   await open(await phone.until('document.querySelector(".video-list a[href^=\\"/posts/videos/\\"]")?.getAttribute("href")', 30_000))
   await phone.until('document.querySelector(".thumbnail-now")?.naturalWidth === 1920', 60_000)

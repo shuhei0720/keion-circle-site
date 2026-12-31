@@ -80,7 +80,8 @@ export async function pickFromLibrary(phone, target, { name, kinds = ['Photo'], 
     const isPicked = async () => (single ? await isShown(phone, REVIEW) : (await pickedCount(phone)) === i + 1)
     let done = false
     for (const touch of [...TOUCHES]) {
-      const list = await phone.find(items(kinds), { timeout: 30_000 })
+      // 遅い Mac では、はじめて開いたときに「Loading…」が30秒を超えることがある
+      const list = await phone.find(items(kinds), { timeout: 120_000 })
       if (list.length <= i) throw new Error(`選べるものが ${list.length} 個しか無い`)
       const { x, y, width, height } = await phone.rect(list[i])
       await touch.run(phone, Math.round(x + width / 2), Math.round(y + height / 2), list[i]).catch((error) => console.log(`  ${touch.name}: ${error.message}`))

@@ -253,6 +253,8 @@ test.describe('活動報告', () => {
     const held = new Promise<void>((resolve) => (release = resolve))
     await page.route('**/api/media/images', async (route) => {
       if (++sent === 2) await held
+      // 止めている間に使っていないものを片付けさせても、写真は空にならない
+      else await page.requestGC()
       await route.continue().catch(() => undefined)
     })
     await page.getByLabel(/^写真を選ぶ/).setInputFiles(['e2e/fixtures/photo.jpg', 'e2e/fixtures/photo.jpg'])

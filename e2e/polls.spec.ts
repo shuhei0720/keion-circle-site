@@ -93,7 +93,7 @@ async function commentOf(page: Page, name: string): Promise<string> {
 
 /**
  * 日程の表の縦書きの名前とコメントのうち、隣の人の列に重なっているもの。Safari は、縦書きの幅を列に数えないことがある。
- * 箱の幅は CSS で決めているので、中の文を測る
+ * 箱の幅は CSS で決めているので、中の字を測る。行の幅はフォントによって字より広いので、行の真ん中から字の大きさの分だけを見る
  */
 const overlapped = (page: Page) =>
   page.locator('.board-person > *, .board-comment').evaluateAll((items) =>
@@ -101,11 +101,18 @@ const overlapped = (page: Page) =>
       .filter((item) => {
         const text = document.createRange()
         text.selectNodeContents(item)
-        const [inner, cell] = [text, item.closest('th, td')!].map((target) => target.getBoundingClientRect())
-        return inner.left < cell.left - 1 || inner.right > cell.right + 1
+        const half = parseFloat(getComputedStyle(item).fontSize) / 2
+        const middles = [...text.getClientRects()].map((line) => (line.left + line.right) / 2)
+        // 字が見えていないものも、収まっていないとみなす
+        if (middles.length === 0) return true
+        const cell = item.closest('th, td')!.getBoundingClientRect()
+        return Math.min(...middles) - half < cell.left - 1 || Math.max(...middles) + half > cell.right + 1
       })
       .map((item) => item.textContent),
   )
+
+/** 来年の、決まった日。日程の表の列の幅は、日付のけた数で変わるので、幅を見るテストでは日付を決めておく */
+const nextYear = (monthDay: string) => `${instantToWallClock(new Date()).getUTCFullYear() + 1}-${monthDay}`
 
 /** 候補ごとに ○△× を選んで回答する。marks は候補の並び順 */
 async function answer(page: Page, pollUrl: string, marks: Mark[], comment = ''): Promise<void> {
@@ -649,7 +656,7 @@ test.describe('日程調整', () => {
 
   test('スマホの幅でも、10人の答えとコメントが横に送らずに見える。長いコメントは、続きを押すと開く', async ({ page }) => {
     const names = ['相川', '井上', '上田', '江口', '小野', '加藤', '木村', '久保', '小林', '佐々木 太郎（見学）']
-    const day = addDays(instantToWallClock(new Date()), 10).toISOString().slice(0, 10)
+    const day = nextYear('10-23')
     const poll = await withDatabase((prisma) =>
       prisma.poll.create({ data: { title: uniqueTitle('10人の表'), options: { create: [10, 13, 16].map((hour) => ({ startsAt: new Date(`${day}T${hour}:00:00.000Z`) })) } }, select: { id: true, options: { orderBy: { startsAt: 'asc' } } } }),
     )
@@ -691,7 +698,8 @@ test.describe('日程調整', () => {
   })
 
   test('「何時から何時」の表は、9人まで横に送らずに見える。20人なら、日付と時間を残して横に送れる', async ({ page }) => {
-    const day = addDays(instantToWallClock(new Date()), 10).toISOString().slice(0, 10)
+    // CI の字は iPhone より幅が広いので、ここでは3けたの日で見る。4けたの日は scripts/iphone/site.js で見る
+    const day = nextYear('02-14')
     const at = (time: string) => new Date(`${day}T${time}:00.000Z`)
     const names = Array.from({ length: 20 }, (_, i) => `見学${i + 1}`)
     const create = (count: number) =>
