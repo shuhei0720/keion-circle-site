@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, request, type Locator } from '@playwright/test'
-import { askBox, copiedText, cutActions, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree } from './helpers'
+import { withDatabase } from './database'
+import { askBox, copiedText, cutActions, holdScripts, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
@@ -26,6 +27,177 @@ test.describe('マイページ', () => {
     // 名簿にも出る
     await page.goto('/users')
     await expect(instruments(page.getByRole('row').filter({ hasText: E2E_USERS.profile.name }))).toHaveCount(2)
+  })
+
+  test('一覧に無い楽器は、「その他」に名前を書く。1つ書くと次の欄が出て、いくつも書ける', async ({ page }) => {
+    const { name, email } = await loginAsNewMember(page)
+    await page.goto('/profile')
+    const group = page.getByRole('group', { name: '演奏できる楽器' })
+    const names = group.getByRole('textbox')
+    const written = (number: number) => group.getByLabel(`その他の楽器の名前（${number}つめ）`)
+    const other = group.getByRole('checkbox', { name: 'その他', exact: true })
+    const save = async () => {
+      await page.getByRole('button', { name: '保存する' }).click()
+      await expect(page.getByRole('status').filter({ hasText: '保存しました' })).toBeVisible()
+    }
+    // 「その他」を選ぶまで、名前の欄は出ない
+    await expect(names).toHaveCount(0)
+    await other.check()
+    await expect(names).toHaveCount(1)
+    // 1つ書くと、次の欄が出る
+    await written(1).fill('タンバリン')
+    await expect(written(2)).toHaveAttribute('placeholder', 'ほかにもあれば')
+    await written(2).fill('カズー')
+    await expect(names).toHaveCount(3)
+    await group.getByRole('checkbox', { name: 'ベース', exact: true }).check()
+    // スマホの幅でも、欄が枠からも、画面からもはみ出さない
+    await page.setViewportSize({ width: 390, height: 664 })
+    // 幅を変えた直後は、メニューの印の置き直しが1コマ遅れる。落ち着くまで待つ
+    await expect.poll(() => group.evaluate((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    // 保存する前に画面が読み直されても、書いた名前が残る（スマホは、ほかのアプリへ移っている間に、画面を読み直すことがある）
+    await page.reload()
+    await expect(page.getByRole('status').filter({ hasText: '入力の続きです' })).toBeVisible()
+    await expect(other).toBeChecked()
+    await expect(written(1)).toHaveValue('タンバリン')
+    await expect(written(2)).toHaveValue('カズー')
+    await expect(names).toHaveCount(3)
+    await expect(group.getByRole('checkbox', { name: 'ベース', exact: true })).toBeChecked()
+    await save()
+
+    // 開き直しても、書いた名前が入っていて、次の欄が空いている
+    await page.reload()
+    await expect(other).toBeChecked()
+    await expect(written(1)).toHaveValue('タンバリン')
+    await expect(written(2)).toHaveValue('カズー')
+    await expect(written(3)).toHaveValue('')
+    // 書けるのは5つまで。5つ書いたら、次の欄は出ない
+    for (const [number, text] of [[3, '三'], [4, '四'], [5, '五']] as const) await written(number).fill(text)
+    await expect(names).toHaveCount(5)
+    // 消しても、打っている欄は消えない（消えると、スマホのキーボードが閉じる）
+    await written(4).fill('')
+    await written(5).fill('')
+    await expect(written(5)).toBeFocused()
+    // 一覧にある楽器の名前を書いたら、チェックのほうへ移る
+    await written(3).fill('ドラム')
+    await save()
+    await expect(group.getByRole('checkbox', { name: 'ドラム', exact: true })).toBeChecked()
+    await expect(names).toHaveCount(3)
+    await expect(written(3)).toHaveValue('')
+
+    // プロフィールと名簿に、書いた名前で出る
+    const marks = async (row: Locator) => {
+      await expect(row.getByRole('img', { name: 'タンバリン', exact: true })).toHaveText('🎵タンバリン')
+      await expect(row.getByRole('img', { name: 'カズー', exact: true })).toHaveText('🎵カズー')
+      await expect(row.getByRole('img', { name: 'その他', exact: true })).toHaveCount(0)
+    }
+    await page.getByRole('link', { name: /自分のプロフィール/ }).click()
+    await marks(page.getByRole('row', { name: /楽器/ }))
+    await page.goto('/users')
+    await marks(page.getByRole('row').filter({ hasText: name }))
+
+    // 「その他」のチェックを外すと、書いた名前も消える
+    await page.goto('/profile')
+    await other.uncheck()
+    await expect(names).toHaveCount(0)
+    await save()
+    await page.reload()
+    await expect(other).not.toBeChecked()
+    await expect(group.getByRole('checkbox', { name: 'ドラム', exact: true })).toBeChecked()
+
+    // もうチェックしてある楽器の名前を書いて保存すると、楽器は変わらない。チェックと名前の欄は、保存した形に戻る
+    await other.check()
+    await written(1).fill('ベース')
+    await save()
+    await expect(other).not.toBeChecked()
+    await expect(names).toHaveCount(0)
+    // 続けて書いた名前も、保存できる
+    await other.check()
+    await written(1).fill('マラカス')
+    await save()
+    await page.reload()
+    await expect(written(1)).toHaveValue('マラカス')
+    const saved = await withDatabase((prisma) => prisma.user.findUniqueOrThrow({ where: { email }, select: { instruments: true } }))
+    expect(JSON.parse(String(saved.instruments))).toEqual(['ベース', 'ドラム', 'マラカス'])
+  })
+
+  test('遅い回線で、画面の準備が終わる前に「その他」を選んでも、楽器の名前を書いても、消えない', async ({ page }) => {
+    const { email } = await loginAsNewMember(page)
+    const group = page.getByRole('group', { name: '演奏できる楽器' })
+    const other = group.getByRole('checkbox', { name: 'その他', exact: true })
+    const written = (number: number) => group.getByLabel(`その他の楽器の名前（${number}つめ）`)
+    const button = page.getByRole('button', { name: '保存する' })
+    const saved = page.getByRole('status').filter({ hasText: '保存しました' })
+    // 準備の前に「その他」を選ぶ。準備が終わると、名前の欄が出る
+    const release = await holdScripts(page)
+    await page.goto('/profile', { waitUntil: 'commit' })
+    await other.check()
+    await release(button)
+    await written(1).fill('カズー')
+    await button.click()
+    await expect(saved).toBeVisible()
+
+    // 名前の欄が出ている画面で、準備の前に2つめを書く。準備が終わっても消えず、次の欄が出る
+    const releaseAgain = await holdScripts(page)
+    await page.goto('/profile', { waitUntil: 'commit' })
+    await written(2).fill('マラカス')
+    await releaseAgain(button)
+    await expect(written(2)).toHaveValue('マラカス')
+    await expect(written(3)).toHaveValue('')
+    await button.click()
+    await expect(saved).toBeVisible()
+    const now = await withDatabase((prisma) => prisma.user.findUniqueOrThrow({ where: { email }, select: { instruments: true } }))
+    expect(JSON.parse(String(now.instruments))).toEqual(['カズー', 'マラカス'])
+  })
+
+  test('書きかけの楽器の名前は、ほかの端末で楽器を保存したあとは、続きに出さない', async ({ page }) => {
+    const { email } = await loginAsNewMember(page)
+    const saveElsewhere = (instruments: string[]) => withDatabase((prisma) => prisma.user.update({ where: { email }, data: { instruments: JSON.stringify(instruments) } }))
+    await saveElsewhere(['タンバリン'])
+    await page.goto('/profile')
+    const group = page.getByRole('group', { name: '演奏できる楽器' })
+    const written = (number: number) => group.getByLabel(`その他の楽器の名前（${number}つめ）`)
+    const notice = page.getByRole('status').filter({ hasText: '入力の続きです' })
+    const button = page.getByRole('button', { name: '保存する' })
+    // 打って消しただけなら、続きにしない
+    await waitReady(button)
+    await written(2).fill('カ')
+    await written(2).fill('')
+    await page.reload()
+    await waitReady(button)
+    await expect(group.getByRole('textbox')).toHaveCount(2)
+    await expect(notice).toHaveCount(0)
+
+    // 書きかけのまま離れている間に、ほかの端末で楽器を足した。続きを入れると、そこで足した楽器が消える
+    await written(2).fill('カズー')
+    await saveElsewhere(['ベース', 'タンバリン', 'マラカス'])
+    await page.reload()
+    await waitReady(button)
+    await expect(written(1)).toHaveValue('タンバリン')
+    await expect(written(2)).toHaveValue('マラカス')
+    await expect(written(3)).toHaveValue('')
+    await expect(notice).toHaveCount(0)
+
+    // 「その他」を外したまま離れた続きも、同じ（戻すと、ほかの端末で足した楽器まで消える）
+    const other = group.getByRole('checkbox', { name: 'その他', exact: true })
+    await other.uncheck()
+    await saveElsewhere(['ベース', 'タンバリン', 'マラカス', 'シェイカー'])
+    await page.reload()
+    await waitReady(button)
+    await expect(other).toBeChecked()
+    await expect(written(3)).toHaveValue('シェイカー')
+    await expect(notice).toHaveCount(0)
+    // もとの名前が同じなら、「その他」を外した続きは戻る
+    await other.uncheck()
+    await page.reload()
+    await expect(notice).toBeVisible()
+    await expect(other).not.toBeChecked()
+    await expect(group.getByRole('textbox')).toHaveCount(0)
+    await other.check()
+    await expect(written(3)).toHaveValue('シェイカー')
+    await button.click()
+    await expect(page.getByRole('status').filter({ hasText: '保存しました' })).toBeVisible()
+    const saved = await withDatabase((prisma) => prisma.user.findUniqueOrThrow({ where: { email }, select: { instruments: true } }))
+    expect(JSON.parse(String(saved.instruments))).toEqual(['ベース', 'タンバリン', 'マラカス', 'シェイカー'])
   })
 
   test('予定をカレンダーに登録する URL は、ログインなしで読める。作り直すと、前の URL は使えない', async ({ page, browserName }) => {

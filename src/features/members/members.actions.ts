@@ -16,6 +16,7 @@ export async function saveProfileAction(_prev: FormState, formData: FormData): P
       name: formText(formData, 'name'),
       bio: formText(formData, 'bio'),
       instruments: formTexts(formData, 'instruments'),
+      otherInstruments: formTexts(formData, 'otherInstruments'),
       emailNotifications: formData.get('emailNotifications') === 'on',
     })
   } catch (err) {

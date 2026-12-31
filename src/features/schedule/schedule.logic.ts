@@ -1,7 +1,7 @@
 // 予定の判定・集計・変換（純粋関数）。
 import { daysUntil, formatPeriod, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
-import { instrumentChoice, instrumentMark } from '@/lib/instruments'
+import { instrumentChoice, instrumentMark, instrumentOfMark, instrumentText } from '@/lib/instruments'
 import { oneLine } from '@/lib/text'
 import { afterPartyLabel, parseAfterParty } from './after-party.logic'
 import { parseEndsAt } from './end-time.logic'
@@ -50,15 +50,48 @@ const INSTRUMENTS = {
 /** 担当の選択肢（保存する値。欄に出す名前は partChoice） */
 export const SONG_INSTRUMENTS = Object.keys(INSTRUMENTS)
 
-export function isSongInstrument(value: unknown): value is string {
+/** 一覧に無い楽器。「その他」を選ぶと、楽器の名前を書ける（書いた名前を、そのまま保存する） */
+export const OTHER_INSTRUMENT = 'other'
+
+/** 以前のデータに残っている値。新しくは選べないが、付いているものはそのまま保つ */
+export const OLD_GUITAR = 'guitar'
+
+/** 「その他」に書く楽器の名前の長さ */
+export const INSTRUMENT_NAME_MAX = 20
+const NAME_TOO_LONG = `楽器の名前は${INSTRUMENT_NAME_MAX}文字以内で入力してください`
+
+function isSongInstrument(value: unknown): value is string {
   return typeof value === 'string' && SONG_INSTRUMENTS.includes(value)
 }
 
-/** 担当の楽器の名前。画面には、これを印にして出す（PartLabel・InstrumentMark） */
+/** 担当の楽器の名前。画面には、これを印にして出す（PartLabel・InstrumentMark）。「その他」に書いた楽器は、値が名前 */
 export function instrumentName(key: string): string {
-  // guitar は、以前のデータに残っている値
-  return key === 'guitar' ? 'ギター' : isSongInstrument(key) ? INSTRUMENTS[key as keyof typeof INSTRUMENTS] : key
+  return key === OLD_GUITAR ? 'ギター' : isSongInstrument(key) ? INSTRUMENTS[key as keyof typeof INSTRUMENTS] : key
 }
+
+// 「ギター」と書いたときは、以前のデータの値にそろえる（同じ「🎸ギター」が、2つの値にならないように）
+const KEY_OF_NAME = new Map([...Object.entries(INSTRUMENTS).map(([key, name]) => [name, key] as const), ['ギター', OLD_GUITAR] as const])
+
+/**
+ * 担当の楽器を、保存する値にする。一覧の楽器はキー、一覧に無い楽器は名前そのもの。
+ * 一覧の楽器を、名前や印（「ベース」「🎸ベース」）で書いたときは、キーに直す。同じ楽器を2つの値で保存すると、同じ担当に2回入れてしまう
+ */
+export function songInstrument(raw: unknown): string {
+  // 半角カナ・全角の英字で書いても、同じ楽器は同じ値にする
+  const text = instrumentText(raw)
+  if (text === null) throw new ValidationError(NAME_TOO_LONG)
+  if (!text) throw new ValidationError('楽器を選んでください')
+  if (isSongInstrument(text) || text === OLD_GUITAR) return text
+  const name = instrumentOfMark(text)
+  if (name.length > INSTRUMENT_NAME_MAX) throw new ValidationError(NAME_TOO_LONG)
+  return KEY_OF_NAME.get(name) ?? name
+}
+
+/** フォームの「楽器」（選ぶ欄）と「楽器の名前」（書く欄）を、1つの値にする。名前を使うのは、「その他」のときだけ */
+export const pickedInstrument = (picked: string, name: string): string => (picked === OTHER_INSTRUMENT && name.trim() ? name : picked)
+
+/** 記録（log）に残す楽器。書いた名前は残さない */
+export const loggedInstrument = (instrument: string): string => (isSongInstrument(instrument) || instrument === OLD_GUITAR ? instrument : 'custom')
 
 /** 担当を選ぶ欄に出す、絵文字と名前 */
 export const partChoice = (key: string): string => instrumentChoice(instrumentName(key))
@@ -227,7 +260,8 @@ export function parseScheduleInput(raw: {
   const location = parseLocation(raw.location)
   const rawUrl = text(raw.locationUrl)
   const locationUrl = parseMapUrl(rawUrl, location)
-  const songs = raw.kind === 'event' ? parseSongs(typeof raw.songs === 'string' ? raw.songs : JSON.stringify(raw.songs ?? [])) : []
+  const read = raw.kind === 'event' ? parseSongs(typeof raw.songs === 'string' ? raw.songs : JSON.stringify(raw.songs ?? [])) : []
+  const songs = read.map((song) => ({ ...song, parts: song.parts.map((part) => ({ ...part, instrument: songInstrument(part.instrument) })) }))
   for (const song of songs) {
     if (song.sheetUrl && !httpUrlOrNull(song.sheetUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の楽譜の URL が正しくありません`)
     if (song.youtubeUrl && !httpUrlOrNull(song.youtubeUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の YouTube の URL が正しくありません`)

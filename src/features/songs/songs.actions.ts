@@ -6,7 +6,7 @@ import { actionError, formText, formTexts, refreshSite, runButtonAction } from '
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
-import { schedulePath } from '@/features/schedule/schedule.logic'
+import { pickedInstrument, schedulePath } from '@/features/schedule/schedule.logic'
 import { songLabel } from './songs.logic'
 import {
   addCandidate,
@@ -144,7 +144,8 @@ export async function deleteCandidateAction(pollId: string, candidateId: string)
 export async function addSongPartAction(pollId: string, _prev: FormState, formData: FormData): Promise<FormState> {
   const actor = await requireUser(songPath(pollId))
   try {
-    await addSongPart(actor, pollId, formText(formData, 'candidateId'), { instrument: formText(formData, 'instrument'), player: formText(formData, 'player') })
+    const instrument = pickedInstrument(formText(formData, 'instrument'), formText(formData, 'instrumentName'))
+    await addSongPart(actor, pollId, formText(formData, 'candidateId'), { instrument, player: formText(formData, 'player') })
   } catch (err) {
     return actionError('song.part.add', err)
   }

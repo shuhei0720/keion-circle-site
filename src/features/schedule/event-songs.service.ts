@@ -8,7 +8,7 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher } from './event-songs.logic'
 import { changeEventSongs, findEventsFrom, findEventsWithSongs, findNextEventSongs, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
-import { isSongInstrument } from './schedule.logic'
+import { loggedInstrument, songInstrument } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
 const EVENT_NOT_FOUND = 'ライブが見つかりませんでした。ページを読み込み直してください'
@@ -83,15 +83,20 @@ async function changeOwnPart(actor: Actor, eventId: string, now: Date, change: (
   if (!found) throw new NotFoundError(EVENT_NOT_FOUND)
 }
 
-/** これからのライブの課題曲に、自分を担当として入れる。ほかの人の分は、管理者がライブの編集画面で直す */
-export async function joinEventSong(actor: Actor, eventId: string, ref: SongRef, instrument: unknown, now: Date): Promise<void> {
-  if (!isSongInstrument(instrument)) throw new ValidationError('楽器を選んでください')
+/**
+ * これからのライブの課題曲に、自分を担当として入れる。ほかの人の分は、管理者がライブの編集画面で直す
+ * @param raw 一覧の楽器か、「その他」に書いた楽器の名前
+ * @returns 保存した楽器（songInstrument が整えた値）
+ */
+export async function joinEventSong(actor: Actor, eventId: string, ref: SongRef, raw: unknown, now: Date): Promise<string> {
+  const instrument = songInstrument(raw)
   await changeOwnPart(actor, eventId, now, (songs, player) => joinPart(songs, ref, instrument, player))
-  log.info('schedule.song.join', { eventId, userId: actor.id, song: ref.index, instrument })
+  log.info('schedule.song.join', { eventId, userId: actor.id, song: ref.index, instrument: loggedInstrument(instrument) })
+  return instrument
 }
 
 /** 自分を担当から外す。楽器は、いまの選択肢に無い以前の値のこともある */
 export async function leaveEventSong(actor: Actor, eventId: string, ref: SongRef, instrument: string, now: Date): Promise<void> {
   await changeOwnPart(actor, eventId, now, (songs, player) => leavePart(songs, ref, instrument, player))
-  log.info('schedule.song.leave', { eventId, userId: actor.id, song: ref.index, instrument })
+  log.info('schedule.song.leave', { eventId, userId: actor.id, song: ref.index, instrument: loggedInstrument(instrument) })
 }

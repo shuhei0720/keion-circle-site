@@ -196,13 +196,18 @@ describe('担当', () => {
     await addSongPart(member, id, ids.a, { instrument: 'bass', player: member.name })
     await addSongPart(member, id, ids.a, { instrument: 'lead_guitar', player: 'ゲスト' })
     await expect(addSongPart(other, id, ids.a, { instrument: 'lead_guitar', player: ' ゲスト ' })).rejects.toThrow('もう担当に入っています')
-    await expect(addSongPart(other, id, ids.a, { instrument: 'toString', player: 'x' })).rejects.toThrow('楽器を選んでください')
+    await expect(addSongPart(other, id, ids.a, { instrument: '', player: 'x' })).rejects.toThrow('楽器を選んでください')
+    await expect(addSongPart(other, id, ids.a, { instrument: 'あ'.repeat(21), player: 'x' })).rejects.toThrow('楽器の名前は20文字以内')
+    // 一覧に無い楽器は、書いた名前のまま入る。一覧の楽器を名前で書いたら、一覧の値で入る
+    await addSongPart(other, id, ids.a, { instrument: ' タンバリン ', player: 'ゲスト' })
+    await expect(addSongPart(other, id, ids.a, { instrument: '🎵タンバリン', player: 'ゲスト' })).rejects.toThrow('もう担当に入っています')
+    await expect(addSongPart(other, id, ids.a, { instrument: 'リードギター', player: 'ゲスト' })).rejects.toThrow('もう担当に入っています')
     await expect(addSongPart(other, id, ids.a, { instrument: 'bass', player: ' ' })).rejects.toThrow('名前を入力してください')
     const [bass, guitar] = (await getSongPoll(member, id)).candidates[0].parts
     await expect(removeSongPart(other, id, bass.id)).rejects.toThrow(ForbiddenError)
     await removeSongPart(member, id, bass.id)
     await removeSongPart(admin, id, guitar.id)
-    expect((await getSongPoll(member, id)).candidates[0].parts).toEqual([])
+    expect((await getSongPoll(member, id)).candidates[0].parts.map((part) => `${part.instrument}:${part.player}`)).toEqual(['タンバリン:ゲスト'])
   })
 })
 

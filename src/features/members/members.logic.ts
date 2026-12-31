@@ -1,23 +1,61 @@
 // メンバーまわりの純粋関数。
 import { ValidationError } from '@/lib/errors'
+import { instrumentOfMark, instrumentText } from '@/lib/instruments'
 import { oneLine } from '@/lib/text'
-import { INSTRUMENT_CHOICES } from './members.types'
+import { INSTRUMENT_CHOICES, OTHER_CHOICE, isInstrumentChoice } from './members.types'
 
 export const NAME_MAX = 40
 export const BIO_MAX = 1000
+/** 「その他」に書く楽器の名前の長さと、書ける数 */
+export const OWN_INSTRUMENT_MAX = 20
+export const OWN_INSTRUMENTS_MAX = 5
 
 export type ProfileInput = { name: string; bio: string | null; instruments: string[]; emailNotifications: boolean }
 
-/** プロフィールの入力を確かめて、保存する形にする */
-export function parseProfileInput(raw: { name: unknown; bio: unknown; instruments: unknown; emailNotifications: unknown }): ProfileInput {
+const NAME_TOO_LONG = `楽器の名前は${OWN_INSTRUMENT_MAX}文字以内で入力してください`
+
+/** 半角カナ・全角の英字で書いても、同じ楽器は同じ名前にする */
+function texts(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .map((item) => {
+      const text = instrumentText(item)
+      if (text === null) throw new ValidationError(NAME_TOO_LONG)
+      return text
+    })
+    .filter(Boolean)
+}
+
+/**
+ * 選んだ楽器と、「その他」に書いた楽器の名前を、保存する形にする。一覧の楽器は一覧の並び順、書いた楽器はそのうしろ。
+ * 書いた楽器があれば、「その他」は保存しない（名前が代わりになる）
+ */
+function parseInstrumentNames(chosen: unknown, written: unknown): string[] {
+  const picked = texts(chosen).map(instrumentOfMark)
+  // 「その他」のチェックを外したら、欄に残っている名前は保存しない
+  const typed = (picked.includes(OTHER_CHOICE) ? texts(written) : []).map(instrumentOfMark).filter((name) => name !== OTHER_CHOICE)
+  const names = [...picked, ...typed]
+  const own = [...new Set(names.filter((name) => !isInstrumentChoice(name)))]
+  if (own.some((name) => name.length > OWN_INSTRUMENT_MAX)) throw new ValidationError(NAME_TOO_LONG)
+  if (own.length > OWN_INSTRUMENTS_MAX) throw new ValidationError(`「${OTHER_CHOICE}」の楽器は${OWN_INSTRUMENTS_MAX}つまでです`)
+  // 名前を書いたら、「その他」は保存しない（一覧の楽器の名前を書いたときも）
+  const keepsOther = own.length === 0 && typed.length === 0
+  const listed = INSTRUMENT_CHOICES.filter((choice) => names.includes(choice) && (choice !== OTHER_CHOICE || keepsOther))
+  return [...listed, ...own]
+}
+
+/**
+ * プロフィールの入力を確かめて、保存する形にする
+ * @param raw.instruments 選んだ楽器。一覧に無い楽器の名前が入っていてもよい
+ * @param raw.otherInstruments 「その他」の欄に書いた楽器の名前。「その他」を選んでいるときだけ使う
+ */
+export function parseProfileInput(raw: { name: unknown; bio: unknown; instruments: unknown; otherInstruments?: unknown; emailNotifications: unknown }): ProfileInput {
   const name = typeof raw.name === 'string' ? oneLine(raw.name) : ''
   if (!name) throw new ValidationError('名前を入力してください')
   if (name.length > NAME_MAX) throw new ValidationError(`名前は${NAME_MAX}文字以内で入力してください`)
   const bio = typeof raw.bio === 'string' ? raw.bio.trim() : ''
   if (bio.length > BIO_MAX) throw new ValidationError(`自己紹介は${BIO_MAX}文字以内で入力してください`)
-  const chosen = new Set(Array.isArray(raw.instruments) ? raw.instruments.filter((v): v is string => typeof v === 'string') : [])
-  // 選択肢にあるものだけを、選択肢の並び順で保存する
-  const instruments = INSTRUMENT_CHOICES.filter((choice) => chosen.has(choice))
+  const instruments = parseInstrumentNames(raw.instruments, raw.otherInstruments)
   return { name, bio: bio || null, instruments, emailNotifications: raw.emailNotifications === true }
 }
 

@@ -40,6 +40,12 @@ export const INSTRUMENT_CHOICES = [
   'バイオリン', 'サックス', 'トランペット', 'フルート', 'パーカッション', 'ウクレレ', 'DJ', 'その他',
 ] as const
 
+/** 一覧に無い楽器。選ぶと、楽器の名前を書ける（書いた名前を、「その他」の代わりに保存する） */
+export const OTHER_CHOICE = 'その他'
+
+/** プロフィールで選べる楽器か（「その他」に書いた楽器の名前は、当てはまらない） */
+export const isInstrumentChoice = (name: string): boolean => (INSTRUMENT_CHOICES as readonly string[]).includes(name)
+
 /** User.instruments（JSON 文字列）を読む。壊れていても空の一覧にする */
 export function parseInstruments(json: string | null | undefined): string[] {
   if (!json) return []

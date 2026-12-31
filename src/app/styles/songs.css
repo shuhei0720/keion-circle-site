@@ -125,6 +125,30 @@
     max-width: 100%;
   }
 
+  /* 楽器を選ぶ欄と、「その他」の名前の欄を、1行に並べる */
+  .instrument-input {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .instrument-input select {
+    width: auto;
+  }
+
+  /* 名前の欄が出たら、選ぶ欄は「その他」が読める幅にする（スマホの幅で、はみ出さないように） */
+  .instrument-input select:not(:last-child) {
+    flex: none;
+    width: 8.5em;
+  }
+
+  .instrument-input input {
+    flex: 1 1 8em;
+    width: 6em;
+    min-width: 6em;
+  }
+
   .join-song {
     margin-top: 10px;
   }

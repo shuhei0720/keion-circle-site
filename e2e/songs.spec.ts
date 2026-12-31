@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { clearButton, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -255,6 +255,37 @@ test.describe('曲の投票', () => {
     await expect(mine('曲ア', '◎')).toBeEnabled()
   })
 
+  test('曲の投票の担当にも、一覧に無い楽器を名前で入れられる', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('その他の担当'), ['曲ア'])
+    await loginAsMember(page)
+    await page.goto(path)
+    await page.getByRole('button', { name: '曲ア の担当と投票した人' }).click()
+    const instrument = page.getByLabel('楽器', { exact: true })
+    const name = page.getByLabel('楽器（名前）')
+    const add = () => page.getByRole('button', { name: '担当に入れる' }).click()
+    await instrument.selectOption('other')
+    await name.fill('タンバリン')
+    // スマホの幅でも、欄がフォームからはみ出さない
+    await page.setViewportSize({ width: 390, height: 664 })
+    expect(await page.locator('.part-form').evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true)
+    await add()
+    await expect(row(page, '曲ア').getByRole('listitem').filter({ has: page.getByRole('img', { name: 'タンバリン', exact: true }) })).toContainText(E2E_USERS.member.name)
+    // 次に入れるときも、同じ楽器が入っている
+    await expect(instrument).toHaveValue('other')
+    await expect(name).toHaveValue('タンバリン')
+    // 「ギター」と書いたら、以前からある「ギター」の値で入る（同じ楽器を、2つの値にしない）。新しくは選べない値なので、次は選び直す
+    await name.fill('ギター')
+    await add()
+    await expect(row(page, '曲ア').getByRole('img', { name: 'ギター', exact: true })).toBeVisible()
+    await expect(instrument).toHaveValue('')
+    await instrument.selectOption('other')
+    await name.fill('🎸 ギター')
+    await add()
+    await expect(page.getByRole('alert').filter({ hasText: 'もう担当に入っています' })).toBeVisible()
+    const parts = await withDatabase((prisma) => prisma.songPart.findMany({ where: { candidate: { songPollId: path.split('/').at(-1) } }, select: { instrument: true }, orderBy: { createdAt: 'asc' } }))
+    expect(parts.map((part) => part.instrument)).toEqual(['タンバリン', 'guitar'])
+  })
+
   test('この画面の選択が、保存した票と同じになったあとに、別の画面で変えた票を、古い印で上書きしない', async ({ page }) => {
     const path = await seedPoll(uniqueTitle('同じ印'), ['曲ア', '曲イ'])
     await loginAsMember(page)
@@ -501,6 +532,71 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await expect(early.getByRole('status').filter({ hasText: '「曲ア」のドラムに入りました。' })).toBeVisible()
     await expect(early.getByRole('row').filter({ hasText: '曲ア' })).toContainText(`🥁 ${me}`)
     await slow.close()
+  })
+
+  test('一覧に無い楽器は、「その他」に名前を書いて担当に入る。次に入るときも、その名前が入っている', async ({ page }) => {
+    const { id } = await seedEvent(uniqueTitle('その他の楽器のライブ'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [] }])
+    const { name: me } = await loginAsNewMember(page)
+    await page.goto(`/events/${id}`)
+    const table = page.getByRole('table').filter({ hasText: '曲名' })
+    const instrument = page.getByLabel('楽器', { exact: true })
+    const name = page.getByLabel('楽器（名前）')
+    const join = async (song: string) => {
+      await page.getByLabel('担当に入る曲').selectOption({ label: song })
+      await page.getByRole('button', { name: '担当に入る' }).click()
+    }
+    // 「その他」を選ぶまで、名前の欄は出ない
+    await instrument.selectOption('bass')
+    await expect(name).toHaveCount(0)
+    await instrument.selectOption('other')
+    await name.fill('タンバリン')
+    // スマホの幅でも、欄がフォームからも、画面からもはみ出さない
+    await page.setViewportSize({ width: 390, height: 664 })
+    // 幅を変えた直後は、メニューの印の置き直しが1コマ遅れる。落ち着くまで待つ
+    await expect.poll(() => page.locator('.join-song').evaluate((form) => form.scrollWidth <= form.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    await join('曲ア')
+    await expect(page.getByRole('status').filter({ hasText: '「曲ア」のタンバリンに入りました。' })).toBeVisible()
+    await expect(table.getByRole('row').filter({ hasText: '曲ア' })).toContainText(`🎵タンバリン ${me}`)
+    // 次に入るときも、同じ楽器が入っている
+    await expect(instrument).toHaveValue('other')
+    await expect(name).toHaveValue('タンバリン')
+
+    // 同じ担当には、書き方が違っても（前後の空白・印）2回入れない。断られても、書いた名前は残る
+    await name.fill(' 🎵タンバリン ')
+    await join('曲ア')
+    await expect(page.getByRole('alert').filter({ hasText: 'もう担当に入っています' })).toBeVisible()
+    await expect(name).toHaveValue(' 🎵タンバリン ')
+    // 名前を書かなければ、「その他」で入る
+    await name.fill('')
+    await join('曲イ')
+    await expect(page.getByRole('status').filter({ hasText: '「曲イ」のその他に入りました。' })).toBeVisible()
+    // 一覧にある楽器の名前を書いたら、一覧の楽器で入る
+    await name.fill('ベース')
+    await join('曲イ')
+    await expect(page.getByRole('status').filter({ hasText: '「曲イ」のベースに入りました。' })).toBeVisible()
+    await expect(table.getByRole('row').filter({ hasText: '曲イ' }).getByRole('img', { name: 'ベース' })).toBeVisible()
+    await expect(instrument).toHaveValue('bass')
+    await expect(name).toHaveCount(0)
+
+    await page.getByRole('button', { name: '曲ア のタンバリンから外れる' }).click()
+    await expect(table.getByRole('row').filter({ hasText: '曲ア' })).not.toContainText(me)
+    const saved = await withDatabase((prisma) => prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } }))
+    expect(JSON.parse(String(saved.songs)).map((song: { parts: unknown }) => song.parts)).toEqual([[], [{ instrument: 'other', player: me }, { instrument: 'bass', player: me }]])
+
+    // 遅い回線で、画面の準備が終わる前に「その他」を選んでも、名前の欄が出る
+    const release = await holdScripts(page)
+    await page.goto(`/events/${id}`, { waitUntil: 'commit' })
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲ア' })
+    await instrument.selectOption('other')
+    const button = page.getByRole('button', { name: '担当に入る' })
+    await release(button)
+    await name.fill('カズー')
+    await expect(page.getByLabel('担当に入る曲')).toHaveValue('0:曲ア')
+    await button.click()
+    await expect(page.getByRole('status').filter({ hasText: '「曲ア」のカズーに入りました。' })).toBeVisible()
+    // 入れたら、欄は前に入った楽器（うしろの曲のベース）に戻る。書いた名前を、次に入る曲へ持ち越さない
+    await expect(instrument).toHaveValue('bass')
+    await expect(name).toHaveCount(0)
   })
 
   test('終わったライブの曲が、曲ごとにまとまって並び、絞り込める。終わったライブでは担当に入れない', async ({ page }) => {

@@ -11,6 +11,9 @@ import {
   mapSearchUrl,
   parseScheduleInput,
   parseSongs,
+  pickedInstrument,
+  songInstrument,
+  loggedInstrument,
   carriedMapUrl,
   refreshMapUrl,
   schedulePath,
@@ -143,8 +146,98 @@ describe('instrumentName', () => {
   })
 })
 
+describe('songInstrument', () => {
+  it.each([
+    // 一覧の楽器と、以前の値
+    ['bass', 'bass'],
+    ['other', 'other'],
+    ['guitar', 'guitar'],
+    // 一覧の楽器を、名前や印で書いたもの
+    ['ベース', 'bass'],
+    ['🎸ベース', 'bass'],
+    ['🎸 ベース', 'bass'],
+    ['🎸 リード', 'lead_guitar'],
+    ['🎵 🎸ベース', 'bass'],
+    ['🎤', 'vocal'],
+    // 半角カナで書いても、同じ楽器
+    ['ﾍﾞｰｽ', 'bass'],
+    // 「ギター」は、以前の値にそろえる（同じ「🎸ギター」を、2つの値にしない）
+    ['ギター', 'guitar'],
+    ['🎸ギター', 'guitar'],
+    ['その他', 'other'],
+    ['🎵', 'other'],
+    // 一覧に無い楽器は、名前のまま
+    ['タンバリン', 'タンバリン'],
+    ['  タンバリン\n', 'タンバリン'],
+    ['🎵タンバリン', 'タンバリン'],
+    ['トランペット', 'トランペット'],
+    ['🎺', 'トランペット'],
+    ['ﾀﾝﾊﾞﾘﾝ', 'タンバリン'],
+    ['ＤＪ', 'DJ'],
+    // 配列の名前として読まない
+    ['constructor', 'constructor'],
+  ])('%p を %p にする', (raw, saved) => {
+    expect(songInstrument(raw)).toBe(saved)
+    // 保存した値を読み直しても、変わらない（予定を直すたびに、値が変わらない）
+    expect(songInstrument(saved)).toBe(saved)
+  })
+
+  it('20文字ちょうどは通り、21文字は断る', () => {
+    expect(songInstrument('あ'.repeat(20))).toHaveLength(20)
+    expect(() => songInstrument('あ'.repeat(21))).toThrow('楽器の名前は20文字以内')
+    // 印を取ってから数える
+    expect(songInstrument(`🎵${'あ'.repeat(20)}`)).toHaveLength(20)
+    // 絵文字を並べて長くした名前は、印を外して読まずに断る（外しながら読むと、長い入力で止まる）
+    expect(() => songInstrument(`${'🎸'.repeat(20_000)}x`)).toThrow('楽器の名前は20文字以内')
+    // 重ねる記号を並べて長くした名前は、幅をそろえずに断る（そろえると、長い入力で止まる）
+    const normalize = jest.spyOn(String.prototype, 'normalize')
+    expect(() => songInstrument(`a${'\u0301'.repeat(20_000)}${'\u0316'.repeat(20_000)}`)).toThrow('楽器の名前は20文字以内')
+    expect(normalize).not.toHaveBeenCalled()
+    normalize.mockRestore()
+  })
+
+  it.each(['', '   ', null, undefined, 3, ['bass']])('空や文字でない値 %p は断る', (raw) => {
+    expect(() => songInstrument(raw)).toThrow(new ValidationError('楽器を選んでください'))
+  })
+})
+
+describe('pickedInstrument', () => {
+  it('「その他」に名前を書いたときだけ、名前を使う', () => {
+    expect(pickedInstrument('other', 'タンバリン')).toBe('タンバリン')
+    expect(pickedInstrument('other', '')).toBe('other')
+    expect(pickedInstrument('other', '   ')).toBe('other')
+    // 選び直したあとに、欄に残っていた名前
+    expect(pickedInstrument('bass', 'タンバリン')).toBe('bass')
+    expect(pickedInstrument('', 'タンバリン')).toBe('')
+  })
+})
+
+describe('loggedInstrument', () => {
+  it('書いた名前は、記録に残さない', () => {
+    expect(loggedInstrument('bass')).toBe('bass')
+    expect(loggedInstrument('guitar')).toBe('guitar')
+    expect(loggedInstrument('タンバリン')).toBe('custom')
+  })
+})
+
 describe('parseScheduleInput', () => {
   const base = { kind: 'activity', title: ' 定期練習 ', date: '2027-01-11T18:00', location: 'スタジオ梅田', locationUrl: '', content: ' 持ち物：楽器 ' }
+
+  it('担当の楽器は、一覧の値か、書いた名前で保存する', () => {
+    const parts = [
+      { instrument: 'bass', player: '佐藤' },
+      { instrument: ' タンバリン ', player: '鈴木' },
+      { instrument: 'ドラム', player: '高橋' },
+      { instrument: '', player: '田中' },
+    ]
+    const { songs } = parseScheduleInput({ ...base, kind: 'event', songs: JSON.stringify([{ title: '課題曲A', parts }]) })
+    expect(songs[0].parts.map((part) => part.instrument)).toEqual(['bass', 'タンバリン', 'drums', 'other'])
+  })
+
+  it('担当の楽器の名前が長すぎるときは断る', () => {
+    const songs = JSON.stringify([{ title: '課題曲A', parts: [{ instrument: 'あ'.repeat(21), player: '佐藤' }] }])
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs })).toThrow('楽器の名前は20文字以内')
+  })
 
   it('前後の空白を落として保存する形にする', () => {
     const input = parseScheduleInput(base)

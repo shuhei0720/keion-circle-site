@@ -155,6 +155,13 @@
     gap: 0 12px;
   }
 
+  /* 「その他」に書く楽器の名前。チェックと同じ幅の欄を、チェックのうしろに並べる */
+  .check-grid input[type='text'] {
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 6px;
+  }
+
   /* 欄の下に並べる、前に使ったもの・選べる予定 */
   .past-choices {
     display: flex;

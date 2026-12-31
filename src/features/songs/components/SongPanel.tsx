@@ -9,8 +9,9 @@ import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { displayName } from '@/features/members/members.types'
 import { PartLabel } from '@/features/schedule/components/PartLabel'
+import { InstrumentField } from '@/features/schedule/components/InstrumentInput'
 import { PlayerInput } from '@/features/schedule/components/PlayerInput'
-import { SONG_INSTRUMENTS, instrumentName, partChoice } from '@/features/schedule/schedule.logic'
+import { instrumentName } from '@/features/schedule/schedule.logic'
 import { deleteCandidateAction, removeSongPartAction } from '../songs.actions'
 import { VOTE_MARK, songLabel } from '../songs.logic'
 import { VOTE_VALUES, type SongCandidate } from '../songs.types'
@@ -32,23 +33,14 @@ type Props = {
 
 function PartForm({ partAction, candidate, viewer, members, usual }: Pick<Props, 'partAction' | 'candidate' | 'viewer' | 'members' | 'usual'>) {
   const [state, form] = useFormAction(partAction, EMPTY_FORM_STATE)
-  // 足せたら、人の欄を自分に戻す（count を変えて、欄を作り直す）
+  // 足せたら、人の欄を自分に、楽器の欄を前に入れたものに戻す（count を変えて、欄を作り直す）
   const [player, setPlayer] = useState({ name: viewer.name, count: 0 })
   return (
     <form {...form} onReset={() => setPlayer(({ count }) => ({ name: viewer.name, count: count + 1 }))}>
       <FormError message={state.error} />
       <input type="hidden" name="candidateId" value={candidate.id} />
       <div className="part-form">
-        <select key={usual} name="instrument" aria-label="楽器" defaultValue={usual} required>
-          <option value="" disabled>
-            楽器を選ぶ
-          </option>
-          {SONG_INSTRUMENTS.map((key) => (
-            <option key={key} value={key}>
-              {partChoice(key)}
-            </option>
-          ))}
-        </select>
+        <InstrumentField key={`${usual}:${player.count}`} name="instrument" label="楽器" required empty="楽器を選ぶ" initial={usual} />
         <PlayerInput key={player.count} name="player" label="担当する人" members={members} value={player.name} onChange={(name) => setPlayer(({ count }) => ({ name, count }))} required />
         <SubmitButton className="btn btn-small">担当に入れる</SubmitButton>
       </div>
