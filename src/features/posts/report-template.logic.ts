@@ -1,5 +1,5 @@
 // 活動報告の本文のひな形（純粋関数）。予定から書く画面・新しく書く画面・「AIに頼む」で、同じ形にする。
-import { cutText } from '@/lib/text'
+import { cutText, evenWidth } from '@/lib/text'
 import { formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { displayName, tightName } from '@/features/members/members.types'
 import { partText } from '@/features/schedule/schedule.logic'
@@ -31,8 +31,8 @@ const SONGS = '🎵 曲'
 const SONGS_OF: Record<ScheduleKind, string> = { activity: '🎵 練習した曲', event: '🎵 演奏した曲' }
 const SONG_HEADINGS = new Set([SONGS, ...Object.values(SONGS_OF)])
 const HEADINGS = new Set([DATE, PLACE, PEOPLE, STORY, NEXT, ...SONG_HEADINGS])
-/** 日時と場所は、見出しと中身を1行に書く */
-const INLINE = new RegExp(`^(${DATE}|${PLACE})\\s*[:：]\\s*(.*)$`, 'u')
+/** 日時と場所は、見出しと中身を1行に書く。空白の並びは読み切ってから先へ進む（`(?!\\s)`。無いと、空白が何万個も続く行で、長さの2乗の時間がかかる） */
+const INLINE = new RegExp(`^(${DATE}|${PLACE})\\s*[:：]\\s*(?!\\s)(.*)$`, 'u')
 /** 人と人の間。名前の中の空きと見分けがつくように、全角で空ける */
 const GAP = '\u3000'
 /** スマホ（幅 360px）の本文の欄で、1行に入る文字の幅。全角1文字が1 */
@@ -91,7 +91,7 @@ export function buildReportDraft(schedule: ScheduleDetail): { title: string; par
   const going = schedule.attendees.filter((a) => a.status === 'yes')
   // 予定の題名に、その月（「12月練習」「12/23 練習」）や「活動報告」が入っていれば、重ねて書かない
   const day = date ? formatWallClock(date, 'shortDate').replace(/\(.\)$/, '') : ''
-  const dated = [...title.normalize('NFKC').matchAll(/(\d+)\s*[月/]/g)].some(([, month]) => day.startsWith(`${Number(month)}月`))
+  const dated = [...evenWidth(title).matchAll(/(\d+)\s*[月/]/g)].some(([, month]) => day.startsWith(`${Number(month)}月`))
   return {
     title: cutText(`${day && !dated ? `${day} ` : ''}${title}${title.includes('活動報告') ? '' : ' 活動報告'}`, 100),
     parts: { kind, date: date ? formatPeriod(date, schedule.endsAt) : '', place: schedule.location ?? '', people: going.map((a) => displayName(a.user)), songs: schedule.songs.filter((song) => song.title), story: '', next: '' },

@@ -2,7 +2,7 @@
 import { daysUntil, formatPeriod, hasPassed, isPastDay, parseWallClock, wallClockToInstant } from '@/lib/wallclock'
 import { ValidationError } from '@/lib/errors'
 import { instrumentChoice, instrumentMark, instrumentOfMark, instrumentText } from '@/lib/instruments'
-import { oneLine } from '@/lib/text'
+import { isTooLongUrl, oneLine } from '@/lib/text'
 import { afterPartyLabel, parseAfterParty } from './after-party.logic'
 import { parseEndsAt } from './end-time.logic'
 import {
@@ -220,13 +220,16 @@ export function refreshMapUrl(next: Place, previous: Place): string | null {
 
 /** 地図の URL を確かめる。空なら、場所の名前から作る */
 export function parseMapUrl(rawUrl: string, location: string | null): string | null {
+  if (isTooLongUrl(rawUrl)) throw new ValidationError('地図の URL が長すぎます')
   const url = rawUrl ? httpUrlOrNull(rawUrl) : location ? mapSearchUrl(location) : null
   if (rawUrl && !url) throw new ValidationError('地図の URL は http:// か https:// で始まるものを入力してください')
+  // 保存するのは、読み直したあとの形（日本語は1文字が9文字に伸びる）。伸びたあとの長さも見ないと、次に保存するときに断ることになる
+  if (url && isTooLongUrl(url)) throw new ValidationError('地図の URL が長すぎます')
   return url
 }
 
 function httpUrlOrNull(value: string): string | null {
-  if (!value) return null
+  if (!value || isTooLongUrl(value)) return null
   try {
     const url = new URL(value)
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
@@ -234,6 +237,9 @@ function httpUrlOrNull(value: string): string | null {
     return null
   }
 }
+
+// 内容の長さの上限。画面の欄は1万文字まで（改行は、送るときに2文字になる）。表示のたびに読むので、どこまでも長い文は受けない
+const MAX_CONTENT = 20000
 
 /** 作成・編集フォームの値を検証して、保存する形にする */
 export function parseScheduleInput(raw: {
@@ -266,7 +272,9 @@ export function parseScheduleInput(raw: {
     if (song.sheetUrl && !httpUrlOrNull(song.sheetUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の楽譜の URL が正しくありません`)
     if (song.youtubeUrl && !httpUrlOrNull(song.youtubeUrl)) throw new ValidationError(`「${song.title || '課題曲'}」の YouTube の URL が正しくありません`)
   }
-  return { kind: raw.kind, title, date, endsAt, afterParty: parseAfterParty(raw.afterParty), location, locationUrl, content: text(raw.content) || null, songs }
+  const content = text(raw.content)
+  if (content.length > MAX_CONTENT) throw new ValidationError('内容が長すぎます（2万文字まで）')
+  return { kind: raw.kind, title, date, endsAt, afterParty: parseAfterParty(raw.afterParty), location, locationUrl, content: content || null, songs }
 }
 
 const compactUtc = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')

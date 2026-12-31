@@ -29,6 +29,21 @@ describe('extractYouTubeId', () => {
   ])('YouTube の動画でない %p は null', (url) => {
     expect(extractYouTubeId(url)).toBeNull()
   })
+
+  it('2000文字までは読む。それより長いものは、読まずに null', () => {
+    const url = (length: number) => `https://youtu.be/aqz-KE-bpKQ?${'a'.repeat(length - 29)}`
+    expect(extractYouTubeId(url(2000))).toBe('aqz-KE-bpKQ')
+    expect(extractYouTubeId(url(2001))).toBeNull()
+    // 前後の空白は数えない
+    expect(extractYouTubeId(` ${url(2000)}\n`)).toBe('aqz-KE-bpKQ')
+  })
+
+  it('長すぎる URL を読むのに、時間を使わない', () => {
+    // 重ねる記号を何万個も並べたホスト名。URL として読ませると、長さの2乗の時間がかかる（この数で数秒）
+    const started = Date.now()
+    expect(extractYouTubeId(`https://a${'\u0301\u0316'.repeat(40_000)}.com/`)).toBeNull()
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
 })
 
 describe('monthRange', () => {

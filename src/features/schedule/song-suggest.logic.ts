@@ -1,4 +1,5 @@
 // Apple の曲の検索の答えから、候補に出す曲を選ぶ（純粋関数）。
+import { evenWidth } from '@/lib/text'
 
 export type SongSuggestion = { title: string; artist: string; seconds: number | null }
 
@@ -13,7 +14,7 @@ const BRACKETS = /\s*[([（［【〔].*$/
 const VERSION = /\s+[-–—~〜].*$/
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '')
-const plain = (value: string) => value.normalize('NFKC').toLowerCase().replace(/\s/g, '')
+const plain = (value: string) => evenWidth(value).toLowerCase().replace(/\s/g, '')
 const baseTitle = (title: string) => title.replace(BRACKETS, '').replace(VERSION, '').trim() || title
 
 /** @param results 検索の答え（外から来るので、形を確かめながら読む） */

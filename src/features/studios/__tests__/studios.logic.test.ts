@@ -68,6 +68,35 @@ describe('店を探す', () => {
     for (const query of ['', '  ', '　', '駅', '存在しない駅']) expect(names(query)).toEqual([])
   })
 
+  it('探す言葉は、はじめの100文字・10語までを読む', () => {
+    expect(names('心斎橋').length).toBeGreaterThan(0)
+    // 100文字目までにある言葉は読む（当てはまる店が無くなる）。101文字目からは読まない
+    expect(names(`心斎橋${' '.repeat(96)}Q`)).toEqual([])
+    expect(names(`心斎橋${' '.repeat(97)}Q`)).toEqual(names('心斎橋'))
+    // 10語目までは読む。11語目からは読まない
+    const nine = 'ベ ー ス オ ン ト ッ プ 心'
+    expect(names(`${nine} 斎`).length).toBeGreaterThan(0)
+    expect(names(`${nine} Q`)).toEqual([])
+    expect(names(`${nine} 斎 Q`)).toEqual(names(`${nine} 斎`))
+    // 前の空白は、100文字に数えない
+    expect(names(`${' '.repeat(100)}心斎橋`)).toEqual(names('心斎橋'))
+    // 同じ言葉は1語に数える（10回並べても、そのあとの言葉を読む）
+    expect(names(`${'心斎橋 '.repeat(10)}Q`)).toEqual([])
+    // 近い駅を選ぶときも同じ
+    expect(nearestStation(studio('studiol-673'), `ベースオントップ${' '.repeat(92)}心斎橋`)).toEqual({ station: '四ツ橋', minutes: 2 })
+    expect(nearestStation(studio('studiol-673'), 'a b c d e f g h i 心斎橋')).toEqual({ station: '心斎橋', minutes: 6 })
+    expect(nearestStation(studio('studiol-673'), 'a b c d e f g h i j 心斎橋')).toEqual({ station: '四ツ橋', minutes: 2 })
+  })
+
+  it('探す言葉が何万語あっても、時間を使わない', () => {
+    // 店に当てはまる言葉を並べる（当てはまらない言葉は、1語目で終わるので速い）
+    const words = Array.from({ length: 20_000 }, (_, i) => (i % 2 ? '心斎橋' : 'ベースオントップ')).join(' ')
+    const started = Date.now()
+    searchStudios(words)
+    nearestStation(studio('studiol-673'), words)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('距離は、探した駅の分を出す。店の名前で探したら、いちばん近い駅', () => {
     expect(nearestStation(studio('studiol-673'), '心斎橋')).toEqual({ station: '心斎橋', minutes: 6 })
     expect(nearestStation(studio('studiol-673'), 'ベースオントップ')).toEqual({ station: '四ツ橋', minutes: 2 })

@@ -5,14 +5,21 @@ type RichLine = { kind: 'text' | 'heading'; segments: RichSegment[] }
 
 // URL の終わりとみなす文字（空白、かっこ、日本語の句読点など）
 const URL_PATTERN = /https?:\/\/[^\s<>"'`「」『』（）()、。，．【】]+/g
-const TRAILING = /[.,!?:;]+$/
+const TRAILING = '.,!?:;'
+
+/** URL の終わりに付いた句読点を落とす。後ろから数える（正規表現の `+$` で探すと、句読点が何万個も続く文で、長さの2乗の時間がかかる） */
+function withoutTrailing(url: string): string {
+  let end = url.length
+  while (end > 0 && TRAILING.includes(url[end - 1])) end--
+  return url.slice(0, end)
+}
 
 function splitLinks(line: string): RichSegment[] {
   const segments: RichSegment[] = []
   let last = 0
   for (const match of line.matchAll(URL_PATTERN)) {
     const raw = match[0]
-    const href = raw.replace(TRAILING, '')
+    const href = withoutTrailing(raw)
     const start = match.index
     if (start > last) segments.push({ type: 'text', value: line.slice(last, start) })
     segments.push({ type: 'link', href })
@@ -44,7 +51,8 @@ export function parseRichText(text: string | null | undefined): RichLine[] {
     .replace(/\r\n/g, '\n')
     .split('\n')
     .map((line) => {
-      const heading = /^#{1,3}\s+(.*)$/.exec(line)
+      // 空白の並びを読み切ってから先へ進む（`(?!\s)`）。無いと、行の途中に行の区切りの文字があるとき、空白の1つ1つから読み直して、長さの2乗の時間がかかる
+      const heading = /^#{1,3}\s+(?!\s)(.*)$/.exec(line)
       return heading ? { kind: 'heading' as const, segments: splitLinks(heading[1]) } : { kind: 'text' as const, segments: splitLinks(line) }
     })
 }

@@ -223,6 +223,28 @@ describe('loggedInstrument', () => {
 describe('parseScheduleInput', () => {
   const base = { kind: 'activity', title: ' 定期練習 ', date: '2027-01-11T18:00', location: 'スタジオ梅田', locationUrl: '', content: ' 持ち物：楽器 ' }
 
+  it('地図の URL は2000文字まで', () => {
+    const url = (length: number) => `https://maps.example/${'a'.repeat(length - 21)}`
+    expect(parseScheduleInput({ ...base, locationUrl: url(2000) }).locationUrl).toHaveLength(2000)
+    expect(() => parseScheduleInput({ ...base, locationUrl: url(2001) })).toThrow('地図の URL が長すぎます')
+  })
+
+  it('地図の URL の長さは、保存する形でも見る（日本語は伸びる。通った値は、もう一度渡しても通る）', () => {
+    // 日本語1文字は、保存する形では9文字になる。21 + 9 × 219 = 1992文字、220文字なら2001文字
+    const url = (length: number) => `https://maps.example/${'あ'.repeat(length)}`
+    const saved = parseScheduleInput({ ...base, locationUrl: url(219) }).locationUrl
+    expect(saved).toHaveLength(1992)
+    expect(parseScheduleInput({ ...base, locationUrl: saved ?? '' }).locationUrl).toBe(saved)
+    expect(() => parseScheduleInput({ ...base, locationUrl: url(220) })).toThrow('地図の URL が長すぎます')
+  })
+
+  it('長すぎる地図の URL は、URL として読まずに断る', () => {
+    // 重ねる記号を何万個も並べたホスト名。URL として読ませると、長さの2乗の時間がかかる（この数で数秒）
+    const started = Date.now()
+    expect(() => parseScheduleInput({ ...base, locationUrl: `https://a${'\u0301\u0316'.repeat(40_000)}.com/` })).toThrow(ValidationError)
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('担当の楽器は、一覧の値か、書いた名前で保存する', () => {
     const parts = [
       { instrument: 'bass', player: '佐藤' },
@@ -284,6 +306,13 @@ describe('parseScheduleInput', () => {
     expect(parseScheduleInput({ ...base, title: 'あ'.repeat(100) }).title).toHaveLength(100)
   })
 
+  it('内容は2万文字まで', () => {
+    expect(parseScheduleInput({ ...base, content: 'あ'.repeat(20000) }).content).toHaveLength(20000)
+    // 前後の空白は数えない
+    expect(parseScheduleInput({ ...base, content: ` ${'あ'.repeat(20000)}\n` }).content).toHaveLength(20000)
+    expect(() => parseScheduleInput({ ...base, content: 'あ'.repeat(20001) })).toThrow('内容が長すぎます')
+  })
+
   it('ライブは課題曲を受け取る。練習では課題曲を捨てる', () => {
     const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [] }])
     expect(parseScheduleInput({ ...base, kind: 'event', songs }).songs).toHaveLength(1)
@@ -293,6 +322,20 @@ describe('parseScheduleInput', () => {
   it('課題曲の URL が http(s) でなければ拒否する', () => {
     const songs = JSON.stringify([{ title: '課題曲A', sheetUrl: 'javascript:alert(1)', youtubeUrl: '', parts: [] }])
     expect(() => parseScheduleInput({ ...base, kind: 'event', songs })).toThrow('楽譜')
+  })
+
+  it('課題曲の URL は2000文字まで。長すぎるものは、URL として読まずに断る', () => {
+    const url = (length: number) => `https://example.com/${'a'.repeat(length - 20)}`
+    const songs = (song: object) => JSON.stringify([{ title: '課題曲A', sheetUrl: '', youtubeUrl: '', parts: [], ...song }])
+    expect(parseScheduleInput({ ...base, kind: 'event', songs: songs({ sheetUrl: url(2000), youtubeUrl: url(2000) }) }).songs).toHaveLength(1)
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs: songs({ sheetUrl: url(2001) }) })).toThrow('楽譜')
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs: songs({ youtubeUrl: url(2001) }) })).toThrow('YouTube')
+    // 重ねる記号を何万個も並べたホスト名。URL として読ませると、長さの2乗の時間がかかる（この数で数秒）
+    const slow = `https://a${'\u0301\u0316'.repeat(40_000)}.com/`
+    const started = Date.now()
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs: songs({ sheetUrl: slow }) })).toThrow('楽譜')
+    expect(() => parseScheduleInput({ ...base, kind: 'event', songs: songs({ youtubeUrl: slow }) })).toThrow('YouTube')
+    expect(Date.now() - started).toBeLessThan(1000)
   })
 })
 

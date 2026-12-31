@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
 import { log } from '@/lib/logging/logger'
 import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from '@/lib/login-guard'
-import { oneLine } from '@/lib/text'
+import { isTooLongUrl, oneLine } from '@/lib/text'
 import { findUserIdByEmail, isUnverifiedByGoogle } from '@/lib/user-email'
 
 /**
@@ -98,6 +98,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
   callbacks: {
     async redirect({ url, baseUrl }) {
+      // 長すぎるものは、読まずにホームへ（ログインしていない人からも届くので、読む処理に時間を使わせない）
+      if (isTooLongUrl(url)) return baseUrl
       // サイト内のパス（/posts など）はそのまま使う。「//」で始まるものは外部サイト扱いになるので通さない
       if (url.startsWith('/') && !url.startsWith('//')) {
         return `${baseUrl}${url}`

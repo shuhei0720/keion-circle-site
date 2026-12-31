@@ -123,6 +123,19 @@ describe('入力の検証', () => {
     expect(() => parseCandidateInput({ ...song, ...patch })).toThrow(message)
   })
 
+  it('候補: URL は1000文字まで', () => {
+    const url = (length: number) => `https://example.com/${'a'.repeat(length - 20)}`
+    expect(parseCandidateInput({ ...song, lyricsUrl: url(1000) }).lyricsUrl).toHaveLength(1000)
+    expect(() => parseCandidateInput({ ...song, lyricsUrl: url(1001) })).toThrow('歌詞の URL が正しくありません')
+  })
+
+  it('候補: 長すぎる URL は、URL として読まずに断る', () => {
+    // 重ねる記号を何万個も並べたホスト名。URL として読ませると、長さの2乗の時間がかかる（この数で数秒）
+    const started = Date.now()
+    expect(() => parseCandidateInput({ ...song, youtubeUrl: `https://a${'\u0301\u0316'.repeat(40_000)}.com/` })).toThrow('動画の URL が正しくありません')
+    expect(Date.now() - started).toBeLessThan(1000)
+  })
+
   it('投票: 締切は、その日の終わりまで', () => {
     expect(parseSongPollInput({ title: '春のライブ', description: '', deadline: '2027-02-10', eventId: '' })).toEqual({
       title: '春のライブ',

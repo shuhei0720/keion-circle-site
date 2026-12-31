@@ -5,6 +5,8 @@ const member = (id: string, name: string | null) => ({ id, name })
 const guest = (name: string) => ({ id: `g-${name}`, name, comment: null, answers: {} })
 const answeredBy = (...ids: string[]) => ids.map((id) => ({ user: { id } }))
 
+afterEach(() => jest.restoreAllMocks())
+
 describe('parseGuestName', () => {
   it('前後の空白を取り、1行にする', () => {
     expect(parseGuestName('  佐藤\n健 ')).toBe('佐藤 健')
@@ -14,6 +16,12 @@ describe('parseGuestName', () => {
   it.each([['', '名前を入力'], [' 　\n', '名前を入力'], [null, '名前を入力'], [undefined, '名前を入力'], ['\u200b\u3164\u2800', '名前を入力'], ['あ'.repeat(31), '30文字以内']])('%p は断る', (value, message) => {
     expect(() => parseGuestName(value)).toThrow(ValidationError)
     expect(() => parseGuestName(value)).toThrow(message)
+  })
+
+  it('重ねる記号を何万個も並べた名前も、長いまま幅をそろえない（ログインなしで届くので、ここで時間を使わせない）', () => {
+    const normalize = jest.spyOn(String.prototype, 'normalize')
+    expect(() => parseGuestName(`あ${'\u0300\u0323'.repeat(20_000)}`)).toThrow('文字以内で入力してください')
+    expect(Math.max(...normalize.mock.contexts.map((text) => String(text).length))).toBeLessThan(40)
   })
 })
 
