@@ -676,27 +676,26 @@ describe('確認の枠に出る内容', () => {
     expect(saved).toMatchObject([{ title: 'AI曲2', parts: [{ player: 'AIベースの人' }] }, songs[0], { title: 'AI曲4', parts: [] }])
   })
 
-  it('課題曲の担当には、決まった楽器の値だけを保存する。以前の値は、そのまま残せる', async () => {
+  it('課題曲の担当の楽器は、一覧の値か、楽器の名前で保存する。印で書かれたら、一覧の値に直す', async () => {
     const admin = await createTestUser('admin')
-    const old = [{ instrument: 'guitar', player: 'AIギターの人' }, { instrument: 'サックス', player: 'AIサックスの人' }]
+    const old = [{ instrument: 'guitar', player: 'AIギターの人' }, { instrument: 'タンバリン', player: 'AIタンバリンの人' }]
     const songs = [{ title: 'AI楽器の曲', sheetUrl: '', youtubeUrl: '', parts: old }]
     const { id } = await prisma.event.create({ data: { title: 'AI楽器のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
     const change = (instrument: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI楽器の曲', parts: [...old, { instrument, player: 'AI足した人' }] }] } }] })
     const chat = openChat(admin)
-    // 印を値として書いたときと、書き忘れたとき
-    for (const value of ['🎸リード', '']) {
+    // 書き忘れたときと、名前が長すぎるとき。書き忘れを「その他」として保存しない
+    for (const [value, reason] of [['', 'instrument を書いてください'], ['あ'.repeat(21), '楽器の名前は20文字以内']]) {
       const wrong = await chat.say('リードを足して', [change(value), { text: '入れられませんでした' }])
       expect(wrong.confirm).toBeUndefined()
-      expect(lastResults(wrong.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining(`いまの値: 「${value}」`) })
+      expect(lastResults(wrong.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining(reason) })
     }
-    // 前のライブと同じ担当で登録するときも、以前の値「ギター」を使える。ほかの以前の値は、残っている課題曲を変えるときだけ
-    const next = (parts: typeof old) => ({ tools: [{ name: 'create_schedule', input: { kind: 'event', title: 'AI楽器の次のライブ', date: '2037-05-10T18:00', songs: [{ title: 'AI楽器の曲', parts }] } }] })
-    const refused = await chat.say('同じ担当で次のライブも', [next(old), { text: '入れられませんでした' }])
-    expect(refused.confirm).toBeUndefined()
-    expect(lastResults(refused.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('いまの値: 「サックス」') })
-    const copied = await chat.say('ギターだけで', [next(old.slice(0, 1))])
+    // 前のライブと同じ担当で登録するときも、以前の値「ギター」と、書いた楽器の名前を使える
+    const next = { tools: [{ name: 'create_schedule', input: { kind: 'event', title: 'AI楽器の次のライブ', date: '2037-05-10T18:00', songs: [{ title: 'AI楽器の曲', parts: old }] } }] }
+    const copied = await chat.say('同じ担当で次のライブも', [next])
     expect(JSON.stringify(copied.confirm)).toContain('🎸ギター')
-    const { confirm } = await chat.say('もう一度', [change('lead_guitar')])
+    expect(JSON.stringify(copied.confirm)).toContain('🎵タンバリン')
+    // 読んだ印をそのまま書いてきても、一覧の値で保存する
+    const { confirm } = await chat.say('もう一度', [change('🎸リード')])
     await chat.approve(confirm, [{ text: '足しました' }])
     const saved = JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs!)
     expect(saved[0].parts).toEqual([...old, { instrument: 'lead_guitar', player: 'AI足した人' }])
@@ -810,7 +809,7 @@ describe('確認の枠に出る内容', () => {
   })
 
   it.each([
-    ['選択肢に無い楽器', 'update_my_profile', { instruments: ['ギター'] }, 'は選べません'],
+    ['長すぎる楽器の名前', 'update_my_profile', { instruments: ['あ'.repeat(21)] }, '楽器の名前は20文字以内'],
     ['長すぎる名前', 'update_my_profile', { name: 'あ'.repeat(41) }, '40文字以内'],
     ['時刻の無い候補', 'create_poll', { title: 'AI時刻なし', kind: 'activity', options: ['2027-05-01'] }, '時刻まで指定してください'],
     ['「いいね」の型違い', 'like_post', { id: 'x', liked: 'true' }, ''],
@@ -907,10 +906,29 @@ it('課題曲の担当に、頼んだ人を入れる。演奏した曲を調べ�
   const again = await chat.say('ギターだった', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI次の曲', instrument: 'lead_guitar' } }] }, { text: 'ベースは画面で外してください' }])
   expect(JSON.parse(lastResults(again.seen)[0].content)).toEqual({ ok: true, my_parts: ['🎸ベース', '🎸リード'] })
 
+  // 一覧に無い楽器は、名前のまま入れる。読んだ印をそのまま書いてきたら、一覧の値に直す（同じ担当に2回入れない）
+  const own = await chat.say('タンバリンも', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI次の曲', instrument: 'タンバリン' } }] }, { text: '入れました' }])
+  expect(own.done).toEqual(['「AI次の曲」（AI次のライブ）のタンバリンの担当に入りました'])
+  expect(JSON.parse(lastResults(own.seen)[0].content)).toEqual({ ok: true, my_parts: ['🎸ベース', '🎸リード', '🎵タンバリン'] })
+  expect((await prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } })).songs).toContain(JSON.stringify({ instrument: 'タンバリン', player: member.name }))
+  const twice = await chat.say('ベースで入れて', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI次の曲', instrument: '🎸ベース' } }] }, { text: 'もう入っています' }])
+  expect(lastResults(twice.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('もう担当に入っています') })
+
   // 同じ題名の曲が2つあるときは、どちらかを決めつけない
   await prisma.event.update({ where: { id }, data: { songs: JSON.stringify([1, 2].map(() => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [] }))) } })
   const unsure = await chat.say('同じ曲のドラムも', [{ tools: [{ name: 'join_event_song', input: { id, title: 'AI同じ曲', instrument: 'drums' } }] }, { text: 'どちらの曲ですか' }])
   expect(lastResults(unsure.seen)[0].content).toContain('同じ題名の課題曲が2つあり')
+})
+
+it('プロフィールの楽器に、一覧に無い楽器の名前を足せる', async () => {
+  const member = await createTestUser('member')
+  await prisma.user.update({ where: { id: member.id }, data: { instruments: JSON.stringify(['ベース', 'その他']) } })
+  const chat = openChat(member)
+  // 読んだ印をそのまま書いてきても、名前に戻す。名前を書いたら、「その他」は残さない
+  const { confirm } = await chat.say('タンバリンとカズーもできる', [{ tools: [{ name: 'update_my_profile', input: { instruments: ['🎸ベース', 'その他', 'タンバリン', '🎵カズー'] } }] }])
+  expect(JSON.stringify(confirm)).toContain('🎵タンバリン')
+  await chat.approve(confirm, [{ text: '足しました' }])
+  expect(JSON.parse((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).instruments!)).toEqual(['ベース', 'タンバリン', 'カズー'])
 })
 
 describe('集金', () => {

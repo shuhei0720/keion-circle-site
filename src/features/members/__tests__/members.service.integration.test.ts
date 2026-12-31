@@ -96,8 +96,9 @@ describe('メンバーの管理（サイト管理者だけ）', () => {
 describe('自分のプロフィール', () => {
   it('名前・自己紹介・楽器・お知らせメールを保存できる', async () => {
     const member = await createTestUser('member')
-    await saveOwnProfile(member, { name: ' 新しい名前 ', bio: 'よろしくお願いします', instruments: ['ドラム', 'カスタネット'], emailNotifications: true })
-    expect(await getOwnProfile(member)).toMatchObject({ name: '新しい名前', bio: 'よろしくお願いします', instruments: ['ドラム'], emailNotifications: true, email: member.email })
+    await saveOwnProfile(member, { name: ' 新しい名前 ', bio: 'よろしくお願いします', instruments: ['その他', 'ドラム'], otherInstruments: [' カスタネット ', ''], emailNotifications: true })
+    // 一覧に無い楽器は、書いた名前のまま、一覧の楽器のうしろに残る
+    expect(await getOwnProfile(member)).toMatchObject({ name: '新しい名前', bio: 'よろしくお願いします', instruments: ['ドラム', 'カスタネット'], emailNotifications: true, email: member.email })
   })
 
   it('ほかの人から見えるプロフィールには、メールアドレスを含めない', async () => {

@@ -91,9 +91,24 @@ describe('課題曲の担当', () => {
     const id = await newEvent('2037-07-01T18:00')
     const song = { index: 0, title: '曲A' }
     const join = async (actor: Actor, eventId: string, instrument: unknown) => joinEventSong(actor, eventId, song, instrument, NOW)
-    await expect(join(member, id, '三味線')).rejects.toThrow('楽器を選んでください')
+    await expect(join(member, id, '')).rejects.toThrow('楽器を選んでください')
+    await expect(join(member, id, undefined)).rejects.toThrow('楽器を選んでください')
+    await expect(join(member, id, 'あ'.repeat(21))).rejects.toThrow('楽器の名前は20文字以内')
     await expect(join(member, 'no-such-event', 'bass')).rejects.toThrow(NotFoundError)
     expect(await partsOf(id)).toEqual([[], []])
+  })
+
+  it('一覧に無い楽器は、書いた名前のまま入る。一覧の楽器を名前で書いたら、一覧の値で入る', async () => {
+    const id = await newEvent('2037-07-01T18:00')
+    const song = { index: 0, title: '曲A' }
+    expect(await joinEventSong(member, id, song, ' 三味線 ', NOW)).toBe('三味線')
+    expect(await joinEventSong(member, id, song, 'ベース', NOW)).toBe('bass')
+    expect((await partsOf(id))[0]).toEqual(['三味線:担当する人', 'bass:担当する人'])
+    // 書き方が違っても、同じ担当には2回入れない
+    await expect(joinEventSong(member, id, song, '🎵三味線', NOW)).rejects.toThrow('もう担当に入っています')
+    await expect(joinEventSong(member, id, song, 'bass', NOW)).rejects.toThrow('もう担当に入っています')
+    await leaveEventSong(member, id, song, '三味線', NOW)
+    expect((await partsOf(id))[0]).toEqual(['bass:担当する人'])
   })
 })
 

@@ -16,9 +16,71 @@ describe('parseProfileInput', () => {
     expect(parseProfileInput(input({ bio: '   ' })).bio).toBeNull()
   })
 
-  it('選択肢にない楽器・重複・文字列でない値は捨てる', () => {
-    expect(parseProfileInput(input({ instruments: ['ベース', 'ベース', 'カスタネット', 3, null] })).instruments).toEqual(['ベース'])
+  it('重複・文字列でない値は捨てる', () => {
+    expect(parseProfileInput(input({ instruments: ['ベース', 'ベース', 3, null, '  '] })).instruments).toEqual(['ベース'])
     expect(parseProfileInput(input({ instruments: 'ベース' })).instruments).toEqual([])
+  })
+
+  describe('「その他」に書いた楽器', () => {
+    const instrumentsOf = (instruments: unknown, otherInstruments?: unknown) => parseProfileInput(input({ instruments, otherInstruments })).instruments
+
+    it('書いた名前を、一覧の楽器のうしろに保存する。「その他」は、名前が代わりになるので保存しない', () => {
+      expect(instrumentsOf(['その他', 'ベース'], [' タンバリン ', '', 'カズー'])).toEqual(['ベース', 'タンバリン', 'カズー'])
+    })
+
+    it('半角カナで書いても、同じ楽器は同じ名前にする', () => {
+      expect(instrumentsOf(['その他'], ['ﾀﾝﾊﾞﾘﾝ', 'タンバリン', 'ﾄﾞﾗﾑ'])).toEqual(['ドラム', 'タンバリン'])
+    })
+
+    it('絵文字を並べて長くした名前は、印を外して読まずに断る', () => {
+      expect(() => instrumentsOf(['その他'], [`${'🎸'.repeat(20_000)}x`])).toThrow('楽器の名前は20文字以内')
+      expect(() => instrumentsOf([`${'🎸'.repeat(20_000)}x`])).toThrow('楽器の名前は20文字以内')
+    })
+
+    it('重ねる記号を並べて長くした名前は、幅をそろえずに断る', () => {
+      const long = `a${'\u0301'.repeat(20_000)}${'\u0316'.repeat(20_000)}`
+      const normalize = jest.spyOn(String.prototype, 'normalize')
+      expect(() => instrumentsOf(['その他'], [long])).toThrow('楽器の名前は20文字以内')
+      expect(() => instrumentsOf([long])).toThrow('楽器の名前は20文字以内')
+      // 幅をそろえるのは、短い「その他」だけ
+      expect(normalize.mock.contexts.map(String)).toEqual(['その他'])
+      normalize.mockRestore()
+    })
+
+    it('何も書かなければ、「その他」のまま', () => {
+      expect(instrumentsOf(['ベース', 'その他'], ['', '  '])).toEqual(['ベース', 'その他'])
+      expect(instrumentsOf(['その他'])).toEqual(['その他'])
+    })
+
+    it('「その他」のチェックを外したら、欄に残っている名前は保存しない', () => {
+      expect(instrumentsOf(['ベース'], ['タンバリン'])).toEqual(['ベース'])
+    })
+
+    it('一覧にある楽器を書いたら、一覧の楽器として保存する（印が付いていても）', () => {
+      expect(instrumentsOf(['その他'], ['ドラム', '🎸ベース'])).toEqual(['ベース', 'ドラム'])
+      // 欄に「その他」と書いただけなら、何も書いていないのと同じ
+      expect(instrumentsOf(['その他'], ['その他'])).toEqual(['その他'])
+    })
+
+    it('同じ名前は1つにする', () => {
+      expect(instrumentsOf(['その他'], ['タンバリン', 'タンバリン', '🎵タンバリン'])).toEqual(['タンバリン'])
+    })
+
+    it('選んだ楽器の中に、一覧に無い名前が入っていても受ける（AI は、こちらで渡す）', () => {
+      expect(instrumentsOf(['タンバリン', 'ベース'])).toEqual(['ベース', 'タンバリン'])
+      expect(instrumentsOf(['タンバリン', 'その他'])).toEqual(['タンバリン'])
+    })
+
+    it('名前は20文字まで・5つまで', () => {
+      expect(instrumentsOf(['その他'], ['あ'.repeat(20)])).toEqual(['あ'.repeat(20)])
+      expect(() => instrumentsOf(['その他'], ['あ'.repeat(21)])).toThrow('楽器の名前は20文字以内')
+      expect(instrumentsOf(['その他'], ['一', '二', '三', '四', '五'])).toHaveLength(5)
+      expect(() => instrumentsOf(['その他'], ['一', '二', '三', '四', '五', '六'])).toThrow('「その他」の楽器は5つまでです')
+    })
+
+    it('名前の改行は空白にする', () => {
+      expect(instrumentsOf(['その他'], ['タン\nバリン'])).toEqual(['タン バリン'])
+    })
   })
 
   it('お知らせメールは、true のときだけ ON', () => {

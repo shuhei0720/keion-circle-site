@@ -7,7 +7,7 @@ import { listVideoTitles, renameVideoSongs } from '@/features/posts/post-songs.s
 import { afterPartyLabel, afterPartyState } from '@/features/schedule/after-party.logic'
 import { canRenameInVideos } from '@/features/schedule/event-songs.logic'
 import { announcedChange } from '@/features/schedule/notices.logic'
-import { KIND_LABEL, isSongInstrument, parseScheduleInput, partText, schedulePath } from '@/features/schedule/schedule.logic'
+import { KIND_LABEL, parseScheduleInput, partText, schedulePath } from '@/features/schedule/schedule.logic'
 import {
   addScheduleComment,
   createScheduleAsAdmin,
@@ -58,14 +58,10 @@ function titledSongs(value: ToolInput[]) {
   })
 }
 
-/** 決まった値のほかの楽器（画面に出す印など）を保存しない。以前の値は、「ギター」と、いまの課題曲に残っているものだけ使える */
-function checkedParts(parts: ToolInput[], current: Song[]): ToolInput[] {
-  const old = new Set(['guitar', ...current.flatMap((song) => song.parts.map((part) => oneLine(part.instrument)))])
-  return parts.map((part) => {
-    const instrument = oneLine(part.instrument)
-    if (!isSongInstrument(instrument) && !old.has(instrument)) throw new ValidationError(`parts の instrument には、bass のような決まった値を書いてください（いまの値: 「${instrument}」）`)
-    return { ...part, instrument }
-  })
+/** 楽器を書き忘れた担当を、「その他」として保存しない（一覧の値や名前に整えるのは、保存の側の songInstrument） */
+function checkedParts(parts: ToolInput[]): ToolInput[] {
+  if (parts.some((part) => !oneLine(part.instrument))) throw new ValidationError('parts の instrument を書いてください（bass のような決まった値か、楽器の名前）')
+  return parts
 }
 
 /**
@@ -88,7 +84,7 @@ function toSongs(value: unknown, current: Song[] = []): unknown {
       throw new ValidationError(`「${from}」が2つあり、どちらか分かりません。この題名の曲は、sheet_url・youtube_url・parts を省かずに書いてください（無いものは空にする）`)
     }
     const [before] = same
-    return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts && checkedParts(parts, current) }
+    return { title, sheetUrl: sheetUrl === undefined ? before?.sheetUrl : sheetUrl, youtubeUrl: youtubeUrl === undefined ? before?.youtubeUrl : youtubeUrl, parts: parts === undefined ? before?.parts : parts && checkedParts(parts) }
   })
 }
 

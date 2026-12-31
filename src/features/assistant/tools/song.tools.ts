@@ -2,7 +2,7 @@
 import { ValidationError } from '@/lib/errors'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { instrumentName, isSongInstrument, partMark, partText, schedulePath } from '@/features/schedule/schedule.logic'
+import { instrumentName, partMark, partText, schedulePath, songInstrument } from '@/features/schedule/schedule.logic'
 import { SONG_POLL_STATUS_LABEL, VOTE_MARK, VOTE_RULE, assertCandidateCount, formatLength, isSameSong, isVoteValue, mergeVotes, notVoted, parseCandidateInput, rankCandidates, songLabel, withoutKnownSongs } from '@/features/songs/songs.logic'
 import { addCandidates, addSongPart, getSongPoll, listSongPolls, voteSongs } from '@/features/songs/songs.service'
 import type { CandidateInput, SongPollDetail, SongPollSummary } from '@/features/songs/songs.types'
@@ -191,8 +191,7 @@ export const songTools: AssistantTool[] = [
     prepare: async (ctx, input) => {
       const poll = await openSongPoll(ctx, input)
       const candidate = candidateOf(poll, input.candidate_id)
-      const { instrument } = input
-      if (!isSongInstrument(instrument)) throw new ValidationError('楽器の指定が正しくありません')
+      const instrument = songInstrument(input.instrument)
       const what = `「${candidate.title}」の${instrumentName(instrument)}`
       return {
         also: `${what}の担当に入る`,

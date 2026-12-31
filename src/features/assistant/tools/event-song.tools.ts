@@ -3,7 +3,7 @@ import { ValidationError } from '@/lib/errors'
 import { filterPlayedSongs } from '@/features/schedule/event-songs.logic'
 import { joinEventSong, listPlayedSongs } from '@/features/schedule/event-songs.service'
 import { displayName } from '@/features/members/members.types'
-import { instrumentName, isSongInstrument, partMark, partText, schedulePath } from '@/features/schedule/schedule.logic'
+import { instrumentName, partMark, partText, schedulePath, songInstrument } from '@/features/schedule/schedule.logic'
 import { getSchedule } from '@/features/schedule/schedule.service'
 import { dateLabel } from './schedule.tools'
 import { ID_SCHEMA, INSTRUMENT_SCHEMA, KEEPS_PARTS, optionalText, readTool, requiredText, type AssistantTool } from './tool'
@@ -42,8 +42,7 @@ export const eventSongTools: AssistantTool[] = [
       const index = event.songs.findIndex((song) => song.title === title)
       if (index === -1) throw new ValidationError('その題名の課題曲はありません。get_schedule で songs を調べてください')
       if (event.songs.findLastIndex((song) => song.title === title) !== index) throw new ValidationError('同じ題名の課題曲が2つあり、どちらか分かりません。ライブのページで選んでもらってください')
-      const { instrument } = input
-      if (!isSongInstrument(instrument)) throw new ValidationError('楽器の指定が正しくありません')
+      const instrument = songInstrument(input.instrument)
       const what = `「${title}」（${event.title}）の${instrumentName(instrument)}`
       return {
         also: `${what}の担当に入る`,

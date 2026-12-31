@@ -8,7 +8,7 @@ import { oneLine } from '@/lib/text'
 import { formatWallClock } from '@/lib/wallclock'
 import { listNotificationRecipients } from '@/features/members/members.service'
 import { addSongsToEvent, listUpcomingEvents } from '@/features/schedule/event-songs.service'
-import { isSongInstrument, schedulePath } from '@/features/schedule/schedule.logic'
+import { schedulePath, songInstrument } from '@/features/schedule/schedule.logic'
 import { parseSongLines } from './song-lines.logic'
 import { assertCandidateCount, isSameSong, mergeVotes, parseCandidateInput, parseSongPollInput, songLabel, toEventSong, withoutKnownSongs } from './songs.logic'
 import {
@@ -203,8 +203,7 @@ export function voteSongs(actor: Actor, pollId: string, sent: Record<string, unk
 
 /** 担当に入る。名前は、サイトに登録していない人のものでもよい */
 export async function addSongPart(actor: Actor, pollId: string, candidateId: string, raw: { instrument: unknown; player: unknown }): Promise<void> {
-  const { instrument } = raw
-  if (!isSongInstrument(instrument)) throw new ValidationError('楽器を選んでください')
+  const instrument = songInstrument(raw.instrument)
   const player = oneLine(raw.player)
   if (!player) throw new ValidationError('名前を入力してください')
   if (player.length > 40) throw new ValidationError('名前は40文字以内で入力してください')

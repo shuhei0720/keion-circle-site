@@ -12,7 +12,7 @@ import { ownPartKey, renamedSongs } from './event-songs.logic'
 import { joinEventSong, leaveEventSong } from './event-songs.service'
 import { proxyResultText, type ProxyResult } from './proxy-attendance.logic'
 import { answerAttendanceForMany } from './proxy-attendance.service'
-import { instrumentName, scheduleListPath, schedulePath } from './schedule.logic'
+import { instrumentName, pickedInstrument, scheduleListPath, schedulePath } from './schedule.logic'
 import {
   addScheduleComment,
   answerAttendance,
@@ -98,10 +98,10 @@ export async function answerAttendanceForAction(kind: ScheduleKind, id: string, 
 export async function joinEventSongAction(eventId: string, _prev: JoinSongState, formData: FormData): Promise<JoinSongState> {
   const actor = await requireUser(schedulePath('event', eventId))
   const [index, ...title] = formText(formData, 'song').split(':')
-  const instrument = formText(formData, 'instrument')
   const song = { index: index ? Number(index) : -1, title: title.join(':') }
+  let instrument: string
   try {
-    await joinEventSong(actor, eventId, song, instrument, new Date())
+    instrument = await joinEventSong(actor, eventId, song, pickedInstrument(formText(formData, 'instrument'), formText(formData, 'instrumentName')), new Date())
   } catch (err) {
     return actionError('schedule.song.join', err)
   }

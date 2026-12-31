@@ -1,7 +1,7 @@
 // 道具（AI が使える操作）の形と、書くときの小さな補助。
 import { ValidationError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
-import { SONG_INSTRUMENTS, instrumentName, partMark } from '@/features/schedule/schedule.logic'
+import { INSTRUMENT_NAME_MAX, SONG_INSTRUMENTS, instrumentName, partMark } from '@/features/schedule/schedule.logic'
 import type { ChatFile, Confirmation } from '../assistant.types'
 import type { Question } from '../questions.logic'
 
@@ -150,8 +150,11 @@ export const MAIL_WARNING = 'メンバー全員にお知らせメールが届き
 
 // ---------- 入力の形でよく使うもの ----------
 export const KIND_SCHEMA = { type: 'string', enum: ['activity', 'event'], description: 'activity = 練習（合宿・ゲネプロも）、event = ライブ（「イベント」と言われたときも、これ）' }
-/** 担当の楽器。結果に出る印（絵文字）と、画面での名前を並べる */
-export const INSTRUMENT_SCHEMA = { type: 'string', enum: SONG_INSTRUMENTS, description: SONG_INSTRUMENTS.map((key) => `${key} = ${partMark(key)}（${instrumentName(key)}）`).join('、') }
+/** 担当の楽器。結果に出る印（絵文字）と、画面での名前を並べる。一覧に無い楽器は、名前を書ける（保存の側の songInstrument が整える） */
+export const INSTRUMENT_SCHEMA = {
+  type: 'string',
+  description: `次の値のどれか: ${SONG_INSTRUMENTS.map((key) => `${key} = ${partMark(key)}（${instrumentName(key)}）`).join('、')}。この中に無い楽器は、other にせず、楽器の名前をそのまま書く（${INSTRUMENT_NAME_MAX}文字まで。例: タンバリン）。何の楽器か分からないときだけ other`,
+}
 export const ID_SCHEMA = { type: 'string', description: '対象の id。調べる道具の結果にある値を使う' }
 export const AFTER_PARTY_SCHEMA = { type: 'string', enum: ['yes', 'no', 'undecided'], description: '懇親会（打ち上げ・飲み会）があるか。yes = あり、no = なし、undecided = 未定に戻す。言われたときだけ書く' }
 

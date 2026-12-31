@@ -1,14 +1,14 @@
 'use client'
 
+import { useState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { FormError } from '@/components/FormError'
-import { InstrumentChoice } from '@/components/InstrumentMark'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
 import { saveProfileAction } from '../members.actions'
 import { BIO_MAX, NAME_MAX } from '../members.logic'
-import { INSTRUMENT_CHOICES } from '../members.types'
+import { InstrumentChecks } from './InstrumentChecks'
 
 type Props = {
   profile: { name: string | null; bio: string | null; instruments: string[]; emailNotifications: boolean; email: string | null }
@@ -17,8 +17,10 @@ type Props = {
 /** 自分のプロフィールを編集するフォーム */
 export function ProfileForm({ profile }: Props) {
   const [state, form] = useFormAction(saveProfileAction, EMPTY_FORM_STATE)
+  // 保存できたら、楽器の欄を作り直す（count を変える）。保存した形と、チェック・名前の欄を合わせる
+  const [count, setCount] = useState(0)
   return (
-    <form {...form}>
+    <form {...form} onReset={() => setCount((n) => n + 1)}>
       <FormError message={state.error} />
       {state.saved && (
         <p className="note" role="status">
@@ -39,14 +41,8 @@ export function ProfileForm({ profile }: Props) {
           <tr>
             <th scope="row">演奏できる楽器</th>
             <td>
-              <div role="group" aria-label="演奏できる楽器" className="check-grid">
-                {INSTRUMENT_CHOICES.map((instrument) => (
-                  <label key={instrument} className="check">
-                    <input type="checkbox" name="instruments" value={instrument} defaultChecked={profile.instruments.includes(instrument)} />
-                    <InstrumentChoice name={instrument} />
-                  </label>
-                ))}
-              </div>
+              {/* 書いた名前が一覧の楽器だったときは、チェックのほうへ移す。楽器が変わらなかったときも、外れたチェックと残った欄が食い違わないようにする */}
+              <InstrumentChecks key={`${profile.instruments.join('\n')}:${count}`} instruments={profile.instruments} />
             </td>
           </tr>
           <tr>

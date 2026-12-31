@@ -5,8 +5,8 @@ import { isAdminRole, roleLabel } from '@/lib/roles'
 import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView } from '@/features/home/home.logic'
 import { getOwnProfile, listMemberProfiles, saveOwnProfile } from '@/features/members/members.service'
-import { parseProfileInput } from '@/features/members/members.logic'
-import { INSTRUMENT_CHOICES, displayName } from '@/features/members/members.types'
+import { OWN_INSTRUMENTS_MAX, OWN_INSTRUMENT_MAX, parseProfileInput } from '@/features/members/members.logic'
+import { INSTRUMENT_CHOICES, OTHER_CHOICE, displayName } from '@/features/members/members.types'
 import { listPolls } from '@/features/polls/polls.service'
 import { listDrafts } from '@/features/posts/posts.service'
 import { schedulePath } from '@/features/schedule/schedule.logic'
@@ -91,15 +91,17 @@ export const generalTools: AssistantTool[] = [
     properties: {
       name: { type: 'string', description: '40文字まで' },
       bio: { type: 'string', description: '自己紹介の全体。1000文字まで。書き足すときは、get_my_profile で今の文を調べて、その文も含めて渡す' },
-      instruments: { type: 'array', items: { type: 'string', enum: [...INSTRUMENT_CHOICES] }, description: '残す楽器も含めてすべて並べる' },
+      instruments: {
+        type: 'array',
+        items: { type: 'string' },
+        description: `残す楽器も含めてすべて並べる。次の名前で書く: ${INSTRUMENT_CHOICES.filter((choice) => choice !== OTHER_CHOICE).join('、')}。この中に無い楽器は、楽器の名前をそのまま書く（${OWN_INSTRUMENT_MAX}文字まで・${OWN_INSTRUMENTS_MAX}つまで）。何の楽器か分からないときだけ「${OTHER_CHOICE}」`,
+      },
       email_notifications: { type: 'boolean', description: 'お知らせメールを受け取るか' },
     },
     status: 'プロフィールの変更を準備中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const current = await getOwnProfile(actor)
-      const unknown = textList(input, 'instruments')?.find((name) => !(INSTRUMENT_CHOICES as readonly string[]).includes(name))
-      if (unknown) throw new ValidationError(`「${unknown}」は選べません。選べる楽器: ${INSTRUMENT_CHOICES.join('、')}`)
       const next = parseProfileInput({
         name: optionalText(input, 'name') ?? current.name ?? '',
         bio: optionalText(input, 'bio') ?? current.bio ?? '',

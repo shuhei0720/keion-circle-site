@@ -4,8 +4,8 @@ import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode } from '
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
 import { nextInstrument } from '../event-songs.logic'
-import { SONG_INSTRUMENTS, partChoice } from '../schedule.logic'
 import type { Song } from '../schedule.types'
+import { InstrumentInput, readInstrument } from './InstrumentInput'
 import { PlayerInput, readPlayer } from './PlayerInput'
 import { SongTitleInput } from './SongTitleInput'
 
@@ -43,7 +43,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
   const readTyped = useEffectEvent(() => {
     const read = (name: string) => root.current!.querySelector<HTMLInputElement>(`#${CSS.escape(`song-${name}-${id}`)}`)!.value
     const rows = root.current!.querySelectorAll('.part-form')
-    const parts = song.parts.map((part, i) => ({ instrument: rows[i].querySelector('select')!.value, player: readPlayer(rows[i]) }))
+    const parts = song.parts.map((part, i) => ({ instrument: readInstrument(rows[i]), player: readPlayer(rows[i]) }))
     const typed = { title: read('title'), youtubeUrl: read('youtube'), sheetUrl: read('sheet'), parts }
     if (JSON.stringify({ ...song, ...typed }) !== JSON.stringify(song)) onChange(typed)
   })
@@ -83,20 +83,12 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
       </p>
       {song.parts.map((part, partIndex) => (
         <div key={partIndex} className="part-form">
-          <select
+          <InstrumentInput
             form={PARTS_FORM}
-            aria-label={`課題曲 ${number} の担当 ${partIndex + 1} の楽器`}
+            label={`課題曲 ${number} の担当 ${partIndex + 1} の楽器`}
             value={part.instrument}
-            onChange={(e) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, instrument: e.target.value } : p)) })}
-            style={{ width: 'auto' }}
-          >
-            {/* 以前のデータに残っている値（「ギター」など）は、選択肢に足して、そのまま保てるようにする */}
-            {(SONG_INSTRUMENTS.includes(part.instrument) ? SONG_INSTRUMENTS : [part.instrument, ...SONG_INSTRUMENTS]).map((key) => (
-              <option key={key} value={key}>
-                {partChoice(key)}
-              </option>
-            ))}
-          </select>
+            onChange={(instrument) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, instrument } : p)) })}
+          />
           <PlayerInput
             form={PARTS_FORM}
             label={`課題曲 ${number} の担当 ${partIndex + 1} の名前`}
