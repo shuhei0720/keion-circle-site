@@ -1,5 +1,7 @@
 // フォームの、もとの値から変えた欄を読む・入れ直す。入力の途中の内容を端末に残すのに使う（src/components/KeepInput.tsx）。
 
+import { emptyPicker, isPicker } from './empty-picker'
+
 /** 変えた欄。もとの値も一緒に持ち、離れている間にもとの値が変わった欄を見分ける */
 export type ChangedFields = Record<string, { was: string; now: string }>
 
@@ -20,22 +22,14 @@ const chosenMark = (value: string) => `=${value}`
 
 const isPinned = (element: Element) => element.hasAttribute('data-pinned')
 
-/** 日付・時刻の欄 */
-const PICKERS = ['date', 'time', 'datetime-local']
-
 function valueField(element: HTMLInputElement | HTMLTextAreaElement, was: string): Field {
   return {
     was,
     now: element.value,
     element,
     put: (value) => {
-      const { type } = element
-      // 日付・時刻の欄は、値を空にするだけだと、Mac の Safari が「正しくない入力」とみなして、フォームの送信を止める
-      // （https://bugs.webkit.org/show_bug.cgi?id=269641）。種類を一度替えると、欄の中が作り直されて直る
-      const isEmptied = element instanceof HTMLInputElement && PICKERS.includes(type) && value === ''
-      if (isEmptied) element.type = 'text'
-      element.value = value
-      if (isEmptied) element.type = type
+      if (value === '' && isPicker(element)) emptyPicker(element)
+      else element.value = value
     },
     isPinned: isPinned(element),
   }

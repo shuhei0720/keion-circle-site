@@ -3,6 +3,7 @@
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
+import { OptionalPicker } from '@/components/OptionalPicker'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
@@ -82,7 +83,7 @@ export function ScheduleForm({ defaults, places, members, videoTitles = [], canc
                 <input id="schedule-date" name="date" type="datetime-local" required defaultValue={defaults.date} style={{ width: 'auto' }} />
                 <span className="end-time">
                   〜
-                  <input name="endTime" type="time" defaultValue={defaults.endTime} aria-label="終わりの時刻" />
+                  <OptionalPicker name="endTime" type="time" label="終わりの時刻" defaultValue={defaults.endTime} aria-label="終わりの時刻" />
                   <span className="meta">終わり（空けてもよい）</span>
                 </span>
               </td>

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { clearButton, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -97,6 +97,26 @@ test('集金の表を作る画面で、予定と前回の人を選べる', async
   // もう書いた人は、2回入れない
   await again.click()
   await expect(guests).toHaveValue(['新しい人', ...names].join('\n'))
+})
+
+test('期限は、入っているときだけ「消す」が出て、押すと空になる。そのまま保存できる', async ({ page }) => {
+  const path = await seedSheet(uniqueTitle('期限を消す集金'), 'collect', [{ name: '山田', amount: 1000 }])
+  const id = path.split('/').pop()!
+  await withDatabase((prisma) => prisma.feeSheet.update({ where: { id }, data: { deadline: addDays(instantToWallClock(new Date()), 5) } }))
+  await loginAsAdminRole(page)
+  await page.goto(path)
+  await page.getByRole('link', { name: '編集', exact: true }).click()
+  const [deadline, clear] = [page.getByLabel('期限'), clearButton(page, '期限')]
+  await waitReady(clear)
+  await clear.click()
+  await expect(deadline).toHaveValue('')
+  await expect(clear).toHaveCount(0)
+  // 入れ直すと、また出る
+  await deadline.fill('2099-01-31')
+  await clear.click()
+  await page.getByRole('button', { name: '更新する' }).click()
+  await page.waitForURL(`**${path}`)
+  await expect.poll(() => withDatabase((prisma) => prisma.feeSheet.findUnique({ where: { id }, select: { deadline: true } }))).toEqual({ deadline: null })
 })
 
 test('直すときは、済んだ人がそのまま残る。割った金額は、直したときに勝手に変わらない', async ({ page }) => {

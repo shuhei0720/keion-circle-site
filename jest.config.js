@@ -43,6 +43,7 @@ const customJestConfig = {
     'src/lib/in-app-browser.ts',
     'src/lib/instruments.ts',
     'src/lib/changed-fields.ts',
+    'src/lib/empty-picker.ts',
     'src/lib/unsaved-input.ts',
     'src/lib/logging/logger.ts',
     'scripts/lib/assert-local-database.js',

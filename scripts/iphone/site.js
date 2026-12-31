@@ -136,6 +136,29 @@ await check('日程調整の表: 4けたの日付でも、9人まで横に送ら
   return place
 })
 
+await check('予定を直す: 「消す」で終わりの時刻が空になる。選ぶ画面は開かず、そのまま更新できる', async () => {
+  const prisma = new PrismaClient()
+  const date = new Date(`${new Date().getUTCFullYear() + 1}-10-23T13:00:00.000Z`)
+  const { id } = await prisma.activitySchedule.create({ data: { title: '終わりを消す', content: '', date, endsAt: new Date(date.getTime() + 4 * 3_600_000) }, select: { id: true } })
+  await open(`/activity-schedules/${id}/edit`)
+  const end = 'document.querySelector("input[name=endTime]")'
+  const clear = '.clearable button'
+  await phone.until(`${end}?.value === "17:00"`)
+  // 画面の準備が終わるまでは、押しても何も起きない
+  await phone.until(`Object.keys(document.querySelector(${JSON.stringify(clear)}) ?? {}).some((key) => key.startsWith("__reactProps"))`)
+  await pressToSend(clear, `${end}.value === ""`)
+  await phone.until(`document.querySelector(${JSON.stringify(clear)}) === null`, 10_000)
+  // 選ぶ画面が開くと、欄に移って、今の時刻が入る
+  await wait(1500)
+  await phone.shot('clear-end')
+  const state = await phone.run(`return [${end}.value, document.activeElement === ${end}, ${end}.validity.badInput].join()`)
+  if (state !== ',false,false') throw new Error(`消したあとの欄（値, 欄にいるか, 正しくない入力か）: ${state}`)
+  await pressToSend('form:has(#schedule-title) .btn-primary', `location.pathname === "/activity-schedules/${id}"`)
+  const saved = await prisma.activitySchedule.findUniqueOrThrow({ where: { id }, select: { endsAt: true } })
+  await prisma.$disconnect()
+  if (saved.endsAt !== null) throw new Error(`終わりの時刻が残っている: ${saved.endsAt.toISOString()}`)
+})
+
 /** 新しい会話で、キーボードを出したまま頼む。1回で効くかは「ログイン」で確かめているので、ここでは効くまで押す */
 async function askWithKeyboard(text) {
   await phone.run('sessionStorage.clear()')

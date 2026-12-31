@@ -467,6 +467,34 @@ describe('確認の枠', () => {
     expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).endsAt?.toISOString()).toBe('2027-05-08T18:00:00.000Z')
   })
 
+  it('締切と終わりの時刻は、空文字で無くせる（画面の「消す」と同じ）', async () => {
+    const admin = await createTestUser('admin')
+    const chat = openChat(admin)
+    const approve = async (tool: { name: string; input: Record<string, unknown> }) => {
+      const { confirm } = await chat.say('お願い', [{ tools: [tool] }])
+      if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていない')
+      await chat.send({ type: 'decision', approved: true, digest: confirm.digest }, [{ text: 'できました' }])
+      return confirm.items[0].rows
+    }
+    const title = 'AI締切を無くす'
+    await approve({ name: 'create_poll', input: { ...pollInput(title), deadline: '2027-04-20' } })
+    const poll = await prisma.poll.findFirstOrThrow({ where: { title } })
+    expect(poll.deadline).not.toBeNull()
+    expect(await approve({ name: 'update_poll', input: { id: poll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2027年4月20日(火) → （なし）' }])
+    expect((await prisma.poll.findUniqueOrThrow({ where: { id: poll.id } })).deadline).toBeNull()
+
+    await approve({ name: 'create_song_poll', input: { title: `${title}（曲）`, deadline: '2027-04-20' } })
+    const songPoll = await prisma.songPoll.findFirstOrThrow({ where: { title: `${title}（曲）` } })
+    expect(songPoll.deadline).not.toBeNull()
+    expect(await approve({ name: 'update_song_poll', input: { id: songPoll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2027年4月20日(火) → （なし）' }])
+    expect((await prisma.songPoll.findUniqueOrThrow({ where: { id: songPoll.id } })).deadline).toBeNull()
+
+    await approve({ name: 'create_schedule', input: { kind: 'activity', title: `${title}の予定`, date: '2027-05-08T13:00', end_time: '17:00' } })
+    const made = await prisma.activitySchedule.findFirstOrThrow({ where: { title: `${title}の予定` } })
+    expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, end_time: '' } })).toEqual([{ label: '日時', value: '2027年5月8日(土) 13:00〜17:00 → 2027年5月8日(土) 13:00' }])
+    expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).endsAt).toBeNull()
+  })
+
   it('懇親会のありなしを入れられる。言われなかったときは変えず、未定にも戻せる', async () => {
     const admin = await createTestUser('admin')
     const chat = openChat(admin)
