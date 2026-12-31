@@ -1,7 +1,7 @@
 // 活動報告を調べる・コメントを書く・いいねを押す道具。作る・変えるのは post-write.tools.ts。
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
-import { formatInstant } from '@/lib/wallclock'
+import { formatInstant, formatWallClock } from '@/lib/wallclock'
 import { formatDuration } from '@/features/media/media.logic'
 import { displayName } from '@/features/members/members.types'
 import { schedulePath } from '@/features/schedule/schedule.logic'
@@ -52,23 +52,27 @@ export const postTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_post',
-    description: '活動報告1件の全文・参加者・動画と付いている曲・コメントを調べる。song_choices は、動画に付けられる曲（管理者だけ）。date は報告を書いた日で、活動した日ではない。',
+    description:
+      '活動報告1件の全文・参加者・動画と付いている曲・コメントを調べる。song_choices は、動画に付けられる曲（管理者だけ）。もとの予定がライブなら、その課題曲。練習の報告と、予定の無い報告では、活動した日（予定が無ければ、報告を書いた日）からあとでいちばん近いライブの課題曲。あとに課題曲のあるライブが無ければ、その日より前のいちばん新しいライブの課題曲になる。song_choices_from がそのライブ（date はライブの日）なので、活動した日より前のライブのときは、次のライブの曲とは言わない。edit_path は編集画面（管理者だけ）。date は報告を書いた日で、活動した日ではない。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '活動報告を確認中',
     read: async ({ actor }, input) => {
       const post = await getPost(actor, requiredText(input, 'id'))
       const [videos, songs] = await Promise.all([listPostVideos(post), listPostSongs(post)])
-      const choices = isAdminRole(actor.role) && videos.length > 0 ? await getSongChoices(actor, post) : null
+      const isAdmin = isAdminRole(actor.role)
+      const choices = isAdmin && videos.length > 0 ? await getSongChoices(actor, post) : null
       return {
         ...describePost(post),
+        ...(isAdmin ? { edit_path: editPath(post.id) } : {}),
         version: post.version,
         status: post.status === 'draft' ? '下書き' : '公開済み',
         author: displayName(post.author),
         content: post.content,
         youtube_urls: post.youtubeUrls,
         videos_list: videos.map(({ url, label }) => ({ label, songs: songs.filter((song) => song.videoUrl === url).map(({ title, start }) => ({ title, start: formatDuration(start) })) })),
-        ...(choices && { song_choices: choices.titles }),
+        // どのライブの曲かも渡す。予定の無い報告では、関係のない曲が混ざったように見える
+        ...(choices && { song_choices: choices.titles, song_choices_from: { title: choices.eventTitle, date: formatWallClock(choices.eventDate, 'date'), path: schedulePath('event', choices.eventId) } }),
         participants: post.participants.map(displayName),
         liked_by_me: post.likedByViewer,
         comments_list: post.comments.slice(-20).map((c) => ({ name: displayName(c.user), content: c.content })),

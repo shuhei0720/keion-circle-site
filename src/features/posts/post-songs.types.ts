@@ -14,7 +14,7 @@ export type VideoSong = {
 export type PlayableVideo = { url: string; label: string } & ({ youtubeId: string; info: null } | { youtubeId: null; info: VideoInfo })
 
 /** 動画に付けられる曲と、その曲のあるライブ */
-export type SongChoices = { eventId: string; eventTitle: string; titles: string[] }
+export type SongChoices = { eventId: string; eventTitle: string; eventDate: Date; titles: string[] }
 
 type OwnSong = OwnSongs['songs'][number]
 

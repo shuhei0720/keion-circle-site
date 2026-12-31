@@ -1,6 +1,6 @@
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { EMPTY_REPORT, buildReportDraft, dropEmptyHeadings, replacePeople, reportRows, reportTemplate, screenLines, type ReportParts } from '../report-template.logic'
+import { EMPTY_REPORT, buildReportDraft, dropEmptyHeadings, lostLines, replacePeople, reportRows, reportTemplate, screenLines, type ReportParts } from '../report-template.logic'
 
 const parts: ReportParts = {
   kind: 'activity',
@@ -296,5 +296,58 @@ describe('screenLines', () => {
   it('スマホの欄で折り返す行も数える', () => {
     expect(screenLines('')).toBe(1)
     expect(screenLines(`${'あ'.repeat(18)}\n\n${'あ'.repeat(19)}`)).toBe(4)
+  })
+})
+
+describe('lostLines（下書きにあって、公開する本文には無い行）', () => {
+  // 「次回に向けて」は空。公開のときに、見出しごと落ちる
+  const draft = reportTemplate({ ...EMPTY_REPORT, date: '4月10日', people: ['けんた', 'さくら'], story: '新曲を合わせた。\n  テンポは 120 で確かめた。\n━━━━━' })
+  const published = dropEmptyHeadings(draft)
+
+  it('そのまま公開する・行を足すだけなら、消える行は無い（空の見出しと区切り線は、公開で落ちるので数えない）', () => {
+    expect(draft).not.toBe(published)
+    expect(lostLines(draft, published)).toEqual([])
+    expect(lostLines(draft, `${published}\n楽しかった。`)).toEqual([])
+    expect(lostLines(draft, published.replace('━━━━━', '').replace('  テンポ', 'テンポ'))).toEqual([])
+  })
+
+  it('落とした行と、書き換えた行の前の形を、下書きの順に返す', () => {
+    expect(lostLines(draft, published.replace('4月10日', '4月11日').replace('  テンポは 120 で確かめた。\n', ''))).toEqual(['📅 日時: 4月10日', 'テンポは 120 で確かめた。'])
+    expect(lostLines('一行目\n二行目', '')).toEqual(['一行目', '二行目'])
+  })
+
+  it('記号や絵文字だけの行も数える。同じ文が2回あって、片方だけ落としたら、1回ぶんを返す', () => {
+    expect(lostLines('合わせた\n🎉🎉🎉\n(^^)/', '合わせた')).toEqual(['🎉🎉🎉', '(^^)/'])
+    expect(lostLines('合わせた\n合わせた\n楽しかった', '合わせた\n楽しかった')).toEqual(['合わせた'])
+    expect(lostLines('合わせた\n合わせた', '合わせた\n合わせた\n合わせた')).toEqual([])
+  })
+
+  it('参加メンバーは、名前を1人ずつ比べる。並べ直す・人を足すだけなら消えず、落とした人の名前だけを返す', () => {
+    const names = (line: string) => `👥 参加メンバー\n  ${line}\n\n📝 当日の様子\n合わせた。`
+    expect(lostLines(names('けんた　さくら'), names('さくら　けんた　西村さん（見学）'))).toEqual([])
+    expect(lostLines(names('けんた　さくら　西村さん（見学）'), names('けんた'))).toEqual(['さくら', '西村さん（見学）'])
+    // 読点や「 / 」で区切ってあっても、1人ずつ
+    expect(lostLines(names('けんた、さくら / 佐藤 健'), names('佐藤健　けんた'))).toEqual(['さくら'])
+    // 名前の行が2行に分かれていても、行の分け方が違っても、同じ
+    expect(lostLines('👥 参加メンバー\n  けんた　さくら\n  ゆうき\n📝 当日の様子\n合わせた。', '👥 参加メンバー\n  けんた\n  さくら　ゆうき\n📝 当日の様子\n合わせた。')).toEqual([])
+    // 見出しごと落とせば、全員（見出しは数えない。全員を外しただけのとき、見出しだけが残って出ないように）
+    expect(lostLines(names('けんた　さくら'), '📝 当日の様子\n合わせた。')).toEqual(['けんた', 'さくら'])
+  })
+
+  it('曲を足して番号がずれただけの行は、消えたとみない。落とした曲だけを返す', () => {
+    const songs = (...titles: string[]) => ['🎵 練習した曲', ...titles.map((title, i) => `${i + 1}. ${title}`)].join('\n')
+    expect(lostLines(songs('カルマ', '宿命'), songs('新曲', 'カルマ', '宿命'))).toEqual([])
+    expect(lostLines(songs('カルマ', '宿命', '新曲'), songs('宿命', '新曲'))).toEqual(['1. カルマ'])
+    // 番号ではない数字は、そのまま比べる
+    expect(lostLines('10.5 km 走った', '20.5 km 走った')).toEqual(['10.5 km 走った'])
+  })
+
+  it('空白の入れ方だけが違う行は、消えたとみない（全角と半角の空きも）', () => {
+    expect(lostLines('テンポは 120 で確かめた。\n次は　来週', 'テンポは120で確かめた。\n次は 来週')).toEqual([])
+  })
+
+  it('何も書いていない下書きからは、何も消えない', () => {
+    expect(lostLines('', '本文')).toEqual([])
+    expect(lostLines(reportTemplate(EMPTY_REPORT), '本文')).toEqual([])
   })
 })

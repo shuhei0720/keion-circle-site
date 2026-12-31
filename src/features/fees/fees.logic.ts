@@ -278,13 +278,16 @@ export function feeRecipients<T extends { id: string }>(members: T[], entries: P
   })
 }
 
-/** まだ済んでいない人への、催促の文面 */
-export function buildFeeReminderText(sheet: FeeHeadline & Pick<FeeSheetSummary, 'direction' | 'entries'>, url: string): string {
+/**
+ * まだ済んでいない人への、催促の文面
+ * @param senderId 文面を送る人。本人の行は書かない（自分あての催促にしない）
+ */
+export function buildFeeReminderText(sheet: FeeHeadline & Pick<FeeSheetSummary, 'direction' | 'entries'>, url: string, senderId: string): string {
   return [
     `【${sheet.direction === 'collect' ? '集金' : 'お金の受け取り'}】${sheet.title}`,
     '',
     sheet.direction === 'collect' ? '未払いの方は支払いをお願いします。' : '未受け取りの方は声をかけてください。',
-    ...unsettled(sheet.entries).map((entry) => `${entry.name}さん ${formatYen(entry.amount)}`),
+    ...unsettled(sheet.entries).filter((entry) => entry.userId !== senderId).map((entry) => `${entry.name}さん ${formatYen(entry.amount)}`),
     ...deadlineLines(sheet),
     '',
     url,

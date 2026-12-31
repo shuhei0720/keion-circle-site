@@ -21,7 +21,7 @@ import { listUsualStudios } from '@/features/studios/studios.service'
 import { busyDays } from '../candidates.logic'
 import { answerPath, earlyAnswerNote, ownAnswer } from '../guests.logic'
 import { answerPollAction, cancelPollAction, decidePollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
-import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, defaultChoice, periodValue, tallyPoll, waitingNames } from '../polls.logic'
+import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, defaultChoice, namesToRemind, periodValue, tallyPoll, waitingNames } from '../polls.logic'
 import { getPoll, listRecentPeriods } from '../polls.service'
 import { AnswerForm } from './AnswerForm'
 import { DecideForm } from './DecideForm'
@@ -159,7 +159,7 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
           {unanswered.length + partly.length > 0 && (
             <>
               <div className="button-row">
-                <CopyButton text={buildReminderText(poll, [...unanswered, ...partly], url)} className="btn">
+                <CopyButton text={buildReminderText(poll, namesToRemind(poll, members, now, user.id), url)} className="btn">
                   催促の文面をコピー
                 </CopyButton>
               </div>

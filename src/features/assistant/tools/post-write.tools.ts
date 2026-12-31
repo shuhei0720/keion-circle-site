@@ -6,7 +6,7 @@ import { listActiveMembers } from '@/features/members/members.service'
 import { displayName, tightName } from '@/features/members/members.types'
 import { notifyPostPublished } from '@/features/posts/post-notices.service'
 import { extractYouTubeId, parsePostInput } from '@/features/posts/posts.logic'
-import { EMPTY_REPORT, dropEmptyHeadings, replacePeople, reportRows, reportTemplate, type ReportParts } from '@/features/posts/report-template.logic'
+import { EMPTY_REPORT, dropEmptyHeadings, lostLines, replacePeople, reportRows, reportTemplate, type ReportParts } from '@/features/posts/report-template.logic'
 import { createPostAsAdmin, getPost, getReportDraft, syncPostVideos, updatePostAsAdmin } from '@/features/posts/posts.service'
 import type { PostDetail, PostInput } from '@/features/posts/posts.types'
 import { isSameSong } from '@/features/schedule/event-songs.logic'
@@ -50,6 +50,9 @@ async function pickMedia(ctx: ToolContext, input: ToolInput): Promise<{ images: 
 }
 
 const videoCount = (post: Pick<PostInput, 'videoUrls' | 'youtubeUrls'>) => post.videoUrls.length + post.youtubeUrls.length
+
+/** 結果に入れる、保存した中身。AI が、渡した内容からの推測で「公開しました」「写真を2枚付けました」と言わなくて済むようにする */
+const savedSummary = (post: Pick<PostInput, 'title' | 'images' | 'videoUrls' | 'youtubeUrls'>, published: boolean) => ({ status: published ? '公開済み' : '下書き', title: post.title, photos: post.images.length, videos: videoCount(post) })
 
 /** 会話の中で送ったものは本数だけを、利用者が URL で伝えた YouTube は、そのまま見せる */
 const pastedUrls = (ctx: ToolContext, urls: string[]) => urls.filter((url) => !ctx.files.some((file) => file.url === url)).join('\n')
@@ -185,7 +188,7 @@ export const postWriteTools: AssistantTool[] = [
           ctx.defer('post.syncVideos', () => syncPostVideos(id))
           if (newlyPublished) ctx.defer('post.notify', () => notifyPostPublished(actor.id, id, ctx.now))
           return {
-            result: { ok: true, id, path: postPath(id), edit_path: editPath(id) },
+            result: { ok: true, id, path: postPath(id), edit_path: editPath(id), ...savedSummary(post, newlyPublished) },
             done: newlyPublished ? { label: `活動報告「${post.title}」を公開しました`, href: postPath(id) } : { label: `下書き「${post.title}」を作りました`, href: editPath(id) },
           }
         },
@@ -195,7 +198,7 @@ export const postWriteTools: AssistantTool[] = [
   {
     name: 'update_post',
     description:
-      '活動報告を変える。変える項目だけを指定する。写真・動画・YouTube は足すだけで、外せない。下書きに publish: true を指定すると公開され、メンバー全員にお知らせメールが届く。先に get_post で全文と version を調べる。実行の前に、画面で利用者の確認が入る。',
+      '活動報告を変える。変える項目だけを指定する。写真・動画・YouTube は足すだけで、外せない。下書きに publish: true を指定すると公開され、メンバー全員にお知らせメールが届く。先に get_post で全文と version を調べる。結果の version は、この保存のあとの値で、続けて変えるときに使える。ただし、続けて content を渡すときは、先に get_post で保存された本文を読み直す（参加メンバーの行と、空の見出しは、保存のときに書き直される）。実行の前に、画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
       version: { type: 'string', description: 'get_post の結果にある version をそのまま渡す（読んだあとに、ほかの人が直していないかを確かめるため）' },
@@ -216,13 +219,14 @@ export const postWriteTools: AssistantTool[] = [
       const raw = await mergePost(ctx, current, input)
       const next = parsePostInput(raw, { imageBase: imagePublicBase(), videoBase: videoPublicBase(), existing: [...current.images, ...current.videoUrls] })
       const publishing = current.status === 'draft' && next.status === 'published'
+      const [had, has] = [await participantItems(current.participants.map((p) => p.id)), await participantItems(next.participantIds)]
       const rows = [
         ...changedRows([
           { label: '題名', before: current.title, after: next.title },
           { label: '写真', before: `${current.images.length}枚`, after: `${next.images.length}枚` },
           { label: '動画', before: `${videoCount(current)}本`, after: `${videoCount(next)}本` },
         ]),
-        ...listRow('参加者', await participantItems(current.participants.map((p) => p.id)), await participantItems(next.participantIds)),
+        ...listRow('参加者', had, has),
       ]
       const pasted = pastedUrls(ctx, next.youtubeUrls.filter((url) => !current.youtubeUrls.includes(url)))
       if (pasted) rows.push({ label: '足す YouTube', value: pasted })
@@ -231,9 +235,23 @@ export const postWriteTools: AssistantTool[] = [
       if (rows.length === 0 && !publishing) throw new ValidationError('変わるところがありません')
       const warnings = next.content.length < dropEmptyHeadings(current.content).length / 2 ? ['本文が今の半分より短くなります'] : []
       const published = publishing ? await publishConfirmation(ctx, next) : null
+      // 公開の枠は、公開したあとの形だけを見せる。下書きから消えるものは、あるときだけ足す（ほかの人が書いた下書きを、気づかずに削らないように）。
+      // 外した参加者の名前は「外れる参加者」に出すので、本文から消える行としては数えない（1人につき1回だけ。同じ名前の曲などは、消える行に残す）
+      const gone = current.participants.filter((p) => !next.participantIds.includes(p.id)).map((p) => tightName(displayName(p)))
+      const shown = [...gone]
+      const lostBody = lostLines(current.content, next.content).filter((line) => {
+        const at = shown.indexOf(tightName(line))
+        if (at >= 0) shown.splice(at, 1)
+        return at < 0
+      })
+      const lost = [
+        { label: '下書きの題名', value: current.title === next.title ? '' : current.title },
+        { label: '下書きから消える行', value: lostBody.join('\n') },
+        { label: '外れる参加者', value: gone.join('、') },
+      ].filter(({ value }) => value)
       return {
         confirm: published
-          ? { ...published, warnings: [...warnings, ...published.warnings] }
+          ? { ...published, rows: [...published.rows, ...lost], warnings: [...(lost.length > 0 ? ['下書きから変わる・消えるものがあります'] : []), ...warnings, ...published.warnings] }
           : {
               title: `活動報告${current.status === 'draft' ? 'の下書き' : ''}「${current.title}」を変更する`,
               rows,
@@ -244,7 +262,8 @@ export const postWriteTools: AssistantTool[] = [
           const saved = await updatePostAsAdmin(actor, current.id, raw, now, current.version)
           defer('post.syncVideos', () => syncPostVideos(saved.id))
           if (saved.newlyPublished) defer('post.notify', () => notifyPostPublished(actor.id, saved.id, now))
-          return { result: { ok: true, path: postPath(saved.id) }, done: { label: `活動報告「${next.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
+          const result = { ok: true, path: postPath(saved.id), ...savedSummary(next, publishing || current.status === 'published'), version: saved.version }
+          return { result, done: { label: `活動報告「${next.title}」を${publishing ? '公開しました' : '変更しました'}`, href: postPath(saved.id) } }
         },
       }
     },

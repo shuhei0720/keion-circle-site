@@ -29,6 +29,7 @@ const customJestConfig = {
     // service・repository・画面は、結合テストと E2E で確かめる
     'src/features/**/*.logic.ts',
     'src/features/assistant/assistant.files.ts',
+    'src/features/assistant/assistant.prompt.ts',
     'src/features/posts/post-search.ts',
     'src/features/media/upload/part-assembler.ts',
     'src/features/media/upload/part-uploader.ts',

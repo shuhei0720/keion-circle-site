@@ -9,7 +9,7 @@ import { afterPartyLabel, parseAfterParty } from '@/features/schedule/after-part
 import { endTimeProblem, parseEndsAt } from '@/features/schedule/end-time.logic'
 import { isAttendanceStatus, isScheduleKind, parseLocation, parseMapUrl } from '@/features/schedule/schedule.logic'
 import type { AttendanceStatus, SchedulePlan } from '@/features/schedule/schedule.types'
-import { guestsAsMembers, type NamedMember } from './guests.logic'
+import { guestsAsMembers, ownAnswer, type NamedMember } from './guests.logic'
 import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollPeriod, PollResponseRow, PollStatus, PollSummary } from './polls.types'
 
 /** 土日祝が13日ある月に、1日3つの時刻を入れても収まる数 */
@@ -185,6 +185,19 @@ export function waitingNames(poll: Pick<PollDetail, 'options' | 'responses' | 'g
   return { unanswered: unansweredMembers(members, poll).map(displayName), partly }
 }
 
+/**
+ * 催促の文面に書く名前（未回答の人、一部だけ未回答の人の順）。催促を送る本人は入れない（自分あての催促にしない）。
+ * 本人がログインせずに自分の名前で答えた回答も、本人の分として外す
+ */
+export function namesToRemind(poll: Pick<PollDetail, 'options' | 'responses' | 'guests'>, members: NamedMember[], now: Date, senderId: string): string[] {
+  const ownGuestId = ownAnswer(poll, members, senderId)?.guest?.id
+  return [
+    ...unansweredMembers(members, poll).filter((member) => member.id !== senderId).map(displayName),
+    ...partlyAnswered(poll.options, poll.responses, now).filter(({ user }) => user.id !== senderId).map(({ user }) => displayName(user)),
+    ...partlyAnswered(poll.options, poll.guests, now).filter((guest) => guest.id !== ownGuestId).map((guest) => guest.name),
+  ]
+}
+
 /** 編集・確定・中止ができるのは、作った本人と管理者 */
 export function canManagePoll(actor: { id: string; role: string }, poll: { createdBy: { id: string } | null }): boolean {
   return isAdminRole(actor.role) || (poll.createdBy !== null && poll.createdBy.id === actor.id)
@@ -223,6 +236,9 @@ export function followSchedule(poll: PollDetail, plan: SchedulePlan | null): Pol
 
 /** メンバーが24時間に作れる日程調整の数（作るたびに全員へお知らせメールが届くため） */
 export const MAX_POLLS_PER_DAY = 5
+
+/** 画面に何も出ないコメントか（空白・幅の無い空白・制御文字だけ）。AI の道具が、コメントを消す頼みを見分けるのに使う */
+export const isBlankComment = (text: string) => text.replace(/[\s\u2800\p{Default_Ignorable_Code_Point}\p{Cc}\p{Cf}]/gu, '') === ''
 
 /**
  * 締切を過ぎているか（締切の日のうちは過ぎていない）。

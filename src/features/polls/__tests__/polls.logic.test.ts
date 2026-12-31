@@ -5,11 +5,13 @@ import {
   attendanceFromAnswers,
   buildPollCopyText,
   buildReminderText,
+  namesToRemind,
   groupByDay,
   canManagePoll,
   defaultChoice,
   followSchedule,
   followScheduleInList,
+  isBlankComment,
   isPastDeadline,
   parseAnswers,
   parsePollInput,
@@ -155,6 +157,16 @@ describe('parsePollInput（保存するとき。過ぎた日時を断る）', ()
   })
 })
 
+describe('isBlankComment', () => {
+  it('空・空白・幅の無い空白・制御文字だけなら、画面に何も出ない', () => {
+    for (const text of ['', ' \n\t', '\u3000', '\u200b', '\u2800', '\u00ad\u200d\ufeff', '\u0001\u007f\u0085', '\ufff9', ' \u200b\u3000']) expect(isBlankComment(text)).toBe(true)
+  })
+
+  it('文字・数字・絵文字が1つでもあれば、空ではない', () => {
+    for (const text of ['遅れます', ' a ', '0', '🙆', '\u200b行けます\u200b', '👨\u200d👩\u200d👧']) expect(isBlankComment(text)).toBe(false)
+  })
+})
+
 describe('parseAnswers', () => {
   it('候補ごとの回答とコメントを取り出す', () => {
     expect(parseAnswers({ a: 'yes', b: 'no' }, ['a', 'b'], ' 遅れます ')).toEqual({ answers: { a: 'yes', b: 'no' }, comment: '遅れます' })
@@ -297,6 +309,33 @@ describe('waitingNames', () => {
     const responses = [{ user: person('u1'), answers: { a: 'yes' as const }, comment: null, updatedAt: at('2027-01-01T00:00') }]
     const guests = [guest('全部答えた人', { a: 'no', b: 'no' }), guest('途中の人', { a: 'yes' })]
     expect(waitingNames({ options, responses, guests }, [person('u1'), person('u2')], at('2027-01-05T00:00'))).toEqual({ unanswered: ['u2さん'], partly: ['u1さん', '途中の人'] })
+  })
+})
+
+describe('namesToRemind', () => {
+  const options = [option('a', '2027-01-11T19:00'), option('b', '2027-01-18T19:00')]
+  const at5 = at('2027-01-05T00:00')
+  const response = (id: string, answers: Record<string, 'yes' | 'no'>) => ({ user: person(id), answers, comment: null, updatedAt: at('2027-01-01T00:00') })
+
+  it('未回答の人、一部だけ未回答の人の順に並べ、送る本人は入れない', () => {
+    const poll = { options, responses: [response('u1', { a: 'yes' }), response('u3', { a: 'yes', b: 'no' })], guests: [guest('途中の人', { a: 'yes' })] }
+    const members = [person('u1'), person('u2'), person('u3'), person('u4')]
+    // 送る人が全部答えていれば、まだの人は全員入る
+    expect(namesToRemind(poll, members, at5, 'u3')).toEqual(['u2さん', 'u4さん', 'u1さん', '途中の人'])
+    // 未回答の本人
+    expect(namesToRemind(poll, members, at5, 'u2')).toEqual(['u4さん', 'u1さん', '途中の人'])
+    // あとから足された候補だけ答えていない本人
+    expect(namesToRemind(poll, members, at5, 'u1')).toEqual(['u2さん', 'u4さん', '途中の人'])
+  })
+
+  it('本人が、ログインせずに自分の名前で答えた回答も、本人の分として外す。同じ名前でない人の回答は残す', () => {
+    const poll = { options, responses: [], guests: [guest('u1さん', { a: 'yes' }), guest('途中の人', { a: 'yes' })] }
+    expect(namesToRemind(poll, [person('u1'), person('u2')], at5, 'u1')).toEqual(['u2さん', '途中の人'])
+    expect(namesToRemind(poll, [person('u1'), person('u2')], at5, 'u2')).toEqual(['u1さん', '途中の人'])
+  })
+
+  it('本人しか残っていなければ、空になる', () => {
+    expect(namesToRemind({ options, responses: [response('u2', { a: 'yes', b: 'yes' })], guests: [] }, [person('u1'), person('u2')], at5, 'u1')).toEqual([])
   })
 })
 

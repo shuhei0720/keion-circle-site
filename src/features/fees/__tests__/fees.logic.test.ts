@@ -226,9 +226,20 @@ it('期限を過ぎたのは、期限の次の日から。集めるときだけ�
 
 it('催促の文面には、まだ済んでいない人の名前と金額だけを書く', () => {
   const sheet = { title: '1月のスタジオ代', direction: 'collect' as const, deadline: parseWallClock('2027-01-31T23:59'), entries: [row(member('a', '太郎'), 3000, DONE), row(member('b', '花子'), 1500)] }
-  expect(buildFeeReminderText(sheet, 'https://example.com/fees/f1')).toBe(
+  expect(buildFeeReminderText(sheet, 'https://example.com/fees/f1', 'c')).toBe(
     '【集金】1月のスタジオ代\n\n未払いの方は支払いをお願いします。\n花子さん 1,500円\n期限: 1月31日(日)\n\nhttps://example.com/fees/f1'
   )
+})
+
+it('催促の文面には、送る本人の行を書かない。ほかの人と、登録していない人の行は残す', () => {
+  const sheet = { title: '1月のスタジオ代', direction: 'collect' as const, deadline: null, entries: [row(member('a', '太郎'), 3000), row(member('b', '花子'), 1500), row(guest('見学の人'), 500)] }
+  const text = buildFeeReminderText(sheet, 'https://example.com/fees/f1', 'a')
+  expect(text).not.toContain('太郎')
+  expect(text).toContain('花子さん 1,500円\n見学の人さん 500円')
+  // 送る人が表にいなければ、まだの人は全員入る
+  expect(buildFeeReminderText(sheet, 'https://example.com/fees/f1', 'c')).toContain('太郎さん 3,000円\n花子さん 1,500円')
+  // 渡す表でも同じ
+  expect(buildFeeReminderText({ ...sheet, direction: 'pay' }, 'https://example.com/fees/f1', 'b')).not.toContain('花子')
 })
 
 it('登録していない人の欄は、長すぎる行を断り、人数の上限を超えた行は読まない', () => {

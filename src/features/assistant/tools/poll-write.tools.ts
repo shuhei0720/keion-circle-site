@@ -106,9 +106,10 @@ export const pollWriteTools: AssistantTool[] = [
         deadline: input.deadline,
         options: input.options,
       }
-      const parsed = parsePollInput(raw)
+      // 過ぎた締切・候補は、確認の枠を出す前に断る（確認させてから、保存で断らない）
+      const parsed = parsePollInput(raw, { now, current: null })
       return {
-        confirm: { title: '日程調整を作る', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [...pastWarnings(parsed, now), MAIL_WARNING] },
+        confirm: { title: '日程調整を作る', rows: inputRows(parsed, Boolean(input.location_url)), warnings: [MAIL_WARNING] },
         run: async () => {
           const id = await createPollAsMember(actor, raw, now)
           defer('poll.notifyCreated', () => notifyPollCreated(actor.id, id))
@@ -142,7 +143,8 @@ export const pollWriteTools: AssistantTool[] = [
         deadline: optionalText(input, 'deadline') ?? (poll.deadline ? dayKey(poll.deadline) : ''),
         options: textList(input, 'options') ?? poll.options.map(periodValue),
       }
-      const next = parsePollInput(raw)
+      // 過ぎた日へ変える締切と、足す過ぎた候補は、確認の枠を出す前に断る。前からある過ぎた候補と、変えていない締切は通る
+      const next = parsePollInput(raw, { now: ctx.now, current: poll })
       // 終わりだけを変える候補を「外す」と「足す」に分けずに、「変える」と出す
       const optionItems = (options: PollPeriod[]) => options.map((option) => ({ key: toWallClockInput(option.startsAt), text: optionLabel(option) }))
       const rows = [
@@ -166,7 +168,7 @@ export const pollWriteTools: AssistantTool[] = [
       return {
         confirm: { title: `日程調整「${poll.title}」を変更する`, rows, warnings: pastWarnings(next, ctx.now) },
         run: async () => {
-          await updatePollAsManager(ctx.actor, poll.id, raw, poll.version)
+          await updatePollAsManager(ctx.actor, poll.id, raw, poll.version, ctx.now)
           return { result: { ok: true, path: pollPath(poll.id) }, done: { label: `日程調整「${next.title}」を変更しました`, href: pollPath(poll.id) } }
         },
       }

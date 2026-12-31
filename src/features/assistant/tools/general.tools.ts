@@ -13,10 +13,12 @@ import { schedulePath } from '@/features/schedule/schedule.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
 import { searchSongVideos } from '@/features/schedule/song-search.service'
 import { listOpenTasks } from '@/features/schedule/tasks.service'
+import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 import type { OpenTask } from '@/features/schedule/tasks.types'
 import { listSongPolls } from '@/features/songs/songs.service'
 import { describeFeeSheet } from './fee.tools'
 import { describePoll } from './poll.tools'
+import { draftSchedule, nextSchedules, withoutDraft } from './schedule-result.logic'
 import { dateLabel, describeSchedule } from './schedule.tools'
 import { describeSongPoll } from './song.tools'
 import { changedRows, listRow, optionalText, readTool, textList, type AssistantTool } from './tool'
@@ -24,30 +26,38 @@ import { changedRows, listRow, optionalText, readTool, textList, type AssistantT
 export const generalTools: AssistantTool[] = [
   readTool({
     name: 'get_overview',
-    description: '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、担当の準備と担当の決まっていない準備、決める時期の日程調整と曲の投票、まだ書いていない活動報告）と、次の予定をまとめて調べる。fees_to_pay は頼んだ人がこれから払うお金、fees_to_receive は頼んだ人がまだ受け取っていない補助など、fees_overdue は期限を過ぎてもほかの人が払っていない集金（管理者だけ）、next_schedules は近い3件だけ。「何かやることある？」「今どうなってる？」のような頼みに使う。',
+    description:
+      '頼んだ人の「やること」（まだ答えていない出欠と日程調整、まだ入れていない曲の投票、払っていない集金、担当の準備、決める時期の日程調整）と、近い予定をまとめて調べる。fees_to_pay は頼んだ人がこれから払うお金、fees_to_receive は頼んだ人がまだ受け取っていない補助など。next_schedules は、出欠を答えたかに関わらず、まだ始まっていない近い3件（きょう、もう始まった予定と、きのう始まってまだ終わっていない予定があれば、その前に入り、progress が付く）。頼んだ人が管理者のときだけ、song_polls_to_decide（決める時期の曲の投票）、fees_overdue（期限を過ぎてもほかの人が払っていない集金）、tasks_without_assignee（担当の決まっていない準備）、reports_to_write（始まった時刻を過ぎたのに、活動報告も下書きもまだ無い予定。新しい順で、きょう始まった予定も入る。60日より前の予定は入らない）、report_drafts（活動報告の下書き。新しく保存した順。schedule は、もとの予定。予定から書きはじめた下書きでないときと、もとの予定が削除されているときは null。古い予定は、title と date が付かない）も返る。メンバーには、この5つは項目ごと返らないので、「無い」とは答えない。メンバーが担当の決まっていない準備を知りたいときは、get_schedule の tasks（assignee が「未定」で、done が false のもの）を予定ごとに調べる。「何かやることある？」「今どうなってる？」のような頼みに使う。',
     properties: {},
     status: 'サイトを確認中',
     read: async ({ actor, now }) => {
       const isAdmin = isAdminRole(actor.role)
       const [schedules, polls, songPolls, fees, openTasks, drafts] = await Promise.all([listSchedules(actor), listPolls(actor), listSongPolls(actor), listFeeSheets(actor), listOpenTasks(actor), isAdmin ? listDrafts(actor) : Promise.resolve([])])
       // ホームは、答えたばかりの予定を同じ場所に残す（myAnsweredAt）。AI には、まだ答えていないものだけを渡す
-      const { todo, next } = buildHomeView(schedules.map((item) => ({ ...item, myAnsweredAt: null })), polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
+      const { todo } = buildHomeView(schedules.map((item) => ({ ...item, myAnsweredAt: null })), polls, { id: actor.id, isAdmin }, now, songPolls, fees, openTasks)
+      const describe = (item: ScheduleSummary) => describeSchedule(item, now, isAdmin)
       const describeFees = (sheets: typeof fees) => sheets.map((sheet) => describeFeeSheet(sheet, actor.id, now))
       const describeTarget = ({ kind, id, title, date }: OpenTask['schedule']) => ({ kind, id, path: schedulePath(kind, id), schedule: title, date: dateLabel({ date }) })
       return {
-        attendance_to_answer: todo.schedulesToAnswer.map((item) => describeSchedule(item, now)),
+        // 必ず3件ほどで終わる一覧を先に置く（結果が長くて、うしろが切れたときに、近い予定が消えないように）
+        next_schedules: nextSchedules(schedules, now).map(describe),
+        attendance_to_answer: todo.schedulesToAnswer.map(describe),
         polls_to_answer: todo.pollsToAnswer.map((poll) => describePoll(poll, now)),
         polls_to_decide: todo.pollsToDecide.map((poll) => describePoll(poll, now)),
         song_polls_to_vote: todo.songPollsToVote.map(describeSongPoll),
-        song_polls_to_decide: todo.songPollsToDecide.map(describeSongPoll),
         fees_to_pay: describeFees(todo.feesToPay),
         fees_to_receive: describeFees(todo.feesToReceive),
-        fees_overdue: describeFees(todo.feesOverdue),
         tasks_to_do: todo.tasksToDo.map(({ title, schedule }) => ({ task: title, ...describeTarget(schedule) })),
-        tasks_without_assignee: todo.tasksToAssign.map(({ titles, schedule }) => ({ tasks: titles, ...describeTarget(schedule) })),
-        reports_to_write: todo.reportsToWrite.map((item) => describeSchedule(item, now)),
-        report_drafts: drafts.map((post) => ({ id: post.id, title: post.title, edit_path: `/posts/${post.id}/edit` })),
-        next_schedules: next.map((item) => describeSchedule(item, now)),
+        // 管理者だけの「やること」。メンバーには、空の一覧ではなく、項目ごと返さない（AI に「無い」と答えさせない）
+        ...(isAdmin
+          ? {
+              song_polls_to_decide: todo.songPollsToDecide.map(describeSongPoll),
+              fees_overdue: describeFees(todo.feesOverdue),
+              tasks_without_assignee: todo.tasksToAssign.map(({ titles, schedule }) => ({ tasks: titles, ...describeTarget(schedule) })),
+              reports_to_write: withoutDraft(todo.reportsToWrite).map(describe),
+              report_drafts: drafts.map((post) => ({ id: post.id, title: post.title, edit_path: `/posts/${post.id}/edit`, schedule: draftSchedule(post.source, schedules, dateLabel) })),
+            }
+          : {}),
       }
     },
   }),

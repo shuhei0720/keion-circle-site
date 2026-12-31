@@ -1,15 +1,17 @@
 // 予定（練習・ライブ）を調べる・出欠を答える道具。
 import { ValidationError } from '@/lib/errors'
+import { isAdminRole } from '@/lib/roles'
 import { addDays, formatPeriod, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { afterPartyState } from '@/features/schedule/after-party.logic'
-import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isAwaitingReport, isScheduleKind, partMark, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
+import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isScheduleKind, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
 import { answerAttendance, answerAttendanceFor, getSchedule, listSchedules } from '@/features/schedule/schedule.service'
 import { listScheduleTasks } from '@/features/schedule/tasks.service'
 import { ATTENDANCE_STATUSES, type ScheduleKind, type ScheduleSummary, type Song } from '@/features/schedule/schedule.types'
 import { findMembersByName } from './member-names'
+import { describePart, reportState, todayProgress } from './schedule-result.logic'
 import { ID_SCHEMA, KIND_SCHEMA, optionalText, readTool, requiredText, type AssistantTool, type ToolInput } from './tool'
 
 const LIST_LIMIT = 30
@@ -21,17 +23,20 @@ export function requiredKind(input: ToolInput): ScheduleKind {
 
 export const dateLabel = ({ date, endsAt = null }: { date: Date | null; endsAt?: Date | null }) => (date ? formatPeriod(date, endsAt) : '未定')
 
-export function describeSchedule(item: ScheduleSummary, now: Date) {
+/** @param isAdmin 頼んだ人が管理者か。活動報告の下書きは、管理者にだけ知らせる */
+export function describeSchedule(item: ScheduleSummary, now: Date, isAdmin: boolean) {
+  const progress = todayProgress(item, now)
   return {
     kind: item.kind,
     id: item.id,
     path: schedulePath(item.kind, item.id),
     title: item.title,
     date: dateLabel(item),
+    ...(progress ? { progress } : {}),
     location: item.location,
     my_attendance: item.myStatus ? STATUS_LABEL[item.myStatus] : '未回答',
     attendance: { 参加: item.counts.yes, 未定: item.counts.maybe, 不参加: item.counts.no },
-    report: item.reportPostId ? `/posts/${item.reportPostId}` : isAwaitingReport(item, now) ? 'まだ書かれていない' : null,
+    ...reportState(item, now, isAdmin),
   }
 }
 
@@ -40,13 +45,14 @@ const describeSongs = (songs: Song[]) =>
     title: song.title,
     sheet_url: song.sheetUrl,
     youtube_url: song.youtubeUrl,
-    parts: song.parts.map((part) => ({ instrument: part.instrument, mark: partMark(part.instrument), player: part.player })),
+    parts: song.parts.map(describePart),
   }))
 
 export const scheduleTools: AssistantTool[] = [
   readTool({
     name: 'list_schedules',
-    description: '予定（練習・ライブ）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。from か to を指定して period を省略すると、終わった予定も、日付の順に入る。',
+    description:
+      '予定（練習・ライブ）の一覧を調べる。期間を指定しなければ、これからの予定を近い順に返す。過去の予定は period に past を指定すると新しい順に返る。from か to を指定して period を省略すると、終わった予定も、日付の順に入る。きょうの予定は、始まったあとも、その日のうちは upcoming に入り、past に入るのは次の日から。きょう、もう始まった予定には progress が付く（始まった予定は、その日のうちから活動報告を書ける）。きのう始まって、まだ終わっていない予定（日をまたぐ予定）は、past に入り、progress が「日をまたいで、開催中」になる。past を調べたときは、きょう、もう始まった予定を started_today に別に返す。report は、公開した活動報告の path。「下書きがある」のときは、report_draft がその下書き（管理者にだけ返る）。',
     properties: {
       period: { type: 'string', enum: ['upcoming', 'past'], description: '省略すると upcoming（from か to を指定したときは両方）' },
       from: { type: 'string', description: 'この日以降（例: 2027-01-01）' },
@@ -60,12 +66,16 @@ export const scheduleTools: AssistantTool[] = [
       const items = await listSchedules(actor, { ...(from ? { from: startOfDay(from) } : {}), ...(to ? { before: addDays(startOfDay(to), 1) } : {}) })
       const { upcoming, past } = splitUpcomingPast(items, now)
       const chosen = input.period === 'past' ? past : input.period === 'upcoming' || (!from && !to) ? upcoming : [...past].reverse().concat(upcoming)
-      return { today: formatWallClock(instantToWallClock(now), 'date'), total: chosen.length, schedules: chosen.slice(0, LIST_LIMIT).map((item) => describeSchedule(item, now)) }
+      const describe = (item: ScheduleSummary) => describeSchedule(item, now, isAdminRole(actor.role))
+      // past だけを見て「いちばん新しい終わった予定」を決めると、きょう始まった予定をとばしてしまう
+      const startedToday = input.period === 'past' ? upcoming.filter((item) => todayProgress(item, now) !== null) : []
+      return { today: formatWallClock(instantToWallClock(now), 'date'), total: chosen.length, schedules: chosen.slice(0, LIST_LIMIT).map(describe), ...(startedToday.length > 0 ? { started_today: startedToday.map(describe) } : {}) }
     },
   }),
   readTool({
     name: 'get_schedule',
-    description: '予定1件の詳しい内容（説明・課題曲・だれが参加するか・まだ答えていない人・準備と担当・コメント）を調べる。',
+    description:
+      '予定1件の詳しい内容（説明・課題曲・だれが参加するか・まだ答えていない人・準備と担当・コメント）を調べる。課題曲の担当（parts）は、instrument が楽器の名前、mark が返事に書く印。印は、担当に入る道具の楽器の一覧と同じ。一覧に無い楽器の印は「🎵タンバリン」のように 🎵 と名前で、「🎸ギター」は、ギターの種類を分けていなかった以前の担当。',
     properties: { kind: KIND_SCHEMA, id: ID_SCHEMA },
     required: ['kind', 'id'],
     status: '予定の内容を確認中',
@@ -73,7 +83,7 @@ export const scheduleTools: AssistantTool[] = [
       const item = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
       const [tasks, members, guests] = await Promise.all([listScheduleTasks(actor, item), listActiveMembers(), listScheduleGuests(item)])
       return {
-        ...describeSchedule(item, now),
+        ...describeSchedule(item, now, isAdminRole(actor.role)),
         location_url: item.locationUrl,
         after_party: afterPartyState(item.afterParty),
         content: item.content,

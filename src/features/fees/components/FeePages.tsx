@@ -135,7 +135,7 @@ export async function FeeSheetDetailPage({ id }: { id: string }) {
         <p className="meta">{collect ? '「受け取った」は、お金を受け取った管理者が押します。' : '「受け取った」は、受け取った本人か管理者が押します。'}</p>
         {viewer.isAdmin && totals.restCount > 0 && (
           <div className="button-row">
-            <CopyButton text={buildFeeReminderText(sheet, `${siteBaseUrl()}/fees/${sheet.id}`)} className="btn">
+            <CopyButton text={buildFeeReminderText(sheet, `${siteBaseUrl()}/fees/${sheet.id}`, viewer.id)} className="btn">
               文面をコピー
             </CopyButton>
           </div>

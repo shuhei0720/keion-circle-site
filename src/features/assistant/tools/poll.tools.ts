@@ -4,7 +4,7 @@ import { formatPeriod, formatWallClock } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { ownAnswer } from '@/features/polls/guests.logic'
-import { POLL_STATUS_LABEL, allAnswers, isPastDeadline, parseAnswers, tallyPoll, waitingNames } from '@/features/polls/polls.logic'
+import { POLL_STATUS_LABEL, allAnswers, isBlankComment, isPastDeadline, parseAnswers, tallyPoll, waitingNames } from '@/features/polls/polls.logic'
 import { answerPoll, getPoll, listPolls } from '@/features/polls/polls.service'
 import type { AnswerValue, PollDetail, PollPeriod, PollSummary } from '@/features/polls/polls.types'
 import { afterPartyState } from '@/features/schedule/after-party.logic'
@@ -99,7 +99,7 @@ export const pollTools: AssistantTool[] = [
   }),
   {
     name: 'answer_poll',
-    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。利用者が言っていない候補が残るときは、その候補をどうするか聞いてから、まとめて答える。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。コメント（comment）を書くときと、ログインせずに入れてあった回答を引き継ぐときだけ、実行の前に画面で利用者の確認が入る。',
+    description: '日程調整に、頼んだ人自身の都合を答える。候補の option_id は get_poll で調べる。利用者が言っていない候補が残るときは、その候補をどうするか聞いてから、まとめて答える。指定しなかった候補は、前の回答のまま残る。何度でも変えられる。もう答えた人がコメントだけを足す・直すときは、answers を省く（回答は前のまま残る）。ログインせずに自分の名前で入れてあった回答を、そのまま自分の回答にするときは、id だけを渡す。コメント（comment）を書くときと、ログインせずに入れてあった回答を引き継ぐときだけ、実行の前に画面で利用者の確認が入る。',
     properties: {
       id: ID_SCHEMA,
       answers: {
@@ -110,26 +110,40 @@ export const pollTools: AssistantTool[] = [
           required: ['option_id', 'value'],
         },
       },
-      comment: { type: 'string', description: 'みんなに見えるコメント（300文字まで）。利用者が書いてほしいと言ったときだけ指定する。省略すると前のまま' },
+      comment: { type: 'string', description: 'みんなに見えるコメント（300文字まで）。利用者が書いてほしいと言ったときだけ指定する。省略すると前のまま。書き換えはできるが、前のコメントを空にする（消す）ことはできない。回答だけを変えるときは、省略する' },
     },
-    required: ['id', 'answers'],
+    required: ['id'],
     status: '日程調整に回答中',
     writes: true,
     prepare: async ({ actor }, input) => {
       const poll = await getPoll(actor, requiredText(input, 'id'))
+      // 確認させてから、保存で断らない
+      if (poll.status !== 'open') throw new ValidationError('この日程調整は受付を終了しています')
       const mine = ownAnswer(poll, await listActiveMembers(), actor.id)
       const answers: Record<string, unknown> = { ...mine?.answers }
-      if (!Array.isArray(input.answers)) throw new ValidationError('answers は、候補ごとの回答の一覧で指定してください')
-      for (const answer of input.answers as ToolInput[]) {
+      // null は、省いたのと同じに扱う（comment と同じ）
+      if (input.answers !== undefined && input.answers !== null && !Array.isArray(input.answers)) throw new ValidationError('answers は、候補ごとの回答の一覧で指定してください')
+      if (input.comment !== undefined && input.comment !== null && typeof input.comment !== 'string') throw new ValidationError('comment は、文字で指定してください')
+      // ログインせずに入れた回答を引き継ぐだけの頼みは、何も指定しなくても通す
+      if (!input.answers?.length && input.comment === undefined && !mine?.guest) throw new ValidationError('answers か comment を指定してください')
+      for (const answer of (input.answers ?? []) as ToolInput[]) {
         const option = poll.options.find((o) => o.id === answer?.option_id)
         if (!option || !isAttendanceStatus(answer.value)) throw new ValidationError('候補か回答の指定が正しくありません。get_poll で候補の option_id を調べてください')
         answers[option.id] = answer.value
       }
-      const parsed = parseAnswers(answers, poll.options.map((o) => o.id), optionalText(input, 'comment') ?? mine?.comment)
+      const asked = optionalText(input, 'comment')
+      // コメントを消すのは、戻せないので、AI には行わせない。画面に出ない文字だけのコメントも、消すのと同じ
+      const isEmptied = asked !== undefined && isBlankComment(asked)
+      if (isEmptied && mine?.comment) {
+        throw new ValidationError(`コメントを消すことは、ここではできません。日程調整のページ（${pollPath(poll.id)}）で消すように、利用者に伝えてください。回答だけを変えるなら、comment を省いて呼び直してください`)
+      }
+      const parsed = parseAnswers(answers, poll.options.map((o) => o.id), isEmptied ? '' : (asked ?? mine?.comment))
       const summary = poll.options.map((o) => `${formatPeriod(o.startsAt, o.endsAt, 'short')} ${parsed.answers[o.id] ? STATUS_MARK[parsed.answers[o.id]] : '−'}`)
       const before = mine?.comment ?? ''
       const after = parsed.comment ?? ''
-      const comment = before && before !== after ? `${before} → ${after || '（なし）'}` : after
+      const comment = before && before !== after ? `${before} → ${after}` : after
+      // 何も変わらない呼び出しに「回答しました」と返さない（ログインせずに入れた回答を引き継ぐときは、変わる）
+      if (!input.answers?.length && before === after && !mine?.guest) throw new ValidationError('変わるところがありません。answers か、新しい comment を指定してください')
       return {
         // コメントは全員に見える。利用者が AI にだけ話したことが、知らないうちに書かれないように確かめる。
         // ログインせずに自分の名前で入っている回答は、別の人が入れたものかもしれないので、引き継ぐ前に見せる
@@ -150,7 +164,7 @@ export const pollTools: AssistantTool[] = [
         also: `「${poll.title}」に回答する（${summary.join('、')}）`,
         run: async () => {
           await answerPoll(actor, poll.id, answers, after)
-          return { result: { ok: true, answers: summary }, done: { label: `「${poll.title}」に回答しました（${summary.join('、')}）`, href: pollPath(poll.id) } }
+          return { result: { ok: true, answers: summary, comment: after || null }, done: { label: `「${poll.title}」に回答しました（${summary.join('、')}）`, href: pollPath(poll.id) } }
         },
       }
     },

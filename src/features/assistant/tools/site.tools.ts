@@ -102,7 +102,7 @@ export const siteTools: AssistantTool[] = [
       confirm: { title: 'バックアップを保存する', rows: [], warnings: [] },
       run: async () => {
         const entry = await takeBackupNow(actor, now, { cleanUp: false })
-        return { result: { ok: true, size: formatSize(entry.size) }, done: { label: 'バックアップを保存しました', href: '/backup' } }
+        return { result: { ok: true, at: formatInstant(entry.takenAt), size: formatSize(entry.size), path: '/backup' }, done: { label: 'バックアップを保存しました', href: '/backup' } }
       },
     }),
   },

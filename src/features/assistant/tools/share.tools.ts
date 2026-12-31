@@ -9,7 +9,7 @@ import { inviteText } from '@/features/members/members.logic'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
 import { answerPath } from '@/features/polls/guests.logic'
-import { buildPollCopyText, buildReminderText, waitingNames } from '@/features/polls/polls.logic'
+import { buildPollCopyText, buildReminderText, namesToRemind, waitingNames } from '@/features/polls/polls.logic'
 import { getPoll } from '@/features/polls/polls.service'
 import { buildPostCopyText } from '@/features/posts/posts.logic'
 import { getPost } from '@/features/posts/posts.service'
@@ -27,6 +27,8 @@ type ShareText = { text: string } | { text: null; note: string }
 
 const siteUrl = (path: string) => `${siteBaseUrl()}${path}`
 const noNeed = (note: string): ShareText => ({ text: null, note })
+/** 催促する相手が、頼んだ本人しか残っていないとき。催促は、頼んだ人がほかの人へ送るものなので、本人の名前は文面に入れない */
+const ONLY_SELF = 'まだなのは頼んだ本人だけなので、催促は要らない'
 
 async function poll({ actor }: ToolContext, input: ToolInput): Promise<ShareText> {
   const found = await getPoll(actor, requiredText(input, 'id'))
@@ -37,9 +39,11 @@ async function poll({ actor }: ToolContext, input: ToolInput): Promise<ShareText
 async function pollReminder({ actor, now }: ToolContext, input: ToolInput): Promise<ShareText> {
   const found = await getPoll(actor, requiredText(input, 'id'))
   if (found.status !== 'open') return noNeed('受付が終わっているので、催促は要らない')
-  const { unanswered, partly } = waitingNames(found, await listActiveMembers(), now)
-  const names = [...unanswered, ...partly]
-  return names.length === 0 ? noNeed('全員が回答済みなので、催促は要らない') : { text: buildReminderText(found, names, siteUrl(answerPath(found.shareKey))) }
+  const members = await listActiveMembers()
+  const names = namesToRemind(found, members, now, actor.id)
+  if (names.length > 0) return { text: buildReminderText(found, names, siteUrl(answerPath(found.shareKey))) }
+  const { unanswered, partly } = waitingNames(found, members, now)
+  return noNeed(unanswered.length + partly.length === 0 ? '全員が回答済みなので、催促は要らない' : ONLY_SELF)
 }
 
 async function schedule({ actor, now }: ToolContext, input: ToolInput): Promise<ShareText> {
@@ -52,7 +56,9 @@ async function scheduleReminder({ actor, now }: ToolContext, input: ToolInput): 
   const found = await getSchedule(actor, requiredKind(input), requiredText(input, 'id'))
   if (found.date && isPastDay(found.date, now)) return noNeed('終わった予定なので、催促は要らない')
   const waiting = unansweredAttendance(await listActiveMembers(), found.attendees)
-  return waiting.length === 0 ? noNeed('全員が回答済みなので、催促は要らない') : { text: buildAttendanceReminderText(found, waiting.map(displayName), siteUrl(schedulePath(found.kind, found.id))) }
+  if (waiting.length === 0) return noNeed('全員が回答済みなので、催促は要らない')
+  const others = waiting.filter((member) => member.id !== actor.id)
+  return others.length === 0 ? noNeed(ONLY_SELF) : { text: buildAttendanceReminderText(found, others.map(displayName), siteUrl(schedulePath(found.kind, found.id))) }
 }
 
 async function post({ actor }: ToolContext, input: ToolInput): Promise<ShareText> {
@@ -71,13 +77,17 @@ async function songPollReminder({ actor }: ToolContext, input: ToolInput): Promi
   if (found.status !== 'open') return noNeed('受付が終わっているので、催促は要らない')
   if (found.candidates.length === 0) return noNeed('候補がまだ無いので、催促はできない。候補を出してもらうなら song_poll を使う')
   const waiting = notVoted(await listActiveMembers(), found.candidates)
-  return waiting.length === 0 ? noNeed('全員が投票済みなので、催促は要らない') : { text: buildSongReminderText(found, waiting.map(displayName), siteUrl(songPollPath(found.id))) }
+  if (waiting.length === 0) return noNeed('全員が投票済みなので、催促は要らない')
+  const others = waiting.filter((member) => member.id !== actor.id)
+  return others.length === 0 ? noNeed(ONLY_SELF) : { text: buildSongReminderText(found, others.map(displayName), siteUrl(songPollPath(found.id))) }
 }
 
 async function feeReminder({ actor }: ToolContext, input: ToolInput): Promise<ShareText> {
   if (!isAdminRole(actor.role)) throw new ForbiddenError('集金の催促の文面を作れるのは管理者だけです')
   const found = await getFeeSheet(actor, requiredText(input, 'id'))
-  return feeTotals(found.entries).restCount === 0 ? noNeed('全員が済んでいるので、催促は要らない') : { text: buildFeeReminderText(found, siteUrl(feePath(found.id))) }
+  if (feeTotals(found.entries).restCount === 0) return noNeed('全員が済んでいるので、催促は要らない')
+  const onlySelf = found.entries.every((entry) => entry.settledAt || entry.userId === actor.id)
+  return onlySelf ? noNeed(ONLY_SELF) : { text: buildFeeReminderText(found, siteUrl(feePath(found.id)), actor.id) }
 }
 
 /** 文面の種類と、AI に渡す説明 */
@@ -96,7 +106,7 @@ const TARGETS: Record<string, { about: string; build: (ctx: ToolContext, input: 
 export const shareTools: AssistantTool[] = [
   readTool({
     name: 'get_share_text',
-    description: `部のチャットなどに貼る文面を作る。${Object.entries(TARGETS).map(([target, { about }]) => `${target} = ${about}`).join('、')}。URL と、催促する相手の名前も入る。できた文面は、省略せずにそのまま利用者に見せる。`,
+    description: `部のチャットなどに貼る文面を作る。${Object.entries(TARGETS).map(([target, { about }]) => `${target} = ${about}`).join('、')}。URL と、催促する相手の名前も入る（頼んだ本人は、まだでも入れない）。できた文面は、省略せずにそのまま利用者に見せる。`,
     properties: {
       target: { type: 'string', enum: Object.keys(TARGETS) },
       id: { ...ID_SCHEMA, description: `${ID_SCHEMA.description}。invite では要らない` },
