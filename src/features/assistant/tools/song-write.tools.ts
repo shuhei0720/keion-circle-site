@@ -85,7 +85,7 @@ export const songWriteTools: AssistantTool[] = [
   {
     name: 'update_song_poll',
     description: '受付中の曲の投票の、題名・ライブ・締切・説明を変える。変える項目だけを指定する。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: DEADLINE_SCHEMA, description: WHOLE_TEXT_SCHEMA },
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, event_id: EVENT_ID_SCHEMA, deadline: { ...DEADLINE_SCHEMA, description: `${DEADLINE_SCHEMA.description}。省くと、いまの締切のまま。無くすときは空文字` }, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     adminOnly: true,
     status: '曲の投票の変更を準備中',

@@ -83,6 +83,9 @@ export async function clearTime(field: Locator): Promise<void> {
   expect(await field.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(false)
 }
 
+/** 空けてもよい日付・時刻の欄の横の「消す」。読み上げの名前は、見えない文字（「締切を」）と見える文字の間が空く */
+export const clearButton = (page: Page, label: string) => page.getByRole('button', { name: `${label}を 消す`, exact: true })
+
 /** 日程を決める画面の「スタジオの予約」［これから・済み］ */
 export const booking = (page: Page) => page.getByRole('radiogroup', { name: 'スタジオの予約' })
 

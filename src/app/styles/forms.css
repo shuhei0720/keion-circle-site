@@ -55,6 +55,17 @@
     color: var(--no-ink);
   }
 
+  /* 空けてもよい日付・時刻の欄と「消す」（OptionalPicker）。「消す」を押したあとは、この囲みに移る */
+  .clearable {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .clearable input {
+    width: auto;
+  }
+
   /* 入力フォーム（項目名と入力欄を表で並べる。スマホでは縦に積む） */
   .form-table {
     width: 100%;

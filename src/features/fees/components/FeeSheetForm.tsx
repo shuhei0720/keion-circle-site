@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
+import { OptionalPicker } from '@/components/OptionalPicker'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
@@ -161,7 +162,7 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
               <label htmlFor="fee-deadline">期限</label>
             </th>
             <td>
-              <input id="fee-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
+              <OptionalPicker id="fee-deadline" name="deadline" type="date" label="期限" defaultValue={defaults.deadline} />
               <span className="hint">任意。集めるときは、未払いの人へ前日にメールが届きます。</span>
             </td>
           </tr>

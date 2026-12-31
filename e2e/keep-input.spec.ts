@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock, startOfDay } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { booking, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { booking, clearButton, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -181,6 +181,33 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await page.getByRole('button', { name: '更新する' }).click()
     await page.waitForURL(`/activity-schedules/${id}`)
     await expect.poll(() => withDatabase((prisma) => prisma.activitySchedule.findUnique({ where: { id }, select: { endsAt: true } }))).toEqual({ endsAt: null })
+  })
+
+  test('日程調整を直す: 「消す」で消した締切は、空のまま戻り、「消す」も出ない。「元に戻す」で、締切と「消す」が戻る', async ({ page }) => {
+    const { id, url } = await seedPoll(uniqueTitle('続きから締切を消す'))
+    await withDatabase((prisma) => prisma.poll.update({ where: { id }, data: { deadline: inDays(5) } }))
+    await loginAsNewMember(page, 'admin')
+    const reminder = page.getByText('締切の前日の18時台にメールが届きます')
+    await page.goto(url)
+    await expect(reminder).toBeVisible()
+    await page.goto(`${url}/edit`)
+    const field = page.getByLabel('回答の締切')
+    const clear = clearButton(page, '締切')
+    const saved = await field.inputValue()
+    expect(saved).toMatch(/^\d{4}-\d\d-\d\d$/)
+    await waitReady(clear)
+    await clear.click()
+    await reloadAfterKept(page, '"deadline"')
+    await expect(notice(page)).toBeVisible()
+    await expect(field).toHaveValue('')
+    await expect(clear).toHaveCount(0)
+    await pressAndAgree(page.getByRole('button', { name: '元に戻す' }))
+    await expect(field).toHaveValue(saved)
+    await clear.click()
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(url)
+    await expect(reminder).toHaveCount(0)
+    await expect.poll(() => withDatabase((prisma) => prisma.poll.findUnique({ where: { id }, select: { deadline: true } }))).toEqual({ deadline: null })
   })
 
   test('日程を決める: 選んだ日時と場所が戻る。「元に戻す」と「キャンセル」で消える', async ({ page }) => {

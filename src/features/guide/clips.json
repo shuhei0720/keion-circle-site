@@ -294,8 +294,8 @@
     ]
   },
   "schedule-new": {
-    "version": "00090dad",
-    "seconds": 12.7,
+    "version": "8409cb85",
+    "seconds": 12.6,
     "steps": [
       {
         "step": 1,
@@ -307,7 +307,7 @@
       },
       {
         "step": 3,
-        "at": 8.5
+        "at": 8.6
       }
     ]
   },
@@ -374,8 +374,8 @@
     ]
   },
   "songs-decide": {
-    "version": "bd9ec5da",
-    "seconds": 21.3,
+    "version": "bb85e19d",
+    "seconds": 21.7,
     "steps": [
       {
         "step": 1,
@@ -383,11 +383,11 @@
       },
       {
         "step": 4,
-        "at": 8.6
+        "at": 8.7
       },
       {
         "step": 5,
-        "at": 17.1
+        "at": 17.5
       }
     ]
   },

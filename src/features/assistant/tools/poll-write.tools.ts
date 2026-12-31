@@ -121,7 +121,7 @@ export const pollWriteTools: AssistantTool[] = [
     name: 'update_poll',
     description:
       '受付中の日程調整を変える（作った人と管理者だけ）。変える項目だけを指定する。options を指定するときは、残す候補も含めてすべて並べる（残す候補は、いまの終わりの時刻も付けたまま書く）。回答が集まっているときは、候補を足せるが、外せない（始まりの時刻を変えるのも、外すのと同じ。終わりだけなら変えられる）。お知らせメールは届かないので、候補を足したら、答えてもらうように利用者から知らせる必要がある。実行の前に、画面で利用者の確認が入る。',
-    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: DEADLINE_SCHEMA, location: { type: 'string' }, location_url: { type: 'string' }, after_party: AFTER_PARTY_SCHEMA, description: WHOLE_TEXT_SCHEMA },
+    properties: { id: ID_SCHEMA, title: { type: 'string' }, options: OPTIONS_SCHEMA, kind: KIND_SCHEMA, deadline: { ...DEADLINE_SCHEMA, description: `${DEADLINE_SCHEMA.description}。省くと、いまの締切のまま。無くすときは空文字` }, location: { type: 'string' }, location_url: { type: 'string' }, after_party: AFTER_PARTY_SCHEMA, description: WHOLE_TEXT_SCHEMA },
     required: ['id'],
     status: '日程調整の変更を準備中',
     writes: true,

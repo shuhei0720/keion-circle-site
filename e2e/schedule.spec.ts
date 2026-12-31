@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { deleteByTitle, withDatabase } from './database'
-import { clearTime, copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, clearTime, copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_PASSWORD, E2E_USERS } from './users'
@@ -224,6 +224,37 @@ test.describe('予定と出欠', () => {
     await page.waitForURL('/activity-schedules')
     const response = await page.goto(scheduleUrl)
     expect(response?.status()).toBe(404)
+  })
+
+  test('終わりの時刻は、入っているときだけ「消す」が出て、押すと空になる。そのまま保存できる', async ({ page }) => {
+    await loginAsAdminRole(page)
+    const title = uniqueTitle('終わりを消す')
+    await page.goto('/activity-schedules/new')
+    const end = page.getByLabel('終わりの時刻')
+    const clear = clearButton(page, '終わりの時刻')
+    await waitReady(page.getByRole('button', { name: '登録する' }))
+    await expect(clear).toHaveCount(0)
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel('日時').fill('2031-03-15T13:00')
+    await end.fill('17:00')
+    await clear.click()
+    await expect(end).toHaveValue('')
+    await expect(clear).toHaveCount(0)
+    // 欄へは移らない（iPhone では、選ぶ画面が開いて、今の時刻が入る）
+    await expect(end).not.toBeFocused()
+    await end.fill('18:00')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await expect(page.getByRole('row', { name: /^日時/ })).toContainText('13:00〜18:00')
+
+    // 保存してある終わりも消せる。「正しくない入力」が残らず、そのまま送れる
+    await page.getByRole('link', { name: '編集', exact: true }).click()
+    await waitReady(clear)
+    await clear.click()
+    await expect(end).toHaveValue('')
+    expect(await end.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(false)
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(page.getByRole('row', { name: /^日時/ })).toContainText(/13:00(?!〜)/)
+    await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
   })
 
   test('予定を開いた1画面目で、自分の出欠を答えられる（内容が長くても）', async ({ page, browser }) => {

@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
+import { OptionalPicker } from '@/components/OptionalPicker'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
@@ -91,7 +92,7 @@ export function PollForm({ defaults, picker, places, cancelHref }: Props) {
               <label htmlFor="poll-deadline">回答の締切</label>
             </th>
             <td>
-              <input id="poll-deadline" name="deadline" type="date" defaultValue={defaults.deadline} style={{ width: 'auto' }} />
+              <OptionalPicker id="poll-deadline" name="deadline" type="date" label="締切" defaultValue={defaults.deadline} />
               <span className="hint">任意。未回答の人には、前日にメールが届きます。締切を過ぎても、日程が決まるまでは回答できます。</span>
             </td>
           </tr>

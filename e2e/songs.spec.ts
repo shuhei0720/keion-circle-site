@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { clearButton, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -85,6 +85,23 @@ test.describe('曲の投票', () => {
     await expect(member.getByText('1曲に決定')).toBeVisible()
     await expect(member.getByRole('radiogroup')).toHaveCount(0)
     await expect(member.getByRole('button', { name: '投票を保存' })).toHaveCount(0)
+  })
+
+  test('投票の締切は、「消す」で無くせる', async ({ page }) => {
+    const { id } = await withDatabase((prisma) => prisma.songPoll.create({ data: { title: uniqueTitle('締切を消す投票'), deadline: addDays(instantToWallClock(new Date()), 5) }, select: { id: true } }))
+    await loginAsAdminRole(page)
+    await page.goto(`/songs/${id}`)
+    await expect(page.getByText('締切の前日の18時台にメールが届きます')).toBeVisible()
+    await page.getByRole('link', { name: '編集', exact: true }).click()
+    const clear = clearButton(page, '締切')
+    await waitReady(clear)
+    await clear.click()
+    await expect(page.getByLabel('投票の締切')).toHaveValue('')
+    await expect(clear).toHaveCount(0)
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(`/songs/${id}`)
+    await expect(page.getByText('締切の前日の18時台にメールが届きます')).toHaveCount(0)
+    await expect.poll(() => withDatabase((prisma) => prisma.songPoll.findUnique({ where: { id }, select: { deadline: true } }))).toEqual({ deadline: null })
   })
 
   test('ライブを選ぶと題名が入る。自分で打った題名は変わらない', async ({ page }) => {
