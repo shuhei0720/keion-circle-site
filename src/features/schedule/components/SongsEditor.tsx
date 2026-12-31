@@ -16,7 +16,8 @@ type Props = {
 
 /** 課題曲の入力欄（ライブ用）。内容は JSON にして hidden で送る */
 export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props) {
-  const [songs, setSongs] = useState<SongRow[]>(() => defaultSongs.map((song, index) => ({ ...song, key: index, was: song.title })))
+  // opened は、開いたときの順番・課題曲の数・担当。保存のときに、そのあとでメンバーが入った・外れた分を見分けるために送る
+  const [songs, setSongs] = useState<SongRow[]>(() => defaultSongs.map((song, index) => ({ ...song, key: index, was: song.title, opened: { index, total: defaultSongs.length, parts: song.parts } })))
   const [nextKey, setNextKey] = useState(defaultSongs.length)
 
   const kept = useKeptState('songs', songs, (raw) => {
@@ -34,8 +35,8 @@ export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props)
 
   const change = (key: number, patch: Partial<SongRow>) => setSongs((current) => current.map((s) => (s.key === key ? { ...s, ...patch } : s)))
   const sent = songs.map((song) => {
-    const { title, sheetUrl, youtubeUrl, parts, was, keepsVideos } = song
-    return { title, sheetUrl, youtubeUrl, parts, ...(!keepsVideos && canRenameInVideos(song, songs, videoTitles) && { was }) }
+    const { title, sheetUrl, youtubeUrl, parts, was, keepsVideos, opened } = song
+    return { title, sheetUrl, youtubeUrl, parts, ...(opened && { opened }), ...(!keepsVideos && canRenameInVideos(song, songs, videoTitles) && { was }) }
   })
 
   return (

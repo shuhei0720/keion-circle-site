@@ -138,15 +138,52 @@ describe('表を作る・直す', () => {
     await expect(update({ direction: 'pay' })).rejects.toThrow('「集める」と「渡す」を変えられません')
   })
 
-  it('開いている間に、ほかの人が表を直したか「受け取った」を押していたら、古い画面からの更新を断る', async () => {
+  it('開いている間に、ほかの人が表を直していたら、古い画面からの更新を断る', async () => {
     const id = await create()
     const first = await getFeeSheet(admin, id)
     await updateFeeSheetAsAdmin(admin, id, raw({ title: '直した題名' }), first.version)
     await expect(updateFeeSheetAsAdmin(admin, id, raw({ title: '古い画面' }), first.version)).rejects.toThrow('更新')
-    const second = await getFeeSheet(admin, id)
+    expect((await getFeeSheet(admin, id)).title).toBe('直した題名')
+  })
+
+  it('開いている間に「受け取った」が付いただけなら、古い画面から直せる。付いた人の行は動かさない', async () => {
+    const id = await create({ guests: '山田' })
+    const opened = await getFeeSheet(admin, id)
     await settle(admin, id, member.name!)
-    await expect(updateFeeSheetAsAdmin(admin, id, raw({ title: '古い画面', amount: '1200' }), second.version)).rejects.toThrow('更新')
-    expect(await getFeeSheet(admin, id)).toMatchObject({ title: '直した題名', entries: [{ amount: 1000, settledAt: NOW }, { amount: 1000, settledAt: null }] })
+    await settle(admin, id, '山田')
+    // 古い画面からは、済んだ2人も、まだ済んでいない人として届く
+    await updateFeeSheetAsAdmin(admin, id, raw({ title: '直した題名', amount: '1200', guests: '山田' }), opened.version)
+    expect(await getFeeSheet(admin, id)).toMatchObject({
+      title: '直した題名',
+      entries: [
+        { name: member.name, amount: 1000, settledAt: NOW },
+        { name: other.name, amount: 1200, settledAt: null },
+        { name: '山田', amount: 1000, settledAt: NOW },
+      ],
+    })
+  })
+
+  it('名前を直している間に、その人に「受け取った」が付いたら、古い画面からの更新を断る（同じ人が2行にならない）', async () => {
+    const id = await create({ guests: '山田' })
+    const opened = await getFeeSheet(admin, id)
+    await settle(admin, id, '山田')
+    await expect(updateFeeSheetAsAdmin(admin, id, raw({ guests: '山田太郎' }), opened.version)).rejects.toThrow('更新されました')
+    // 登録していない人を消して、メンバーとして選び直していたときも同じ
+    const withAdmin = [member, other, admin].map(({ id: userId }) => ({ userId, amount: '' }))
+    await expect(updateFeeSheetAsAdmin(admin, id, raw({ members: withAdmin, guests: '' }), opened.version)).rejects.toThrow('更新されました')
+    expect((await getFeeSheet(admin, id)).entries.map((entry) => entry.name)).toEqual([member.name, other.name, '山田'])
+    // 外しただけなら通り、済んだ行は残る
+    await updateFeeSheetAsAdmin(admin, id, raw({ title: '直した題名', guests: '' }), opened.version)
+    expect(await getFeeSheet(admin, id)).toMatchObject({ title: '直した題名', entries: [{ name: member.name }, { name: other.name }, { name: '山田', settledAt: NOW }] })
+  })
+
+  it('開いている間に「受け取った」が取り消されていたら、古い画面からの更新を断る（その人が、古い画面の入力に無い）', async () => {
+    const id = await create()
+    await settle(admin, id, member.name!)
+    const opened = await getFeeSheet(admin, id)
+    await settle(admin, id, member.name!, false)
+    await expect(updateFeeSheetAsAdmin(admin, id, raw({ title: '古い画面', members: [{ userId: other.id, amount: '' }] }), opened.version)).rejects.toThrow('更新')
+    expect((await getFeeSheet(admin, id)).entries.map((entry) => entry.name)).toEqual([member.name, other.name])
   })
 
   it('メンバーを消しても、名前と金額と済んだ記録が残る', async () => {
@@ -203,9 +240,10 @@ describe('「受け取った」', () => {
       updateFeeSheetAsAdmin(admin, id, raw({ members: [{ userId: member.id, amount: '' }] }), version),
       settleFeeEntry(admin, { sheetId: id, entryId, amount: 1000 }, true, NOW),
     ])
-    // どちらか一方だけが通る
-    expect([updated.status, settled.status].sort()).toEqual(['fulfilled', 'rejected'])
+    // 「外す」は、どちらが先でも通る（開いたあとに「受け取った」が付いただけなら、断らない）
+    expect(updated.status).toBe('fulfilled')
     const row = (await getFeeSheet(admin, id)).entries.find((entry) => entry.id === entryId)
+    // 「受け取った」が先なら、済んだ行は外さずに残す。「外す」が先なら、「受け取った」を断る
     if (settled.status === 'fulfilled') expect(row?.settledAt).toEqual(NOW)
     else expect(row).toBeUndefined()
   })

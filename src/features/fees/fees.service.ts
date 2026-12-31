@@ -7,7 +7,7 @@ import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { canSettle, feeEntryChanges, feeHeadline, feeRecipients, formatYen, isPlainGuest, parseFeeSheetInput, readGuestLines } from './fees.logic'
+import { canSettle, feeEntryChanges, feeHeadline, feeRecipients, formatYen, guestsStillWaiting, isPlainGuest, isStaleFeeEdit, parseFeeSheetInput, readGuestLines } from './fees.logic'
 import { createFeeSheet, deleteFeeSheet, findFeeSheet, findFeeSheets, findLastGuests, setEntrySettled, updateFeeSheet, withLockedFeeSheet } from './fees.repository'
 import type { FeeSheetDetail, FeeSheetInput, FeeSheetSummary } from './fees.types'
 
@@ -82,8 +82,13 @@ export async function updateFeeSheetAsAdmin(actor: Actor, id: string, raw: RawFe
   const members = await listActiveMembers()
   await withLockedFeeSheet(id, async (tx, found) => {
     const sheet = present(found)
-    if (sheet.version !== baseVersion) throw new UpdatedSinceOpenedError('表')
-    const { entries, ...input } = readInput(raw, members, sheet)
+    // 開いたあとに「受け取った」が付いただけなら、断らない（管理者の入力を、メンバーの操作で無駄にしない）
+    if (isStaleFeeEdit(baseVersion, sheet.version)) throw new UpdatedSinceOpenedError('表')
+    const memberIds = raw.members.map((member) => member.userId)
+    const guests = guestsStillWaiting({ guests: typeof raw.guests === 'string' ? readGuestLines(raw.guests) : raw.guests, memberIds }, baseVersion, sheet.entries)
+    // 済んだ人を、別の名前や別の選び方に直していたときは、どの行のことか分からない
+    if (!guests) throw new UpdatedSinceOpenedError('表')
+    const { entries, ...input } = readInput({ ...raw, guests }, members, sheet)
     const waiting = sheet.entries.filter((entry) => !entry.settledAt)
     if (sheet.direction !== input.direction && waiting.length < sheet.entries.length) {
       throw new ValidationError('済んだ人がいるので、「集める」と「渡す」を変えられません。先に、表のページで取り消してください')

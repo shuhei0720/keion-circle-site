@@ -51,6 +51,11 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
   const counts = countVotes(songs.map(chosenVote).filter(isVoteValue))
   const over = overLimitMessage(counts)
   const unsaved = songs.some((song) => chosenVote(song) !== savedVote(song))
+  // 保存を断られたあとに票を選び直したら、前の知らせは出さない（直したのに、赤い文が残らないように）
+  const picked = songs.map((song) => `${song.candidate.id}:${chosenVote(song)}`).join()
+  const [answered, setAnswered] = useState({ state, picked })
+  if (answered.state !== state) setAnswered({ state, picked })
+  const error = answered.state === state && answered.picked !== picked ? null : state.error
 
   return (
     <div onChange={readValues}>
@@ -111,13 +116,14 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
       </ul>
       {open && (
         <form {...form} id={VOTE_FORM_ID} className="vote-bar" onReset={forgetValues}>
-          <FormError message={state.error} />
+          <FormError message={error} />
           {songs.map((song) => (
             <input key={song.candidate.id} type="hidden" name={`was:${song.candidate.id}`} value={openedVote(song)} />
           ))}
           <p>
             {over ? (
-              <strong className="danger">{over}</strong>
+              // 上の知らせと同じ文は、2つ出さない
+              !error?.startsWith(over) && <strong className="danger">{over}</strong>
             ) : (
               <>
                 残り{' '}

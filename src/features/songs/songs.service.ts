@@ -10,7 +10,7 @@ import { listNotificationRecipients } from '@/features/members/members.service'
 import { addSongsToEvent, listUpcomingEvents } from '@/features/schedule/event-songs.service'
 import { schedulePath, songInstrument } from '@/features/schedule/schedule.logic'
 import { parseSongLines } from './song-lines.logic'
-import { assertCandidateCount, isSameSong, mergeVotes, parseCandidateInput, parseSongPollInput, songLabel, toEventSong, withoutKnownSongs } from './songs.logic'
+import { assertCandidateCount, chosenByRank, isSameSong, mergeVotes, parseCandidateInput, parseSongPollInput, songLabel, toEventSong, withoutKnownSongs } from './songs.logic'
 import {
   createCandidates,
   createPart,
@@ -244,7 +244,7 @@ export async function notifySongPollDecided(actorId: string, pollId: string): Pr
   if (!poll || poll.status !== 'decided') return
   await sendNotice(await listNotificationRecipients(actorId), {
     subject: `【BOLD軽音】「${poll.title}」の曲が決まりました`,
-    lines: [`${poll.event ? `「${poll.event.title}」で` : ''}演奏する曲が決まりました。`, poll.candidates.filter((c) => c.chosen).map((c) => `・${songLabel(c)}`).join('\n')],
+    lines: [`${poll.event ? `「${poll.event.title}」で` : ''}演奏する曲が決まりました。`, chosenByRank(poll.candidates).map((c) => `・${songLabel(c)}`).join('\n')],
     linkLabel: poll.event ? 'ライブを見る' : '投票の結果を見る',
     path: poll.event ? schedulePath('event', poll.event.id) : `/songs/${poll.id}`,
   })

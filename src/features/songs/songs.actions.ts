@@ -7,7 +7,7 @@ import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { pickedInstrument, schedulePath } from '@/features/schedule/schedule.logic'
-import { songLabel } from './songs.logic'
+import { pasteResultText, songLabel } from './songs.logic'
 import {
   addCandidate,
   addCandidatesFromText,
@@ -116,7 +116,7 @@ export async function pasteCandidatesAction(pollId: string, _prev: SongFormState
   let message: string
   try {
     const { added, skipped } = await addCandidatesFromText(actor, pollId, formText(formData, 'songs'))
-    message = `${added}曲を足しました。${skipped > 0 ? `${skipped}曲は、もう出ているのでとばしました。` : ''}`
+    message = pasteResultText(added, skipped)
   } catch (err) {
     return actionError('song.candidate.paste', err)
   }

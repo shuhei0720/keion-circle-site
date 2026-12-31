@@ -152,11 +152,30 @@ test.describe('曲の投票', () => {
     await expect(points(page, '曲ウ')).toContainText('0点')
     // 選んだ印は消えていないので、1つ減らせば保存できる
     await expect(page.getByRole('radiogroup', { name: '曲ウ への票' }).getByRole('radio', { name: '◎' })).toBeChecked()
+    // 同じ文は、上の知らせの1つだけ。減らしたら、その知らせも消える
+    await expect(bar.getByText('◎は2票まで（いま3票）です')).toHaveCount(1)
     await vote(page, '曲ア', '入れない')
+    await expect(bar.getByText('減らして保存してください')).toHaveCount(0)
+    await expect(bar).toContainText('残り')
     await save(page)
     await page.reload()
     await expect(points(page, '曲ア')).toContainText('0点')
     await expect(points(page, '曲ウ')).toContainText('3点')
+  })
+
+  test('切れ目のない長い曲名でも、曲を決めるページと、決まった曲の箱が、横にはみ出さない', async ({ page }) => {
+    const long = `${'a'.repeat(80)}${uniqueTitle('').replace(/\s/g, '')}`
+    const path = await seedPoll(uniqueTitle('長い曲名'), [long])
+    await page.setViewportSize({ width: 390, height: 800 })
+    await loginAsAdminRole(page)
+    await page.goto(`${path}/decide`)
+    const pick = page.locator('label.song-pick').filter({ hasText: long })
+    // うしろの順位と点が、切れずに見える
+    expect(await pick.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true)
+    await pick.getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'この曲に決める' }).click()
+    await expect(page.getByText('1曲に決定')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   })
 
   test('表をまとめて貼れる。もうある曲はとばす。出した人は、直したり消したりできる', async ({ page, browser }) => {
@@ -549,6 +568,30 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await expect(early.getByRole('status').filter({ hasText: '「曲ア」のドラムに入りました。' })).toBeVisible()
     await expect(early.getByRole('row').filter({ hasText: '曲ア' })).toContainText(`🥁 ${me}`)
     await slow.close()
+  })
+
+  test('管理者がライブを直している間に、メンバーが担当に入っても、管理者の保存は通る。入った担当は消えない', async ({ page, browser }) => {
+    const title = uniqueTitle('直している間の担当')
+    const { id } = await seedEvent(title, 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }])
+    await loginAsAdminRole(page)
+    await page.goto(`/events/${id}/edit`)
+    await page.getByLabel('題名').fill(`${title}（直した）`)
+    await page.getByLabel('内容').fill('直している間に書いた内容')
+
+    const member = await newPageAs(browser, 'member')
+    await member.goto(`/events/${id}`)
+    await member.getByLabel('担当に入る曲').selectOption({ label: '曲イ' })
+    await member.getByLabel('楽器').selectOption('bass')
+    await member.getByRole('button', { name: '担当に入る' }).click()
+    await expect(member.getByRole('status').filter({ hasText: '「曲イ」のベースに入りました。' })).toBeVisible()
+    await member.context().close()
+
+    await page.getByRole('button', { name: '更新する' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: `${title}（直した）` })).toBeVisible()
+    await expect(page.getByText('直している間に書いた内容')).toBeVisible()
+    const song = page.getByRole('table').filter({ hasText: '曲名' }).getByRole('row').filter({ hasText: '曲イ' })
+    await expect(song).toContainText('歌う人')
+    await expect(song).toContainText(E2E_USERS.member.name)
   })
 
   test('一覧に無い楽器は、「その他」に名前を書いて担当に入る。次に入るときも、その名前が入っている', async ({ page }) => {

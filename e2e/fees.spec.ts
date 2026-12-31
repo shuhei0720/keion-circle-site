@@ -119,6 +119,29 @@ test('期限は、入っているときだけ「消す」が出て、押すと�
   await expect.poll(() => withDatabase((prisma) => prisma.feeSheet.findUnique({ where: { id }, select: { deadline: true } }))).toEqual({ deadline: null })
 })
 
+test('管理者が直している間に、本人が「受け取った」を押しても、管理者の保存は通る。済んだ行は、そのまま残る', async ({ page, browser }) => {
+  const title = uniqueTitle('直している間の受け取り')
+  const path = await seedSheet(title, 'pay', [{ name: me, amount: 5000, member: true }, { name: '山田', amount: 5000 }])
+  await loginAsAdminRole(page)
+  await page.goto(`${path}/edit`)
+  await page.getByLabel('題名').fill(`${title}（直した）`)
+  await page.getByLabel('説明').fill('当日に渡します')
+
+  const member = await newPageAs(browser, 'member')
+  await member.goto(path)
+  await member.getByRole('button', { name: `${me} の5,000円を受け取った` }).click()
+  await expect(row(member, me)).toContainText('受け取り済み')
+  await member.context().close()
+
+  await page.getByRole('button', { name: '更新する' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: `${title}（直した）` })).toBeVisible()
+  await expect(page.getByText('当日に渡します')).toBeVisible()
+  await expect(row(page, me)).toContainText('受け取り済み')
+  await expect(row(page, '山田')).toContainText('未受け取り')
+  await pressAndAgree(page.getByRole('button', { name: 'この表を削除' }))
+  await page.waitForURL('**/fees')
+})
+
 test('直すときは、済んだ人がそのまま残る。割った金額は、直したときに勝手に変わらない', async ({ page }) => {
   const title = uniqueTitle('直す集金')
   const path = await seedSheet(title, 'collect', [{ name: me, amount: 1000, member: true }, { name: '山田', amount: 1000 }, { name: '鈴木', amount: 1500 }])
