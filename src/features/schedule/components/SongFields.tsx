@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
-import { nextInstrument } from '../event-songs.logic'
+import { nextInstrument, partRowKeys } from '../event-songs.logic'
 import type { Song } from '../schedule.types'
 import { InstrumentInput, readInstrument } from './InstrumentInput'
 import { PlayerInput, readPlayer } from './PlayerInput'
@@ -48,6 +48,24 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
     if (JSON.stringify({ ...song, ...typed }) !== JSON.stringify(song)) onChange(typed)
   })
   useLayoutEffect(() => readTyped(), [])
+  // 担当の行を見分ける番号。並び順を key にすると、行を外したとき、下の行が、外した行の欄の状態（「その他」に書いた名前など）を引き継ぐ
+  const [rowKeys, setRowKeys] = useState(() => partRowKeys([], song.parts.length))
+  const keys = partRowKeys(rowKeys, song.parts.length)
+  if (keys !== rowKeys) setRowKeys(keys)
+  // 押した「外す」は、行ごと消える。キーボードの位置が失われないように、同じ位置（無ければ1つ前）の「外す」か、「担当を追加」へ移す
+  const addPart = useRef<HTMLButtonElement>(null)
+  const focusAfterRemove = useRef<number | null>(null)
+  useEffect(() => {
+    if (focusAfterRemove.current === null) return
+    const buttons = root.current!.querySelectorAll<HTMLButtonElement>('.part-form > button')
+    ;(buttons[Math.min(focusAfterRemove.current, buttons.length - 1)] ?? addPart.current)?.focus()
+    focusAfterRemove.current = null
+  }, [song.parts.length])
+  function removePart(partIndex: number) {
+    focusAfterRemove.current = partIndex
+    setRowKeys(keys.filter((_, i) => i !== partIndex))
+    onChange({ parts: song.parts.filter((_, i) => i !== partIndex) })
+  }
   return (
     <fieldset ref={root} style={{ border: '1px solid var(--rule)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
       <legend style={{ padding: '0 6px', fontWeight: 'bold' }}>課題曲 {number}</legend>
@@ -82,7 +100,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
         担当
       </p>
       {song.parts.map((part, partIndex) => (
-        <div key={partIndex} className="part-form">
+        <div key={keys[partIndex]} className="part-form">
           <InstrumentInput
             form={PARTS_FORM}
             label={`課題曲 ${number} の担当 ${partIndex + 1} の楽器`}
@@ -96,13 +114,13 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
             value={part.player}
             onChange={(player) => onChange({ parts: song.parts.map((p, i) => (i === partIndex ? { ...p, player } : p)) })}
           />
-          <button type="button" className="btn btn-small" onClick={() => onChange({ parts: song.parts.filter((_, i) => i !== partIndex) })} aria-label={`担当 ${partIndex + 1} を外す`}>
+          <button type="button" className="btn btn-small" onClick={() => removePart(partIndex)} aria-label={`担当 ${partIndex + 1} を外す`}>
             外す
           </button>
         </div>
       ))}
       <div className="button-row">
-        <button type="button" className="btn btn-small" onClick={() => onChange({ parts: [...song.parts, { instrument: nextInstrument(song.parts), player: '' }] })}>
+        <button ref={addPart} type="button" className="btn btn-small" onClick={() => onChange({ parts: [...song.parts, { instrument: nextInstrument(song.parts), player: '' }] })}>
           担当を追加
         </button>
         {song.parts.length === 0 && previousParts.length > 0 && (

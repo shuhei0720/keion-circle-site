@@ -1,6 +1,6 @@
 import { INSTRUMENT_CHOICES } from '@/features/members/members.types'
 import { SONG_INSTRUMENTS, instrumentName } from '@/features/schedule/schedule.logic'
-import { instrumentChoice, instrumentMark, instrumentOfMark, instrumentText } from '../instruments'
+import { hasInstrumentMark, instrumentChoice, instrumentMark, instrumentOfMark, instrumentText } from '../instruments'
 
 describe('instrumentMark', () => {
   it.each([
@@ -13,6 +13,18 @@ describe('instrumentMark', () => {
     // 表に無い名前
     ['三味線', '🎵三味線'],
     ['constructor', '🎵constructor'],
+    // 絵文字で始まる名前には、印を足さない（「🎵🪗アコーディオン」と二重にしない）
+    ['🪗アコーディオン', '🪗アコーディオン'],
+    ['🇯🇵和太鼓', '🇯🇵和太鼓'],
+    ['🎸🎸', '🎸🎸'],
+    // 絵文字が途中にある名前と、記号で始まる名前には、印を付ける
+    ['ジャンベ😀', '🎵ジャンベ😀'],
+    ['♪ギロ', '🎵♪ギロ'],
+    ['★太鼓', '🎵★太鼓'],
+    ['©ギロ', '🎵©ギロ'],
+    // 絵で出す印（U+FE0F）の付いた文字は、絵文字として読む
+    ['❤\uFE0Fハープ', '❤\uFE0Fハープ'],
+    ['❤ハープ', '🎵❤ハープ'],
   ])('%s の代わりに %s を出す', (name, mark) => {
     expect(instrumentMark(name)).toBe(mark)
   })
@@ -63,8 +75,15 @@ describe('instrumentOfMark', () => {
   })
 
   it('印にして戻すと、もとの名前になる', () => {
-    const names = [...INSTRUMENT_CHOICES, ...SONG_INSTRUMENTS.map(instrumentName), instrumentName('guitar'), 'タンバリン']
+    const names = [...INSTRUMENT_CHOICES, ...SONG_INSTRUMENTS.map(instrumentName), instrumentName('guitar'), 'タンバリン', '🪗アコーディオン', '🎸🎸']
     expect(names.map((name) => instrumentOfMark(instrumentMark(name)))).toEqual(names)
+  })
+})
+
+describe('hasInstrumentMark', () => {
+  it('表にある楽器は true、「その他」に書いた名前は false', () => {
+    for (const name of ['ベース', 'ボーカル', 'その他', 'ギター']) expect(hasInstrumentMark(name)).toBe(true)
+    for (const name of ['タンバリン', '🎸ベース', 'toString', '']) expect(hasInstrumentMark(name)).toBe(false)
   })
 })
 

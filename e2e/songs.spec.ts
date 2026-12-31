@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { clearButton, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, copiedText, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -286,6 +286,23 @@ test.describe('曲の投票', () => {
     expect(parts.map((part) => part.instrument)).toEqual(['タンバリン', 'guitar'])
   })
 
+  test('楽器の名前が長い担当も、スマホの幅で、枠からはみ出さない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('長い楽器の担当'), ['曲ア'])
+    const long = 'あいうえおかきくけこさしすせそたちつてと'
+    await page.setViewportSize({ width: 390, height: 664 })
+    await loginAsMember(page)
+    await page.goto(path)
+    await page.getByRole('button', { name: '曲ア の担当と投票した人' }).click()
+    await page.getByLabel('楽器', { exact: true }).selectOption('other')
+    await page.getByLabel('楽器（名前）').fill(long)
+    await page.getByRole('button', { name: '担当に入れる' }).click()
+    const mark = row(page, '曲ア').getByRole('img', { name: long, exact: true })
+    await expect(mark).toBeVisible()
+    // 名前は、枠の中で折り返す
+    expect(await mark.evaluate((el) => el.getBoundingClientRect().right <= el.closest('.song-panel')!.getBoundingClientRect().right)).toBe(true)
+    expect(await row(page, '曲ア').locator('.song-panel').evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true)
+  })
+
   test('この画面の選択が、保存した票と同じになったあとに、別の画面で変えた票を、古い印で上書きしない', async ({ page }) => {
     const path = await seedPoll(uniqueTitle('同じ印'), ['曲ア', '曲イ'])
     await loginAsMember(page)
@@ -481,7 +498,7 @@ test.describe('曲の投票', () => {
 })
 
 test.describe('課題曲の担当と、演奏した曲', () => {
-  const seedEvent = (title: string, days: number, songs: { title: string; parts: { instrument: string; player: string }[] }[]) =>
+  const seedEvent = (title: string, days: number, songs: { title: string; sheetUrl?: string; youtubeUrl?: string; parts: { instrument: string; player: string }[] }[]) =>
     withDatabase((prisma) =>
       prisma.event.create({
         data: { title, content: '', date: addDays(instantToWallClock(new Date()), days), songs: JSON.stringify(songs.map((song) => ({ sheetUrl: '', youtubeUrl: '', ...song }))) },
@@ -597,6 +614,66 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     // 入れたら、欄は前に入った楽器（うしろの曲のベース）に戻る。書いた名前を、次に入る曲へ持ち越さない
     await expect(instrument).toHaveValue('bass')
     await expect(name).toHaveCount(0)
+  })
+
+  test('これからのライブでは、空いている担当が「未定」と出る。楽器が名前で入っている空きにも入れる。曲名の無い曲は「（曲名なし）」と出る', async ({ page, browserName }) => {
+    // 楽器を名前（「ドラム」）で持つ担当は、以前のデータにだけある
+    const songs = [{ title: '曲ア', parts: [{ instrument: 'ドラム', player: '' }, { instrument: 'vocal', player: '歌う人' }] }, { title: '', parts: [{ instrument: 'bass', player: '' }] }]
+    const { id: past } = await seedEvent(uniqueTitle('空きのあった前のライブ'), -3, songs)
+    const { id } = await seedEvent(uniqueTitle('空きのあるライブ'), 10, songs)
+    const { name: me } = await loginAsNewMember(page)
+    const table = page.getByRole('table').filter({ hasText: '曲名' })
+    const first = table.getByRole('row').filter({ hasText: '曲ア' })
+    // 終わったライブでは、決まらなかった担当は出さない（ライブの一覧と同じ）
+    await page.goto(`/events/${past}`)
+    await expect(first).toContainText('🎤 歌う人')
+    await expect(first).not.toContainText('未定')
+
+    await page.goto(`/events/${id}`)
+    await expect(first).toContainText('🥁 未定')
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲ア' })
+    await page.getByLabel('楽器', { exact: true }).selectOption('drums')
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(page.getByRole('status').filter({ hasText: '「曲ア」のドラムに入りました。' })).toBeVisible()
+    // 空きが埋まる（「未定」を残したまま、担当を1つ増やさない）
+    await expect(first).toContainText(`🥁 ${me}`)
+    await expect(first).not.toContainText('未定')
+    await expect(first.getByRole('img', { name: 'ドラム' })).toHaveCount(1)
+
+    // 曲名の無い曲は、選ぶ欄でも、ボタンの名前でも、案内文でも「（曲名なし）」
+    await page.getByLabel('担当に入る曲').selectOption({ label: '（曲名なし）' })
+    await page.getByLabel('楽器', { exact: true }).selectOption('bass')
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(page.getByRole('button', { name: '（曲名なし） のベースから外れる' })).toBeVisible()
+    const text = await copiedText(page, page.getByRole('button', { name: '案内文をコピー' }), browserName)
+    expect(text).toContain('■ 課題曲1: 曲ア\n')
+    expect(text).toContain('■ 課題曲2: （曲名なし）\n')
+  })
+
+  test('楽器の名前が長い担当がいても、スマホの幅で、課題曲の表が枠に収まり、曲名と資料が読める', async ({ page }) => {
+    const long = 'あいうえおかきくけこさしすせそたちつてと'
+    const parts = [{ instrument: long, player: '歌う人' }, { instrument: '🪗アコーディオン', player: '弾く人' }]
+    const { id } = await seedEvent(uniqueTitle('長い楽器のライブ'), 10, [{ title: '曲ア', sheetUrl: 'https://example.com/a.pdf', youtubeUrl: 'https://youtu.be/x', parts }])
+    await page.setViewportSize({ width: 390, height: 664 })
+    await loginAsMember(page)
+    await page.goto(`/events/${id}`)
+    const table = page.getByRole('table').filter({ hasText: '曲名' })
+    const song = table.getByRole('row').filter({ hasText: '曲ア' })
+    await expect(song).toContainText(`🎵${long} 歌う人`)
+    // 絵文字で始まる名前には、印を足さない
+    await expect(song).toContainText('🪗アコーディオン 弾く人')
+    await expect(song).not.toContainText('🎵🪗')
+    // 表が枠より広くならず、曲名の列は読める幅のまま
+    await expect.poll(() => table.evaluate((el) => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true)
+    expect(await song.getByRole('cell').first().evaluate((cell) => cell.getBoundingClientRect().width)).toBeGreaterThan(80)
+    // 「YouTube」「楽譜」が、途中で折れない
+    for (const link of ['YouTube', '楽譜']) expect(await song.getByRole('link', { name: link }).evaluate((a) => a.getClientRects().length)).toBe(1)
+
+    // 「その他」の名前の欄は、行の空いている幅を使う。フォームからも、画面からもはみ出さない
+    await page.getByLabel('楽器', { exact: true }).selectOption('other')
+    const name = page.getByLabel('楽器（名前）')
+    await expect.poll(async () => (await name.boundingBox())!.width).toBeGreaterThan(130)
+    expect(await page.locator('.join-song').evaluate((form) => form.scrollWidth <= form.clientWidth && document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   })
 
   test('終わったライブの曲が、曲ごとにまとまって並び、絞り込める。終わったライブでは担当に入れない', async ({ page }) => {

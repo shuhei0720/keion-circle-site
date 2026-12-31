@@ -29,7 +29,7 @@ export function PlayerInput({ name, value, onChange, members, label, required, f
   const [typing, setTyping] = useState(isGuest(value))
   const [own, setOwn] = useState(value)
   const other = typing || isGuest(value)
-  // 上の行が外れて、別の人の欄になったとき
+  // 外から値が変わったとき（「戻る」で帰って、書きかけの内容に戻したときなど）
   if (value !== own) {
     setOwn(value)
     setTyping(isGuest(value))

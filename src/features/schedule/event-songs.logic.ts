@@ -12,6 +12,17 @@ export function nextInstrument(parts: { instrument: string }[]): string {
   return ['vocal', 'lead_guitar', 'backing_guitar', 'bass', 'drums', 'keyboard'].find((key) => !parts.some((part) => part.instrument === key)) ?? 'other'
 }
 
+/**
+ * 担当の行を見分ける番号（入力欄の並びの key）を、行の数に合わせる。担当には ID が無いので、画面の側で持つ。
+ * 増えた分は、うしろに、まだ無い番号を足す。減っていたら、前から残す。数が合っていれば、渡した配列をそのまま返す
+ */
+export function partRowKeys(keys: number[], count: number): number[] {
+  if (keys.length === count) return keys
+  if (keys.length > count) return keys.slice(0, count)
+  const next = Math.max(-1, ...keys) + 1
+  return [...keys, ...Array.from({ length: count - keys.length }, (_, i) => next + i)]
+}
+
 /** もとの曲の空いている所だけを埋める。人が直した内容は、上書きしない */
 function fillSong(song: Song, added: Song): Song {
   const parts = [...song.parts]

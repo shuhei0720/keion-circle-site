@@ -524,6 +524,70 @@ test.describe('予定と出欠', () => {
     ])
   })
 
+  test('パソコンの幅では、「その他」の担当の行も、ほかの楽器の行と同じ段に、人の欄と「外す」が並ぶ', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await waitReady(page.getByRole('button', { name: '登録する' }))
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    const song = page.getByRole('group', { name: '課題曲 1' })
+    for (let part = 1; part <= 2; part++) await song.getByRole('button', { name: '担当を追加' }).click()
+    await song.getByLabel('課題曲 1 の担当 2 の楽器', { exact: true }).selectOption('other')
+    await song.getByLabel('課題曲 1 の担当 2 の楽器（名前）').fill('エレクトリックバイオリン')
+    const top = async (field: Locator) => (await field.boundingBox())!.y
+    // 楽器の欄から、人の欄と「外す」が、どれだけ下にあるか。「その他」の行だけ、下の段に折れない
+    const drop = async (part: number) => {
+      const instrument = await top(song.getByLabel(`課題曲 1 の担当 ${part} の楽器`, { exact: true }))
+      return [await top(song.getByLabel(`課題曲 1 の担当 ${part} の名前`, { exact: true })), await top(song.getByRole('button', { name: `担当 ${part} を外す` }))].map((y) => y - instrument)
+    }
+    const [usual, other] = [await drop(1), await drop(2)]
+    for (const i of [0, 1]) expect(Math.abs(other[i] - usual[i])).toBeLessThan(16)
+    // 名前の欄は、読める幅を保つ
+    expect((await song.getByLabel('課題曲 1 の担当 2 の楽器（名前）').boundingBox())!.width).toBeGreaterThan(80)
+  })
+
+  test('担当の行を外しても、外した行に書いた楽器の名前や、選びかけの欄が、残った行に出ない', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/events/new')
+    await waitReady(page.getByRole('button', { name: '登録する' }))
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    const song = page.getByRole('group', { name: '課題曲 1' })
+    const instrument = (part: number) => song.getByLabel(`課題曲 1 の担当 ${part} の楽器`, { exact: true })
+    const name = (part: number) => song.getByLabel(`課題曲 1 の担当 ${part} の楽器（名前）`)
+    const player = (part: number) => song.getByLabel(`課題曲 1 の担当 ${part} の名前`, { exact: true })
+    for (let part = 1; part <= 3; part++) await song.getByRole('button', { name: '担当を追加' }).click()
+    // 1行目: 「その他」に名前を書いてから、ドラムに変える。人は「そのほか」を選んだだけにする
+    await instrument(1).selectOption('other')
+    await name(1).fill('カズー')
+    await instrument(1).selectOption('drums')
+    await player(1).selectOption('そのほか（名前を入れる）')
+    // 2行目も同じ楽器にする（外す行と同じ値の行が、すぐ下にある）
+    await instrument(2).selectOption('drums')
+    await player(3).selectOption(E2E_USERS.member.name)
+    await song.getByRole('button', { name: '担当 1 を外す' }).click()
+    await expect(player(3)).toHaveCount(0)
+    // キーボードの位置は、同じ位置の「外す」に残る（押したボタンは、行ごと消える）
+    await expect(song.getByRole('button', { name: '担当 1 を外す' })).toBeFocused()
+    // 残った行は、もとのまま
+    await expect(instrument(1)).toHaveValue('drums')
+    await expect(player(1)).toHaveValue('')
+    await expect(player(2)).toHaveValue(E2E_USERS.member.name)
+    await instrument(1).selectOption('other')
+    await expect(name(1)).toHaveValue('')
+    // 足した行に書いた名前は、上の行を外しても、その行に残る
+    await song.getByRole('button', { name: '担当を追加' }).click()
+    await instrument(3).selectOption('other')
+    await name(3).fill('ギロ')
+    await song.getByRole('button', { name: '担当 2 を外す' }).click()
+    await expect(name(2)).toHaveValue('ギロ')
+    await expect(name(1)).toHaveValue('')
+    // 最後の行を外したら1つ前の「外す」へ、行が無くなったら「担当を追加」へ移る
+    await song.getByRole('button', { name: '担当 2 を外す' }).click()
+    await expect(song.getByRole('button', { name: '担当 1 を外す' })).toBeFocused()
+    await song.getByRole('button', { name: '担当 1 を外す' }).click()
+    await expect(song.getByRole('button', { name: '担当を追加' })).toBeFocused()
+  })
+
   test('遅い回線で、画面の準備が終わる前に「その他」を選んでも、楽器の名前の欄が出る', async ({ page }) => {
     const parts = [{ instrument: 'vocal', player: E2E_USERS.member.name }, { instrument: 'タンバリン', player: E2E_USERS.member2.name }]
     const songs = [{ title: '直す曲', sheetUrl: '', youtubeUrl: '', parts }]

@@ -64,6 +64,8 @@
 
   .avatar {
     display: inline-block;
+    /* 長い名前の横に並べたときに、細くつぶさない */
+    flex: none;
     border: 1px solid var(--rule);
     border-radius: 50%;
     background: var(--shade);

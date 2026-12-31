@@ -29,10 +29,22 @@ const MARKS = new Map([
   ['その他', '🎵'],
 ])
 
-/** 楽器の名前の代わりに、文字だけの所（貼る文・下書き・AI）へ出す印。画面では、専用の絵もある InstrumentMark を使う。表に無い名前（以前のデータに残っている値）は、名前も出す */
+/**
+ * 絵文字で始まる名前。はじめから絵で出る文字（🪗・国旗）か、絵で出す印（U+FE0F）の付いた文字（❤️）。
+ * Extended_Pictographic は使わない（♪ や ★ が入るかどうかが Unicode の版で違い、サーバーと古いブラウザで答えが食い違う）
+ */
+const STARTS_WITH_EMOJI = /^(?:\p{Emoji_Presentation}|.\uFE0F)/u
+
+/**
+ * 楽器の名前の代わりに、文字だけの所（貼る文・下書き・AI）へ出す印。画面では、専用の絵もある InstrumentMark を使う。表に無い名前（「その他」に書いた名前や、以前のデータに残っている値）は、名前も出す。
+ * 絵文字で始まる名前（「🪗アコーディオン」）には、印を足さない（足すと、印が2つ並ぶ）
+ */
 export function instrumentMark(name: string): string {
-  return MARKS.get(name) ?? `🎵${name}`
+  return MARKS.get(name) ?? (STARTS_WITH_EMOJI.test(name) ? name : `🎵${name}`)
 }
+
+/** 表にある楽器か。無いものは、「その他」に書いた名前（20文字まであり、印にしても短くならない） */
+export const hasInstrumentMark = (name: string): boolean => MARKS.has(name)
 
 const EMOJI = new Set([...MARKS.values()].map((mark) => [...mark][0]))
 

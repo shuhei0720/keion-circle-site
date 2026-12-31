@@ -1,4 +1,4 @@
-import { instrumentEmoji, instrumentMark } from '@/lib/instruments'
+import { hasInstrumentMark, instrumentEmoji, instrumentMark } from '@/lib/instruments'
 import { INSTRUMENT_ICONS } from './instrument-icons'
 import { Mark } from './Mark'
 
@@ -12,9 +12,12 @@ function iconOf(name: string) {
   ) : null
 }
 
-/** 楽器の名前の代わりに、画面へ出す印。絵を入れられない所（貼る文・選択肢・AI）では instrumentMark を使う */
+/**
+ * 楽器の名前の代わりに、画面へ出す印。絵を入れられない所（貼る文・選択肢・AI）では instrumentMark を使う。
+ * 「その他」に書いた名前は、途中で折り返せるようにする（20文字まであり、折り返さないと、表や枠を押し広げる）
+ */
 export function InstrumentMark({ name }: { name: string }) {
-  return <Mark emoji={iconOf(name) ?? instrumentMark(name)} label={name} />
+  return <Mark emoji={iconOf(name) ?? instrumentMark(name)} label={name} wrap={!hasInstrumentMark(name)} />
 }
 
 /** 楽器を選ぶ欄に出す、印と名前。印は名前と重なるので、読み上げない */
