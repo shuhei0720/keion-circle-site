@@ -26,7 +26,8 @@ export const MAILS_PER_DAY: Record<LinkKind, number> = { verify: 40, reset: 30 }
 export function parseEmail(raw: unknown): string {
   const email = typeof raw === 'string' ? raw.trim() : ''
   if (!email) throw new ValidationError('メールアドレスを入力してください')
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('メールアドレスが正しくありません')
+  // 制御文字（NUL など）が入ったものは、あとで探せない（src/lib/user-email.ts が「いない」とする）ので、ここで断る。長さの上限も、あちらと同じにしておく
+  if (email.length > 254 || /\p{Cc}/u.test(email) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('メールアドレスが正しくありません')
   return email
 }
 
