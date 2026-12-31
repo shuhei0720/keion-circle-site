@@ -1,5 +1,6 @@
 // iPhone シミュレータの Safari を、Appium（http://localhost:4723）を通して動かす。
 // 画面の中（web）と、写真を選ぶ画面のような iPhone 側の画面（native）を行き来する。
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -13,6 +14,18 @@ const CONNECT_TIMEOUT = 20 * 60_000
 /** 画面の中への問いかけの返事を待つ長さ。返事はふつう1秒以内、GitHub の遅い Mac でも十数秒で来る */
 const ANSWER_TIMEOUT = 60_000
 const NO_ANSWER = 'NO_ANSWER'
+
+/**
+ * 置いた指がどうなったかを、画面の中に残す（down: 置いた / up: 離した / cancelled: iPhone が取り消した / clicked: 押したことになった）。
+ * 押したことになったあとは、ほかの合図が来ても変えない
+ */
+const WATCH_FINGER = `
+  window.finger = 'none'
+  if (!window.fingerWatched) {
+    window.fingerWatched = true
+    for (const [type, state] of [['touchstart', 'down'], ['touchend', 'up'], ['touchcancel', 'cancelled'], ['click', 'clicked']])
+      addEventListener(type, () => { if (window.finger !== 'clicked') window.finger = state }, { capture: true, passive: true })
+  }`
 
 /** fetch は5分で待つのをやめる。初めてつなぐときは、iPhone に入れる部品を作るのに5分より長くかかることがある */
 function send(method, url, body, timeout = 120_000) {
@@ -102,6 +115,35 @@ export async function openSafari(udid, out, more = {}) {
       ],
     })
   let shots = 0
+  let cancelled = 0
+
+  /** 指の見張りを置く。置けたら true */
+  const watchFinger = () => phone.run(WATCH_FINGER).then(() => true, () => false)
+  /** 指の結果を読む。ページを移った直後は返事が来ないことがあるので、長くは待たない。読めなければ null（ページが替わっていても null） */
+  const fingerNow = () => post('/execute/sync', { script: 'return window.finger', args: [] }, 20_000).catch(() => null)
+  /** 置いた指を、離す前に iPhone が取り消して、押したことにもなっていないか */
+  async function fingerCancelled() {
+    for (let i = 0; i < 4; i++) {
+      const state = await fingerNow()
+      // 指の合図が遅れて届くことがあるので、置いた・まだ何も届いていない、の間は少し待つ
+      if (state !== 'down' && state !== 'none') return state === 'cancelled'
+      await wait(250)
+    }
+    return false
+  }
+  /** 取り消した理由を追えるように、そのときの画面と、iPhone の記録のうち取り消しに触れた行を残す */
+  async function noteCancelled(css) {
+    console.log(`  iPhone が指を取り消した: ${css}`)
+    await phone.shot('finger-cancelled', { source: true }).catch(() => {})
+    try {
+      const told = 'eventMessage CONTAINS[c] "cancel" AND (process == "backboardd" OR process == "SpringBoard" OR process == "MobileSafari" OR process == "testmanagerd" OR process CONTAINS "WebDriverAgent")'
+      const log = execFileSync('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '3m', '--style', 'compact', '--info', '--predicate', told], { encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024 * 1024 })
+      fs.writeFileSync(path.join(out, `${String(shots).padStart(2, '0')}-finger-cancelled.log`), log)
+    } catch (error) {
+      console.log(`  iPhone の記録を読めない: ${error.message.split('\n')[0]}`)
+    }
+    await phone.web()
+  }
 
   const phone = {
     async native() {
@@ -268,15 +310,30 @@ export async function openSafari(udid, out, more = {}) {
     },
     /**
      * 画面の中の部品を、指で押す。キーボードが出ていると部品が隠れるので、先に閉じる。
-     * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す
+     * 画面の端にあると、Safari の下のバーのほうを押してしまうので、人と同じように、見やすい所まで動かしてから押す。
+     * シミュレータは、置いた指を、離す前に取り消すことがある（touchcancel。画面には「押した」が届かない）。
+     * 押していないのと同じなので、1度だけ押し直す。離した指（touchend）が効かないのは、サイトの不具合として試しの側で落とす。
+     * native: 押すと iPhone 側の画面（写真や日時を選ぶ画面など）が開く部品。開いている間に画面の中へ聞けるかは確かめていないので、取り消しを確かめない
      */
-    async tapWeb(css, { keyboard = false } = {}) {
+    async tapWeb(css, { keyboard = false, native = false } = {}) {
       const element = await phone.element(css)
       const typing = await phone.run('return Boolean(document.activeElement?.matches("input:not([type=file]), textarea"))')
       if (typing) await (keyboard ? phone.openKeyboard() : phone.closeKeyboard())
       await (typing && keyboard ? phone.revealAboveKeyboard(css) : phone.reveal(css))
+      // 見張りを置けなかったときは、前に押したときの結果が残っているかもしれないので、確かめない
+      const watching = !native && (await watchFinger())
       await pressWeb(`/element/${element}/click`)
+      if (!watching || !(await fingerCancelled())) return
+      await noteCancelled(css)
+      // 記録を残している間に、遅れて押したことになっていたら（ページが替わったときも）、押さない
+      if ((await fingerNow()) !== 'cancelled') return
+      console.log(`  押し直す（${++cancelled}回目）`)
+      const rewatching = await watchFinger()
+      await pressWeb(`/element/${await phone.element(css)}/click`)
+      if (rewatching && (await fingerCancelled())) console.log('  押し直した指も、iPhone が取り消した')
     },
+    /** iPhone が指を取り消して、押し直した回数 */
+    cancelledTaps: () => cancelled,
     /** 画面に見えている文字の真ん中を、指で押す。押すと別の部品（隠してある欄など）が動くボタンに使う */
     async tapText(text) {
       await phone.native()
