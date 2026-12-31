@@ -31,9 +31,17 @@ describe('YouTube へ送る手順', () => {
   })
 
   it('途中で切れたら、届いたところの続きから送る', async () => {
-    const { run, from } = setup([{ kind: 'lost' }, { kind: 'lost' }, { kind: 'done', videoId: 'abc' }], [{ state: 'sending', next: 256 }, { state: 'sending', next: 768 }])
+    const { run, from, waits } = setup([{ kind: 'lost' }, { kind: 'lost' }, { kind: 'done', videoId: 'abc' }], [{ state: 'sending', next: 256 }, { state: 'sending', next: 768 }])
     await expect(run()).resolves.toBe('watch:abc')
     expect(from).toEqual([0, 256, 768])
+    expect(waits).toEqual([1000, 1000])
+  })
+
+  it('分けて送っていて続きがあるときは、届いた所から待たずに送る。届いていなければ、間をあける', async () => {
+    const { run, from, waits } = setup([{ kind: 'more' }, { kind: 'more' }, { kind: 'more' }, { kind: 'done', videoId: 'abc' }], [{ state: 'sending', next: 400 }, { state: 'sending', next: 400 }, { state: 'sending', next: 800 }])
+    await expect(run()).resolves.toBe('watch:abc')
+    expect(from).toEqual([0, 400, 400, 800])
+    expect(waits).toEqual([2000])
   })
 
   it('送り終えていて応答だけが届かなかったときは、送り直さない', async () => {

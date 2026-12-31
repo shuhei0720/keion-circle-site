@@ -110,6 +110,33 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect.poll(async () => (await remoteVideos(page)).some((video) => video.id === id), { timeout: 15_000 }).toBe(false)
   })
 
+  test('通知をオンにした端末では、動画を分けて送る。途中で切れても続きから送る', async ({ page }) => {
+    test.setTimeout(90_000)
+    await loginAsSiteAdmin(page)
+    await connect(page)
+    // 通知をオンにすると入る sw.js。次に開いた画面から効く
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+    })
+    await page.goto('/posts/new')
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true)
+
+    const size = 33 * 1024 * 1024
+    const ranges: (string | undefined)[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'PUT') ranges.push(request.headers()['content-range'])
+    })
+    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles({ name: 'cut-once.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(size, 7) })
+    await expect(page.getByText(/送信済み（33\.0MB）/)).toBeVisible({ timeout: 60_000 })
+    // 1回目は途中で切れる。届いた所の続きから、32MB までずつ送る
+    const pieces = ranges.map((range) => /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range ?? '')!.slice(1).map(Number))
+    expect(pieces[0]).toEqual([0, 32 * 1024 * 1024 - 1, size])
+    expect(pieces.length).toBeGreaterThan(1)
+    expect(pieces.at(-1)![1]).toBe(size - 1)
+    expect(Math.max(...pieces.map(([from, end]) => end - from + 1))).toBe(32 * 1024 * 1024)
+  })
+
   test('15分を超える動画は、チャンネルの電話番号の確認が済んでいなければ、送る前に止める', async ({ page }) => {
     await loginAsSiteAdmin(page)
     await setLongUploads(page, 'eligible')

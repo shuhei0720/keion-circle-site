@@ -402,10 +402,10 @@ await check('曲の投票: 削除のボタンが、指を置く長さによら�
     const [remove] = await phone.find("type == 'XCUIElementTypeButton' AND label == 'この投票を削除'")
     const { x, y, width, height } = await phone.rect(remove)
     await phone.press(Math.round(x + width / 2), Math.round(y + height / 2), ms)
-    await wait(1500)
-    await phone.shot(`song-delete-${ms}`)
     await phone.web()
-    const asked = await phone.run('return document.querySelector(".ask-cover:popover-open") !== null')
+    // GitHub の Mac が遅いと、押した合図（click）は、指を離して数秒たってから届く。決まった時間では待たない
+    const asked = await phone.until('document.querySelector(".ask-cover:popover-open") !== null', 20_000).catch(() => false)
+    await phone.shot(`song-delete-${ms}`)
     if (asked) await phone.tapWeb('.ask-cover:popover-open .btn:last-child')
     const line = `${ms}ミリ秒: 確認が${asked ? '出た' : '出ない'}、選ばれた文字「${await phone.run('return getSelection().toString()')}」、${await touches()}`
     seen.push(line)
