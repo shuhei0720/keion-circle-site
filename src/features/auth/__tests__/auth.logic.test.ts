@@ -57,7 +57,19 @@ describe('parsePassword', () => {
 
 describe('parseEmail', () => {
   it('255文字以上はエラー', () => {
-    expect(() => parseEmail(`${'a'.repeat(250)}@example.com`)).toThrow('メールアドレスが正しくありません')
+    const email = `${'a'.repeat(243)}@example.com`
+    expect(email).toHaveLength(255)
+    expect(() => parseEmail(email)).toThrow('メールアドレスが正しくありません')
+  })
+
+  it('254文字までは通す', () => {
+    const email = `${'a'.repeat(242)}@example.com`
+    expect(email).toHaveLength(254)
+    expect(parseEmail(email)).toBe(email)
+  })
+
+  it.each(['sho\0@example.com', 'sh\u0001o@example.com', 'sho@exa\u007fmple.com', 'sho@example.com\u0085x'])('制御文字が入ったもの %p はエラー（登録できても、あとで探せない）', (email) => {
+    expect(() => parseEmail(email)).toThrow('メールアドレスが正しくありません')
   })
 })
 

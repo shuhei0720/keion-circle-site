@@ -6,7 +6,7 @@ import bcrypt from 'bcryptjs'
 import { log } from '@/lib/logging/logger'
 import { clearLoginFailures, clientAddress, isLoginBlocked, isLoginStillValid, recordLoginFailure } from '@/lib/login-guard'
 import { oneLine } from '@/lib/text'
-import { findUserIdByEmail } from '@/lib/user-email'
+import { findUserIdByEmail, isUnverifiedByGoogle } from '@/lib/user-email'
 
 /**
  * 登録のないメールアドレスでも、パスワードの照合と同じだけ時間を掛けるための値
@@ -110,8 +110,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       return baseUrl
     },
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (account?.provider === 'google' && user.email) {
+        if (isUnverifiedByGoogle(profile)) {
+          log.warn('auth.googleUnverifiedEmail')
+          return false
+        }
         try {
           const id = await findUserIdByEmail(user.email)
           if (!id) {
