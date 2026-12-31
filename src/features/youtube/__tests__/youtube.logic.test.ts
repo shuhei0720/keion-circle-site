@@ -1,4 +1,4 @@
-import { cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isLimitReason, isLongVideo, isSettling, isUploadUrl, isVideoId, longVideoProblem, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, videoCondition, videoTitle } from '../youtube.logic'
+import { SITE_TAG, cleanTitle, connectMessage, detachNote, fileProblem, formatDuration, isLimitReason, isLongVideo, isSettling, isSiteUpload, isUploadUrl, isVideoId, longVideoProblem, moveStage, parseDuration, refusalMessage, removalNote, siteVideoCondition, uploadType, uploadedVideoState, videoCondition, videoTitle } from '../youtube.logic'
 
 const GB = 1024 ** 3
 
@@ -161,6 +161,42 @@ describe('画面に出す文', () => {
     expect(detachNote('ready', true)).toBe(erased)
     expect(detachNote('none', false)).toBe(erased)
     expect(detachNote('expired', true)).toBe(`${erased}YouTube とつながっていない間は、YouTube の動画は残ります。`)
+  })
+})
+
+describe('送り終えた動画を記録してよいか', () => {
+  const CHANNEL = 'UCown'
+  const now = new Date('2026-12-31T09:20:00Z')
+  const DAY = 24 * 60
+  const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
+  const video = (over: { channelId?: string; tags?: string[]; publishedAt?: string | null } = {}) => ({ channelId: CHANNEL, tags: [SITE_TAG], publishedAt: ago(0), ...over })
+
+  it('つないだチャンネルにあって、目印のタグが付いていれば、このサイトの動画', () => {
+    expect(isSiteUpload(video(), CHANNEL)).toBe(true)
+    expect(isSiteUpload(video({ tags: ['ほかのタグ'] }), CHANNEL)).toBe(false)
+    expect(isSiteUpload(video({ channelId: 'UCother' }), CHANNEL)).toBe(false)
+    expect(uploadedVideoState(video({ publishedAt: ago(2 * DAY) }), CHANNEL, now)).toBe('ours')
+  })
+
+  it('上げた直後で、タグがまだ付いていない形のものは、決めつけずに待つ', () => {
+    expect(uploadedVideoState(video({ tags: [] }), CHANNEL, now)).toBe('wait')
+    // 長い動画は、送りはじめから終わりまでに時間がかかる
+    expect(uploadedVideoState(video({ tags: [], publishedAt: ago(DAY - 1) }), CHANNEL, now)).toBe('wait')
+    // チャンネルや日時が、まだ入っていない形
+    expect(uploadedVideoState({ channelId: '', tags: [], publishedAt: null }, CHANNEL, now)).toBe('wait')
+    expect(uploadedVideoState(video({ tags: [], publishedAt: 'いつか' }), CHANNEL, now)).toBe('wait')
+    // 時計のずれで、少し先の日時になっているとき
+    expect(uploadedVideoState(video({ tags: [], publishedAt: ago(-5) }), CHANNEL, now)).toBe('wait')
+    // タグがあっても、チャンネルが分かるまでは記録しない
+    expect(uploadedVideoState(video({ channelId: '' }), CHANNEL, now)).toBe('wait')
+  })
+
+  it('1日たってもタグが無いもの、別のチャンネルのものは、このサイトの動画ではない', () => {
+    expect(uploadedVideoState(video({ tags: [], publishedAt: ago(DAY) }), CHANNEL, now)).toBe('foreign')
+    expect(uploadedVideoState(video({ channelId: '', publishedAt: ago(DAY) }), CHANNEL, now)).toBe('foreign')
+    expect(uploadedVideoState(video({ channelId: 'UCother', tags: [] }), CHANNEL, now)).toBe('foreign')
+    // 別のチャンネルなら、目印のタグがあっても待たない
+    expect(uploadedVideoState(video({ channelId: 'UCother' }), CHANNEL, now)).toBe('foreign')
   })
 })
 

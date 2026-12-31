@@ -1,12 +1,11 @@
 // YouTube の限定公開に動画を置くユースケース（上げる・題名をそろえる・消す）。つなぐ・切るは youtube-connection.service.ts。
 // どの活動報告に付いているかは、活動報告の側（posts.service.ts）が確かめてから呼ぶ。
-import { ValidationError, YouTubeLimitError } from '@/lib/errors'
+import { NotReadyError, ValidationError, YouTubeLimitError } from '@/lib/errors'
 import { assertAdmin } from '@/lib/authorize'
 import { log } from '@/lib/logging/logger'
 import { siteBaseUrl } from '@/lib/notifications'
 import type { Actor } from '@/lib/session'
 import {
-  YouTubeApiError,
   YouTubeDisconnectedError,
   deleteVideo,
   getOwnChannel,
@@ -21,7 +20,7 @@ import {
   type UploadState,
 } from '@/lib/youtube-api'
 import { connectionInfo, withYouTube } from './youtube-connection.service'
-import { SITE_TAG, cleanTitle, fileProblem, isLongVideo, isUploadUrl, isVideoId, longVideoProblem, parseDuration, siteVideoCondition, uploadType, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
+import { UPLOAD_NOT_FINISHED, cleanTitle, fileProblem, isLongVideo, isSiteUpload, isUploadUrl, isVideoId, longVideoProblem, parseDuration, siteVideoCondition, uploadType, uploadedVideoState, videoCondition, videoText, videoTitle, watchUrl } from './youtube.logic'
 import { forgetVideo } from './thumbnail/thumbnail.service'
 import { addVideoRecord, findVideoRecords, listVideoRecords, setVideoText } from './youtube.repository'
 import type { VideoOverview } from './youtube.types'
@@ -54,20 +53,22 @@ export async function checkYouTubeUpload(actor: Actor, uploadUrl: unknown, size:
   return getUploadState(uploadUrl, size as number)
 }
 
-const fromThisSite = (video: RemoteVideo, channelId: string) => video.channelId === channelId && video.tags.includes(SITE_TAG)
-
 /**
  * 送り終えた動画を記録する（管理者）。記録した動画は、報告から外したときに YouTube からも消える。
  * つないだチャンネルに、このサイトから上げたものだけを受け付ける
  */
-export async function registerYouTubeVideo(actor: Actor, id: unknown): Promise<{ url: string }> {
+export async function registerYouTubeVideo(actor: Actor, id: unknown, now: Date): Promise<{ url: string }> {
   assertAdmin(actor)
   if (!isVideoId(id)) throw new ValidationError('動画の指定が正しくありません')
   await withYouTube(async (token, { channelId }) => {
     const [video] = await getVideos(token, [id])
-    // 上げた直後は、まだ見つからないことがある。一時的な失敗として返し、画面にやり直させる
-    if (!video) throw new YouTubeApiError(503, 'notListedYet')
-    if (!fromThisSite(video, channelId)) throw new ValidationError('このサイトから上げた動画ではありません')
+    // 上げた直後は、まだ見つからないことや、目印のタグが付いていない形で返ることがある。一時的な失敗として返し、画面にやり直させる
+    const state = video ? uploadedVideoState(video, channelId, now) : 'wait'
+    if (!video || state !== 'ours') {
+      // 何が足りなかったかを残す（YouTube が、上げた直後にどう返すかは、本番でしか分からない）
+      log.warn('youtube.notRegistered', { userId: actor.id, videoId: id, state, found: Boolean(video), sameChannel: video?.channelId === channelId, tags: video?.tags.length ?? 0, publishedAt: video?.publishedAt ?? null })
+      throw state === 'foreign' ? new ValidationError('このサイトから上げた動画ではありません') : new NotReadyError(UPLOAD_NOT_FINISHED)
+    }
     await addVideoRecord({ id, channelId, title: video.title, createdById: actor.id })
   })
   log.info('youtube.uploaded', { userId: actor.id, videoId: id })
@@ -85,7 +86,7 @@ export async function pickSiteVideos(ids: string[]): Promise<Set<string>> {
 async function adoptLostVideos(token: string, { channelId, uploadsPlaylistId }: { channelId: string; uploadsPlaylistId: string }, known: Set<string>): Promise<boolean> {
   const unknown = (await listRecentUploads(token, uploadsPlaylistId)).filter((id) => !known.has(id))
   if (unknown.length === 0) return false
-  const lost = (await getVideos(token, unknown)).filter((video) => fromThisSite(video, channelId))
+  const lost = (await getVideos(token, unknown)).filter((video) => isSiteUpload(video, channelId))
   for (const { id, title, publishedAt } of lost) {
     await addVideoRecord({ id, channelId, title, createdById: null, ...(publishedAt ? { createdAt: new Date(publishedAt) } : {}) })
   }

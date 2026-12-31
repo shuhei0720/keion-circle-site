@@ -18,6 +18,8 @@ import sharp from 'sharp'
 const CHANNEL = { id: 'UCdevchannel0000000000000', title: '開発用チャンネル' }
 /** これを名前に含むファイルは、1回目の送信を途中で切る（続きから送れるかを試すため） */
 const CUT_ONCE = 'cut-once'
+/** これを名前に含むファイルは、上げたあとの1回目だけ、目印のタグが無い形で返す（本物は、出そろうまで少しかかることがある） */
+const BARE_ONCE = 'bare-once'
 
 /** @param {string} base 自分の URL（末尾の / なし） */
 export function createDevYouTube(base) {
@@ -28,6 +30,8 @@ export function createDevYouTube(base) {
   const videos = new Map()
   const uploads = new Map()
   const thumbnails = new Map()
+  /** 次に聞かれた1回だけ、タグの無い形で返す動画 */
+  const bare = new Set()
   /** 次の1回だけ、サムネを断る動画 */
   const refused = new Set()
   let longUploadsStatus = 'allowed'
@@ -104,6 +108,7 @@ export function createDevYouTube(base) {
         contentDetails: { duration: 'PT1M5S' },
       }
       videos.set(upload.video.id, upload.video)
+      if (String(upload.snippet?.title).includes(BARE_ONCE)) bare.add(upload.video.id)
     }
     return json(res, 200, upload.video, cors)
   }
@@ -154,7 +159,8 @@ export function createDevYouTube(base) {
     }
     const ids = (url.searchParams.get('id') ?? '').split(',')
     if (req.method === 'DELETE') return videos.delete(ids[0]) ? json(res, 204, null) : refuse(res, 404, 'videoNotFound')
-    return json(res, 200, { items: ids.filter((id) => videos.has(id)).map((id) => videos.get(id)) })
+    const view = (video) => (bare.delete(video.id) ? { ...video, snippet: { ...video.snippet, tags: undefined } } : video)
+    return json(res, 200, { items: ids.filter((id) => videos.has(id)).map((id) => view(videos.get(id))) })
   }
 
   return async function handle(req, res, url) {

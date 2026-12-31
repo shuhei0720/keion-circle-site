@@ -10,15 +10,21 @@ const original = { fetch: global.fetch, xhr: global.XMLHttpRequest }
 
 type Put = { range: string | null; type: string | null; body: File | ArrayBuffer }
 
+type Answers = { short?: { at: number; bytes: number; cut: boolean }; refused?: { at: number; times: number }; notReady?: number; unread?: number; turnedDown?: string }
+
 /**
  * YouTube とサイトの受け口の代わり。全部届くまでは「続きがある」（308）と答え、どこまで届いたかを聞かれたら答える
  * @param short 何回目の送信で、何バイトしか受け取らないか。cut なら、答えずに通信を切る
  * @param refused 何回目から何回、ログインしていないと答えるか（どこまで届いたかを聞かれた回数で数える）
+ * @param notReady 記録を頼まれたとき、はじめの何回、「まだ出そろっていない」（503）と答えるか
+ * @param unread 記録を頼まれたとき、はじめの何回、「できた」（200）と答えたあと、中身を渡す途中で切れるか
+ * @param turnedDown 記録を頼まれたとき、この文で断る（400）
  */
-function receive(size: number, { short, refused }: { short?: { at: number; bytes: number; cut: boolean }; refused?: { at: number; times: number } } = {}): Put[] {
+function receive(size: number, { short, refused, notReady = 0, unread = 0, turnedDown }: Answers = {}): Put[] {
   const puts: Put[] = []
   let arrived = 0
   let checks = 0
+  let registers = 0
   class Sent {
     upload = {}
     status = 0
@@ -46,6 +52,10 @@ function receive(size: number, { short, refused }: { short?: { at: number; bytes
     const { action } = JSON.parse(init.body as string) as { action: 'start' | 'check' | 'register' }
     if (action === 'check') checks += 1
     if (action === 'check' && refused && checks >= refused.at && checks < refused.at + refused.times) return { ok: false, status: 401, json: async () => ({ error: 'ログインが必要です' }) }
+    if (action === 'register') registers += 1
+    if (action === 'register' && registers <= notReady) return { ok: false, status: 503, json: async () => ({ error: 'まだ出そろっていません' }) }
+    if (action === 'register' && registers <= unread) return { ok: true, status: 200, json: () => Promise.reject(new TypeError('Load failed')) }
+    if (action === 'register' && turnedDown) return { ok: false, status: 400, json: async () => ({ error: turnedDown }) }
     const answers = { start: { uploadUrl: 'https://upload' }, check: { state: 'sending', next: arrived }, register: { url: 'watch' } }
     return { ok: true, status: 200, json: async () => answers[action] }
   }) as unknown as typeof fetch
@@ -217,5 +227,46 @@ describe('YouTube へ送る中身', () => {
     const puts = receive(file.size)
     await expect(upload(file, controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
     expect(puts).toEqual([])
+  })
+})
+
+describe('送り終えた動画の記録を頼む', () => {
+  const registers = () => jest.mocked(global.fetch).mock.calls.filter(([, init]) => (JSON.parse(init!.body as string) as { action: string }).action === 'register').length
+
+  it('上げた直後で「まだ出そろっていない」と言われている間は、間をあけて頼み直す', async () => {
+    jest.useFakeTimers()
+    const file = fileOf(MB)
+    receive(file.size, { notReady: 2 })
+    const sent = upload(file)
+    await jest.advanceTimersByTimeAsync(3000)
+    await expect(sent).resolves.toMatchObject({ url: 'watch' })
+    expect(registers()).toBe(3)
+  })
+
+  it('2分ほど頼み直しても出そろわなければ、選び直しではなく「動画の管理」を案内する', async () => {
+    jest.useFakeTimers()
+    const file = fileOf(MB)
+    receive(file.size, { notReady: 100 })
+    const failed = expect(upload(file)).rejects.toThrow('受け付けが終わりません')
+    await jest.advanceTimersByTimeAsync(121_000)
+    await failed
+    expect(registers()).toBe(9)
+  })
+
+  it('「できた」という応答が途中で切れて読めなかったときも、頼み直す（記録は済んでいる。あきらめると、同じ動画を選び直させる）', async () => {
+    jest.useFakeTimers()
+    const file = fileOf(MB)
+    receive(file.size, { unread: 1 })
+    const sent = upload(file)
+    await jest.advanceTimersByTimeAsync(1000)
+    await expect(sent).resolves.toMatchObject({ url: 'watch' })
+    expect(registers()).toBe(2)
+  })
+
+  it('断られたときは、頼み直さずに、断られた理由をそのまま出す', async () => {
+    const file = fileOf(MB)
+    receive(file.size, { turnedDown: 'このサイトから上げた動画ではありません' })
+    await expect(upload(file)).rejects.toThrow('このサイトから上げた動画ではありません')
+    expect(registers()).toBe(1)
   })
 })

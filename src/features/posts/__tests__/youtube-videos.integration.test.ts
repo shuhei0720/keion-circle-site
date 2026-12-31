@@ -1,6 +1,6 @@
 // YouTube に上げた動画を、活動報告に合わせて片付ける・題名をそろえる手順を、DB をまたいで確かめる。
 import { randomBytes } from 'node:crypto'
-import { ForbiddenError, ValidationError } from '@/lib/errors'
+import { ForbiddenError, NotReadyError, ValidationError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
 import { sendNotice } from '@/lib/notifications'
 import { YouTubeApiError, YouTubeDisconnectedError, deleteVideo, exchangeCode, getOwnChannel, getVideos, listRecentUploads, refreshAccessToken, revokeToken, startUpload, updateVideoText, type RemoteVideo } from '@/lib/youtube-api'
@@ -189,7 +189,7 @@ describe('上げた動画の記録', () => {
     const member = await createTestUser('member')
     await expect(startYouTubeUpload(member, { name: 'a.mp4', size: 1, type: 'video/mp4', seconds: 60 }, 'http://localhost')).rejects.toThrow(ForbiddenError)
     await expect(checkYouTubeUpload(member, 'x', 1)).rejects.toThrow(ForbiddenError)
-    await expect(registerYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
+    await expect(registerYouTubeVideo(member, 'abcdefg', NOW)).rejects.toThrow(ForbiddenError)
     await expect(listYouTubeVideos(member, NOW)).rejects.toThrow(ForbiddenError)
     await expect(deleteUnusedYouTubeVideo(member, 'abcdefg')).rejects.toThrow(ForbiddenError)
   })
@@ -211,20 +211,53 @@ describe('上げた動画の記録', () => {
     expect(getOwnChannel).not.toHaveBeenCalled()
   })
 
-  it('つないだチャンネルに、このサイトから上げた動画だけを記録する。送信用 URL 以外へは通信しない', async () => {
+  it('つないだチャンネルに、このサイトから上げた動画だけを記録する', async () => {
     const admin = await connect()
     const [own, other, manual, late] = [newId(), newId(), newId(), newId()]
-    await expect(registerYouTubeVideo(admin, own)).resolves.toEqual({ url: watchUrl(own) })
+    await expect(registerYouTubeVideo(admin, own, NOW)).resolves.toEqual({ url: watchUrl(own) })
     // 応答が届かずに、もう一度来ても同じ結果
-    await expect(registerYouTubeVideo(admin, own)).resolves.toEqual({ url: watchUrl(own) })
+    await expect(registerYouTubeVideo(admin, own, NOW)).resolves.toEqual({ url: watchUrl(own) })
     jest.mocked(getVideos).mockResolvedValueOnce([remote(other, { channelId: 'UCother' })])
-    await expect(registerYouTubeVideo(admin, other)).rejects.toThrow(ValidationError)
+    await expect(registerYouTubeVideo(admin, other, NOW)).rejects.toThrow(ValidationError)
     jest.mocked(getVideos).mockResolvedValueOnce([remote(manual, { tags: [] })])
-    await expect(registerYouTubeVideo(admin, manual)).rejects.toThrow(ValidationError)
+    await expect(registerYouTubeVideo(admin, manual, NOW)).rejects.toThrow(ValidationError)
     // 上げた直後でまだ見つからないときは、やり直せる失敗にする（ValidationError にすると、画面があきらめる）
     jest.mocked(getVideos).mockResolvedValueOnce([])
-    await expect(registerYouTubeVideo(admin, late)).rejects.toThrow(YouTubeApiError)
+    await expect(registerYouTubeVideo(admin, late, NOW)).rejects.toThrow(NotReadyError)
     expect(await prisma.youTubeVideo.count({ where: { id: { in: [own, other, manual, late] } } })).toBe(1)
+  })
+
+  it('上げた直後に、目印のタグがまだ付いていない形で返っても、決めつけない。出そろったら記録する', async () => {
+    const admin = await connect()
+    const [fresh, foreign] = [newId(), newId()]
+    const justNow = new Date(NOW.getTime() - 5_000).toISOString()
+    // 2026-12-31 に本番で起きた形。ValidationError にすると画面があきらめて、動画が報告に付かない
+    jest.mocked(getVideos).mockResolvedValueOnce([remote(fresh, { tags: [], publishedAt: justNow })])
+    const warn = jest.spyOn(log, 'warn').mockImplementation(() => undefined)
+    const refused = registerYouTubeVideo(admin, fresh, NOW)
+    try {
+      await expect(refused).rejects.toThrow(NotReadyError)
+      // 本番で何が足りなかったのかを、あとから調べるための記録
+      expect(warn).toHaveBeenCalledWith('youtube.notRegistered', { userId: admin.id, videoId: fresh, state: 'wait', found: true, sameChannel: true, tags: 0, publishedAt: justNow })
+    } finally {
+      warn.mockRestore()
+    }
+    // やり直しても間に合わなかったときに、画面に出る文。選び直させない
+    await expect(refused).rejects.toThrow('送り終えましたが、YouTube の受け付けが終わりません。しばらくしてから「動画の管理」を開いて確かめてください。')
+    expect(await prisma.youTubeVideo.count({ where: { id: fresh } })).toBe(0)
+    // 画面がやり直したとき
+    jest.mocked(getVideos).mockResolvedValueOnce([remote(fresh, { publishedAt: justNow })])
+    await expect(registerYouTubeVideo(admin, fresh, NOW)).resolves.toEqual({ url: watchUrl(fresh) })
+    expect(await prisma.youTubeVideo.findUniqueOrThrow({ where: { id: fresh } })).toMatchObject({ channelId: CHANNEL, createdById: admin.id })
+
+    // 別のチャンネルの動画は、上げた直後でも待たずに断る。待っても、記録はしない
+    jest.mocked(getVideos).mockResolvedValueOnce([remote(foreign, { channelId: 'UCother', publishedAt: justNow })])
+    await expect(registerYouTubeVideo(admin, foreign, NOW)).rejects.toThrow(ValidationError)
+    expect(await prisma.youTubeVideo.count({ where: { id: foreign } })).toBe(0)
+  })
+
+  it('送信用 URL 以外へは通信しない', async () => {
+    const admin = await connect()
 
     await expect(checkYouTubeUpload(admin, 'http://169.254.169.254/?upload_id=1', 10)).rejects.toThrow(ValidationError)
   })

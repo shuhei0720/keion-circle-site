@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       case 'check':
         return NextResponse.json(await checkYouTubeUpload(user, body.uploadUrl, body.size))
       case 'register':
-        return NextResponse.json(await registerYouTubeVideo(user, body.videoId))
+        return NextResponse.json(await registerYouTubeVideo(user, body.videoId, new Date()))
       case 'photos':
         return NextResponse.json(await addVideoPhotos(user, body, new Date()))
       case 'move':

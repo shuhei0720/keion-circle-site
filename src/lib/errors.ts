@@ -20,6 +20,9 @@ export class UpdatedSinceOpenedError extends ValidationError {
   }
 }
 
+/** まだ準備ができていない。少し待ってやり直せば通る（上げた直後の動画が、YouTube に出そろっていないとき） */
+export class NotReadyError extends AppError {}
+
 /** その操作をする権限がない */
 export class ForbiddenError extends AppError {
   constructor(message = 'この操作をする権限がありません') {

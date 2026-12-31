@@ -5,6 +5,33 @@ import type { ManagedVideo, MoveStage, VideoCondition } from './youtube.types'
 /** このサイトから上げた動画に付ける目印（YouTube のタグ） */
 export const SITE_TAG = 'keion-circle-site'
 
+/** 送り終えたのに、YouTube がまだ動画を出しそろえていないときの文。選び直させない（同じ動画が2本になる） */
+export const UPLOAD_NOT_FINISHED = '送り終えましたが、YouTube の受け付けが終わりません。しばらくしてから「動画の管理」を開いて確かめてください。'
+
+/**
+ * 上げた動画の情報を、YouTube がまだ出しそろえていないかもしれない、とみなす長さ。
+ * 出そろうのは数分のうちだが、上げた日時が「送りはじめ」でも足りるように、長い動画を送る時間も入れて1日にする
+ */
+const UPLOAD_SETTLING_MS = 24 * 60 * 60_000
+
+type UploadedVideo = { channelId: string; tags: string[]; publishedAt: string | null }
+
+/** つないだチャンネルに、このサイトから上げた動画か */
+export const isSiteUpload = (video: UploadedVideo, channelId: string): boolean => video.channelId === channelId && video.tags.includes(SITE_TAG)
+
+/**
+ * 送り終えた動画を、記録してよいか。
+ * 上げた直後は、目印のタグがまだ付いていない形で YouTube が返すことがある（2026-12-31 に本番で起きた）。その間は wait（少し待って聞き直す）
+ */
+export function uploadedVideoState(video: UploadedVideo, channelId: string, now: Date): 'ours' | 'wait' | 'foreign' {
+  if (isSiteUpload(video, channelId)) return 'ours'
+  // 別のチャンネルの動画は、待っても変わらない
+  if (video.channelId !== '' && video.channelId !== channelId) return 'foreign'
+  // 上げた日時がまだ無いもの・読めないものは、出そろっていないとみなす
+  const age = now.getTime() - Date.parse(video.publishedAt ?? '')
+  return age >= UPLOAD_SETTLING_MS ? 'foreign' : 'wait'
+}
+
 /** つなぐ操作の合い言葉を入れる Cookie */
 export const OAUTH_STATE_COOKIE = 'youtube-oauth-state'
 

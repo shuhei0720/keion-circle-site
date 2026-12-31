@@ -105,6 +105,25 @@ describe('YouTube へ送る手順', () => {
     await expect(run()).rejects.toThrow('受け付けが終わりません')
   })
 
+  it('送り終えたあと、記録を頼めないままやり直しが尽きたら、選び直しではなく「動画の管理」を案内する', async () => {
+    const { run, transport } = setup([{ kind: 'done', videoId: 'abc' }])
+    transport.register = async () => Promise.reject(new UploadError('サーバーに接続できませんでした。通信状態を確認してください。', { retryable: true }))
+    await expect(run()).rejects.toThrow('受け付けが終わりません')
+  })
+
+  it('記録を断られたとき（このサイトの動画ではない、など）と、中止したときは、理由をそのまま伝える', async () => {
+    const refused = setup([{ kind: 'done', videoId: 'abc' }])
+    refused.transport.register = async () => Promise.reject(new UploadError('このサイトから上げた動画ではありません'))
+    await expect(refused.run()).rejects.toThrow('このサイトから上げた動画ではありません')
+
+    const stopped = setup([{ kind: 'done', videoId: 'abc' }])
+    stopped.transport.register = async () => {
+      stopped.controller.abort()
+      throw new UploadError('サーバーに接続できませんでした。', { retryable: true })
+    }
+    await expect(stopped.run()).rejects.toThrow('サーバーに接続できませんでした。')
+  })
+
   it('全部届いているのに終わっていないときは、送り直さずに待つ。最後の1バイトが残っていれば送る', async () => {
     const { run, from } = setup([{ kind: 'lost' }], [{ state: 'sending', next: 1000 }, { state: 'sending', next: 1000 }, { state: 'done', videoId: 'abc' }])
     await expect(run()).resolves.toBe('watch:abc')
