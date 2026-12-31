@@ -810,8 +810,10 @@ test.describe('予定と出欠', () => {
     for (const [name, time] of [['昼', '13:00'], ['夜', '19:00']]) await createActivity(page, `${title} ${name}`, `${today.slice(0, 7)}-01T${time}`)
     await page.locator('.calendar').getByRole('link', { name: '1', exact: true }).click()
     await expect(page).toHaveURL(`/schedule?month=${today.slice(0, 7)}`)
-    await expect(page.getByRole('link', { name: `${title} 昼` })).toBeVisible()
-    await expect(page.getByRole('link', { name: `${title} 夜` })).toBeVisible()
+    // 月の1日に流すと、きょうの予定としてサイドバーにも出る。見るのは、本文の一覧
+    const main = page.getByRole('main')
+    await expect(main.getByRole('link', { name: `${title} 昼` })).toBeVisible()
+    await expect(main.getByRole('link', { name: `${title} 夜` })).toBeVisible()
   })
 
   test('題名の欄で Enter を押しても、登録されない', async ({ page }) => {
