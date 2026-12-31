@@ -8,6 +8,8 @@ import { STUDIOS } from '../studio-list'
 let kept: { id: string; createdAt: Date }[] = []
 let member: Actor
 const ids = async () => (await listUsualStudios()).map(({ id }) => id)
+// 続けて足した店は、同じ千分の1秒に入ると、足した順でなく番号の順に並ぶ。並びを見ないときに使う
+const sorted = (list: string[]) => [...list].sort()
 
 beforeAll(async () => {
   kept = await prisma.usualStudio.findMany()
@@ -23,9 +25,10 @@ afterAll(async () => {
 
 describe('いつもの店', () => {
   it('メンバーなら足せて、足した順に並ぶ。外すと消える', async () => {
-    await setUsualStudio(member, '246-11', true)
     await setUsualStudio(member, 'studiol-673', true)
-    expect(await ids()).toEqual(['246-11', 'studiol-673'])
+    await prisma.usualStudio.update({ where: { id: 'studiol-673' }, data: { createdAt: new Date('2020-01-01') } })
+    await setUsualStudio(member, '246-11', true)
+    expect(await ids()).toEqual(['studiol-673', '246-11'])
     await setUsualStudio(member, '246-11', false)
     expect(await ids()).toEqual(['studiol-673'])
   })
@@ -47,7 +50,7 @@ describe('いつもの店', () => {
     for (const id of some.slice(0, MAX_USUAL)) await setUsualStudio(member, id, true)
     await expect(setUsualStudio(member, some[MAX_USUAL], true)).rejects.toThrow('上に出せるのは6店までです')
     await setUsualStudio(member, some[0], true)
-    expect(await ids()).toEqual(some.slice(0, MAX_USUAL))
+    expect(sorted(await ids())).toEqual(sorted(some.slice(0, MAX_USUAL)))
   })
 
   it('2人が同時に足して7店になっても、先に足した6店だけを出す', async () => {
@@ -60,6 +63,6 @@ describe('いつもの店', () => {
     const some = STUDIOS.slice(0, MAX_USUAL).map(({ id }) => id)
     await prisma.usualStudio.create({ data: { id: 'studiol-closed', createdAt: new Date('2027-01-01') } })
     for (const id of some) await setUsualStudio(member, id, true)
-    expect(await ids()).toEqual(some)
+    expect(sorted(await ids())).toEqual(sorted(some))
   })
 })

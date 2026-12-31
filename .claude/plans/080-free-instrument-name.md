@@ -78,6 +78,7 @@
 ## 4. テスト影響範囲
 
 - `schedule.logic.test.ts`・`instruments.test.ts`・`members.logic.test.ts`: 足す
+- `studios.service.integration.test.ts`（この機能とは別。この PR の CI で1回落ちた）: 続けて足した2店が同じ千分の1秒に入ると、足した順でなく番号の順に並んで落ちる。並びを見ることが目的でない2つは、並べ替えてから見比べる。「足した順に並ぶ」を見る1つは、先に足した店の日時を過去にしてから次を足す
 - `assistant.service.integration.test.ts`: 「選択肢に無い楽器は選べません」の1件は、受ける形に書き直す。課題曲の「決まった値を書いてください」の試しがあれば同じ
 - `event-songs.service.integration.test.ts`・曲の投票の結合テスト: 「楽器の指定が正しくない」の中身（空・長すぎる名前）を直す
 - E2E（`schedule.spec.ts`・`songs.spec.ts`・`members.spec.ts`）: 楽器の欄のラベルは変えないので、いまの試しはそのまま通る見込み。名前の欄のラベルは選ぶ欄のラベルを含むので、「その他」を選ぶ試しでは `exact` を使う
