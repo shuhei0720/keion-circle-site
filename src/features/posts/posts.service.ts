@@ -103,7 +103,10 @@ export function listPostMonths(): Promise<MonthCount[]> {
 /** 下書きの一覧（管理者だけ） */
 export async function listDrafts(actor: Actor): Promise<DraftSummary[]> {
   assertAdmin(actor)
-  return findDraftPosts()
+  const drafts = await findDraftPosts()
+  // 元の予定が削除されていたら、もとの予定なしにする（getPost と同じ。練習は、消しても報告に ID が残る）
+  const existing = await findExistingSchedules(drafts.flatMap(({ source }) => (source ? [source] : [])))
+  return drafts.map((draft) => (draft.source && !existing.has(scheduleKey(draft.source)) ? { ...draft, source: null } : draft))
 }
 
 /** 活動報告を1件返す。下書きは管理者にしか見せない（存在も知らせない） */
@@ -163,7 +166,7 @@ export async function createPostAsAdmin(actor: Actor, raw: RawPostInput): Promis
 /**
  * 活動報告を更新する。
  * @param baseVersion 編集画面を開いたときの version（getPost が返す）。その後にほかの人が更新していたら、保存しない
- * @returns removedMedia: この更新で外された写真・動画の URL（保存先の片付けに使う）
+ * @returns removedMedia: この更新で外された写真・動画の URL（保存先の片付けに使う）。version: この保存のあとの version（続けて直すときに使う）
  */
 export async function updatePostAsAdmin(
   actor: Actor,
@@ -171,7 +174,7 @@ export async function updatePostAsAdmin(
   raw: RawPostInput,
   now: Date,
   baseVersion: string
-): Promise<{ id: string; newlyPublished: boolean; removedMedia: string[] }> {
+): Promise<{ id: string; newlyPublished: boolean; removedMedia: string[]; version: string }> {
   assertAdmin(actor)
   const current = await findPostForEdit(id)
   if (!current) throw new NotFoundError('活動報告が見つかりませんでした')
@@ -188,11 +191,12 @@ export async function updatePostAsAdmin(
   const newlyPublished = current.status === 'draft' && status === 'published'
   // 確認してから書き込むまでの間に更新された場合も、同じように止める
   const participantIds = await keepExistingUserIds(input.participantIds)
-  if (!(await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt))) throw new UpdatedSinceOpenedError('報告')
+  const savedAt = await updatePost(id, { ...input, status, participantIds }, newlyPublished, now, current.updatedAt)
+  if (!savedAt) throw new UpdatedSinceOpenedError('報告')
   const kept = new Set([...input.images, ...input.videoUrls])
   const keptIds = new Set(youtubeIds(input.youtubeUrls))
   const removedYouTube = current.youtubeUrls.filter((url) => youtubeIds([url]).some((videoId) => !keptIds.has(videoId)))
-  return { id, newlyPublished, removedMedia: [...[...current.images, ...current.videoUrls].filter((url) => !kept.has(url)), ...removedYouTube] }
+  return { id, newlyPublished, removedMedia: [...[...current.images, ...current.videoUrls].filter((url) => !kept.has(url)), ...removedYouTube], version: savedAt.toISOString() }
 }
 
 /** @returns removedMedia: 消した報告に付いていた写真・動画の URL（保存先の片付けに使う） */

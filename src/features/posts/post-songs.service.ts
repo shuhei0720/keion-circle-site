@@ -33,7 +33,7 @@ export async function getSongChoices(actor: Actor, post: PostDetail): Promise<So
   const day = source?.kind === 'activity' ? (await getSchedule(actor, source.kind, source.id)).date : null
   const event = await getSongsForReport(source?.kind === 'event' ? source.id : null, day ?? instantToWallClock(post.createdAt))
   if (!event) return null
-  return { eventId: event.id, eventTitle: event.title, titles: [...new Set(event.songs.flatMap(({ title }) => (title ? [title] : [])))] }
+  return { eventId: event.id, eventTitle: event.title, eventDate: event.date, titles: [...new Set(event.songs.flatMap(({ title }) => (title ? [title] : [])))] }
 }
 
 /**

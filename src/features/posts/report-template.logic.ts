@@ -247,3 +247,29 @@ export function replacePeople(content: string, before: string[], after: string[]
   lines.splice(found.at, found.count, ...(names.length > 0 ? nameLines(names) : ['']))
   return lines.join('\n')
 }
+
+/** 比べる単位に分ける。「参加メンバー」のすぐ下の名前は1人ずつ（見出しは入れない。消えたことは名前で分かる）、ほかは1行ずつ。空いた行と区切り線は入れない */
+function pieces(content: string): string[] {
+  const lines = content.split('\n').map((line) => line.trim())
+  const at = lines.indexOf(PEOPLE) + 1
+  const found = at === 0 ? 0 : lines.findIndex((line, i) => i >= at && (!line || readHeading(line)))
+  const end = found < 0 ? lines.length : found
+  const names = lines.slice(at, end).flatMap((line) => line.split(/[\u3000、，]| \/ /).map((name) => name.trim()))
+  return [...lines.slice(0, Math.max(at - 1, 0)), ...names, ...lines.slice(end)].filter((line) => line && !/^━+$/.test(line))
+}
+
+/**
+ * 下書きにあって、公開する本文には無い行（参加メンバーは、名前）。公開のときに落ちる空の見出しと、区切り線は数えない。
+ * 空白の入れ方・行の頭の番号（「1. 」）だけが違う行と、並べ直しただけの名前は、残っているとみる。同じ文が2回あれば、2回とも残っているかを見る
+ */
+export function lostLines(draft: string, published: string): string[] {
+  const squeeze = (text: string) => text.replace(/^\d+\.\s+/, '').replace(/\s+/g, '')
+  /** 公開する本文に、その行があと何回あるか */
+  const left = new Map<string, number>()
+  for (const piece of pieces(published).map(squeeze)) left.set(piece, (left.get(piece) ?? 0) + 1)
+  return pieces(dropEmptyHeadings(draft)).filter((piece) => {
+    const count = left.get(squeeze(piece)) ?? 0
+    left.set(squeeze(piece), count - 1)
+    return count <= 0
+  })
+}

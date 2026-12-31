@@ -71,7 +71,7 @@ describe('動画に曲を付ける', () => {
     await newSchedule('event', '2037-07-20T18:00', [song('その次の曲')])
     const practice = await newSchedule('activity', '2037-06-01T13:00')
     const choices = async (over: object) => getSongChoices(admin, await getPost(admin, await newPost(over)))
-    expect(await choices({ activityScheduleId: practice })).toEqual({ eventId: next, eventTitle: 'event 2037-06-20T18:00', titles: ['次の曲'] })
+    expect(await choices({ activityScheduleId: practice })).toEqual({ eventId: next, eventTitle: 'event 2037-06-20T18:00', eventDate: new Date('2037-06-20T18:00:00Z'), titles: ['次の曲'] })
     expect((await choices({}))?.eventId).toBe(next)
     // 課題曲を入れていないライブの報告に、別のライブの曲を出さない
     expect(await choices({ eventId: await newSchedule('event', '2037-06-10T18:00') })).toBeNull()

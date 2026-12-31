@@ -56,7 +56,8 @@ export const songWriteTools: AssistantTool[] = [
     prepare: async (ctx, input) => {
       const event = await eventOf(ctx, input, null)
       const raw = { title: input.title, description: input.description, deadline: input.deadline, eventId: event?.id ?? '' }
-      const parsed = parseSongPollInput(raw)
+      // 過ぎた締切は、確認の枠を出す前に断る
+      const parsed = parseSongPollInput(raw, { now: ctx.now, current: null })
       const carried = input.carry_over === true ? await getCarryOver(ctx.actor) : null
       const asked = input.songs === undefined ? [] : parseCandidates(input.songs)
       const songs = withoutKnownSongs(asked, carried?.candidates ?? [])
@@ -72,7 +73,7 @@ export const songWriteTools: AssistantTool[] = [
             ...(carried ? [{ label: '引き継ぐ候補', value: `「${carried.title}」で選ばれなかった${carried.candidates.length}曲` }] : []),
             ...candidateRows(songs),
           ],
-          warnings: [...(isPastDeadline(parsed.deadline, ctx.now) ? ['締切が過ぎた日付です'] : []), ...(songs.length < asked.length ? [`同じ曲が重なっていた${asked.length - songs.length}曲は、とばします`] : []), MAIL_WARNING],
+          warnings: [...(songs.length < asked.length ? [`同じ曲が重なっていた${asked.length - songs.length}曲は、とばします`] : []), MAIL_WARNING],
         },
         run: async () => {
           const id = await createSongPollAsAdmin(ctx.actor, raw, { carryOver: Boolean(carried), songs }, ctx.now)
@@ -100,7 +101,7 @@ export const songWriteTools: AssistantTool[] = [
         deadline: optionalText(input, 'deadline') ?? (poll.deadline ? dayKey(poll.deadline) : ''),
         eventId: event?.id ?? '',
       }
-      const next = parseSongPollInput(raw)
+      const next = parseSongPollInput(raw, { now: ctx.now, current: poll.deadline })
       const rows = changedRows([
         { label: '題名', before: poll.title, after: next.title },
         { label: 'ライブ', before: eventLabel(poll.event), after: eventLabel(event) },

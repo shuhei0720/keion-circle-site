@@ -5,6 +5,7 @@ import type { Actor } from '@/lib/session'
 import { MAX_HISTORY_CHARS, MAX_SEND_CHARS, buildContext, parseHistory, parseRequest, pendingToolUses, toHistoryContent } from './assistant.logic'
 import { buildFilesNote, parseFiles } from './assistant.files'
 import { TIMED_OUT, askModel } from './assistant.model'
+import { systemPrompt } from './assistant.prompt'
 import { runTools } from './assistant.steps'
 import type { AssistantEvent, AssistantRequest, ChatFile, HistoryMessage } from './assistant.types'
 import { toolDefinitions } from './tools'
@@ -64,6 +65,7 @@ async function proceed(actor: Actor, { request, files, history, pending }: Sent,
   const ctx: ToolContext = { actor, now, files, defer: io.defer }
   const ask = io.ask ?? askModel
   const tools = toolDefinitions(actor.role)
+  const system = systemPrompt(actor.role)
   const startedAt = Date.now()
   const add = (message: HistoryMessage) => {
     history.push(message)
@@ -95,7 +97,7 @@ async function proceed(actor: Actor, { request, files, history, pending }: Sent,
     // 道具を使っている間に止められていたら、呼ばない（呼ぶ前に数える分が、使っていないのに残るため）
     if (io.signal.aborted) throw new AppError(TIMED_OUT)
     io.emit({ type: 'status', text: '考え中' })
-    const message = await io.counting.callModel(sentChars, (onTokens) => ask({ messages: history, tools, signal: io.signal, onText: (text) => io.emit({ type: 'text', text }), onTokens }))
+    const message = await io.counting.callModel(sentChars, (onTokens) => ask({ system, messages: history, tools, signal: io.signal, onText: (text) => io.emit({ type: 'text', text }), onTokens }))
     if (message.stop_reason === 'refusal') throw new ValidationError('この内容には答えられません。言い方を変えるか、「新しい会話」からやり直してください。')
 
     const usesTools = message.stop_reason === 'tool_use'

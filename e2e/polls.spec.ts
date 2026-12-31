@@ -872,6 +872,17 @@ test.describe('日程調整', () => {
     expect(text).toMatch(new RegExp(`回答はこちらから\\n${escapeRegExp(new URL(page.url()).origin)}/answer/[0-9a-f]{32}$`))
   })
 
+  test('催促の文面には、見ている本人の名前を入れない（自分あての催促にしない）', async ({ page, browserName }) => {
+    const title = uniqueTitle('催促の相手')
+    const me = await loginAsNewMember(page)
+    await createPoll(page, title)
+    const text = await copiedText(page, page.getByRole('button', { name: '催促の文面をコピー' }), browserName)
+    expect(text).toContain(`【日程調整】${title}`)
+    // ほかのメンバーの名前は並ぶ
+    expect(text).toMatch(/さん/)
+    expect(text).not.toContain(`${me.name}さん`)
+  })
+
   test('コピーできないときは、文面が画面に出て、手で選べる', async ({ page }) => {
     const title = uniqueTitle('コピーできない')
     await loginAsNewMember(page)

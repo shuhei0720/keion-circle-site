@@ -14,7 +14,7 @@ const MAX_STUDIOS = 6
 export const studioTools: AssistantTool[] = [
   readTool({
     name: 'find_studio_openings',
-    description: `スタジオの空き・電話番号・予約ページを、予約サイトから調べる。予約はできない。status は「空き」（始まりから終わりまで同じ部屋を使える）、「30分ずらせば空き」、「3時間なら空き」（その長さで借りるなら使える）、「15:00まで」（途中まで）、「×」、「受付前か満室」。times は、前の近い空き・選んだ時間・あとの近い空きを、同じ長さで並べたもの（「前の時間×」は、同じ長さで借りられる時間が無い。前やあとが無いのは、分からない）。notes は、借りられない理由と、その間にある短い空き。openings_unknown の店は、空きを読めなかった（電話か予約ページで確かめてもらう）。1回に${MAX_STUDIOS}店まで。`,
+    description: `スタジオの空き・電話番号・予約ページを、予約サイトから調べる。予約はできない。status は「空き」（始まりから終わりまで同じ部屋を使える）、「30分ずらせば空き」、「3時間なら空き」（その長さで借りるなら使える）、「15:00まで」（途中まで）、「×」、「受付前か満室」。times は、前の近い空き・選んだ時間・あとの近い空きを、同じ長さで並べたもの（「前の時間×」は、同じ長さで借りられる時間が無い。前やあとが無いのは、分からない）。notes は、借りられない理由と、その間にある短い空き。openings_unknown の店は、空きを読めなかった（電話か予約ページで確かめてもらう）。1回に読むのは${MAX_STUDIOS}店まで（駅名で探したときは、駅に近い店から）。当てはまる店がそれより多いときは、読まなかった店の名前が not_shown に入る。その店の空きは、query に店の名前を書いて呼び直すと読める。`,
     properties: {
       period: { type: 'string', description: '使う日時（日本時間）。「始まり/終わりの時刻」で書く。例: 2027-02-07T13:00/17:00。終わりが決まっていなければ、始まりだけを書く（2時間として調べる）' },
       query: { type: 'string', description: '駅名か店の名前（例: 梅田、ベースオントップ なんば）。省略すると、いつも使う店' },
@@ -45,7 +45,9 @@ export const studioTools: AssistantTool[] = [
           }
         }),
       )
-      return { period: formatPeriod(startsAt, endsAt), total: shops.length, studios }
+      // 読まなかった店を、名前だけ返す。total だけでは、残りの店を調べ直せない
+      const notShown = shops.slice(MAX_STUDIOS).map(({ name }) => name)
+      return { period: formatPeriod(startsAt, endsAt), total: shops.length, studios, ...(notShown.length > 0 ? { not_shown: notShown } : {}) }
     },
   }),
 ]

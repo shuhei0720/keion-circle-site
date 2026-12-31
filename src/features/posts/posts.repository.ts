@@ -92,8 +92,8 @@ export async function findNeighborPosts(post: { id: string; createdAt: Date }): 
 }
 
 export async function findDraftPosts(): Promise<DraftSummary[]> {
-  const rows = await prisma.post.findMany({ where: { status: 'draft' }, orderBy: { updatedAt: 'desc' }, select: { ...SUMMARY_SELECT, updatedAt: true } })
-  return rows.map((row) => ({ ...toSummary(row), savedAt: row.updatedAt }))
+  const rows = await prisma.post.findMany({ where: { status: 'draft' }, orderBy: { updatedAt: 'desc' }, select: { ...SUMMARY_SELECT, updatedAt: true, eventId: true, activityScheduleId: true } })
+  return rows.map((row) => ({ ...toSummary(row), savedAt: row.updatedAt, source: sourceOf(row) }))
 }
 
 /** 月ごとの公開件数（日本時刻の月で数える） */
@@ -163,14 +163,11 @@ export async function createPost(input: PostInput, userId: string): Promise<stri
 }
 
 /**
- * 活動報告を更新する。参加者は入力の一覧で置き換える。
+ * 活動報告を更新する。参加者は入力の一覧で置き換える。読み込んだとき（expectedUpdatedAt）から誰も更新していない場合だけ書き込む。
  * @param publishNow 下書きを公開するとき true。作成日時を公開した時刻にする
+ * @returns 書き込めたら、この書き込みでの更新時刻。ほかの人が先に更新していたら、何も変えずに null
  */
-/**
- * 報告を更新する。読み込んだとき（expectedUpdatedAt）から誰も更新していない場合だけ書き込む。
- * @returns 書き込めたら true。ほかの人が先に更新していたら、何も変えずに false
- */
-export async function updatePost(id: string, input: PostInput, publishNow: boolean, now: Date, expectedUpdatedAt: Date): Promise<boolean> {
+export async function updatePost(id: string, input: PostInput, publishNow: boolean, now: Date, expectedUpdatedAt: Date): Promise<Date | null> {
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.post.updateMany({
       where: { id, updatedAt: expectedUpdatedAt },
@@ -184,14 +181,15 @@ export async function updatePost(id: string, input: PostInput, publishNow: boole
         ...(publishNow ? { createdAt: now } : {}),
       },
     })
-    if (count === 0) return false
+    if (count === 0) return null
     await tx.postParticipant.deleteMany({ where: { postId: id, userId: { notIn: input.participantIds } } })
     await tx.postParticipant.createMany({
       data: input.participantIds.map((userId) => ({ postId: id, userId, status: 'participating' })),
       skipDuplicates: true,
     })
     await tx.postParticipant.updateMany({ where: { postId: id, userId: { in: input.participantIds } }, data: { status: 'participating' } })
-    return true
+    // 同じトランザクションの中で読む（あとから読み直すと、その間にほかの人が保存した時刻を拾うことがある）
+    return (await tx.post.findUniqueOrThrow({ where: { id }, select: { updatedAt: true } })).updatedAt
   })
 }
 

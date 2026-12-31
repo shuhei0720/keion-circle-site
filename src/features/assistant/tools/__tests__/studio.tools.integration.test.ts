@@ -9,7 +9,7 @@ const now = new Date('2037-01-10T03:00:00.000Z')
 async function check(input: Record<string, unknown>) {
   const actor = await createTestUser('member')
   const { run } = await studioTools[0].prepare({ actor, now, files: [], defer: () => {} }, input)
-  return (await run()).result as { period: string; total: number; studios: Record<string, unknown>[] }
+  return (await run()).result as { period: string; total: number; studios: Record<string, unknown>[]; not_shown?: string[] }
 }
 
 afterEach(() => mockOpenings.mockClear())
@@ -65,11 +65,18 @@ describe('find_studio_openings', () => {
     expect(mockOpenings).not.toHaveBeenCalled()
   })
 
-  it('1回に6店まで読む。全部で何店あるかは返す', async () => {
-    const { total, studios } = await check({ period: '2037-02-07T13:00/17:00', query: 'ベースオントップ' })
+  it('1回に6店まで読む。全部で何店あるかと、読まなかった店の名前は返す', async () => {
+    const { total, studios, not_shown: notShown } = await check({ period: '2037-02-07T13:00/17:00', query: 'ベースオントップ' })
     expect(total).toBeGreaterThan(6)
     expect(studios).toHaveLength(6)
     expect(mockOpenings).toHaveBeenCalledTimes(6)
+    expect(notShown).toHaveLength(total - 6)
+    for (const name of notShown ?? []) expect(studios.map((studio) => studio.name)).not.toContain(name)
+
+    // 読まなかった店は、名前で調べ直せる。全部を読めたときは、not_shown を付けない
+    const again = await check({ period: '2037-02-07T13:00/17:00', query: notShown![0] })
+    expect(again.studios.map((studio) => studio.name)).toContain(notShown![0])
+    expect(await check({ period: '2037-02-07T13:00/17:00', query: '十三' })).not.toHaveProperty('not_shown')
   })
 
   it('時刻の無い日時・過ぎた日・終わりのおかしい日時は断る', async () => {

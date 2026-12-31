@@ -3,7 +3,6 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { BetaMessage, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages'
 import { AppError } from '@/lib/errors'
 import { log } from '@/lib/logging/logger'
-import { SYSTEM_PROMPT } from './assistant.prompt'
 import { MAX_OUTPUT_TOKENS, type ReplyTokens } from './usage.logic'
 
 /** 替えたら、使用量の単価（usage.logic.ts の PRICE）も直す */
@@ -18,6 +17,8 @@ function aiClient(): Anthropic {
 }
 
 type ModelRequest = {
+  /** 指示文。役割ごとに決まった文（assistant.prompt.ts の systemPrompt） */
+  system: string
   messages: BetaMessageParam[]
   tools: BetaTool[]
   signal: AbortSignal
@@ -52,7 +53,7 @@ function toAppError(err: unknown, firstTurn: boolean): unknown {
   return err
 }
 
-export async function askModel({ messages, tools, signal, onText, onTokens }: ModelRequest): Promise<BetaMessage> {
+export async function askModel({ system, messages, tools, signal, onText, onTokens }: ModelRequest): Promise<BetaMessage> {
   const startedAt = Date.now()
   try {
     const stream = aiClient().beta.messages.stream(
@@ -60,8 +61,8 @@ export async function askModel({ messages, tools, signal, onText, onTokens }: Mo
         model: MODEL,
         max_tokens: MAX_OUTPUT_TOKENS,
         output_config: { effort: 'medium' },
-        // 道具の説明と指示文は、どの会話でも同じ。ここまでを別に覚えておいてもらい、新しい会話でも使い回す
-        system: [{ type: 'text', text: SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } }],
+        // 道具の説明と指示文は、役割が同じなら、どの会話でも同じ。ここまでを別に覚えておいてもらい、新しい会話でも使い回す
+        system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
         tools,
         messages,
         // ここまでの会話を覚えておいてもらい、次の呼び出しを安く速くする
