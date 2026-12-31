@@ -2,6 +2,7 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
+import { scheduleVersion } from './event-songs.logic'
 import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
 import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
 
@@ -111,12 +112,13 @@ export async function findScheduleDetail(kind: ScheduleKind, id: string, viewerI
           .then((e) => (e ? { ...e, location: e.locationName } : null))
   if (!row) return null
   const reports = await findReports(kind === 'activity' ? [id] : [], kind === 'event' ? [id] : [])
+  const songs = 'songs' in row ? parseSongs(row.songs as string | null) : []
   return {
     ...toSummary(kind, row, viewerId, reports),
-    version: row.updatedAt.toISOString(),
+    version: scheduleVersion(row.updatedAt, songs),
     content: row.content,
     afterParty: row.afterParty,
-    songs: 'songs' in row ? parseSongs(row.songs as string | null) : [],
+    songs,
     attendees: row.participants.map((p) => ({ user: p.user, status: toAttendanceStatus(p.status) })),
     comments: row.comments,
     createdBy: row.user,
@@ -148,9 +150,12 @@ export async function createSchedule(input: ScheduleInput, userId: string): Prom
   return created.id
 }
 
-/** expectedUpdatedAt のあとに更新されていたら、何も変えずに false を返す */
-export async function updateSchedule(id: string, input: ScheduleInput, expectedUpdatedAt: Date): Promise<boolean> {
-  const where = { id, updatedAt: expectedUpdatedAt }
+/**
+ * 読んだあとに更新されていたら、何も変えずに false を返す
+ * @param expected 読んだときの更新時刻と課題曲。担当に入る・外れる操作は更新時刻を変えないので、課題曲も読んだときのままかを確かめる
+ */
+export async function updateSchedule(id: string, input: ScheduleInput, expected: Pick<ScheduleBeforeEdit, 'updatedAt' | 'songs'>): Promise<boolean> {
+  const where = { id, updatedAt: expected.updatedAt }
   if (input.kind === 'activity') {
     const { count } = await prisma.activitySchedule.updateMany({
       where,
@@ -159,7 +164,7 @@ export async function updateSchedule(id: string, input: ScheduleInput, expectedU
     return count === 1
   }
   const { count } = await prisma.event.updateMany({
-    where,
+    where: { ...where, songs: expected.songs },
     data: {
       title: input.title,
       date: input.date,
@@ -208,13 +213,17 @@ export async function findScheduleWords(kind: ScheduleKind, ids: string[]): Prom
   return rows.map(({ locationName, songs, ...row }) => ({ ...row, location: locationName, songs: parseSongs(songs).map((song) => song.title) }))
 }
 
-type ScheduleBeforeEdit = { title: string; date: Date | null; endsAt: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date }
+/** songs は、保存されている課題曲（JSON 文字列）のまま。練習の予定と、課題曲の無いライブは null */
+type ScheduleBeforeEdit = { title: string; date: Date | null; endsAt: Date | null; location: string | null; locationUrl: string | null; updatedAt: Date; songs: string | null }
 
 /** 編集・削除の前の内容（地図の URL を作り直すか、メンバーに知らせる変更かの判断に使う）。予定が無ければ null */
 export async function findScheduleForEdit(kind: ScheduleKind, id: string): Promise<ScheduleBeforeEdit | null> {
   const select = { title: true, date: true, endsAt: true, locationUrl: true, updatedAt: true }
-  if (kind === 'activity') return prisma.activitySchedule.findUnique({ where: { id }, select: { ...select, location: true } })
-  const row = await prisma.event.findUnique({ where: { id }, select: { ...select, locationName: true } })
+  if (kind === 'activity') {
+    const activity = await prisma.activitySchedule.findUnique({ where: { id }, select: { ...select, location: true } })
+    return activity && { ...activity, songs: null }
+  }
+  const row = await prisma.event.findUnique({ where: { id }, select: { ...select, locationName: true, songs: true } })
   if (!row) return null
   const { locationName, ...rest } = row
   return { ...rest, location: locationName }

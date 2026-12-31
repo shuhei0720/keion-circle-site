@@ -59,6 +59,54 @@ function hasNumberColumn(rows: string[][]): boolean {
   return numbered.length > others || (numbered.length === others && numbered.some(([number, title, artist]) => parseInt(evenWidth(number)) <= rows.length && isWord(title) && isWord(artist)))
 }
 
+// 文の行のはじめに振った番号。「1. 曲名」「2) 曲名」「③曲名」。番号だけの欄（「2.」）も含む
+const LIST_NUMBER = /^(?:([0-9０-９]{1,3})\s*([.．)）])|([①-⑳]))(\s*)/
+// 点のすぐあとが数字の行（「2.22才の別れ」「1.5倍速」）。番号か曲名の一部かは、ほかの行を見て決める
+const UNSURE_NUMBER = /^[0-9０-９]{1,3}\s*[.．][0-9０-９]/
+
+type ListNumber = {
+  number: number
+  /** 点のすぐあとが数字で、番号とは決められない */
+  unsure: boolean
+  /** 点のすぐあとに、空白を置かずに曲名を書いている（「1.曲A」） */
+  tight: boolean
+  /** 番号だけの欄 */
+  alone: boolean
+}
+
+function listNumber(cell = ''): ListNumber | null {
+  const found = LIST_NUMBER.exec(cell)
+  if (!found) return null
+  const [whole, digits, mark, circled, space] = found
+  const number = digits ? parseInt(evenWidth(digits), 10) : circled.charCodeAt(0) - '①'.charCodeAt(0) + 1
+  const alone = whole.length === cell.length
+  return { number, unsure: UNSURE_NUMBER.test(cell), tight: !alone && /[.．]/.test(mark ?? '') && space === '', alone }
+}
+
+const isListed = (numbers: number[]) => numbers.length >= 2 && numbers.every((number, i) => number === i + 1)
+
+/**
+ * 文の行のうち、はじめの番号を外す行を決める。数字で始まる曲名（「2.5次元」）とまぎれないように、2行以上が 1 から順に並ぶときだけ、番号とみなす。
+ * 点のすぐあとが数字の行は、番号と決まる行がどれも「1.曲A」の書き方（点のあとに空白を置かない）で、合わせて順に並ぶときだけ、番号とみなす
+ * （「1.曲A／2.22才の別れ／3.曲C」は外し、「1.5倍速／2.5次元」「1. 曲A／2. 曲B／3.5センチ」「①曲A／②曲B／3.5センチ」の数字は残す）
+ * @param firstCells 表でない行の、1つめの欄
+ */
+function numberedLines(firstCells: string[]): (cell: string) => boolean {
+  const found = firstCells.flatMap((cell) => listNumber(cell) ?? [])
+  const sure = found.filter(({ unsure }) => !unsure)
+  const titled = sure.filter(({ alone }) => !alone)
+  if (titled.length > 0 && titled.every(({ tight }) => tight) && isListed(found.map(({ number }) => number))) return (cell) => listNumber(cell) !== null
+  if (isListed(sure.map(({ number }) => number))) return (cell) => listNumber(cell)?.unsure === false
+  return () => false
+}
+
+/** はじめの番号を外した行。番号だけの欄は、欄ごと外す。外すと曲名と読めなくなる行（「2.4:33」の「4:33」は、長さ）は、外さない */
+function withoutListNumber(cells: string[]): string[] {
+  const rest = cells[0].replace(LIST_NUMBER, '')
+  if (!rest) return cells.slice(1)
+  return isWord(rest) ? cells.with(0, rest) : cells
+}
+
 /** 見出しの無い行を、位置と形で読む */
 function readByShape(cells: string[]) {
   const urls = cells.filter(isUrl)
@@ -90,7 +138,8 @@ function withoutNumber(cells: string[], numbered: boolean): string[] {
 /**
  * 貼り付けた文字から、候補をまとめて読む。1行に1曲。
  * 表計算ソフトから写したもの（タブ区切り）と、「曲名 / アーティスト / URL」を読む。
- * 見出しの行があれば、列の名前で読む。無ければ、番号の列のあとの1つめを曲名、2つめをアーティストとし、URL と長さは形で見分ける
+ * 見出しの行があれば、列の名前で読む。無ければ、番号の列のあとの1つめを曲名、2つめをアーティストとし、URL と長さは形で見分ける。
+ * 文の行に 1 から順に振った番号（「1. 曲名」）は、曲名に入れない
  * （空の列をつめると、推薦者や担当の名前がアーティストに入ってしまうので、つめない）
  */
 export function parseSongLines(text: string): CandidateInput[] {
@@ -101,6 +150,7 @@ export function parseSongLines(text: string): CandidateInput[] {
 
   const rows = lines.map((line) => ({ table: line.includes('\t'), cells: splitLine(line) }))
   const numbered = hasNumberColumn(rows.flatMap(({ table, cells }) => (table ? [cells] : [])))
+  const isNumbered = numberedLines(rows.flatMap(({ table, cells }) => (table ? [] : [cells[0]])))
   const songs: CandidateInput[] = []
   let header: Map<string, number> | null = null
   for (const [index, { table, cells }] of rows.entries()) {
@@ -109,7 +159,8 @@ export function parseSongLines(text: string): CandidateInput[] {
       header = table ? heading : null
       continue
     }
-    const row = table && header ? readByHeader(cells, header) : readByShape(table ? withoutNumber(cells, numbered) : cells)
+    const plain = isNumbered(cells[0]) ? withoutListNumber(cells) : cells
+    const row = table && header ? readByHeader(cells, header) : readByShape(table ? withoutNumber(cells, numbered) : plain)
     if (!row.title) continue
     if (songs.length >= MAX_CANDIDATES) throw new ValidationError(`一度に足せるのは${MAX_CANDIDATES}曲までです`)
     try {

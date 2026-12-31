@@ -2,6 +2,8 @@ import { NotFoundError } from '@/lib/errors'
 import type { Actor } from '@/lib/session'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
 import { joinEventSong, leaveEventSong, listPlayedSongs, listSongsOf } from '../event-songs.service'
+import { parseScheduleInput } from '../schedule.logic'
+import { findScheduleForEdit, updateSchedule } from '../schedule.repository'
 import { createScheduleAsAdmin, getSchedule, updateScheduleAsAdmin } from '../schedule.service'
 
 // 日本時間 2037年6月4日 12:00
@@ -67,12 +69,41 @@ describe('課題曲の担当', () => {
     expect((await partsOf(id))[0].sort()).toEqual(['bass:担当する人', 'vocal:もう1人'])
   })
 
-  it('管理者が編集画面を開いている間に入った担当を、管理者の保存で消さない', async () => {
+  it('管理者が編集画面を開いている間に入った・外れた担当は、管理者の保存を断らず、保存で消さない・戻さない', async () => {
+    const drums = [{ instrument: 'drums', player: 'もう1人' }]
+    const id = await newEvent('2037-07-01T18:00', JSON.stringify([{ title: '曲A', sheetUrl: '', youtubeUrl: '', parts: drums }, { title: '曲B', sheetUrl: '', youtubeUrl: '', parts: [] }]))
+    const opened = await getSchedule(admin, 'event', id)
+    await joinEventSong(member, id, { index: 0, title: '曲A' }, 'bass', NOW)
+    await leaveEventSong(other, id, { index: 0, title: '曲A' }, 'drums', NOW)
+    // 編集画面からは、開いたときの担当（opened）が、行ごとに届く
+    const sent = opened.songs.map((song, index) => ({ ...song, title: `${song.title}（直した）`, opened: { index, total: opened.songs.length, parts: song.parts } }))
+    await updateScheduleAsAdmin(admin, id, raw('2037-07-01T18:00', JSON.stringify(sent)), opened.version, NOW)
+    expect((await getSchedule(admin, 'event', id)).songs.map((song) => song.title)).toEqual(['曲A（直した）', '曲B（直した）'])
+    expect(await partsOf(id)).toEqual([['bass:担当する人'], []])
+  })
+
+  it('開いたときの担当が届かない変更は、その間に担当が変わっていたら断る（入った担当を、消さない）', async () => {
     const id = await newEvent('2037-07-01T18:00')
     const { version } = await getSchedule(admin, 'event', id)
     await joinEventSong(member, id, { index: 0, title: '曲A' }, 'bass', NOW)
     await expect(updateScheduleAsAdmin(admin, id, raw('2037-07-01T18:00', songs('曲A')), version, NOW)).rejects.toThrow('更新')
     expect(await partsOf(id)).toEqual([['bass:担当する人'], []])
+    // 読み直せば、保存できる
+    await updateScheduleAsAdmin(admin, id, raw('2037-07-01T18:00', songs('曲A')), (await getSchedule(admin, 'event', id)).version, NOW)
+    expect(await partsOf(id)).toEqual([[]])
+  })
+
+  it('読んでから書くまでの間に担当が変わっていたら、書かない（入ったばかりの担当を、消さない）', async () => {
+    const id = await newEvent('2037-07-01T18:00')
+    const input = parseScheduleInput(raw('2037-07-01T18:00', songs('曲A', '曲B')))
+    const read = (await findScheduleForEdit('event', id))!
+    await joinEventSong(member, id, { index: 0, title: '曲A' }, 'bass', NOW)
+    expect(await updateSchedule(id, input, read)).toBe(false)
+    expect(await partsOf(id)).toEqual([['bass:担当する人'], []])
+    // 読み直せば、書ける。課題曲の無いライブも書ける
+    expect(await updateSchedule(id, { ...input, songs: [] }, (await findScheduleForEdit('event', id))!)).toBe(true)
+    expect(await updateSchedule(id, input, (await findScheduleForEdit('event', id))!)).toBe(true)
+    expect(await partsOf(id)).toEqual([[], []])
   })
 
   it('当日と日時未定のライブには入れる。終わったライブには入れない・外れられない', async () => {

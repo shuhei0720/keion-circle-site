@@ -36,6 +36,8 @@ export function parsePassword(raw: unknown): string {
   if (password.length < PASSWORD_MIN) throw new ValidationError(`パスワードは${PASSWORD_MIN}文字以上で入力してください`)
   // 「表示」で打つと、日本語のキーボードでは全角が入る。次に半角で打つと合わず、ログインできなくなる
   if (!/^[\x20-\x7e]+$/.test(password)) throw new ValidationError('パスワードは半角の英数字と記号で入力してください')
+  // 空白だけだと、何を打ったかを本人も確かめられない。ほかの文字と混ぜた空白は、そのまま使える
+  if (!password.trim()) throw new ValidationError('空白だけのパスワードは使えません。英数字か記号を入れてください')
   if (password.length > PASSWORD_MAX) throw new ValidationError(`パスワードは${PASSWORD_MAX}文字以内で入力してください`)
   return password
 }

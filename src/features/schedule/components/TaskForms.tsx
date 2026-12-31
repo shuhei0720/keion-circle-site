@@ -1,13 +1,34 @@
 'use client'
 
+import { useEffect, useState, type RefObject } from 'react'
 import { FormError } from '@/components/FormError'
 import { SubmitButton } from '@/components/SubmitButton'
 import { TextArea } from '@/components/TextArea'
 import { useFormAction } from '@/components/useFormAction'
-import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
+import { EMPTY_FORM_STATE, type FormAction, type FormState } from '@/lib/form-state'
 import { displayName, type PersonRef } from '@/features/members/members.types'
 import { suggestedTasks } from '../tasks.logic'
 import type { ScheduleTask } from '../tasks.types'
+
+/**
+ * このフォームの結果が出たあとに、準備の欄のほかのフォームやボタンが押されたか。
+ * 押されていたら、前の操作の知らせ（エラーや「保存しました」）を、出したままにしない
+ * @param state このフォームの結果。新しい結果が届いたら、また出す
+ */
+function useOutdated(form: RefObject<HTMLFormElement | null>, state: FormState): boolean {
+  const [outdated, setOutdated] = useState<FormState | null>(null)
+  useEffect(() => {
+    const own = form.current
+    const section = own?.closest('section')
+    if (!own || !section) return
+    const mark = (event: Event) => {
+      if (event.target !== own) setOutdated(state)
+    }
+    section.addEventListener('submit', mark)
+    return () => section.removeEventListener('submit', mark)
+  }, [form, state])
+  return outdated === state
+}
 
 /**
  * 準備を足すフォーム（管理者）。よくある準備を入れておく
@@ -15,12 +36,20 @@ import type { ScheduleTask } from '../tasks.types'
  */
 export function AddTasksForm({ action, existing }: { action: FormAction; existing: string[] }) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  const outdated = useOutdated(form.ref, state)
+  // 断られたら、知らせが見えるように開く（画面の準備が終わる前に押して、ページが作り直されたときも）。
+  // そのあとに足せても、閉じない（断られずに足せたときと、同じにする）。閉じるのは、押した人だけ
+  const [open, setOpen] = useState(Boolean(state.error))
+  const [seen, setSeen] = useState(state)
+  if (seen !== state) {
+    setSeen(state)
+    if (state.error) setOpen(true)
+  }
   return (
-    // 画面の準備が終わる前に押すと、ページが作り直される。そのときも結果が見えるように、開いておく
-    <details className="fold" open={Boolean(state.error)}>
+    <details className="fold" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>準備を足す</summary>
       <form {...form}>
-        <FormError message={state.error} />
+        <FormError message={outdated ? null : state.error} />
         <label htmlFor="task-titles">準備（1行に1つ）</label>
         <TextArea id="task-titles" name="titles" rows={3} required defaultValue={suggestedTasks(existing).join('\n')} />
         <div className="button-row">
@@ -41,12 +70,13 @@ type AssignProps = {
 /** 担当をまとめて決めるフォーム（管理者） */
 export function AssignTasksForm({ action, tasks, members }: AssignProps) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+  const outdated = useOutdated(form.ref, state)
   return (
     <details className="fold" open={Boolean(state.error || state.saved)}>
       <summary>担当を決める</summary>
       <form {...form}>
-        <FormError message={state.error} />
-        {state.saved && (
+        <FormError message={outdated ? null : state.error} />
+        {state.saved && !outdated && (
           <p className="note" role="status">
             担当を保存しました。
           </p>

@@ -109,6 +109,46 @@ describe('まとめて貼る', () => {
     expect(brief('NO.\t候補曲\tアーティスト\n1\t曲A\tバンドA').map(([title]) => title)).toEqual(['曲A'])
   })
 
+  it('文の行に 1 から順に振った番号は、曲名に入れない', () => {
+    expect(brief('1. 曲A\n2. 曲B / バンドB\n３．曲C\n4)曲D').map(([title, artist]) => [title, artist])).toEqual([['曲A', null], ['曲B', 'バンドB'], ['曲C', null], ['曲D', null]])
+    expect(brief('①曲A\n② 曲B').map(([title]) => title)).toEqual(['曲A', '曲B'])
+    // 番号の無い行が混ざっていても、番号が順に並んでいれば外す。番号を外すのは、はじめの1つだけ
+    expect(brief('次のライブの候補\n1. 3.11の歌\n\n2. 曲B').map(([title]) => title)).toEqual(['次のライブの候補', '3.11の歌', '曲B'])
+  })
+
+  it('数字で始まる曲名を、番号と取り違えない（1行だけ・順に並んでいない・区切りが無い）', () => {
+    expect(brief('1. 曲A').map(([title]) => title)).toEqual(['1. 曲A'])
+    expect(brief('2.5次元の歌\n1.2.3').map(([title]) => title)).toEqual(['2.5次元の歌', '1.2.3'])
+    expect(brief('1. 曲A\n3. 曲C').map(([title]) => title)).toEqual(['1. 曲A', '3. 曲C'])
+    expect(brief('1 曲A\n2 曲B\n3月9日').map(([title]) => title)).toEqual(['1 曲A', '2 曲B', '3月9日'])
+    // 点のすぐあとが数字の行だけなら、順に並んでいても番号ではない
+    expect(brief('1.5倍速の恋\n2.5次元の彼女\n３．５センチ').map(([title]) => title)).toEqual(['1.5倍速の恋', '2.5次元の彼女', '３．５センチ'])
+    // 番号のあとに空白を置く書き方の中では、点のすぐあとが数字の行は、曲名
+    expect(brief('1. 曲A\n2. 曲B\n3.5センチの恋').map(([title]) => title)).toEqual(['曲A', '曲B', '3.5センチの恋'])
+  })
+
+  it('空白を置かずに番号を振った文は、数字で始まる曲名があっても、番号を外す。番号だけの行は、とばす', () => {
+    expect(brief('1.曲A\n2.22才の別れ\n3.曲C').map(([title]) => title)).toEqual(['曲A', '22才の別れ', '曲C'])
+    expect(brief('1.3月9日\n2.曲B\n3.曲C').map(([title]) => title)).toEqual(['3月9日', '曲B', '曲C'])
+    expect(brief('１．曲A\n２．曲B\n３．3月9日').map(([title]) => title)).toEqual(['曲A', '曲B', '3月9日'])
+    expect(brief('1. 曲A\n2.\n3. 曲C').map(([title]) => title)).toEqual(['曲A', '曲C'])
+    // 1行だけの番号は、そのまま
+    expect(brief('1.').map(([title]) => title)).toEqual(['1.'])
+    expect(brief('1.5倍速\n2.').map(([title]) => title)).toEqual(['1.5倍速', '2.'])
+  })
+
+  it('「①」「1)」で番号を振った文では、点のすぐあとが数字の行は、曲名', () => {
+    expect(brief('①曲A\n②曲B\n3.5センチ').map(([title]) => title)).toEqual(['曲A', '曲B', '3.5センチ'])
+    expect(brief('1)曲A\n2)曲B\n3.5センチの恋').map(([title]) => title)).toEqual(['曲A', '曲B', '3.5センチの恋'])
+    expect(brief('①曲A\n2.5次元の彼女').map(([title]) => title)).toEqual(['①曲A', '2.5次元の彼女'])
+  })
+
+  it('番号だけの欄のあとに曲名が続く行は、番号の欄を外して読む。番号を外すと曲名と読めなくなる行は、外さない', () => {
+    expect(brief('1. / 曲A / バンドA\n2. / 曲B / バンドB').map(([title, artist]) => [title, artist])).toEqual([['曲A', 'バンドA'], ['曲B', 'バンドB']])
+    expect(brief('1.曲A\n2.4:33\n3.曲C').map(([title]) => title)).toEqual(['曲A', '2.4:33', '曲C'])
+    expect(brief('1. 4:33\n2. 曲B').map(([title]) => title)).toEqual(['1. 4:33', '曲B'])
+  })
+
   it('長い空白や引用符の並びを貼られても、時間がかからない', () => {
     const started = performance.now()
     for (const text of ['\t"' + ' '.repeat(49_996) + '"', '\t"a' + '\n '.repeat(24_000) + '"', '\n""'.repeat(16_000) + '\t', '\t' + '"'.repeat(49_999), '\n"a'.repeat(16_000) + '\t']) {

@@ -13,6 +13,7 @@ import {
   type ScheduleKind,
   type ScheduleSummary,
   type Song,
+  type SongPart,
 } from './schedule.types'
 
 /** 画面での呼び名。練習には、合宿とゲネプロも入る */
@@ -155,6 +156,18 @@ export function isAwaitingReport(item: Pick<ScheduleSummary, 'date' | 'reportPos
   return Boolean(item.date) && hasPassed(item.date!, now) && !item.reportPostId
 }
 
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+
+/** 1曲の担当を読む。形の違うものは入れない */
+export function parseParts(raw: unknown): SongPart[] {
+  return (
+    (Array.isArray(raw) ? raw : [])
+      .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
+      // 一覧の楽器が名前（「ドラム」）で入っている担当は、キーにそろえる。そろえないと、同じ楽器の空きに入れず、「未定」が残る
+      .map((p) => ({ instrument: KEY_OF_NAME.get(text(p.instrument)) ?? (text(p.instrument) || OTHER_INSTRUMENT), player: text(p.player) }))
+  )
+}
+
 /** Event.songs（JSON 文字列）を読む。壊れていても画面を落とさない */
 export function parseSongs(json: string | null | undefined): Song[] {
   if (!json) return []
@@ -165,17 +178,13 @@ export function parseSongs(json: string | null | undefined): Song[] {
     return []
   }
   if (!Array.isArray(raw)) return []
-  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   return raw
     .filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null)
     .map((s) => ({
       title: text(s.title),
       sheetUrl: text(s.sheetUrl),
       youtubeUrl: text(s.youtubeUrl),
-      parts: (Array.isArray(s.parts) ? s.parts : [])
-        .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
-        // 一覧の楽器が名前（「ドラム」）で入っている担当は、キーにそろえる。そろえないと、同じ楽器の空きに入れず、「未定」が残る
-        .map((p) => ({ instrument: KEY_OF_NAME.get(text(p.instrument)) ?? (text(p.instrument) || OTHER_INSTRUMENT), player: text(p.player) })),
+      parts: parseParts(s.parts),
     }))
     .filter((s) => s.title || s.youtubeUrl || s.sheetUrl || s.parts.length > 0)
 }
@@ -256,7 +265,6 @@ export function parseScheduleInput(raw: {
   content: unknown
   songs?: unknown
 }): ScheduleInput {
-  const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   if (!isScheduleKind(raw.kind)) throw new ValidationError('予定の種類が正しくありません')
   const title = oneLine(raw.title)
   if (!title) throw new ValidationError('タイトルを入力してください')

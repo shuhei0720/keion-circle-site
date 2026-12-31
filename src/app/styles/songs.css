@@ -280,10 +280,18 @@
     margin-top: 6px;
   }
 
+  /* 切れ目のない長い曲名（曲名の欄に URL を貼ったときなど）でも、箱の中で折り返す */
   .chosen-songs {
     margin: 4px 0;
     padding-left: 1.6em;
     list-style: decimal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 曲を決めるページの1行。長い曲名で、うしろの順位と点が切れないようにする */
+  .song-pick > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .song-total {

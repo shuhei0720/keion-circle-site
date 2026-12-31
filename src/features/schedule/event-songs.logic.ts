@@ -1,9 +1,9 @@
-// ライブの課題曲に曲や担当を足すとき・演奏した曲をまとめるときの決まり（純粋関数）。
+// ライブの課題曲に曲や担当を足すとき・編集画面の入力に、開いたあとの担当の出入りを重ねるとき・演奏した曲をまとめるときの決まり（純粋関数）。
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { PersonRef } from '@/features/members/members.types'
-import { instrumentName } from './schedule.logic'
-import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
+import { instrumentName, parseParts, songInstrument } from './schedule.logic'
+import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongPart, SongRef } from './schedule.types'
 
 const MAX_PARTS = 30
 
@@ -23,16 +23,21 @@ export function partRowKeys(keys: number[], count: number): number[] {
   return [...keys, ...Array.from({ length: count - keys.length }, (_, i) => next + i)]
 }
 
-/** もとの曲の空いている所だけを埋める。人が直した内容は、上書きしない */
-function fillSong(song: Song, added: Song): Song {
-  const parts = [...song.parts]
-  for (const part of added.parts) {
+/** 担当を足す。もう入っている担当は増やさず、名前の入っていない同じ楽器の担当があれば、そこに入れる */
+function fillParts(current: SongPart[], added: SongPart[]): SongPart[] {
+  const parts = [...current]
+  for (const part of added) {
     if (parts.some((p) => p.instrument === part.instrument && p.player === part.player)) continue
     const vacant = parts.findIndex((p) => p.instrument === part.instrument && !p.player)
     if (vacant === -1) parts.push(part)
     else parts[vacant] = part
   }
-  return { ...song, title: added.title, youtubeUrl: song.youtubeUrl || added.youtubeUrl, parts }
+  return parts
+}
+
+/** もとの曲の空いている所だけを埋める。人が直した内容は、上書きしない */
+function fillSong(song: Song, added: Song): Song {
+  return { ...song, title: added.title, youtubeUrl: song.youtubeUrl || added.youtubeUrl, parts: fillParts(song.parts, added.parts) }
 }
 
 /**
@@ -117,28 +122,122 @@ export const playerNames = (members: PersonRef[]): string[] => [...new Set(membe
 /** 同じ曲名か。書き方の違い（全角と半角、大文字と小文字、空白）は無視する */
 export const isSameSong = (a: string, b: string) => plain(a) === plain(b)
 
+/** 編集画面を開いたときの、その曲の順番・課題曲の数・担当。そのあとにメンバーが入った・外れた担当を見分けるために使う */
+export type OpenedSong = { index: number; total: number; parts: SongPart[] }
+
 /** 編集画面の、課題曲の1行 */
 export type SongRow = Song & {
   key: number
   /** 画面を開いたときの題名。足した行には無い */
   was?: string
+  /** 足した行には無い */
+  opened?: OpenedSong
   /** 題名を直しても、動画に付いた曲はそのままにする */
   keepsVideos?: boolean
 }
 
+const hasTexts = (value: unknown, names: string[]) => typeof value === 'object' && value !== null && names.every((name) => typeof (value as Record<string, unknown>)[name] === 'string')
+const isParts = (value: unknown): value is SongPart[] => Array.isArray(value) && value.every((part) => hasTexts(part, ['instrument', 'player']))
+const copyParts = (parts: SongPart[]): SongPart[] => parts.map(({ instrument, player }) => ({ instrument, player }))
+
+/** 行に付いた opened を読む。無いか、形が違えば null */
+function readOpened(row: unknown): OpenedSong | null {
+  const opened: unknown = typeof row === 'object' && row !== null ? (row as { opened?: unknown }).opened : null
+  if (typeof opened !== 'object' || opened === null) return null
+  const { index, total, parts } = opened as { index?: unknown; total?: unknown; parts?: unknown }
+  const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
+  return isCount(index) && isCount(total) && isParts(parts) ? { index, total, parts: copyParts(parts) } : null
+}
+
 /** 端末から読んだ、入力の途中の課題曲を確かめる。形が違えば null */
 export function parseSongRows(raw: unknown): SongRow[] | null {
-  const hasTexts = (value: unknown, names: string[]) => typeof value === 'object' && value !== null && names.every((name) => typeof (value as Record<string, unknown>)[name] === 'string')
-  if (!Array.isArray(raw) || !raw.every((row) => hasTexts(row, ['title', 'sheetUrl', 'youtubeUrl']) && Array.isArray(row.parts) && row.parts.every((part: unknown) => hasTexts(part, ['instrument', 'player'])))) return null
-  return raw.map(({ title, sheetUrl, youtubeUrl, parts, was, keepsVideos }: SongRow, key) => ({
-    key,
-    title,
-    sheetUrl,
-    youtubeUrl,
-    parts: parts.map(({ instrument, player }) => ({ instrument, player })),
-    ...(typeof was === 'string' && { was }),
-    ...(keepsVideos === true && { keepsVideos }),
-  }))
+  if (!Array.isArray(raw) || !raw.every((row) => hasTexts(row, ['title', 'sheetUrl', 'youtubeUrl']) && isParts(row.parts))) return null
+  return raw.map((row: SongRow, key) => {
+    const { title, sheetUrl, youtubeUrl, parts, was, keepsVideos } = row
+    const opened = readOpened(row)
+    return {
+      key,
+      title,
+      sheetUrl,
+      youtubeUrl,
+      parts: copyParts(parts),
+      ...(typeof was === 'string' && { was }),
+      ...(opened && { opened }),
+      ...(keepsVideos === true && { keepsVideos }),
+    }
+  })
+}
+
+/** 担当を、保存するときと同じ形にする（半角カナや印で書いた楽器も、同じ値にそろう）。保存できない楽器の値（以前のデータ）は、そのまま比べる */
+function savedParts(raw: unknown): SongPart[] {
+  return parseParts(raw).map((part) => {
+    try {
+      return { ...part, instrument: songInstrument(part.instrument) }
+    } catch {
+      return part
+    }
+  })
+}
+
+/** only にあって other に無い、名前の入った担当。同じ担当が2つあるときは、数も見る */
+function partsOnlyIn(only: SongPart[], other: SongPart[]): SongPart[] {
+  const rest = [...other]
+  return only.filter((part) => {
+    if (!part.player) return false
+    const found = rest.findIndex((p) => p.instrument === part.instrument && p.player === part.player)
+    if (found !== -1) rest.splice(found, 1)
+    return found === -1
+  })
+}
+
+const isEmptyRow = (row: { title?: unknown; sheetUrl?: unknown; youtubeUrl?: unknown; parts?: unknown }) =>
+  ![row.title, row.sheetUrl, row.youtubeUrl].some((value) => typeof value === 'string' && value.trim()) && parseParts(row.parts).length === 0
+
+/**
+ * 管理者が編集画面を開いている間に、メンバーが入った・外れた担当を、送られた課題曲に重ねる（管理者の保存で、消さない・戻さないため）。
+ * 管理者が同じ担当を直していたら、管理者の入力を残す
+ * @param raw 編集画面から届いた課題曲（JSON か配列）。開いたときからある行には、opened が付いている
+ * @param current いま保存されている課題曲
+ * @returns 重ねた課題曲。重ねられないときは null。opened の付いた行が無い（開いたときの担当が分からない）ときと、開いたときと課題曲の数が違うとき
+ */
+export function withMemberChanges(raw: unknown, current: Song[]): unknown[] | null {
+  let rows = raw
+  if (typeof raw === 'string') {
+    try {
+      rows = JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+  if (!Array.isArray(rows) || !rows.some(readOpened)) return null
+  // 曲名も資料も無い曲は、担当がいなくなると、読むときに落ちる（parseSongs）。うしろの曲の順番がずれて、別の曲と取り違えるので、重ねない
+  if (rows.some((row) => (readOpened(row)?.total ?? current.length) !== current.length)) return null
+  return rows.map((row: { parts?: unknown }) => {
+    const opened = readOpened(row)
+    const now = opened ? current[opened.index] : undefined
+    if (!opened || !now || !isParts(row.parts)) return row
+    // 曲名も資料も担当も空にした行は、曲ごと消したもの。入った担当だけの曲を残さない
+    if (isEmptyRow(row)) return row
+    // 保存するときと同じ形にそろえてから比べる（「その他」に「ベース」と書いた担当を、ベースの担当と別のものにしない）
+    const [parts, was, saved] = [savedParts(row.parts), savedParts(opened.parts), savedParts(now.parts)]
+    for (const left of partsOnlyIn(was, saved)) {
+      const found = parts.findIndex((p) => p.instrument === left.instrument && p.player === left.player)
+      if (found !== -1) parts.splice(found, 1)
+    }
+    return { ...row, parts: fillParts(parts, partsOnlyIn(saved, was)) }
+  })
+}
+
+/**
+ * 予定の版。編集画面を開いたあとに、ほかの人が更新したことに気づくために使う。
+ * メンバーが担当に入る・外れるのは、更新時刻を変えないので、課題曲があるときは担当の印を足す（空白のあと）
+ */
+export function scheduleVersion(updatedAt: Date, songs: Song[]): string {
+  if (songs.length === 0) return updatedAt.toISOString()
+  const text = JSON.stringify(songs.map((song) => song.parts))
+  let mark = 2166136261
+  for (let i = 0; i < text.length; i += 1) mark = Math.imul(mark ^ text.charCodeAt(i), 16777619)
+  return `${updatedAt.toISOString()} ${(mark >>> 0).toString(36)}`
 }
 
 /** was は、編集画面を開いたときの題名。足した行には無い */

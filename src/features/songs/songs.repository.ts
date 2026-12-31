@@ -2,7 +2,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
-import { isVoteValue, songLabel, toSongPollStatus } from './songs.logic'
+import { chosenByRank, isVoteValue, songLabel, toSongPollStatus } from './songs.logic'
 import type { CandidateInput, CreatedCandidate, SongPollDetail, SongPollInput, SongPollSummary, VoteValue } from './songs.types'
 
 /** トランザクションの中でも外でも使えるようにする */
@@ -21,7 +21,7 @@ export async function findSongPolls(viewerId: string, limit = 100): Promise<Song
       deadline: true,
       createdAt: true,
       event: { select: EVENT_SELECT },
-      candidates: { orderBy: { createdAt: 'asc' }, select: { title: true, artist: true, chosen: true, votes: { select: { userId: true } } } },
+      candidates: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { title: true, artist: true, chosen: true, votes: { select: { userId: true, value: true } } } },
     },
   })
   return rows.map(({ candidates, ...row }) => {
@@ -32,7 +32,8 @@ export async function findSongPolls(viewerId: string, limit = 100): Promise<Song
       candidateCount: candidates.length,
       voterCount: voters.size,
       votedByViewer: voters.has(viewerId),
-      chosenTitles: candidates.filter((candidate) => candidate.chosen).map(songLabel),
+      // 個別ページの「N曲に決定」と同じ、点の多い順
+      chosenTitles: chosenByRank(candidates.map((candidate) => ({ ...candidate, votes: candidate.votes.flatMap(({ value }) => (isVoteValue(value) ? [{ value }] : [])) }))).map(songLabel),
     }
   })
 }

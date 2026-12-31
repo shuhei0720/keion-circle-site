@@ -212,6 +212,13 @@ describe('担当', () => {
 })
 
 describe('決める', () => {
+  it('決まった曲は、一覧でも、点の多い順に並ぶ（個別ページの「N曲に決定」と同じ並び）', async () => {
+    const { id, ids } = await pollWith(['a', 'b', 'c'])
+    await voteSongs(member, id, { [ids.c]: 'best', [ids.b]: 'good' })
+    await decideSongPoll(admin, id, { candidateIds: [ids.a, ids.b, ids.c], eventId: '' }, NOW)
+    expect((await listSongPolls(member)).find((p) => p.id === id)?.chosenTitles).toEqual(['c', 'b', 'a'])
+  })
+
   it('選んだ曲が、ライブの課題曲のうしろに、動画と担当ごと入る。同じ題名の曲はとばす', async () => {
     const eventId = await newEvent('2037-07-01T18:00', JSON.stringify([{ title: 'もとからの曲', sheetUrl: '', youtubeUrl: '', parts: [] }, { title: 'b', sheetUrl: '', youtubeUrl: '', parts: [] }]))
     const { id, ids } = await pollWith(['a', 'b', 'c'], { eventId })
@@ -296,7 +303,8 @@ describe('お知らせメール', () => {
     const sender = await createTestUser('admin', { emailNotifications: true })
     const [receiver, silent] = [await createTestUser('member', { emailNotifications: true }), await createTestUser('member')]
     const eventId = await newEvent()
-    const { id, ids } = await pollWith(['選ばれる曲', '選ばれない曲'], { title: 'メールの投票', deadline: '2037-06-20', eventId })
+    const { id, ids } = await pollWith(['選ばれる曲', '選ばれない曲', 'あとから出た人気の曲'], { title: 'メールの投票', deadline: '2037-06-20', eventId })
+    await voteSongs(member, id, { [ids['あとから出た人気の曲']]: 'best' })
 
     await notifySongPollCreated(sender.id, id)
     // まだ決まっていないので、決まったお知らせは出ない
@@ -309,14 +317,15 @@ describe('お知らせメール', () => {
     expect(created[0].text).toContain(`/songs/${id}`)
 
     send.mockClear()
-    await decideSongPoll(admin, id, { candidateIds: [ids['選ばれる曲']], eventId }, NOW)
+    await decideSongPoll(admin, id, { candidateIds: [ids['選ばれる曲'], ids['あとから出た人気の曲']], eventId }, NOW)
     await notifySongPollCreated(sender.id, id)
     expect(send).not.toHaveBeenCalled()
     await notifySongPollDecided(sender.id, id)
     const decided = mails().find((mail) => mail.to === receiver.email)!
     expect(decided.subject).toBe('【BOLD軽音】「メールの投票」の曲が決まりました')
     expect(decided.text).toContain('「夏のライブ」で演奏する曲が決まりました。')
-    expect(decided.text).toContain('・選ばれる曲')
+    // 画面と同じで、点の多い順に並ぶ
+    expect(decided.text).toContain('・あとから出た人気の曲\n・選ばれる曲')
     expect(decided.text).not.toContain('選ばれない曲')
     expect(decided.text).toContain(`/events/${eventId}`)
   })

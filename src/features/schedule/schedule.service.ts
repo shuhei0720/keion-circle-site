@@ -7,8 +7,9 @@ import type { Actor } from '@/lib/session'
 import { isPastDay } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import type { PersonRef } from '@/features/members/members.types'
+import { scheduleVersion, withMemberChanges } from './event-songs.logic'
 import { announcedCancellation, announcedChange, changeText, headlineText, type ScheduleChange, type ScheduleHeadline } from './notices.logic'
-import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, refreshMapUrl, scheduleListPath, schedulePath } from './schedule.logic'
+import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, parseSongs, refreshMapUrl, scheduleListPath, schedulePath } from './schedule.logic'
 import {
   createSchedule,
   createScheduleComment,
@@ -82,7 +83,7 @@ export function createScheduleFromPoll(
 }
 
 /**
- * @param baseVersion 編集画面を開いたときの version（getSchedule が返す）。その後にほかの人が更新していたら、保存しない
+ * @param baseVersion 編集画面を開いたときの version（getSchedule が返す）。その後にほかの人が更新していたら、保存しない。メンバーが課題曲の担当に入った・外れただけなら、保存する
  * @returns change は、メンバーに知らせる変更（日時・場所）があったときだけ入る。呼ぶ側が notifyScheduleChanged で送る
  */
 export async function updateScheduleAsAdmin(
@@ -96,9 +97,15 @@ export async function updateScheduleAsAdmin(
   const input = parseScheduleInput(raw)
   const previous = await findScheduleForEdit(input.kind, id)
   if (!previous) throw new NotFoundError('予定が見つかりませんでした')
-  if (previous.updatedAt.toISOString() !== baseVersion) throw new UpdatedSinceOpenedError('予定')
+  const current = parseSongs(previous.songs)
+  if (previous.updatedAt.toISOString() !== baseVersion.split(' ')[0]) throw new UpdatedSinceOpenedError('予定')
+  // メンバーが担当に入った・外れただけなら、断らない。開いたあとの分を、送られた課題曲に重ねる
+  const merged = withMemberChanges(raw.songs, current)
+  // 開いたときの担当が届いていないとき（AI からの変更など）は重ねられないので、担当が変わっていたら断る
+  if (!merged && scheduleVersion(previous.updatedAt, current) !== baseVersion) throw new UpdatedSinceOpenedError('予定')
+  const songs = merged ? parseScheduleInput({ ...raw, songs: merged }).songs : input.songs
   // 場所だけ書き換えたときに、地図が前の場所を指したままにならないようにする
-  const saved = await updateSchedule(id, { ...input, locationUrl: refreshMapUrl(input, previous) }, previous.updatedAt)
+  const saved = await updateSchedule(id, { ...input, songs, locationUrl: refreshMapUrl(input, previous) }, previous)
   // 確かめてから書き込むまでの間に更新された場合
   if (!saved) throw new UpdatedSinceOpenedError('予定')
   return { kind: input.kind, id, change: announcedChange(previous, input, now) }

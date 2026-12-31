@@ -55,7 +55,7 @@ export function overLimitMessage(counts: VoteCounts): string | null {
 }
 
 /** 候補ごとの点と順位。点の多い順に並べ、同じ点なら ◎ の多い順、出した順にする */
-export function rankCandidates(candidates: SongCandidate[]): RankedCandidate[] {
+export function rankCandidates<T extends { votes: { value: VoteValue }[] }>(candidates: T[]): (Omit<RankedCandidate, 'candidate'> & { candidate: T })[] {
   const scored = candidates.map((candidate) => {
     const counts = countVotes(candidate.votes.map((vote) => vote.value))
     return { candidate, counts, points: VOTE_VALUES.reduce((sum, value) => sum + counts[value] * VOTE_POINTS[value], 0) }
@@ -63,6 +63,11 @@ export function rankCandidates(candidates: SongCandidate[]): RankedCandidate[] {
   return scored
     .map((item) => ({ ...item, rank: item.points > 0 ? scored.filter((other) => other.points > item.points).length + 1 : null }))
     .sort((a, b) => b.points - a.points || b.counts.best - a.counts.best)
+}
+
+/** 決まった曲を、点の多い順に並べる。個別ページ・一覧・お知らせメールで、同じ並びにする */
+export function chosenByRank<T extends { chosen: boolean; votes: { value: VoteValue }[] }>(candidates: T[]): T[] {
+  return rankCandidates(candidates).flatMap(({ candidate }) => (candidate.chosen ? [candidate] : []))
 }
 
 /** まだ1票も入れていない人 */
@@ -178,6 +183,16 @@ export function mergeVotes(current: Record<string, VoteValue>, sent: Record<stri
 }
 
 export const songLabel = (song: Pick<CandidateInput, 'title' | 'artist'>): string => (song.artist ? `${song.title}（${song.artist}）` : song.title)
+
+/**
+ * まとめて貼ったあとの知らせ
+ * @param added 足した曲の数
+ * @param skipped もう出ていたので、足さなかった曲の数
+ */
+export function pasteResultText(added: number, skipped: number): string {
+  if (added === 0) return skipped > 0 ? `足した曲はありません。${skipped}曲は、もう出ています。` : '足した曲はありません。'
+  return `${added}曲を足しました。${skipped > 0 ? `${skipped}曲は、もう出ているのでとばしました。` : ''}`
+}
 
 /** 決まった候補を、ライブの課題曲の形にする */
 export function toEventSong(candidate: SongCandidate): AddedSong {

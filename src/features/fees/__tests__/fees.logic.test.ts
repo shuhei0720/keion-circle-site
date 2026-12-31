@@ -1,5 +1,5 @@
 import { parseWallClock } from '@/lib/wallclock'
-import { addGuestNames, buildFeeReminderText, canSettle, commonAmount, feeBalances, feeEntryChanges, feeRecipients, feeTotals, guestLine, isOverdue, isPlainGuest, parseFeeSheetInput, parseYen, readGuestLines, settlerName, splitAmount } from '../fees.logic'
+import { addGuestNames, buildFeeReminderText, canSettle, commonAmount, feeBalances, feeEntryChanges, feeRecipients, feeTotals, guestLine, guestsStillWaiting, isOverdue, isPlainGuest, isStaleFeeEdit, parseFeeSheetInput, parseYen, readGuestLines, settlerName, splitAmount } from '../fees.logic'
 import type { FeePerson } from '../fees.types'
 
 const DONE = new Date('2027-01-10T03:00:00.000Z')
@@ -246,4 +246,65 @@ it('お知らせは、表に入っているメンバーだけに、その人の�
     { id: 'a', email: 'a@example.com', lines: ['1000円'] },
     { id: 'c', email: 'c@example.com', lines: ['500円'] },
   ])
+})
+
+describe('編集画面を開いたあとに、表が変わったとき', () => {
+  const STAMP = '2027-01-10T03:00:00.000Z'
+
+  it('「受け取った」が付いただけなら、古い画面から直せる', () => {
+    expect(isStaleFeeEdit(STAMP, STAMP)).toBe(false)
+    expect(isStaleFeeEdit(STAMP, `${STAMP} row-a`)).toBe(false)
+    expect(isStaleFeeEdit(`${STAMP} row-a`, `${STAMP} row-b row-a`)).toBe(false)
+  })
+
+  it('表が直されたときと、「受け取った」が取り消されたときは、直せない', () => {
+    expect(isStaleFeeEdit(STAMP, '2027-01-10T03:00:00.001Z')).toBe(true)
+    expect(isStaleFeeEdit(`${STAMP} row-a`, STAMP)).toBe(true)
+    // 1人が取り消されて、別の1人に付いた
+    expect(isStaleFeeEdit(`${STAMP} row-a`, `${STAMP} row-b`)).toBe(true)
+  })
+
+  it('開いたあとに済んだ、登録していない人だけを、古い画面の入力から外す', () => {
+    const entries = [row(guest('山田'), 1000, DONE), row(guest('鈴木'), 1000, DONE), row(guest('田中'), 1000), row(member('a', '佐藤'), 1000, DONE)]
+    const names = (baseVersion: string) => guestsStillWaiting({ guests: readGuestLines('山田 1000\n鈴木：\n田中\n佐藤'), memberIds: ['a'] }, baseVersion, entries)?.map(({ name }) => name)
+    // 鈴木 は、開いたときにはもう済んでいた。書き足したのなら、同じ名前の人として断れるように残す
+    expect(names(`${STAMP} row-鈴木`)).toEqual(['鈴木：', '田中', '佐藤'])
+    expect(names(`${STAMP} row-山田 row-鈴木 row-a`)).toEqual(['山田', '鈴木：', '田中', '佐藤'])
+  })
+
+  it('外すのは、済んだ1行につき1人だけ。同じ名前を書き足していたら、残す（「2人います」と断れる）', () => {
+    const entries = [row(guest('山田'), 1000, DONE), row(guest('田中'), 1000)]
+    expect(guestsStillWaiting({ guests: readGuestLines('山田\n山田 3000\n田中'), memberIds: [] }, STAMP, entries)).toEqual(readGuestLines('山田 3000\n田中'))
+  })
+
+  it('済んだ人の名前を直していたら、直せない（同じ人が2行にならない）。外しただけなら、直せる', () => {
+    const entries = [row(guest('山田'), 1000, DONE), row(guest('田中'), 1000)]
+    // 「山田」を「山田太郎」に直している間に、山田 に「受け取った」が付いた
+    expect(guestsStillWaiting({ guests: readGuestLines('山田太郎\n田中'), memberIds: [] }, STAMP, entries)).toBeNull()
+    // 山田 を外して、別の人を足したときも、見分けられないので直せない
+    expect(guestsStillWaiting({ guests: readGuestLines('田中\n佐藤'), memberIds: [] }, STAMP, entries)).toBeNull()
+    expect(guestsStillWaiting({ guests: readGuestLines('田中 2000'), memberIds: [] }, STAMP, entries)).toEqual(readGuestLines('田中 2000'))
+    expect(guestsStillWaiting({ guests: [], memberIds: [] }, STAMP, entries)).toEqual([])
+    // 開いたときにもう済んでいた人は、入力に無くてよい
+    expect(guestsStillWaiting({ guests: readGuestLines('田中\n佐藤'), memberIds: [] }, `${STAMP} row-山田`, entries)).toEqual(readGuestLines('田中\n佐藤'))
+  })
+
+  it('済んだ人を、メンバーに選び直していても（その逆でも）、直せない。メンバーを外しただけ・足しただけなら、直せる', () => {
+    const entries = [row(guest('山田'), 1000, DONE), row(member('a', '佐藤'), 1000, DONE), row(member('b', '鈴木'), 1000), row(guest('田中'), 1000)]
+    const waiting = (guests: string, memberIds: string[], settled = '') => guestsStillWaiting({ guests: readGuestLines(guests), memberIds }, `${STAMP}${settled}`, entries)
+    // 登録していない「山田」を消して、メンバーの c（山田太郎）を選んでいる間に、山田 に「受け取った」が付いた
+    expect(waiting('田中', ['a', 'b', 'c'], ' row-a')).toBeNull()
+    // メンバーの a（佐藤）を外して、登録していない人として書いている間に、a に「受け取った」が付いた
+    expect(waiting('山田\n田中\n佐藤さん', ['b'], ' row-山田')).toBeNull()
+    // 済んだ人が入力に残っていれば、メンバーを足していても直せる
+    expect(waiting('山田\n田中', ['a', 'b', 'c'])).toEqual(readGuestLines('田中'))
+    // 済んだメンバーを外しただけ（ほかに足した人がいない）なら、直せる
+    expect(waiting('山田\n田中', ['b'])).toEqual(readGuestLines('田中'))
+    expect(waiting('田中', [])).toEqual(readGuestLines('田中'))
+  })
+
+  it('表の行の名前の終わりに区切りがあっても（退会したメンバーの行）、同じ人として比べる', () => {
+    const entries = [row(guest('山田、'), 1000, DONE), row(guest('田中'), 1000)]
+    expect(guestsStillWaiting({ guests: readGuestLines('山田、\n田中'), memberIds: [] }, STAMP, entries)).toEqual(readGuestLines('田中'))
+  })
 })

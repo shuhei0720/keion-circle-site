@@ -39,7 +39,7 @@ export function SongDecideForm({ action, cancelHref, songs, events, defaultEvent
             </th>
             <td>
               {songs.map((song) => (
-                <label key={song.candidate.id} className="check">
+                <label key={song.candidate.id} className="check song-pick">
                   <input data-pinned type="checkbox" name="candidateId" value={song.candidate.id} defaultChecked={isTop(song)} />
                   <span>
                     {songLabel(song.candidate)}

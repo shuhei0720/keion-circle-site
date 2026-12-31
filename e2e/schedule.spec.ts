@@ -620,11 +620,18 @@ test.describe('予定と出欠', () => {
     const titles = page.getByLabel('準備（1行に1つ）')
     // いつもの準備が入っている。1つを書き換えて足す
     await expect(titles).toHaveValue('スタジオの予約\n写真の撮影\n活動報告')
+    // 断られたあとに足しても、欄は開いたまま（断られずに足せたときと同じ）。前の知らせは残らない
+    await titles.fill('あ'.repeat(101))
+    await page.getByRole('button', { name: '足す', exact: true }).click()
+    const refused = page.locator('#tasks').getByRole('alert').filter({ hasText: '100文字以内' })
+    await expect(refused).toBeVisible()
     await titles.fill('スタジオの予約\n写真の撮影\nアンプを運ぶ')
     await page.getByRole('button', { name: '足す', exact: true }).click()
     const row = (on: Page, task: string) => on.locator('#tasks').getByRole('listitem').filter({ hasText: task })
     await expect(row(page, 'アンプを運ぶ')).toContainText('担当: 未定')
     await expect(titles).toHaveValue('')
+    await expect(titles).toBeVisible()
+    await expect(refused).toHaveCount(0)
 
     await page.getByText('担当を決める', { exact: true }).click()
     await page.getByRole('combobox', { name: '写真の撮影' }).selectOption({ label: name })
@@ -634,6 +641,8 @@ test.describe('予定と出欠', () => {
     await expect(page.getByRole('combobox', { name: '写真の撮影' }).locator('option:checked')).toHaveText(name)
     await pressAndAgree(page.getByRole('button', { name: '「アンプを運ぶ」を削除' }))
     await expect(row(page, 'アンプを運ぶ')).toHaveCount(0)
+    // ほかの操作をしたら、前の操作の知らせは消える
+    await expect(page.getByText('担当を保存しました。')).toHaveCount(0)
     // 担当の決まっていない準備は、管理者のホームに出る
     await page.goto('/')
     await expect(page.getByRole('listitem').filter({ hasText: title }).filter({ hasText: 'スタジオの予約' })).toBeVisible()
@@ -801,8 +810,10 @@ test.describe('予定と出欠', () => {
     for (const [name, time] of [['昼', '13:00'], ['夜', '19:00']]) await createActivity(page, `${title} ${name}`, `${today.slice(0, 7)}-01T${time}`)
     await page.locator('.calendar').getByRole('link', { name: '1', exact: true }).click()
     await expect(page).toHaveURL(`/schedule?month=${today.slice(0, 7)}`)
-    await expect(page.getByRole('link', { name: `${title} 昼` })).toBeVisible()
-    await expect(page.getByRole('link', { name: `${title} 夜` })).toBeVisible()
+    // 月の1日に流すと、きょうの予定としてサイドバーにも出る。見るのは、本文の一覧
+    const main = page.getByRole('main')
+    await expect(main.getByRole('link', { name: `${title} 昼` })).toBeVisible()
+    await expect(main.getByRole('link', { name: `${title} 夜` })).toBeVisible()
   })
 
   test('題名の欄で Enter を押しても、登録されない', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { ValidationError } from '@/lib/errors'
 import {
   buildSongPollText,
+  chosenByRank,
   countVotes,
   formatLength,
   isSameSong,
@@ -9,6 +10,7 @@ import {
   parseCandidateInput,
   parseLength,
   parseSongPollInput,
+  pasteResultText,
   rankCandidates,
   toEventSong,
   withoutKnownSongs,
@@ -48,6 +50,13 @@ describe('点と順位', () => {
     ])
     expect(ranked[0].counts).toEqual({ best: 2, good: 1, fair: 1 })
   })
+})
+
+it('決まった曲は、点の多い順に並べる。同じ点なら、出した順のまま', () => {
+  const chosen = { chosen: true }
+  const candidates = [candidate('出した順で1番', [], chosen), candidate('選ばれない曲', ['best', 'best']), candidate('○が1つ', ['good'], chosen), candidate('△が2つ', ['fair', 'fair'], chosen), candidate('出した順で5番', [], chosen)]
+  expect(chosenByRank(candidates).map(({ title }) => title)).toEqual(['○が1つ', '△が2つ', '出した順で1番', '出した順で5番'])
+  expect(chosenByRank(candidates).map(({ title }) => title)).toEqual(rankCandidates(candidates).flatMap((song) => (song.candidate.chosen ? [song.candidate.title] : [])))
 })
 
 describe('持ち票', () => {
@@ -161,6 +170,13 @@ describe('同じ曲', () => {
     const songs = ['ロキ', 'Ray', 'ロキ', 'BURN'].map((title) => parseCandidateInput({ title, artist: '', youtubeUrl: '', lyricsUrl: '', length: '', note: '' }))
     expect(withoutKnownSongs(songs, [{ title: 'ray', artist: null }]).map((song) => song.title)).toEqual(['ロキ', 'BURN'])
   })
+})
+
+it('まとめて貼ったあとの知らせ: 1曲も足さなかったときは「0曲を足しました」と言わない', () => {
+  expect(pasteResultText(2, 0)).toBe('2曲を足しました。')
+  expect(pasteResultText(1, 3)).toBe('1曲を足しました。3曲は、もう出ているのでとばしました。')
+  expect(pasteResultText(0, 1)).toBe('足した曲はありません。1曲は、もう出ています。')
+  expect(pasteResultText(0, 0)).toBe('足した曲はありません。')
 })
 
 it('決まった曲は、アーティスト名を題名に添えて、動画と担当ごと課題曲にする', () => {

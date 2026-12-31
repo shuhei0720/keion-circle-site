@@ -97,10 +97,56 @@ export function addGuestNames(text: string, names: string[]): string {
 }
 
 /** 名前の終わりの空白と区切りは落とす（編集の画面に戻したときに、金額との区切りと見分けられないため） */
+const guestName = (rawName: unknown) => cutText(oneLine(rawName), MAX_NAME).replace(/[\s:：、,，]+$/, '')
+
 function guestPerson(rawName: unknown): FeePerson {
-  const name = cutText(oneLine(rawName), MAX_NAME).replace(/[\s:：、,，]+$/, '')
+  const name = guestName(rawName)
   if (!name) throw new ValidationError('登録していない人の名前を入力してください')
   return { userId: null, name }
+}
+
+const personKey = ({ userId, name }: FeePerson) => (userId ? `user:${userId}` : `name:${name}`)
+
+/** 版に入っている、済んだ行の ID。版は、表の更新時刻と、済んだ行の ID を、空白でつないだもの */
+const settledIdsIn = (version: string) => version.split(' ').slice(1)
+
+/**
+ * 編集画面を開いたあとに表が変わっていて、古い画面からは直せないか。
+ * 「受け取った」が付いただけなら、直せる（付いた行は動かさない）。表が直されたときと、「受け取った」が取り消されたとき（その人が、古い画面の入力に無い）は、直せない
+ * @param baseVersion 編集画面を開いたときの版
+ * @param version いまの版
+ */
+export function isStaleFeeEdit(baseVersion: string, version: string): boolean {
+  const settled = settledIdsIn(version)
+  return baseVersion.split(' ')[0] !== version.split(' ')[0] || settledIdsIn(baseVersion).some((id) => !settled.includes(id))
+}
+
+/**
+ * 古い画面から届いた「登録していない人」から、編集画面を開いたあとに済んだ人を外す。
+ * 済んだ行は動かさないので、同じ名前の人が2人いる扱いにしない。外すのは、済んだ1行につき1人だけ（同じ名前を書き足していたら、残して断る）
+ * @param input 古い画面の入力。memberIds は、選ばれていたメンバー
+ * @param entries いまの表の行
+ * @returns 古い画面からは直せないときは null。開いたあとに済んだ人が入力に無く、表にいない人が入力にあるとき。
+ *   済んだ人の名前を直した・登録していない人をメンバーに選び直した（その逆も）のかもしれず、通すと、済んだ行と未払いの行で同じ人が2行になる
+ */
+export function guestsStillWaiting(
+  { guests, memberIds }: { guests: NamedAmount[]; memberIds: string[] },
+  baseVersion: string,
+  entries: (FeePerson & { id: string; settledAt: Date | null })[]
+): NamedAmount[] | null {
+  const opened = settledIdsIn(baseVersion)
+  // 表の行の名前も、入力と同じ形にして比べる（退会したメンバーの行は、表示名のまま残っている）
+  const rows = entries.map((entry) => ({ ...entry, name: guestName(entry.name) }))
+  const waiting = [...guests]
+  let isMissing = false
+  for (const { userId, name } of rows.filter((entry) => entry.settledAt && !opened.includes(entry.id))) {
+    const found = userId ? -1 : waiting.findIndex((guest) => guestName(guest.name) === name)
+    if (found !== -1) waiting.splice(found, 1)
+    else if (!userId || !memberIds.includes(userId)) isMissing = true
+  }
+  const known = new Set(rows.map(personKey))
+  const isAdded = [...memberIds.map((userId) => ({ userId, name: '' })), ...waiting.map((guest) => ({ userId: null, name: guestName(guest.name) }))].some((person) => !known.has(personKey(person)))
+  return isMissing && isAdded ? null : waiting
 }
 
 /**
@@ -150,8 +196,6 @@ function splitShare(total: number, fixed: number, count: number, direction: FeeD
 }
 
 // ---------- 直す ----------
-const personKey = ({ userId, name }: FeePerson) => (userId ? `user:${userId}` : `name:${name}`)
-
 /** いまの行（済んだ人を除く）と、入力された行の違い */
 export function feeEntryChanges(current: Pick<FeeEntry, 'id' | 'userId' | 'name' | 'amount'>[], next: PersonAmount[]): FeeEntryChanges {
   const wanted = new Map(next.map((entry) => [personKey(entry), entry]))

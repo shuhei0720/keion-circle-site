@@ -53,6 +53,14 @@ describe('parsePassword', () => {
   it('半角の記号は使える', () => {
     expect(parsePassword('aB3~!@ #$')).toBe('aB3~!@ #$')
   })
+
+  it('空白だけのパスワードは断る。ほかの文字が1つでもあれば通る', () => {
+    expect(() => parsePassword(' '.repeat(8))).toThrow('空白だけのパスワードは使えません')
+    expect(() => parsePassword(' '.repeat(72))).toThrow('空白だけのパスワードは使えません')
+    expect(parsePassword(`${' '.repeat(7)}a`)).toBe(`${' '.repeat(7)}a`)
+    // 短いときは、長さのほうを先に知らせる
+    expect(() => parsePassword(' '.repeat(7))).toThrow('8文字以上')
+  })
 })
 
 describe('parseEmail', () => {

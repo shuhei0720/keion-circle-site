@@ -37,7 +37,7 @@ export async function findFeeSheet(id: string, tx: FeeTx = prisma): Promise<FeeS
   })
   if (!row) return null
   const { updatedAt, user, ...sheet } = row
-  // 「受け取った」は表の更新時刻を変えないので、済んだ人も版に入れる（編集中に済んだ人を、古い画面から直さないように）
+  // 「受け取った」は表の更新時刻を変えないので、済んだ人も版に入れる。古い画面から直せるかは isStaleFeeEdit が決める（取り消された人を、古い画面から消さないように）
   const version = [updatedAt.toISOString(), ...sheet.entries.filter((entry) => entry.settledAt).map((entry) => entry.id)].join(' ')
   return { ...sheet, version, direction: toFeeDirection(sheet.direction), createdBy: user }
 }
