@@ -6,6 +6,8 @@ import { instantToWallClock, isPastDay, monthKey, parseWallClock } from '@/lib/w
 import { ScheduleRow } from '@/features/schedule/components/ScheduleRow'
 import { isAwaitingReport } from '@/features/schedule/schedule.logic'
 import { listSchedules } from '@/features/schedule/schedule.service'
+import { calendarLinks } from '@/features/shell/calendar.logic'
+import { CalendarMonthLinks } from '@/features/shell/components/CalendarMonthLinks'
 import { isMonthKey, shiftMonth } from '@/features/shell/shell.logic'
 
 export const metadata: Metadata = { title: '月ごとの予定' }
@@ -45,6 +47,8 @@ export default async function MonthPage({ searchParams }: Props) {
       <p style={{ textAlign: 'right' }}>
         <Link href="/activity-schedules">練習の一覧 »</Link>　<Link href="/events">ライブの一覧 »</Link>
       </p>
+      {/* サイドバーのカレンダーにも、この月を出す */}
+      <CalendarMonthLinks month={month} links={calendarLinks(items)} />
     </>
   )
 }

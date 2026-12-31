@@ -42,13 +42,13 @@ function PerformanceSection({ performance: { event, videos, others, report } }: 
       </h2>
       {videos.map(({ video, songs, post }) => (
         <div key={`${post.id} ${video.url}`}>
-          <SongVideo video={{ ...video, label: `${post.title} の${video.label}` }} songs={songs} />
-          {/* ライブの前の練習など、別の報告の動画 */}
+          {/* ライブの前の練習など、別の報告の動画。どの報告かは、動画の上に出す（下に出すと、次の動画の見出しに見える） */}
           {post.id !== report?.id && (
             <p className="meta">
               <Link href={`/posts/${post.id}`}>{post.title}</Link>
             </p>
           )}
+          <SongVideo video={{ ...video, label: `${post.title} の${video.label}` }} songs={songs} />
         </div>
       ))}
       {others.length > 0 && (

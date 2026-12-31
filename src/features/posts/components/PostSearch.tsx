@@ -35,11 +35,11 @@ export async function PostSearchPage({ viewer, query }: { viewer: Actor | null; 
                 <Link href={`/posts/${hit.id}`}>{hit.title}</Link>
               </p>
               <p className="meta">{formatInstant(hit.createdAt, 'date')}</p>
-              {hit.matches.map(({ label, before, hit: found, after }) => (
+              {hit.matches.map(({ label, before, hit: found, afterParts }) => (
                 <p key={[label, before, found].join('\n')} className="small">
                   {label}: {before}
                   <mark>{found}</mark>
-                  {after}
+                  {afterParts.map((part, at) => (part.hit ? <mark key={at}>{part.text}</mark> : part.text))}
                 </p>
               ))}
             </li>

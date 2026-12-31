@@ -221,4 +221,17 @@ describe('演奏のページ', () => {
     expect(shown.map(({ event }) => event.id)).not.toContain(next)
     for (const name of [null, ' ']) expect(await listPerformances(name, NOW)).toEqual([])
   })
+
+  it('ライブの報告の動画を先に出す。練習の報告は、あとから書いたものでも後ろ', async () => {
+    const player = await createTestUser('member', { name: `並ぶ人 ${randomBytes(4).toString('hex')}` })
+    const eventId = await newSchedule('event', '2037-05-01T18:00', [song('曲A', player)])
+    const report = await newPost({ eventId })
+    await save(report, [at(5, '曲A')])
+    const practice = await newPost({ activityScheduleId: await newSchedule('activity', '2037-04-20T13:00') })
+    await prisma.post.update({ where: { id: practice }, data: { createdAt: new Date(NOW.getTime() + 60_000) } })
+    await prisma.postSong.create({ data: { postId: practice, eventId, title: '曲A', videoUrl: VIDEO, startSeconds: 30 } })
+    const [shown] = await listPerformances(player.name, NOW)
+    expect(shown.videos.map(({ post, songs }) => [post.id, songs.map(({ start }) => start)])).toEqual([[report, [5]], [practice, [30]]])
+    expect(shown.report?.id).toBe(report)
+  })
 })

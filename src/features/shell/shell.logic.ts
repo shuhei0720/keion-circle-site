@@ -36,6 +36,17 @@ export function isMonthKey(value: unknown): value is string {
   return typeof value === 'string' && /^(19|20)\d{2}-(0[1-9]|1[0-2])$/.test(value)
 }
 
+/**
+ * サイドバーのカレンダーに出す月。「月ごとの予定」（/schedule?month=…）を見ている間は、その月。ほかのページでは今月
+ * @param asked URL の month の値（全部）。ページと同じく、1つだけで、月として読めるときに使う
+ * @param page 「月ごとの予定」のページが、いま出している月（まだ分からなければ null）。URL から決まらないときに使う
+ * @param current 今月（枠を作ったときのもの。開いたまま日をまたぐと、古い）
+ */
+export function calendarMonth(pathname: string, { asked, page, current }: { asked: string[]; page: string | null; current: string }): string {
+  if (pathname !== '/schedule') return current
+  return asked.length === 1 && isMonthKey(asked[0]) ? asked[0] : (page ?? current)
+}
+
 /** ナビのどの項目が「いまいる場所」か */
 export function isCurrentSection(pathname: string, href: string): boolean {
   if (href === '/') return pathname === '/'

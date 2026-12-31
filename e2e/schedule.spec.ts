@@ -816,6 +816,39 @@ test.describe('予定と出欠', () => {
     await expect(main.getByRole('link', { name: `${title} 夜` })).toBeVisible()
   })
 
+  test('月ごとの予定を見ている間は、サイドバーのカレンダーも、その月を出す', async ({ page }) => {
+    const title = uniqueTitle('先の月')
+    await loginAsAdminRole(page)
+    // サイドバーが読んである3か月より先の月。その月の15日に予定を置く
+    const now = new Date(Date.now() + 9 * 60 * 60 * 1000)
+    const monthOf = (ahead: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + ahead, 1)).toISOString().slice(0, 7)
+    const label = (month: string) => `${Number(month.slice(0, 4))}年${Number(month.slice(5))}月`
+    const [thisMonth, far, next] = [monthOf(0), monthOf(5), monthOf(6)]
+    await createActivity(page, title, `${far}-15T19:00`)
+    const calendar = page.locator('.calendar')
+    await page.goto(`/schedule?month=${far}`)
+    await expect(page.getByRole('heading', { level: 1, name: `${label(far)}の予定` })).toBeVisible()
+    await expect(calendar.locator('caption')).toContainText(label(far))
+    // 予定のある日は、3か月より先の月でも押せる
+    await expect(calendar.getByRole('link', { name: '15', exact: true })).toBeVisible()
+    // » は、見ている月から進む
+    await calendar.getByRole('link', { name: '次の月' }).click()
+    await expect(page).toHaveURL(`/schedule?month=${next}`)
+    await expect(page.getByRole('heading', { level: 1, name: `${label(next)}の予定` })).toBeVisible()
+    await expect(calendar.locator('caption')).toContainText(label(next))
+    await calendar.getByRole('link', { name: '前の月' }).click()
+    await expect(page).toHaveURL(`/schedule?month=${far}`)
+    // 予定のページへ（同じ日にほかの予定があると、カレンダーの日付は月の一覧に行くので、一覧の題名から開く）
+    await page.getByRole('link', { name: title }).click()
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    // ほかのページでは、今月に戻る
+    await expect(calendar.locator('caption')).toContainText(label(thisMonth))
+    // month が2つある URL は、本文が今月になる。カレンダーも、本文と同じ月を出す
+    await page.goto(`/schedule?month=${far}&month=${next}`)
+    await expect(page.getByRole('heading', { level: 1, name: `${label(thisMonth)}の予定` })).toBeVisible()
+    await expect(calendar.locator('caption')).toContainText(label(thisMonth))
+  })
+
   test('題名の欄で Enter を押しても、登録されない', async ({ page }) => {
     const title = uniqueTitle('Enter')
     await loginAsAdminRole(page)
