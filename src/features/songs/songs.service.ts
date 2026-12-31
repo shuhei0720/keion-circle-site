@@ -83,7 +83,7 @@ export async function getCarryOver(actor: Actor): Promise<{ title: string; candi
  */
 export async function createSongPollAsAdmin(actor: Actor, raw: RawSongPoll, first: { carryOver: boolean; songs?: CandidateInput[] }, now: Date): Promise<string> {
   assertAdmin(actor)
-  const input = parseSongPollInput(raw)
+  const input = parseSongPollInput(raw, { now, current: null })
   await assertEvent(input.eventId, null, now)
   const carried = first.carryOver ? ((await getCarryOver(actor))?.candidates ?? []) : []
   const candidates = [
@@ -99,7 +99,7 @@ export async function updateSongPollAsAdmin(actor: Actor, id: string, raw: RawSo
   assertAdmin(actor)
   const poll = await getSongPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError(CLOSED)
-  const input = parseSongPollInput(raw)
+  const input = parseSongPollInput(raw, { now, current: poll.deadline })
   await assertEvent(input.eventId, poll.event?.id ?? null, now)
   if (poll.version !== baseVersion || !(await updateSongPoll(id, input, new Date(poll.version)))) throw new UpdatedSinceOpenedError('曲の投票')
   return input

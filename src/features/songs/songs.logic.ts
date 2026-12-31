@@ -1,7 +1,8 @@
 // 曲の投票の純粋関数（入力の検証・持ち票・点と順位・文面づくり）。
+import { parseDeadline, type DeadlineCheck } from '@/lib/deadline'
 import { ValidationError } from '@/lib/errors'
 import { evenWidth, oneLine } from '@/lib/text'
-import { formatWallClock, parseWallClock } from '@/lib/wallclock'
+import { formatWallClock } from '@/lib/wallclock'
 import type { AddedSong } from '@/features/schedule/schedule.types'
 import {
   VOTE_VALUES,
@@ -108,15 +109,13 @@ function shortText(value: unknown, label: string, max: number): string | null {
   return text || null
 }
 
-export function parseSongPollInput(raw: { title: unknown; description: unknown; deadline: unknown; eventId: unknown }): SongPollInput {
+/** @param check 渡すと、過ぎた締切を断る（直すときに、変えていない締切は通す）。保存するときは必ず渡す */
+export function parseSongPollInput(raw: { title: unknown; description: unknown; deadline: unknown; eventId: unknown }, check?: DeadlineCheck): SongPollInput {
   const title = shortText(raw.title, '題名', 100)
   if (!title) throw new ValidationError('題名を入力してください')
   const description = typeof raw.description === 'string' ? raw.description.trim() : ''
   if (description.length > 2000) throw new ValidationError('説明は2000文字以内で入力してください')
-  const rawDeadline = typeof raw.deadline === 'string' ? raw.deadline.trim() : ''
-  // 締切は日付だけで受け取り、その日の終わりまで有効にする
-  const deadline = rawDeadline ? parseWallClock(`${rawDeadline.slice(0, 10)}T23:59`) : null
-  if (rawDeadline && !deadline) throw new ValidationError('締切の日付が正しくありません')
+  const deadline = parseDeadline(raw.deadline, '締切', check)
   return { title, description: description || null, deadline, eventId: typeof raw.eventId === 'string' && raw.eventId ? raw.eventId : null }
 }
 

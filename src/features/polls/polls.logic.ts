@@ -1,15 +1,16 @@
 // 日程調整の純粋関数（入力の検証・集計・文面づくり）。
+import { parseDeadline } from '@/lib/deadline'
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
 import { oneLine } from '@/lib/text'
-import { dayKey, formatPeriod, formatWallClock, isPastDay, parseWallClock, toTimeInput, toWallClockInput } from '@/lib/wallclock'
+import { dayKey, formatPeriod, formatWallClock, hasPassed, isPastDay, parseWallClock, toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { afterPartyLabel, parseAfterParty } from '@/features/schedule/after-party.logic'
 import { endTimeProblem, parseEndsAt } from '@/features/schedule/end-time.logic'
 import { isAttendanceStatus, isScheduleKind, parseLocation, parseMapUrl } from '@/features/schedule/schedule.logic'
-import type { AttendanceStatus } from '@/features/schedule/schedule.types'
+import type { AttendanceStatus, SchedulePlan } from '@/features/schedule/schedule.types'
 import { guestsAsMembers, type NamedMember } from './guests.logic'
-import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollPeriod, PollResponseRow, PollStatus } from './polls.types'
+import type { AnswerValue, OptionTally, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollPeriod, PollResponseRow, PollStatus, PollSummary } from './polls.types'
 
 /** 土日祝が13日ある月に、1日3つの時刻を入れても収まる数 */
 export const MAX_OPTIONS = 50
@@ -45,8 +46,19 @@ export function parsePeriods(values: string[]): PollPeriod[] {
   return [...byStart.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
 }
 
-/** 作成・編集フォームの値を検証して、保存する形にする */
-export function parsePollInput(raw: { title: unknown; description: unknown; kind: unknown; location: unknown; locationUrl: unknown; deadline: unknown; options: unknown; afterParty?: unknown }): PollInput {
+/** 過ぎた日時を断るための材料 */
+export type PastCheck = {
+  /** 現在の本来の時刻（`new Date()`） */
+  now: Date
+  /** 直すときの、いまの締切と候補。変えていない締切と、前からある候補は、過ぎていても通す。作るときは null */
+  current: Pick<PollDetail, 'deadline' | 'options'> | null
+}
+
+/**
+ * 作成・編集フォームの値を検証して、保存する形にする
+ * @param check 渡すと、過ぎた締切と、過ぎた候補を断る。保存するときは必ず渡す（画面のカレンダーは、開いたままの画面や、きょうの過ぎた時間を止められない）
+ */
+export function parsePollInput(raw: { title: unknown; description: unknown; kind: unknown; location: unknown; locationUrl: unknown; deadline: unknown; options: unknown; afterParty?: unknown }, check?: PastCheck): PollInput {
   const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
   const title = oneLine(raw.title)
   if (!title) throw new ValidationError('題名を入力してください')
@@ -59,14 +71,16 @@ export function parsePollInput(raw: { title: unknown; description: unknown; kind
   const rawUrl = text(raw.locationUrl)
   const locationUrl = parseMapUrl(rawUrl, location)
 
-  const rawDeadline = text(raw.deadline)
-  // 締切は日付だけで受け取り、その日の終わりまで有効にする
-  const deadline = rawDeadline ? parseWallClock(`${rawDeadline.slice(0, 10)}T23:59`) : null
-  if (rawDeadline && !deadline) throw new ValidationError('締切の日付が正しくありません')
+  const deadline = parseDeadline(raw.deadline, '締切', check && { now: check.now, current: check.current?.deadline ?? null })
 
   const options = parsePeriods((Array.isArray(raw.options) ? raw.options : []).map(text).filter(Boolean))
   if (options.length === 0) throw new ValidationError('候補の日時を1つ以上入力してください')
   if (options.length > MAX_OPTIONS) throw new ValidationError(`候補は${MAX_OPTIONS}個までです`)
+  if (check) {
+    const known = new Set(check.current?.options.map(({ startsAt }) => startsAt.getTime()))
+    const passed = options.find(({ startsAt }) => hasPassed(startsAt, check.now) && !known.has(startsAt.getTime()))
+    if (passed) throw new ValidationError(`${formatWallClock(passed.startsAt, 'full')} の候補: 過ぎた日時は入れられません`)
+  }
 
   return { title, description: description || null, kind: raw.kind, location, locationUrl, afterParty: parseAfterParty(raw.afterParty), deadline, options }
 }
@@ -137,6 +151,15 @@ export function topOptions(tallies: OptionTally[], now: Date): OptionTally[] {
     .slice(0, MAX_TOP)
 }
 
+/**
+ * 決める画面で、はじめに選んでおく候補。過ぎた日を除いて、○ がいちばん多い候補（同じ数なら △ の多いほう、それも同じなら早いほう）。
+ * だれも答えていなければ、いちばん早い候補。先の候補が無ければ null（過ぎた日を、気づかずに決めないように）
+ */
+export function defaultChoice(tallies: OptionTally[], now: Date): OptionTally | null {
+  const upcoming = tallies.filter(({ option }) => !isPastDay(option.startsAt, now))
+  return upcoming.sort((a, b) => b.counts.yes - a.counts.yes || b.counts.maybe - a.counts.maybe || a.option.startsAt.getTime() - b.option.startsAt.getTime())[0] ?? null
+}
+
 /** 登録している人と、していない人の回答を合わせたもの。集計に使う */
 export const allAnswers = (poll: Pick<PollDetail, 'responses' | 'guests'>) => [...poll.responses, ...poll.guests]
 
@@ -177,6 +200,25 @@ export function attendanceFromAnswers(poll: { responses: Pick<PollResponseRow, '
     const value = answers[optionId]
     return value ? [{ userId, status: value }] : []
   })
+}
+
+type Decided = Pick<PollSummary, 'title' | 'decided' | 'schedule' | 'scheduleDeleted'>
+
+/**
+ * 決まった日程調整（一覧の1件）を、作った予定のいまの内容に合わせる。予定が正（決めるときに直した題名も、あとで直した日時も、予定に入っている）。
+ * 予定の日時が未定に直されていたら、選んだ候補の日時のままにする。
+ * @param plan 予定のいまの内容。予定が削除されていれば null（予定へのリンクを外す。押した先が「見つかりません」にならないように）
+ */
+export function followScheduleInList<T extends Decided>(poll: T, plan: SchedulePlan | null): T {
+  if (!poll.schedule) return poll
+  if (!plan) return { ...poll, schedule: null, scheduleDeleted: true }
+  return { ...poll, title: plan.title, decided: plan.date ? { startsAt: plan.date, endsAt: plan.endsAt } : poll.decided }
+}
+
+/** 決まった日程調整（個別ページ）を、作った予定のいまの内容に合わせる。場所・地図・懇親会も、予定のものにする */
+export function followSchedule(poll: PollDetail, plan: SchedulePlan | null): PollDetail {
+  const followed = followScheduleInList(poll, plan)
+  return followed.schedule && plan ? { ...followed, location: plan.location, locationUrl: plan.locationUrl, afterParty: plan.afterParty } : followed
 }
 
 /** メンバーが24時間に作れる日程調整の数（作るたびに全員へお知らせメールが届くため） */

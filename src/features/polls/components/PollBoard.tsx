@@ -50,7 +50,8 @@ export function PollBoard({ poll, people }: { poll: PollDetail; people: BoardPer
           {groupByDay(tallyPoll(poll.options, allAnswers(poll)), ({ option }) => option.startsAt).map(({ day, rows }) => (
             <tbody key={day.getTime()}>
               {rows.map(({ option, counts, best }, index) => {
-                const decided = poll.decidedOptionId === option.id
+                // 予定の日時を、あとで別の日時に直していたら、どの候補にも付けない（上の「…に決定」と食い違わせない）
+                const decided = poll.decided?.startsAt.getTime() === option.startsAt.getTime()
                 const marked = decided || (open && best)
                 return (
                   <tr key={option.id} className={marked ? 'cell-best' : undefined}>

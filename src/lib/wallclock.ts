@@ -130,7 +130,8 @@ export function addDays(date: Date, days: number): Date {
  * @param now 現在の本来の時刻
  */
 export function isPastDay(date: Date, now: Date): boolean {
-  return dayKey(date) < dayKey(instantToWallClock(now))
+  // 日付の文字（dayKey）では比べない。年が4桁でない日付（打ち違えた「0227年」）で、順番が狂う
+  return startOfDay(date).getTime() < startOfDay(instantToWallClock(now)).getTime()
 }
 
 /** 予定の年が、今年より前か */

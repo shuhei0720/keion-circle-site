@@ -6,6 +6,7 @@ import {
   candidateProblem,
   daysOfWeekday,
   hasRange,
+  isFullFor,
   lostAnswers,
   parseCandidates,
   rangeLabel,
@@ -143,6 +144,72 @@ describe('toggleRanges', () => {
   it('上限を超える分は足さない', () => {
     const list = toggleRanges([], daysFrom(MAX_OPTIONS - 1), BOTH)
     expect(list).toHaveLength(MAX_OPTIONS)
+  })
+
+  describe('上限の手前', () => {
+    const THREE = [range('09:00/13:00'), DAY, NIGHT]
+    /** 1日に3つの時間が入った、15日ぶん（45件） */
+    const filled = toggleRanges([], daysFrom(15), THREE)
+    const timesOf = (list: Candidate[], day: string) => list.filter((c) => c.day === day).map((c) => c.start)
+
+    it('まとめて押すと、早い日から、時間が全部入る日だけを足す。時間が1つだけの日を作らない', () => {
+      const more = daysFrom(20).slice(15)
+      const list = toggleRanges(filled, more, THREE)
+      expect(list).toHaveLength(48)
+      expect(timesOf(list, more[0])).toEqual(['09:00', '13:00', '18:00'])
+      for (const day of more.slice(1)) expect(timesOf(list, day)).toEqual([])
+    })
+
+    it('入らない日があれば、そこで止める。うしろの日が足りない時間は少なくても、とばして足さない', () => {
+      // 49件。はじめの日は3つ足りない、次の日は1つだけ足りない
+      const base = toggleRanges(toggleRanges(filled, ['2027-03-02'], [range('09:00/13:00'), DAY]), ['2027-03-03'], [DAY, NIGHT])
+      expect(base).toHaveLength(49)
+      expect(toggleRanges(base, ['2027-03-01', '2027-03-02'], THREE)).toEqual(base)
+      // 入る日からなら、足せる
+      expect(timesOf(toggleRanges(base, ['2027-03-02', '2027-03-01'], THREE), '2027-03-02')).toEqual(['09:00', '13:00', '18:00'])
+    })
+
+    it('ちょうど上限まで入る数なら、全部入る。1件でも超える日は、足さない', () => {
+      const two = [DAY, NIGHT]
+      const list = toggleRanges(toggleRanges([], daysFrom(23), two), ['2027-02-01', '2027-02-02', '2027-02-03'], two)
+      expect(list).toHaveLength(MAX_OPTIONS)
+      expect(timesOf(list, '2027-02-02')).toEqual(['13:00', '18:00'])
+      expect(timesOf(list, '2027-02-03')).toEqual([])
+      // 49件のとき、2つの時間は入らない。1つなら入る
+      const almost = toggleRanges(toggleRanges([], daysFrom(24), two), ['2027-02-01'], [DAY])
+      expect(almost).toHaveLength(49)
+      expect(toggleRanges(almost, ['2027-02-02'], two)).toEqual(almost)
+      expect(toggleRanges(almost, ['2027-02-02'], [NIGHT])).toHaveLength(MAX_OPTIONS)
+    })
+
+    it('一部の時間が入っている日は、足りない分が入るなら足す', () => {
+      const almost = toggleRanges(filled, ['2027-02-01'], [DAY, NIGHT])
+      expect(almost).toHaveLength(47)
+      // 2月1日に足りないのは 9:00 だけなので、入る（48件）。2月2日には3つとも足りず、入らない
+      const list = toggleRanges(almost, ['2027-02-01', '2027-02-02'], THREE)
+      expect(list).toHaveLength(48)
+      expect(timesOf(list, '2027-02-01')).toEqual(['09:00', '13:00', '18:00'])
+      expect(timesOf(list, '2027-02-02')).toEqual([])
+    })
+
+    it('足せない日は、押せないと分かる（isFullFor）。押すと外れる日は、上限でも押せる', () => {
+      expect(isFullFor(filled, ['2027-02-01'], THREE)).toBe(false)
+      const list = toggleRanges(filled, ['2027-02-01'], THREE)
+      expect(list).toHaveLength(48)
+      // あと2件。3つの時間は入らない。2つなら入る
+      expect(isFullFor(list, ['2027-02-02'], THREE)).toBe(true)
+      expect(isFullFor(list, ['2027-02-02'], [DAY, NIGHT])).toBe(false)
+      // まとめて押すときは、足りない日のうち、いちばん早い日で見る
+      expect(isFullFor(list, ['2027-02-01', '2027-02-02'], THREE)).toBe(true)
+      expect(isFullFor(list, ['2027-02-01'], THREE)).toBe(false)
+      const full = toggleRanges(list, ['2027-02-02'], [DAY, NIGHT])
+      expect(full).toHaveLength(MAX_OPTIONS)
+      expect(isFullFor(full, ['2027-02-03'], [DAY])).toBe(true)
+      expect(isFullFor(full, ['2027-02-02'], [DAY, NIGHT])).toBe(false)
+      // 足すものが無く、終わりだけが変わる日は、上限まで入っているときだけ押せない（いままでと同じ）
+      expect(isFullFor(full, ['2027-02-02'], [range('13:00/16:00')])).toBe(true)
+      expect(isFullFor(list, ['2027-02-01'], [range('13:00/16:00')])).toBe(false)
+    })
   })
 
   it('間違えて外した候補も、押し直すと、保存されていたものとして入る', () => {

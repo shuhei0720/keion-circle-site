@@ -4,6 +4,7 @@ import { formatPeriod } from '@/lib/wallclock'
 import { mapSearchUrl } from '@/features/schedule/schedule.logic'
 import { deleteScheduleAsAdmin, getSchedule } from '@/features/schedule/schedule.service'
 import { cleanUpTestData, createTestUser, prisma } from '@/test-support/integration'
+import { getPollByKey } from '../guests.service'
 import { periodValue } from '../polls.logic'
 import {
   answerPoll,
@@ -16,7 +17,7 @@ import {
   listRecentPeriods,
   notifyPollDecided,
   reopenPoll,
-  updatePollAsManager,
+  updatePollAsManager as updatePollAt,
   withdrawAnswer,
 } from '../polls.service'
 import { saveResponse } from '../polls.repository'
@@ -31,8 +32,9 @@ process.env.RESEND_API_KEY = 're_integration_mocked'
 /** 編集画面を開いたときの版 */
 const versionOf = async (viewer: Actor, id: string) => (await getPoll(viewer, id)).version
 
-/** 候補の日より前 */
+/** 候補の日より前。作る・直すときも、この時点で確かめる（実際の時刻で確かめると、候補の日を過ぎたあとに落ちる） */
 const NOW = new Date('2027-03-01T03:00:00Z')
+const updatePollAsManager = (actor: Actor, id: string, raw: Parameters<typeof updatePollAt>[2], baseVersion: string) => updatePollAt(actor, id, raw, baseVersion, NOW)
 /** 決める画面を開いたときの版と時刻 */
 const openedBy = async (viewer: Actor, id: string) => ({ baseVersion: await versionOf(viewer, id), now: NOW })
 
@@ -55,24 +57,24 @@ afterAll(async () => {
 describe('日程調整の作成と回答', () => {
   it('メンバーが続けて作れるのは1日に5件まで（作るたびに全員へメールが届くため）。管理者には上限が無い', async () => {
     const member = await createTestUser('member')
-    for (let i = 0; i < 5; i++) await createPollAsMember(member, pollInput({ title: `連続 ${i + 1}` }), new Date())
-    await expect(createPollAsMember(member, pollInput({ title: '6件目' }), new Date())).rejects.toThrow('1日5件まで')
+    for (let i = 0; i < 5; i++) await createPollAsMember(member, pollInput({ title: `連続 ${i + 1}` }), NOW)
+    await expect(createPollAsMember(member, pollInput({ title: '6件目' }), NOW)).rejects.toThrow('1日5件まで')
     // 作って消すのを繰り返しても、増やせない（お知らせメールは、もう飛んでいるため）
     const [mine] = (await listPolls(member)).filter((p) => p.createdBy?.id === member.id)
     await deletePollAsManager(member, mine.id)
-    await expect(createPollAsMember(member, pollInput({ title: '消したあと' }), new Date())).rejects.toThrow('1日5件まで')
+    await expect(createPollAsMember(member, pollInput({ title: '消したあと' }), NOW)).rejects.toThrow('1日5件まで')
     // 24時間たてば、また作れる
-    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000 + 60_000)
+    const tomorrow = new Date(NOW.getTime() + 24 * 60 * 60 * 1000 + 60_000)
     await expect(createPollAsMember(member, pollInput({ title: '翌日' }), tomorrow)).resolves.toEqual(expect.any(String))
 
     const admin = await createTestUser('admin')
-    for (let i = 0; i < 6; i++) await createPollAsMember(admin, pollInput({ title: `管理者 ${i + 1}` }), new Date())
+    for (let i = 0; i < 6; i++) await createPollAsMember(admin, pollInput({ title: `管理者 ${i + 1}` }), NOW)
     expect((await listPolls(admin)).filter((p) => p.createdBy?.id === admin.id)).toHaveLength(6)
   })
 
   it('メンバーが作れる。候補は日時の早い順に並ぶ', async () => {
     const member = await createTestUser('member')
-    const id = await createPollAsMember(member, pollInput({ options: ['2027-03-14T13:00', '2027-03-06T19:00'] }), new Date())
+    const id = await createPollAsMember(member, pollInput({ options: ['2027-03-14T13:00', '2027-03-06T19:00'] }), NOW)
     const poll = await getPoll(member, id)
     expect(poll.status).toBe('open')
     expect(poll.createdBy?.id).toBe(member.id)
@@ -81,7 +83,7 @@ describe('日程調整の作成と回答', () => {
 
   it('何度でも答え直せる（同じ人の回答は1件のまま）', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a, b, c] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'maybe', [c.id]: 'no' }, '遅れます')
     await answerPoll(owner, id, { [a.id]: 'no', [b.id]: 'yes', [c.id]: 'yes' }, '')
@@ -93,7 +95,7 @@ describe('日程調整の作成と回答', () => {
 
   it('回答を取り消すと、未回答に戻る', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes' }, '')
     expect((await listPolls(owner)).find((p) => p.id === id)?.answeredByViewer).toBe(true)
@@ -101,17 +103,38 @@ describe('日程調整の作成と回答', () => {
     expect((await listPolls(owner)).find((p) => p.id === id)?.answeredByViewer).toBe(false)
   })
 
+  it('過ぎた日の締切と、過ぎた日時の候補では作れない。直すときは、変えていない締切と、前からある候補を残せる', async () => {
+    const owner = await createTestUser('member')
+    await expect(createPollAsMember(owner, pollInput({ deadline: '2027-02-28' }), NOW)).rejects.toThrow('締切に、過ぎた日は選べません')
+    await expect(createPollAsMember(owner, pollInput({ options: ['2027-02-28T19:00', '2027-03-06T19:00'] }), NOW)).rejects.toThrow('2027年2月28日(日) 19:00 の候補: 過ぎた日時は入れられません')
+    // 今日が締切なら作れる
+    const id = await createPollAsMember(owner, pollInput({ deadline: '2027-03-01' }), NOW)
+
+    // 締切と、いちばん早い候補（3月6日）が過ぎたあと
+    const later = new Date('2027-03-08T03:00:00Z')
+    const added = [...pollInput().options, '2027-03-07T19:00']
+    await updatePollAt(owner, id, pollInput({ title: '題名だけ直す', deadline: '2027-03-01' }), await versionOf(owner, id), later)
+    expect(await getPoll(owner, id)).toMatchObject({ title: '題名だけ直す', deadline: new Date('2027-03-01T23:59:00.000Z') })
+    expect((await getPoll(owner, id)).options).toHaveLength(3)
+    await expect(updatePollAt(owner, id, pollInput({ deadline: '2027-03-07' }), await versionOf(owner, id), later)).rejects.toThrow('締切に、過ぎた日は選べません')
+    await expect(updatePollAt(owner, id, pollInput({ deadline: '2027-03-01', options: added }), await versionOf(owner, id), later)).rejects.toThrow('2027年3月7日(日) 19:00 の候補: 過ぎた日時は入れられません')
+    // 先の日なら、締切も候補も変えられる
+    await updatePollAt(owner, id, pollInput({ deadline: '2027-03-20', options: [...pollInput().options, '2027-03-27T19:00'] }), await versionOf(owner, id), later)
+    expect(await getPoll(owner, id)).toMatchObject({ deadline: new Date('2027-03-20T23:59:00.000Z') })
+    expect((await getPoll(owner, id)).options).toHaveLength(4)
+  })
+
   it('ほかの日程調整の候補には答えられない', async () => {
     const owner = await createTestUser('member')
-    const first = await createPollAsMember(owner, pollInput(), new Date())
-    const second = await createPollAsMember(owner, pollInput({ title: '別の日程調整' }), new Date())
+    const first = await createPollAsMember(owner, pollInput(), NOW)
+    const second = await createPollAsMember(owner, pollInput({ title: '別の日程調整' }), NOW)
     const foreign = (await getPoll(owner, second)).options[0]
     await expect(answerPoll(owner, first, { [foreign.id]: 'yes' }, '')).rejects.toThrow(ValidationError)
   })
 
   it('候補を編集しても、残した候補への回答は消えない', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a, b, c] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'maybe', [c.id]: 'no' }, '')
     // 2番目の候補を外し、新しい候補を足す
@@ -124,7 +147,7 @@ describe('日程調整の作成と回答', () => {
 
   it('終わりの時刻だけを変えても、回答は消えない。始まりを変えると、その候補の回答は消える', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput({ options: ['2027-03-06T13:00/17:00', '2027-03-13T19:00'] }), new Date())
+    const id = await createPollAsMember(owner, pollInput({ options: ['2027-03-06T13:00/17:00', '2027-03-13T19:00'] }), NOW)
     const [a, b] = (await getPoll(owner, id)).options
     expect([a, b].map(({ endsAt }) => endsAt?.toISOString() ?? null)).toEqual(['2027-03-06T17:00:00.000Z', null])
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'maybe' }, '')
@@ -141,8 +164,8 @@ describe('日程調整の作成と回答', () => {
 
   it('時間のボタンに使う「最近の時間」は、終わりのある候補だけを、新しい順に返す', async () => {
     const owner = await createTestUser('member')
-    await createPollAsMember(owner, pollInput({ options: ['2027-03-06T10:15/12:45'] }), new Date())
-    await createPollAsMember(owner, pollInput({ options: ['2027-03-06T19:07', '2027-03-07T11:15/13:45'] }), new Date())
+    await createPollAsMember(owner, pollInput({ options: ['2027-03-06T10:15/12:45'] }), NOW)
+    await createPollAsMember(owner, pollInput({ options: ['2027-03-06T19:07', '2027-03-07T11:15/13:45'] }), NOW)
     const recent = (await listRecentPeriods(owner)).map(({ startsAt, endsAt }) => formatPeriod(startsAt, endsAt, 'time'))
     expect(recent.indexOf('11:15〜13:45')).toBeGreaterThanOrEqual(0)
     expect(recent.indexOf('11:15〜13:45')).toBeLessThan(recent.indexOf('10:15〜12:45'))
@@ -154,7 +177,7 @@ describe('日程調整の編集', () => {
   it('編集画面を開いたあとに、ほかの人が候補を足していたら、保存しない（足した候補と、そこへの回答を消さない）', async () => {
     const owner = await createTestUser('member')
     const admin = await createTestUser('admin')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const opened = await versionOf(admin, id)
     const options = ['2027-03-06T19:00', '2027-03-13T19:00', '2027-03-20T19:00']
 
@@ -170,7 +193,7 @@ describe('日程調整の編集', () => {
 
   it('古い画面から、外された候補に答えていたら、残りの候補の分も保存しない（代わりの候補に気づけるように）', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a, b] = (await getPoll(owner, id)).options
     await updatePollAsManager(owner, id, pollInput({ options: ['2027-03-06T19:00', '2027-03-27T19:00'] }), await versionOf(owner, id))
     await expect(answerPoll(owner, id, { [a.id]: 'no', [b.id]: 'yes' }, '')).rejects.toThrow('候補の日時が変更されました')
@@ -181,7 +204,7 @@ describe('日程調整の編集', () => {
 
   it('編集画面を開いたあとに回答が増えただけなら、保存できる', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const opened = await getPoll(owner, id)
     await answerPoll(owner, id, { [opened.options[0].id]: 'yes' }, '')
     await expect(updatePollAsManager(owner, id, pollInput({ title: '直した題名' }), opened.version)).resolves.toBeUndefined()
@@ -190,7 +213,7 @@ describe('日程調整の編集', () => {
   it('答えた候補がすべて外されたら、その人は未回答に戻る（答えの無い「回答済み」を残さない）', async () => {
     const owner = await createTestUser('member')
     const member = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a, b] = (await getPoll(owner, id)).options
     await answerPoll(member, id, { [b.id]: 'yes' }, '2番目だけ行けます')
     await answerPoll(owner, id, { [a.id]: 'yes', [b.id]: 'no' }, '')
@@ -205,7 +228,7 @@ describe('日程調整の編集', () => {
 
   it('場所だけ書き換えると、地図の URL も新しい場所のものになる', async () => {
     const owner = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const before = await getPoll(owner, id)
     expect(before.locationUrl).toBe(mapSearchUrl('スタジオ梅田'))
     // 編集フォームは、地図の URL を前の値のまま送ってくる
@@ -226,7 +249,7 @@ describe('日程の確定', () => {
     const yes = await createTestUser('member', { name: '参加の人' })
     const maybe = await createTestUser('member', { name: '未定の人' })
     const no = await createTestUser('member', { name: '不参加の人' })
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [first, second] = (await getPoll(owner, id)).options
     await answerPoll(owner, id, { [first.id]: 'no', [second.id]: 'yes' }, '')
     await answerPoll(yes, id, { [second.id]: 'yes' }, '')
@@ -290,7 +313,7 @@ describe('日程の確定', () => {
   it('終わりの時刻も予定に入り、お知らせのメールに載る', async () => {
     const owner = await createTestUser('member')
     await createTestUser('member', { name: 'お知らせを受け取る人', emailNotifications: true })
-    const id = await createPollAsMember(owner, pollInput({ options: ['2027-03-06T13:00/17:00'] }), new Date())
+    const id = await createPollAsMember(owner, pollInput({ options: ['2027-03-06T13:00/17:00'] }), NOW)
     const [option] = (await getPoll(owner, id)).options
     send.mockClear()
     const { kind, id: scheduleId } = await decidePoll(owner, id, { optionId: option.id, kind: 'activity', title: '', location: '' }, await openedBy(owner, id))
@@ -303,7 +326,7 @@ describe('日程の確定', () => {
 
   it('懇親会のありなしは、触らない編集では残り、予定へ引き継がれる。決めるときに変えられる', async () => {
     const owner = await createTestUser('admin')
-    const create = async () => createPollAsMember(owner, pollInput({ afterParty: 'yes' }), new Date())
+    const create = async () => createPollAsMember(owner, pollInput({ afterParty: 'yes' }), NOW)
     const decide = async (id: string, over: Record<string, unknown> = {}) => {
       const [option] = (await getPoll(owner, id)).options
       const { kind, id: scheduleId } = await decidePoll(owner, id, { optionId: option.id, kind: 'event', title: '', location: '', ...over }, await openedBy(owner, id))
@@ -362,6 +385,33 @@ describe('日程の確定', () => {
     expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ schedule: null, scheduleDeleted: true })
   })
 
+  it('決めたあとのページと一覧は、予定のいまの題名・日時・場所を出す（回答用のリンクでも）。予定を消すと、日程調整に残った内容に戻り、消されたことが分かる', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    const admin = await createTestUser('admin')
+    const { shareKey } = await getPoll(owner, id)
+    // 決めるときに、題名と場所を直す
+    const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '3月の定期練習（確定版）', location: 'スタジオ難波', afterParty: 'yes', booking: 'done' }, await openedBy(owner, id))
+    const decided = { title: '3月の定期練習（確定版）', decided: { startsAt: second.startsAt, endsAt: null }, location: 'スタジオ難波', locationUrl: mapSearchUrl('スタジオ難波'), afterParty: true, schedule }
+    expect(await getPoll(owner, id)).toMatchObject(decided)
+    expect(await getPollByKey(shareKey)).toMatchObject(decided)
+
+    // 予定を、別の日時と場所に直す
+    const date = new Date('2027-03-20T14:00:00.000Z')
+    const endsAt = new Date('2027-03-20T17:00:00.000Z')
+    await prisma.activitySchedule.update({ where: { id: schedule.id }, data: { title: '直した題名', date, endsAt, location: 'スタジオ心斎橋', locationUrl: null, afterParty: false } })
+    const moved = { title: '直した題名', decided: { startsAt: date, endsAt }, location: 'スタジオ心斎橋', locationUrl: null, afterParty: false, schedule, scheduleDeleted: false }
+    expect(await getPoll(owner, id)).toMatchObject(moved)
+    expect(await getPollByKey(shareKey)).toMatchObject(moved)
+    expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ title: '直した題名', decided: { startsAt: date, endsAt }, schedule })
+    // 選んだ候補と、候補への回答は、そのまま
+    expect(await getPoll(owner, id)).toMatchObject({ status: 'decided', decidedOptionId: second.id, responses: { length: 4 } })
+
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
+    const deleted = { status: 'decided', title: '結合テストの日程調整', decided: { startsAt: second.startsAt, endsAt: null }, location: 'スタジオ梅田', schedule: null, scheduleDeleted: true }
+    expect(await getPoll(owner, id)).toMatchObject(deleted)
+    expect(await getPollByKey(shareKey)).toMatchObject(deleted)
+  })
+
   it('ライブとして確定すると、ライブの予定ができる', async () => {
     const { owner, yes, id, second } = await pollWithAnswers()
     const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'event', title: '春ライブ', location: '' }, await openedBy(owner, id))
@@ -369,6 +419,10 @@ describe('日程の確定', () => {
     const created = await prisma.event.findUniqueOrThrow({ where: { id: schedule.id }, include: { participants: true } })
     expect(created.title).toBe('春ライブ')
     expect(created.participants.find((p) => p.userId === yes.id)?.status).toBe('yes')
+    // ライブの予定を直しても、日程調整のページは、予定のいまの題名・日時・場所を出す
+    const date = new Date('2027-03-21T18:30:00.000Z')
+    await prisma.event.update({ where: { id: schedule.id }, data: { title: '春ライブ（会場変更）', date, locationName: 'ライブハウス心斎橋', locationUrl: null } })
+    expect(await getPoll(owner, id)).toMatchObject({ title: '春ライブ（会場変更）', decided: { startsAt: date }, location: 'ライブハウス心斎橋', locationUrl: null, schedule })
   })
 
   it('同時に確定が押されても、予定は1つしかできない', async () => {
@@ -435,7 +489,7 @@ describe('中止と再開', () => {
   it('中止すると回答できなくなり、再開すると答えられる', async () => {
     const owner = await createTestUser('member')
     const other = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     const [a] = (await getPoll(owner, id)).options
     await cancelPoll(owner, id)
     await expect(answerPoll(other, id, { [a.id]: 'yes' }, '')).rejects.toThrow(ValidationError)
@@ -447,7 +501,7 @@ describe('中止と再開', () => {
   it('ほかのメンバーは中止できない', async () => {
     const owner = await createTestUser('member')
     const other = await createTestUser('member')
-    const id = await createPollAsMember(owner, pollInput(), new Date())
+    const id = await createPollAsMember(owner, pollInput(), NOW)
     await expect(cancelPoll(other, id)).rejects.toThrow(ForbiddenError)
   })
 })

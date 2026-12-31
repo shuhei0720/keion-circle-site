@@ -27,6 +27,7 @@ export function describePoll(poll: PollSummary, now: Date) {
     answered_by_me: poll.answeredByViewer,
     decided: poll.decided ? optionLabel(poll.decided) : null,
     schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
+    schedule_deleted: poll.scheduleDeleted,
   }
 }
 
@@ -39,7 +40,7 @@ const marks = (poll: PollDetail, answers: Partial<Record<string, AnswerValue>>) 
 export const pollTools: AssistantTool[] = [
   readTool({
     name: 'list_polls',
-    description: '日程調整（みんなの都合を ○△× で集めて日程を決めるもの）の一覧を調べる。',
+    description: '日程調整（みんなの都合を ○△× で集めて日程を決めるもの）の一覧を調べる。schedule_deleted が true のものは、決めたあとで、作った予定が削除されている。',
     properties: { only_open: { type: 'boolean', description: 'true なら、回答受付中のものだけ' } },
     status: '日程調整を確認中',
     read: async ({ actor, now }, input) => {
@@ -49,7 +50,7 @@ export const pollTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_poll',
-    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数と名前（names）、いちばん都合のよい候補（best。同点なら2つ以上）、頼んだ人の回答（my_answers）、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login は、サイトにログインせずに、回答用のリンクから答えた人。',
+    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数と名前（names）、いちばん都合のよい候補（best。同点なら2つ以上）、頼んだ人の回答（my_answers）、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login は、サイトにログインせずに、回答用のリンクから答えた人。決まっていれば、decided が決まった日時（作った予定の日時を直していれば、予定のいまの日時）。schedule_deleted が true なら、作った予定は削除されている。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '日程調整の回答を確認中',
@@ -80,11 +81,14 @@ export const pollTools: AssistantTool[] = [
           maybe: counts.maybe,
           no: counts.no,
           best,
-          decided: option.id === poll.decidedOptionId,
+          // 予定の日時を、あとで別の日時に直していたら、どの候補にも付かない（下の decided が、いまの日時）
+          decided: poll.decided?.startsAt.getTime() === option.startsAt.getTime(),
         })),
+        decided: poll.decided ? optionLabel(poll.decided) : null,
         not_answered: waiting.unanswered,
         partly_answered: poll.status !== 'open' ? null : waiting.partly,
         schedule: poll.schedule ? schedulePath(poll.schedule.kind, poll.schedule.id) : null,
+        schedule_deleted: poll.scheduleDeleted,
         my_answers: mine ? marks(poll, mine.answers) : null,
         without_login: poll.guests.map(({ name }) => name),
         // 候補と人が多いと、長さの上限でうしろが切れる。名前とコメントは最後に置く

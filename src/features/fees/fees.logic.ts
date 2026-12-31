@@ -1,7 +1,8 @@
 // 集金の表の純粋関数（金額の読み方・割り方・直すときの差分・合計・文面）。
+import { parseDeadline, type DeadlineCheck } from '@/lib/deadline'
 import { ValidationError } from '@/lib/errors'
 import { cutText, evenWidth, oneLine } from '@/lib/text'
-import { formatWallClock, isPastDay, parseWallClock } from '@/lib/wallclock'
+import { formatWallClock, isPastDay } from '@/lib/wallclock'
 import { displayName } from '@/features/members/members.types'
 import { FEE_DIRECTIONS, type FeeDirection, type FeeEntry, type FeeEntryChanges, type FeePerson, type FeeSheetInput, type FeeSheetSummary } from './fees.types'
 
@@ -152,18 +153,16 @@ export function guestsStillWaiting(
 /**
  * 入力を確かめて、人ごとの金額まで決める
  * @param settled 直すときの、もう済んでいる人。動かさないので結果には入れないが、合計を割るときには数える
+ * @param check 渡すと、過ぎた期限を断る（直すときに、変えていない期限は通す）。保存するときは必ず渡す
  */
-export function parseFeeSheetInput(raw: RawFeeSheet, settled: PersonAmount[] = []): FeeSheetInput {
+export function parseFeeSheetInput(raw: RawFeeSheet, settled: PersonAmount[] = [], check?: DeadlineCheck): FeeSheetInput {
   const title = oneLine(raw.title)
   if (!title) throw new ValidationError('題名を入力してください')
   if (title.length > 100) throw new ValidationError('題名は100文字以内で入力してください')
   if (!isFeeDirection(raw.direction)) throw new ValidationError('「集める」か「渡す」を選んでください')
   const note = typeof raw.note === 'string' ? raw.note.trim() : ''
   if (note.length > 2000) throw new ValidationError('説明は2000文字以内で入力してください')
-  const rawDeadline = typeof raw.deadline === 'string' ? raw.deadline.trim() : ''
-  // 期限はその日の終わりまで
-  const deadline = rawDeadline ? parseWallClock(`${rawDeadline.slice(0, 10)}T23:59`) : null
-  if (rawDeadline && !deadline) throw new ValidationError('期限の日付が正しくありません')
+  const deadline = parseDeadline(raw.deadline, '期限', check)
 
   const members = raw.members.map(({ person, amount }) => ({ person: { ...person, name: cutText(person.name, MAX_NAME) }, amount }))
   const guests = raw.guests.map(({ name, amount }) => ({ person: guestPerson(name), amount }))

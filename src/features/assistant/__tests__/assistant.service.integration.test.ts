@@ -1103,6 +1103,34 @@ describe('貼り付け用の文面', () => {
     for (const target of ['poll', 'poll_reminder']) expect(await share(member, { target, id: poll.id })).toMatchObject({ text: null })
   })
 
+  it('決まった日程調整は、予定のいまの日時を「決定」として返す。予定の日時を直したら、もとの候補には印を付けない', async () => {
+    const member = await createTestUser('member')
+    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const schedule = await prisma.activitySchedule.create({ data: { title: 'AI決定の練習', date: dates[0].startsAt, userId: member.id }, select: { id: true } })
+    const poll = await prisma.poll.create({
+      data: { title: 'AI決定', kind: 'activity', status: 'decided', userId: member.id, activityScheduleId: schedule.id, options: { create: dates } },
+      select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } },
+    })
+    await prisma.poll.update({ where: { id: poll.id }, data: { decidedOptionId: poll.options[0].id } })
+    const read = async () => {
+      const { seen } = await openChat(member).say('いつに決まった？', [{ tools: [{ name: 'get_poll', input: { id: poll.id } }] }, { text: 'お答えします' }])
+      return JSON.parse(lastResults(seen)[0].content) as { title: string; decided: string | null; schedule_deleted: boolean; options: { decided: boolean }[] }
+    }
+    expect(await read()).toMatchObject({ title: 'AI決定の練習', decided: '2027年5月1日(土) 13:00', schedule_deleted: false, options: [{ decided: true }, { decided: false }] })
+
+    // 予定を、候補に無い日時に直す
+    await prisma.activitySchedule.update({ where: { id: schedule.id }, data: { date: new Date('2027-05-08T14:00:00Z'), endsAt: new Date('2027-05-08T17:00:00Z') } })
+    expect(await read()).toMatchObject({ decided: '2027年5月8日(土) 14:00〜17:00', options: [{ decided: false }, { decided: false }] })
+
+    // 予定が消されたら、選んだ候補の日時に戻り、消されたことが分かる
+    await prisma.activitySchedule.delete({ where: { id: schedule.id } })
+    expect(await read()).toMatchObject({ title: 'AI決定', decided: '2027年5月1日(土) 13:00', schedule: null, schedule_deleted: true, options: [{ decided: true }, { decided: false }] })
+    // 一覧でも、消されたことが分かる
+    const { seen } = await openChat(member).say('決まっている日程は？', [{ tools: [{ name: 'list_polls', input: {} }] }, { text: 'お答えします' }])
+    const listed = JSON.parse(lastResults(seen)[0].content) as { polls?: { id: string }[] } | { id: string }[]
+    expect((Array.isArray(listed) ? listed : listed.polls)?.find((p) => p.id === poll.id)).toMatchObject({ schedule: null, schedule_deleted: true })
+  })
+
   it('ログインせずに答えた本人が、1日だけ直しても、ほかの日の回答とコメントは残る', async () => {
     const member = await createTestUser('member')
     const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))

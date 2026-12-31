@@ -18,6 +18,7 @@ import {
   deleteComment,
   deleteSchedule,
   findExistingScheduleIds,
+  findSchedulePlans,
   findScheduleWords,
   findScheduleComment,
   findScheduleDetail,
@@ -27,7 +28,7 @@ import {
   updateSchedule,
   upsertAttendance,
 } from './schedule.repository'
-import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary, ScheduleWords } from './schedule.types'
+import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, SchedulePlan, ScheduleSummary, ScheduleWords } from './schedule.types'
 
 type RawScheduleInput = Parameters<typeof parseScheduleInput>[0]
 
@@ -133,6 +134,15 @@ export async function listScheduleWords(_actor: Actor, refs: ScheduleRef[]): Pro
   const found = new Map<string, ScheduleWords>()
   for (const kind of ['activity', 'event'] as const) {
     for (const { id, ...words } of await findScheduleWords(kind, idsOf(refs, kind))) found.set(scheduleKey({ kind, id }), words)
+  }
+  return found
+}
+
+/** 予定の、いまの題名・日時・場所・懇親会を、`scheduleKey` で引けるようにして返す。消された予定は入らない（日程調整が、決まった内容として出す。ログインしていない人のページでも使う） */
+export async function listSchedulePlans(refs: ScheduleRef[]): Promise<Map<string, SchedulePlan>> {
+  const found = new Map<string, SchedulePlan>()
+  for (const kind of ['activity', 'event'] as const) {
+    for (const { id, ...plan } of await findSchedulePlans(kind, idsOf(refs, kind))) found.set(scheduleKey({ kind, id }), plan)
   }
   return found
 }

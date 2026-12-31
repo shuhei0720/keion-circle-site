@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { PERSON_SELECT } from '@/features/members/members.types'
 import { scheduleVersion } from './event-songs.logic'
 import { countAttendance, parseSongs, toAttendanceStatus } from './schedule.logic'
-import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, ScheduleSummary } from './schedule.types'
+import type { AttendanceStatus, ScheduleDetail, ScheduleInput, ScheduleKind, SchedulePlan, ScheduleSummary } from './schedule.types'
 
 /** 読み出す予定。kind を渡さなければ、練習とライブの両方 */
 type ScheduleFilter = { from?: Date; before?: Date; kind?: ScheduleKind }
@@ -211,6 +211,15 @@ export async function findScheduleWords(kind: ScheduleKind, ids: string[]): Prom
   }
   const rows = await prisma.event.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, locationName: true, songs: true } })
   return rows.map(({ locationName, songs, ...row }) => ({ ...row, location: locationName, songs: parseSongs(songs).map((song) => song.title) }))
+}
+
+/** 予定の、いまの題名・日時・場所・懇親会。消された予定は入らない */
+export async function findSchedulePlans(kind: ScheduleKind, ids: string[]): Promise<(SchedulePlan & { id: string })[]> {
+  if (ids.length === 0) return []
+  const select = { id: true, title: true, date: true, endsAt: true, locationUrl: true, afterParty: true }
+  if (kind === 'activity') return prisma.activitySchedule.findMany({ where: { id: { in: ids } }, select: { ...select, location: true } })
+  const rows = await prisma.event.findMany({ where: { id: { in: ids } }, select: { ...select, locationName: true } })
+  return rows.map(({ locationName, ...row }) => ({ ...row, location: locationName }))
 }
 
 /** songs は、保存されている課題曲（JSON 文字列）のまま。練習の予定と、課題曲の無いライブは null */

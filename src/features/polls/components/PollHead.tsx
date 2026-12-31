@@ -15,9 +15,9 @@ type Props = {
   member: boolean
 }
 
-/** 日程調整の題名・状態・説明 */
+/** 日程調整の題名・状態・説明。決まったあとは、予定のいまの題名・日時・場所が poll に入っている */
 export function PollHead({ poll, now, member }: Props) {
-  const decided = poll.options.find((option) => option.id === poll.decidedOptionId)
+  const { decided } = poll
   const details = [
     member && <>予定の種類: {KIND_LABEL[poll.kind]}</>,
     poll.location && (
@@ -59,7 +59,8 @@ export function PollHead({ poll, now, member }: Props) {
               回答は予定の出欠に登録済みです。
             </>
           )}
-          {member && poll.scheduleDeleted && <> 予定は削除されました。</>}
+          {/* ログインしていない人は予定のページを開けないので、ここでしか分からない */}
+          {poll.scheduleDeleted && <> 予定は削除されました。</>}
         </p>
       )}
       {poll.status === 'canceled' && <p className="note">中止になりました。</p>}

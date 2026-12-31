@@ -93,6 +93,20 @@ describe('投票を作る・直す・消す', () => {
     await expect(newPoll({ eventId: 'nothing' })).rejects.toThrow(ValidationError)
   })
 
+  it('過ぎた日の締切では作れない。直すときは、変えていない締切を残せる', async () => {
+    await expect(newPoll({ deadline: '2037-06-03' })).rejects.toThrow('締切に、過ぎた日は選べません')
+    // 今日が締切なら作れる
+    const id = await newPoll({ deadline: '2037-06-04' })
+    // 締切が過ぎたあと
+    const later = new Date('2037-06-10T03:00:00.000Z')
+    const update = async (title: string, deadline: string) => updateSongPollAsAdmin(admin, id, { title, description: '', deadline, eventId: '' }, (await getSongPoll(admin, id)).version, later)
+    await update('題名だけ直す', '2037-06-04')
+    expect(await getSongPoll(admin, id)).toMatchObject({ title: '題名だけ直す', deadline: new Date('2037-06-04T23:59:00.000Z') })
+    await expect(update('過ぎた日に変える', '2037-06-09')).rejects.toThrow('締切に、過ぎた日は選べません')
+    await update('先の日に変える', '2037-06-20')
+    expect((await getSongPoll(admin, id)).deadline).toEqual(new Date('2037-06-20T23:59:00.000Z'))
+  })
+
   it('ライブが消されても、投票は残る', async () => {
     const eventId = await newEvent()
     const id = await newPoll({ eventId })
@@ -163,7 +177,9 @@ describe('投票する', () => {
   })
 
   it('締切を過ぎても、決まるまでは候補も票も入れられる', async () => {
-    const { id, ids } = await pollWith(['a'], { deadline: '2026-01-01' })
+    const { id, ids } = await pollWith(['a'], { deadline: '2037-06-04' })
+    // 過ぎた日の締切では作れないので、作ったあとに、締切が過ぎた形にする
+    await prisma.songPoll.update({ where: { id }, data: { deadline: new Date('2037-06-01T23:59:00.000Z') } })
     await voteSongs(member, id, { [ids.a]: 'best' })
     await addCandidate(other, id, song('b'))
     expect((await getSongPoll(member, id)).candidates.map((c) => c.votes.length)).toEqual([1, 0])

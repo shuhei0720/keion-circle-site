@@ -6,7 +6,7 @@ import { isAttendanceStatus, isScheduleKind } from '@/features/schedule/schedule
 import type { ScheduleKind } from '@/features/schedule/schedule.types'
 import { nameKey } from './guests.logic'
 import { toPollStatus } from './polls.logic'
-import type { AnswerValue, PollDetail, PollGuestRow, PollInput, PollPeriod, PollSummary } from './polls.types'
+import type { AnswerValue, PollDetail, PollGuestRow, PollInput, PollOptionRef, PollPeriod, PollSummary } from './polls.types'
 
 /** トランザクションの中でも外でも使えるようにする */
 type PollTx = Prisma.TransactionClient
@@ -16,6 +16,9 @@ function scheduleRef(row: { activityScheduleId: string | null; eventId: string |
   if (row.eventId) return { kind: 'event', id: row.eventId }
   return null
 }
+
+/** 確定した候補の日時。未確定なら null */
+const decidedPeriod = (row: { decidedOptionId: string | null; options: PollOptionRef[] }): PollPeriod | null => row.options.find((option) => option.id === row.decidedOptionId) ?? null
 
 const toAnswers = (rows: { optionId: string; value: string }[]): Record<string, AnswerValue> =>
   Object.fromEntries(rows.filter((row) => isAttendanceStatus(row.value)).map((row) => [row.optionId, row.value as AnswerValue]))
@@ -59,7 +62,7 @@ export async function findPolls(viewerId: string, limit = 100): Promise<(PollSum
     responseCount: row._count.responses + row.guests.length,
     answeredByViewer: row.responses.length > 0,
     guestNames: row.guests.map((guest) => guest.name),
-    decided: row.options.find((o) => o.id === row.decidedOptionId) ?? null,
+    decided: decidedPeriod(row),
     schedule: scheduleRef(row),
     scheduleDeleted: false,
   }))
@@ -134,6 +137,7 @@ export async function findPollDetail(id: string, tx: PollTx = prisma): Promise<P
     deadline: row.deadline,
     status: toPollStatus(row.status),
     decidedOptionId: row.decidedOptionId,
+    decided: decidedPeriod(row),
     schedule: scheduleRef(row),
     scheduleDeleted: false,
     createdBy: row.user,

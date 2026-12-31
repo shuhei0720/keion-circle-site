@@ -138,6 +138,19 @@ describe('parseFeeSheetInput', () => {
   ])('%p は断る: %s', (over, message) => {
     expect(() => parseFeeSheetInput(raw(over))).toThrow(message)
   })
+
+  it('保存するときは、過ぎた日の期限を断る。今日と、直すときの変えていない期限は通す', () => {
+    // 日本時刻 2027-02-01 0:00 と、その1分前
+    const [today, lastMinute] = [new Date('2027-01-31T15:00:00.000Z'), new Date('2027-01-31T14:59:00.000Z')]
+    const saved = parseWallClock('2027-01-31T23:59')
+    const parse = (deadline: string, now: Date, current: Date | null = null) => parseFeeSheetInput(raw({ deadline }), [], { now, current }).deadline
+    expect(() => parse('2027-01-31', today)).toThrow('期限に、過ぎた日は選べません')
+    expect(parse('2027-01-31', lastMinute)).toEqual(saved)
+    expect(parse('2027-02-01', today)).toEqual(parseWallClock('2027-02-01T23:59'))
+    expect(parse('2027-01-31', today, saved)).toEqual(saved)
+    expect(() => parse('2027-01-30', today, saved)).toThrow('期限に、過ぎた日は選べません')
+    expect(parse('', today, saved)).toBeNull()
+  })
 })
 
 describe('feeEntryChanges', () => {

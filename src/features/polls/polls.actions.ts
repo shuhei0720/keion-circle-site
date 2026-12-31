@@ -41,7 +41,7 @@ export async function savePollAction(_prev: FormState, formData: FormData): Prom
   let pollId = id
   try {
     if (id) {
-      await updatePollAsManager(actor, id, raw, formText(formData, 'baseVersion'))
+      await updatePollAsManager(actor, id, raw, formText(formData, 'baseVersion'), new Date())
     } else {
       pollId = await createPollAsMember(actor, raw, new Date())
       const created = pollId

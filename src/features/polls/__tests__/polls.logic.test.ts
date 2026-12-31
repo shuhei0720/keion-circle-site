@@ -7,6 +7,9 @@ import {
   buildReminderText,
   groupByDay,
   canManagePoll,
+  defaultChoice,
+  followSchedule,
+  followScheduleInList,
   isPastDeadline,
   parseAnswers,
   parsePollInput,
@@ -18,8 +21,11 @@ import {
   unansweredMembers,
   waitingNames,
 } from '../polls.logic'
+import type { PollDetail } from '../polls.types'
 
 const person = (id: string) => ({ id, name: `${id}さん`, avatarUrl: null })
+/** 日本時刻の日時を、本来の時刻（now に渡す形）にする */
+const jst = (iso: string) => new Date(`${iso}:00+09:00`)
 const guest = (name: string, answers: Record<string, 'yes' | 'maybe' | 'no'> = {}) => ({ id: `g-${name}`, name, comment: null, answers })
 const at = (iso: string) => new Date(`${iso}:00.000Z`)
 const option = (id: string, iso: string, end?: string) => ({ id, startsAt: at(iso), endsAt: end ? at(end) : null })
@@ -117,6 +123,38 @@ describe('parsePollInput', () => {
   })
 })
 
+describe('parsePollInput（保存するとき。過ぎた日時を断る）', () => {
+  // 日本時刻 2027-01-11 19:00
+  const NOW = jst('2027-01-11T19:00')
+  const create = (over: Record<string, unknown>, now = NOW) => parsePollInput(rawInput(over), { now, current: null })
+  const saved = { deadline: at('2027-01-05T23:59'), options: [option('a', '2027-01-04T19:00'), option('b', '2027-01-18T19:00')] }
+  const update = (over: Record<string, unknown>) => parsePollInput(rawInput({ options: ['2027-01-04T19:00', '2027-01-18T19:00'], ...over }), { now: NOW, current: saved })
+
+  it('作るとき、過ぎた日の締切は断る。今日は通す', () => {
+    expect(() => create({ options: ['2027-01-18T19:00'], deadline: '2027-01-10' })).toThrow(new ValidationError('締切に、過ぎた日は選べません'))
+    expect(create({ options: ['2027-01-18T19:00'], deadline: '2027-01-11' }).deadline).toEqual(at('2027-01-11T23:59'))
+  })
+
+  it('作るとき、始まりが過ぎた候補は断る。きょうの、もう過ぎた時間も断る（ちょうど今は断り、1分先は通す）', () => {
+    expect(() => create({ options: ['2027-01-18T19:00', '2027-01-10T19:00'] })).toThrow(new ValidationError('2027年1月10日(日) 19:00 の候補: 過ぎた日時は入れられません'))
+    expect(() => create({ options: ['2027-01-11T13:00/17:00'] })).toThrow('2027年1月11日(月) 13:00 の候補: 過ぎた日時は入れられません')
+    expect(() => create({ options: ['2027-01-11T19:00'] })).toThrow('過ぎた日時は入れられません')
+    expect(create({ options: ['2027-01-11T19:01'] }).options).toHaveLength(1)
+    expect(create({ options: ['2027-01-11T19:00'] }, jst('2027-01-11T18:59')).options).toHaveLength(1)
+  })
+
+  it('直すとき、変えていない締切と、前からある候補は、過ぎていても通す（終わりだけを変えても通す）', () => {
+    expect(update({ title: '題名だけ直す', deadline: '2027-01-05' })).toMatchObject({ title: '題名だけ直す', deadline: saved.deadline })
+    expect(update({ options: ['2027-01-04T19:00/21:00', '2027-01-18T19:00'] }).options[0]).toEqual({ startsAt: at('2027-01-04T19:00'), endsAt: at('2027-01-04T21:00') })
+  })
+
+  it('直すとき、別の過ぎた日に変えた締切と、足した過ぎた候補は断る。先の日なら足せる', () => {
+    expect(() => update({ deadline: '2027-01-06' })).toThrow('締切に、過ぎた日は選べません')
+    expect(() => update({ options: ['2027-01-04T19:00', '2027-01-04T20:00', '2027-01-18T19:00'] })).toThrow('2027年1月4日(月) 20:00 の候補: 過ぎた日時は入れられません')
+    expect(update({ deadline: '2027-01-15', options: ['2027-01-04T19:00', '2027-01-18T19:00', '2027-01-25T19:00'] })).toMatchObject({ deadline: at('2027-01-15T23:59'), options: { length: 3 } })
+  })
+})
+
 describe('parseAnswers', () => {
   it('候補ごとの回答とコメントを取り出す', () => {
     expect(parseAnswers({ a: 'yes', b: 'no' }, ['a', 'b'], ' 遅れます ')).toEqual({ answers: { a: 'yes', b: 'no' }, comment: '遅れます' })
@@ -200,6 +238,31 @@ describe('topOptions', () => {
 
   it('○ が無い候補と、過ぎた日は出さない。今日は出す', () => {
     expect(ids(tally('zero', '2027-01-11', 0, 5), tally('past', '2027-01-09', 4), tally('today', '2027-01-10', 1))).toEqual(['today'])
+  })
+})
+
+describe('defaultChoice（決める画面で、はじめに選んでおく候補）', () => {
+  // 日本時刻 2027-01-10 21:00
+  const NOW = jst('2027-01-10T21:00')
+  const tally = (id: string, day: string, yes: number, maybe = 0) => ({ option: { id, startsAt: at(`${day}T19:00`), endsAt: null }, counts: { yes, maybe, no: 0 }, best: false })
+  const pick = (...tallies: ReturnType<typeof tally>[]) => defaultChoice(tallies, NOW)?.option.id ?? null
+
+  it('過ぎた日が最多でも、選ばない。先の日のうち、○ がいちばん多い候補を選ぶ', () => {
+    expect(pick(tally('past', '2027-01-09', 5), tally('few', '2027-01-12', 1), tally('many', '2027-01-13', 2))).toBe('many')
+  })
+
+  it('今日は選べる（過ぎたとみなすのは、きのうから）', () => {
+    expect(pick(tally('yesterday', '2027-01-09', 3), tally('today', '2027-01-10', 3))).toBe('today')
+  })
+
+  it('○ が同じなら △ の多いほう、それも同じなら早いほう', () => {
+    expect(pick(tally('a', '2027-01-12', 2), tally('b', '2027-01-13', 2, 1), tally('c', '2027-01-14', 2, 1))).toBe('b')
+  })
+
+  it('だれも答えていなければ、先のいちばん早い候補。先の候補が無ければ、どれも選ばない', () => {
+    expect(pick(tally('past', '2027-01-09', 0), tally('next', '2027-01-12', 0), tally('later', '2027-01-13', 0))).toBe('next')
+    expect(pick(tally('past', '2027-01-08', 4), tally('yesterday', '2027-01-09', 1))).toBeNull()
+    expect(pick()).toBeNull()
   })
 })
 
@@ -294,12 +357,41 @@ describe('attendanceFromAnswers', () => {
   })
 })
 
+describe('決まった日程調整を、予定のいまの内容に合わせる', () => {
+  const chosen = { startsAt: at('2027-01-16T13:00'), endsAt: at('2027-01-16T17:00') }
+  const decided = { title: '1月の合わせ', decided: chosen, schedule: { kind: 'activity' as const, id: 's1' }, scheduleDeleted: false }
+  const plan = { title: '合わせ（決定版）', date: at('2027-01-17T14:00'), endsAt: null, location: 'スタジオ難波', locationUrl: 'https://maps.example/namba', afterParty: false }
+  const detail = { ...decided, location: 'スタジオ梅田', locationUrl: 'https://maps.example/umeda', afterParty: true } as PollDetail
+
+  it('一覧: 題名と日時を、予定のものにする', () => {
+    expect(followScheduleInList(decided, plan)).toEqual({ ...decided, title: '合わせ（決定版）', decided: { startsAt: at('2027-01-17T14:00'), endsAt: null } })
+  })
+
+  it('個別ページ: 場所・地図・懇親会も、予定のものにする（場所を消した予定なら、場所なし）', () => {
+    expect(followSchedule(detail, plan)).toEqual({ ...detail, title: '合わせ（決定版）', decided: { startsAt: at('2027-01-17T14:00'), endsAt: null }, location: 'スタジオ難波', locationUrl: 'https://maps.example/namba', afterParty: false })
+    expect(followSchedule(detail, { ...plan, location: null, locationUrl: null, afterParty: null })).toMatchObject({ location: null, locationUrl: null, afterParty: null })
+  })
+
+  it('予定の日時が未定に直されていたら、選んだ候補の日時のままにする', () => {
+    expect(followScheduleInList(decided, { ...plan, date: null }).decided).toEqual(chosen)
+  })
+
+  it('予定が削除されていたら、日程調整に残っている内容のまま、予定へのリンクを外す', () => {
+    expect(followScheduleInList(decided, null)).toEqual({ ...decided, schedule: null, scheduleDeleted: true })
+    expect(followSchedule(detail, null)).toEqual({ ...detail, schedule: null, scheduleDeleted: true })
+  })
+
+  it('決まっていなければ、何も変えない', () => {
+    const open = { ...decided, decided: null, schedule: null }
+    expect(followScheduleInList(open, plan)).toBe(open)
+    expect(followSchedule({ ...detail, decided: null, schedule: null }, plan)).toMatchObject({ title: '1月の合わせ', location: 'スタジオ梅田', afterParty: true })
+  })
+})
+
 describe('isPastDeadline', () => {
   const deadline = at('2027-01-05T23:59')
 
   // 現在時刻は「本来の時刻」で渡す（日本時刻で書く）
-  const jst = (iso: string) => new Date(`${iso}:00+09:00`)
-
   it('締切の日のうちは、過ぎていない', () => {
     expect(isPastDeadline(deadline, jst('2027-01-05T15:00'))).toBe(false)
     expect(isPastDeadline(deadline, jst('2027-01-05T23:59'))).toBe(false)
