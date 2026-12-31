@@ -29,20 +29,19 @@ export function Features() {
       ))}
       <section className="feature-more">
         <h3>ほかにできること</h3>
-        <p>
-          {MORE_FEATURES.map(({ id, label }, index) => (
-            <span key={id}>
-              {index > 0 && <span className="sep">|</span>}
+        <ul className="more-links">
+          {MORE_FEATURES.map(({ id, label }) => (
+            <li key={id}>
               <Link href={`/guide#${id}`}>{label}</Link>
-            </span>
+            </li>
           ))}
-        </p>
+        </ul>
         <p>
           <Link href="/guide">使い方をすべて見る »</Link>
         </p>
       </section>
       <section className="feature-end">
-        <p>Googleのアカウントで登録できます。</p>
+        <p>Google のアカウントで登録できます。</p>
         <div className="top-links">
           <Link href="/auth/signup" className="top-login">
             新規登録

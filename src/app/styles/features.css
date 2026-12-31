@@ -107,6 +107,17 @@
     display: inline-block;
   }
 
+  /* 区切りの「|」は使わない（折り返すと、行の終わりに線だけが残る）。間を空けて並べる */
+  .more-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 18px;
+    margin: 0 0 4px;
+    padding: 0;
+    list-style: none;
+  }
+
   .feature-more h3 {
     margin-bottom: 10px;
     font-size: 21px;

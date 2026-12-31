@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { instantToWallClock } from '@/lib/wallclock'
 import { deleteByTitle, withDatabase } from './database'
 import { clearButton, clearTime, copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
@@ -286,7 +287,20 @@ test.describe('予定と出欠', () => {
     const text = await copiedText(page, copy, browserName)
     expect(text).toContain(`【出欠のお願い】\n${title}\n日時: 2031年6月14日(土) 19:00`)
     expect(text).toContain(E2E_USERS.member.name)
+    // 見ている本人は、まだ答えていなくても、文面に入れない（自分あての催促にしない）
+    expect(text.split(/[、\n]/)).not.toContain(`${E2E_USERS.admin.name}さん`)
     expect(text.endsWith(new URL(url).pathname)).toBe(true)
+  })
+
+  test('もう始まった予定には、催促の文面のボタンを出さない（出欠は、その日のうちは答えられる）', async ({ page }) => {
+    const title = uniqueTitle('始まった')
+    const { id } = await withDatabase((prisma) => prisma.activitySchedule.create({ data: { title, content: '', date: instantToWallClock(new Date()) }, select: { id: true } }))
+    await loginAsAdminRole(page)
+    await page.goto(`/activity-schedules/${id}`)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByRole('rowheader', { name: /^未回答（\d+）$/ })).toBeVisible()
+    await expect(page.getByRole('main').getByRole('group').getByRole('button', { name: '○ 参加' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: '催促の文面をコピー' })).toHaveCount(0)
   })
 
   test('管理者は、ほかの人の出欠をまとめて入れられる。あとから本人が答えた分は変えない。メンバーには出ない', async ({ page, browser }) => {

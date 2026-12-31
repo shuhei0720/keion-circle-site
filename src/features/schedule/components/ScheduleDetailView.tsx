@@ -57,6 +57,8 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
   const closed = schedule.date !== null && isPastDay(schedule.date, now)
   const answers = new Map(schedule.attendees.map((a) => [a.user.id, a.status]))
   const unanswered = unansweredAttendance(members, schedule.attendees)
+  // 催促する相手。催促は、見ている人がほかの人へ送るものなので、本人は入れない
+  const toRemind = unanswered.filter((member) => member.id !== viewer.id)
   // 代わりに出欠を入れる相手。未回答の人を先に並べる
   const others = [...unanswered, ...members.filter((member) => answers.has(member.id))]
     .filter((member) => member.id !== viewer.id)
@@ -173,9 +175,9 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
             )}
           </tbody>
         </table>
-        {!closed && unanswered.length > 0 && (
+        {!started && toRemind.length > 0 && (
           <div className="button-row">
-            <CopyButton text={buildAttendanceReminderText(schedule, unanswered.map((member) => displayName(member)), detailUrl)} className="btn">
+            <CopyButton text={buildAttendanceReminderText(schedule, toRemind.map((member) => displayName(member)), detailUrl)} className="btn">
               催促の文面をコピー
             </CopyButton>
           </div>

@@ -516,6 +516,28 @@ test.describe('曲の投票', () => {
   })
 })
 
+test('曲の投票の催促の文面には、見ている本人の名前を入れない（自分あての催促にしない）', async ({ page, browserName }) => {
+  const [title, song] = [uniqueTitle('催促の投票'), uniqueTitle('催促の曲')]
+  const url = await seedPoll(title, [song])
+  // 1票入るまでは、案内文。ほかの人が1票入れると、催促の文面になる
+  await loginAsAdminRole(page)
+  await page.goto(url)
+  await expect(page.getByRole('button', { name: '案内文をコピー' })).toBeVisible()
+  await withDatabase(async (prisma) => {
+    const voter = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.member2.email }, select: { id: true } })
+    const candidate = await prisma.songCandidate.findFirstOrThrow({ where: { title: song }, select: { id: true } })
+    await prisma.songVote.create({ data: { candidateId: candidate.id, userId: voter.id, value: 'best' } })
+  })
+  await page.reload()
+  const text = await copiedText(page, page.getByRole('button', { name: '催促の文面をコピー' }), browserName)
+  expect(text).toContain(`【曲の投票】${title}`)
+  const names = text.split(/[、\n]/)
+  expect(names).toContain(`${E2E_USERS.member.name}さん`)
+  // 投票した人と、見ている本人（まだ投票していない）は、入れない
+  expect(names).not.toContain(`${E2E_USERS.member2.name}さん`)
+  expect(names).not.toContain(`${E2E_USERS.admin.name}さん`)
+})
+
 test.describe('課題曲の担当と、演奏した曲', () => {
   const seedEvent = (title: string, days: number, songs: { title: string; sheetUrl?: string; youtubeUrl?: string; parts: { instrument: string; player: string }[] }[]) =>
     withDatabase((prisma) =>

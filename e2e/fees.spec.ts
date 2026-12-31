@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { clearButton, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, copiedText, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -187,6 +187,27 @@ test('渡すお金は、受け取った本人が押す', async ({ page }) => {
   await page.getByRole('button', { name: `${me} の5,000円を受け取った` }).click()
   await expect(row(page, me)).toContainText('受け取り済み')
   await expect(total(page)).toContainText('残り 1名・5,000円')
+})
+
+test('催促の文面には、見ている本人を入れない。本人しか残っていなければ、ボタンを出さない', async ({ page, browserName }) => {
+  const [withOthers, onlySelf] = [uniqueTitle('催促の表'), uniqueTitle('本人だけの表')]
+  const admin = E2E_USERS.admin.name
+  const [first, second] = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    const own = { name: admin, amount: 1000, userId }
+    const make = (title: string, entries: { name: string; amount: number; userId?: string }[]) => prisma.feeSheet.create({ data: { title, direction: 'collect', entries: { create: entries } }, select: { id: true } })
+    return [await make(withOthers, [own, { name: '外の人', amount: 1500 }]), await make(onlySelf, [own])]
+  })
+  await loginAsAdminRole(page)
+  await page.goto(`/fees/${first.id}`)
+  await expect(total(page)).toContainText('残り 2名')
+  const text = await copiedText(page, page.getByRole('button', { name: '文面をコピー' }), browserName)
+  expect(text).toContain('外の人さん 1,500円')
+  expect(text).not.toContain(`${admin}さん`)
+
+  await page.goto(`/fees/${second.id}`)
+  await expect(total(page)).toContainText('残り 1名')
+  await expect(page.getByRole('button', { name: '文面をコピー' })).toHaveCount(0)
 })
 
 test('入力の誤りは、理由を出して、入れた内容を残す', async ({ page }) => {

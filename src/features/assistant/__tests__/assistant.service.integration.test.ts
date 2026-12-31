@@ -935,6 +935,16 @@ describe('確認の枠に出る内容', () => {
     expect(activity.confirm).toMatchObject({ items: [{ warnings: ['メンバー全員にお知らせメールが届きます'] }] })
     const past = await openChat(admin).say('先月の練習を登録して', [create('activity', '2020-05-01T19:00')])
     expect(past.confirm).toMatchObject({ items: [{ warnings: ['過ぎた日付です'] }] })
+    // 日の変わり目: きのうの終わりは「過ぎた日付」、きょうの 0:00 は「もう始まった予定」
+    const yesterday = await openChat(admin).say('きのうの練習を登録して', [create('activity', '2027-03-31T23:59')])
+    expect(yesterday.confirm).toMatchObject({ items: [{ warnings: ['過ぎた日付です'] }] })
+    // きょうの、もう始まった予定（ちょうども）は、メールが届かない。届くと言わない。1分あとなら届く
+    for (const time of ['2027-04-01T00:00', '2027-04-01T09:00', '2027-04-01T12:00']) {
+      const started = await openChat(admin).say('きょうの練習を登録して', [create('activity', time)])
+      expect(started.confirm).toMatchObject({ items: [{ warnings: ['もう始まった予定なので、お知らせメールは届きません'] }] })
+    }
+    const soon = await openChat(admin).say('きょうの練習を登録して', [create('activity', '2027-04-01T12:01')])
+    expect(soon.confirm).toMatchObject({ items: [{ warnings: ['メンバー全員にお知らせメールが届きます'] }] })
 
     const undated = await openChat(admin).say('練習を入れて', [create('activity'), { text: '日時をください' }])
     expect(undated.confirm).toBeUndefined()
@@ -1299,7 +1309,7 @@ describe('貼り付け用の文面', () => {
     return result.isError ? { error: result.content } : (JSON.parse(result.content) as { text: string | null; note?: string })
   }
 
-  it('出欠の催促には、未回答の人だけが入る。頼んだ本人は入れない。全員が答えたら作らず、終わった予定でも作らない', async () => {
+  it('出欠の催促には、未回答の人だけが入る。頼んだ本人は入れない。全員が答えたら作らず、もう始まった予定でも作らない', async () => {
     const admin = await createTestUser('admin')
     const [answered, waiting] = [await createTestUser('member'), await createTestUser('member')]
     const { id } = await createActivity(admin, 'AI催促の練習')
@@ -1319,8 +1329,13 @@ describe('貼り付け用の文面', () => {
     await prisma.activityParticipant.create({ data: { activityScheduleId: id, userId: admin.id, status: 'yes' } })
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id })).toEqual({ text: null, note: '全員が回答済みなので、催促は要らない' })
     const past = await createActivity(admin, 'AI催促の終わった練習', '2027-03-01T19:00:00Z')
-    expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: past.id })).toEqual({ text: null, note: '終わった予定なので、催促は要らない' })
+    expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: past.id })).toEqual({ text: null, note: 'もう始まった予定なので、催促は要らない' })
     expect(await share(admin, { target: 'schedule', kind: 'activity', id: past.id })).toEqual({ text: null, note: '終わった予定なので、案内は要らない' })
+    // きょうの予定は、始まる時刻ちょうどから催促を作らない。1分前なら作る。案内は、その日のうちは作る
+    const [started, soon] = [await createActivity(admin, 'AI催促の始まった練習', '2027-04-01T12:00:00Z'), await createActivity(admin, 'AI催促のもうすぐの練習', '2027-04-01T12:01:00Z')]
+    expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: started.id })).toEqual({ text: null, note: 'もう始まった予定なので、催促は要らない' })
+    expect(await share(admin, { target: 'schedule', kind: 'activity', id: started.id })).toMatchObject({ text: expect.stringContaining('AI催促の始まった練習') })
+    expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: soon.id })).toMatchObject({ text: expect.stringContaining('【出欠のお願い】') })
   })
 
   it('日程調整の催促には、あとから足された候補だけ答えていない人も入る。頼んだ本人は入れない', async () => {
