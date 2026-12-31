@@ -110,6 +110,30 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect.poll(async () => (await remoteVideos(page)).some((video) => video.id === id), { timeout: 15_000 }).toBe(false)
   })
 
+  test('上げた直後に、YouTube が目印のタグをまだ返さなくても、少し待って動画が付く', async ({ page }) => {
+    await loginAsSiteAdmin(page)
+    await connect(page)
+
+    const title = uniqueTitle('出そろう前の動画')
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    const registers: number[] = []
+    page.on('response', (response) => {
+      const asked = response.url().endsWith('/api/youtube/uploads') ? (response.request().postDataJSON() as { action?: string } | null) : null
+      if (asked?.action === 'register') registers.push(response.status())
+    })
+    // bare-once を含む名前は、代役が1回目だけタグの無い形で返す（2026-12-31 に本番で起きた形）
+    await sendVideo(page, 'bare-once.mp4')
+    await expect(page.getByText('このサイトから上げた動画ではありません')).toHaveCount(0)
+    // 1回目は「まだ」と答えて、画面が頼み直している
+    expect(registers).toEqual([503, 200])
+    await page.getByRole('button', { name: '公開する' }).click()
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
+    // このサイトの動画として記録されている（題名が、報告の題名に直る）
+    await expect.poll(async () => (await remoteVideos(page)).some((video) => video.snippet.title === title), { timeout: 15_000 }).toBe(true)
+  })
+
   test('通知をオンにした端末では、動画を分けて送る。途中で切れても続きから送る', async ({ page }) => {
     test.setTimeout(90_000)
     await loginAsSiteAdmin(page)

@@ -7,10 +7,9 @@ import { UploadError, isTemporary, withRetry } from '@/features/media/upload/upl
 import { readVideoSeconds } from '@/features/media/upload/video-length'
 import type { VideoUploadProgress } from '@/features/media/upload/video-upload'
 import { takePhotos } from '../thumbnail/take-photos'
-import { fileProblem } from '../youtube.logic'
+import { UPLOAD_NOT_FINISHED, fileProblem } from '../youtube.logic'
 
 const UNSTABLE = '通信が不安定で送信できませんでした。電波のよい場所でやり直してください。'
-const NOT_FINISHED = '送り終えましたが、YouTube の受け付けが終わりません。しばらくしてから「動画の管理」を開いて確かめてください。'
 const GONE = '送信の期限が切れました。もう一度選び直してください。'
 const UNREADABLE = '動画を読み込めませんでした。もう一度選び直してください。'
 
@@ -46,7 +45,7 @@ export async function runUpload(size: number, transport: Transport, signal: Abor
   let failures = 0
   const waitLonger = (count: number) => transport.wait(Math.min(30_000, 1000 * 2 ** count))
   // 全部届いたと分かっているなら、選び直させない（同じ動画が2本になる）
-  const giveUp = () => new UploadError(from < size ? UNSTABLE : NOT_FINISHED)
+  const giveUp = () => new UploadError(from < size ? UNSTABLE : UPLOAD_NOT_FINISHED)
   // どこまで届いたか。圏外が続いて聞けない間は、分かるまで待つ（分からないまま送ると、届いた分まで送り直してしまう）
   // 聞けなかった回数は、送れなかった回数と分けて数える（圏外から戻った直後に、送らずにあきらめないため）
   const locate = async (): Promise<State> => {
@@ -86,7 +85,13 @@ export async function runUpload(size: number, transport: Transport, signal: Abor
     if (result.kind !== 'more' || failures > 0) await waitLonger(failures)
   }
   onProgress('finishing', size)
-  return (await transport.register(videoId, signal)).url
+  try {
+    return (await transport.register(videoId, signal)).url
+  } catch (err) {
+    // 動画はもう YouTube にある。やり直しても記録できなかったときも、選び直させない（同じ動画が2本になる）
+    if (!signal.aborted && err instanceof UploadError && err.retryable) throw new UploadError(UPLOAD_NOT_FINISHED)
+    throw err
+  }
 }
 
 /**
@@ -107,7 +112,8 @@ export async function callUploads<T>(body: Record<string, unknown>, signal: Abor
       }
       const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null
       refusals = response.status === 401 ? refusals + 1 : 0
-      const retryable = response.status === 401 ? refusals < MAX_REFUSALS : isTemporary(response.status)
+      // 「できた」という応答の中身が、途中で切れて読めなかったときも、やり直す（サーバーでは済んでいる。あきらめると、選び直しを誘う）
+      const retryable = response.status === 401 ? refusals < MAX_REFUSALS : isTemporary(response.status) || response.ok
       if (!response.ok || !data) throw new UploadError(data?.error ?? '送信の準備に失敗しました。', { retryable })
       return data
     },
@@ -208,7 +214,7 @@ export async function uploadToYouTube(file: File, { signal, onProgress }: { sign
       start: async (s) => callUploads({ action: 'start', name: file.name, size: file.size, type: file.type, seconds: await readVideoSeconds(file) }, s),
       send: (uploadUrl, from, s, onSent) => sendFrom(file, uploadUrl, from, s, onSent),
       check: (uploadUrl, s) => callUploads({ action: 'check', uploadUrl, size: file.size }, s),
-      // 上げた直後は、YouTube の一覧に出るまで時間がかかることがある。2分ほど待つ
+      // 上げた直後は、YouTube の一覧に出て、目印のタグが付くまで、時間がかかることがある。2分ほど待つ
       register: (videoId, s) => {
         uploaded = videoId
         return callUploads({ action: 'register', videoId }, s, 9)
