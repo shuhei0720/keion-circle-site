@@ -250,8 +250,13 @@ test.describe('日程調整', () => {
     await expect(page.getByText('回答を保存しました')).toHaveCount(0)
   })
 
-  test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる', async ({ page }) => {
+  test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる（画面のエラーも出ない）', async ({ page }) => {
     const title = uniqueTitle('中止と再開')
+    const errors: string[] = []
+    page.on('pageerror', ({ message }) => {
+      // iPhone の Safari は、ページを移って途中でやめたリンクの先読みも、エラーとして知らせる
+      if (!/_rsc=.* due to access control checks/.test(message)) errors.push(message)
+    })
     await loginAsNewMember(page)
     const pollUrl = await createPoll(page, title)
 
@@ -265,6 +270,8 @@ test.describe('日程調整', () => {
     await pressAndAgree(page.getByRole('button', { name: 'この日程調整を削除' }))
     await page.waitForURL('/polls')
     await expect(page.getByRole('link', { name: title })).toHaveCount(0)
+    // 答えの表が外れたあとに、幅を測り直して落ちない
+    expect(errors).toEqual([])
     const response = await page.goto(pollUrl)
     expect(response?.status()).toBe(404)
   })
@@ -1032,6 +1039,176 @@ test.describe('日程調整', () => {
     await page.goto(`/polls/${near.id}`)
     await expect(page.getByRole('button', { name: '催促の文面をコピー' })).toBeVisible()
     await expect(notice).toHaveCount(0)
+  })
+
+  test('決まったあとのページは、予定のいまの題名・日時・場所を出す。予定が消えたら、ログインしていない人にも分かる', async ({ page, browser }) => {
+    const [title, renamed] = [uniqueTitle('決まったあと'), uniqueTitle('直した予定')]
+    const today = instantToWallClock(new Date())
+    const at = (days: number, hour: number) => new Date(addDays(today, days).setUTCHours(hour, 0, 0, 0))
+    // 10日後の 13:00 に決めたあと、予定を 12日後の 14:00〜17:00・別の場所に直した形
+    const { id, shareKey, scheduleId } = await withDatabase(async (prisma) => {
+      const schedule = await prisma.activitySchedule.create({ data: { title: renamed, content: '', date: at(12, 14), endsAt: at(12, 17), location: 'スタジオ難波' }, select: { id: true } })
+      const poll = await prisma.poll.create({
+        data: { title, kind: 'activity', location: 'スタジオ梅田', status: 'decided', activityScheduleId: schedule.id, options: { create: [{ startsAt: at(10, 13) }, { startsAt: at(17, 13) }] } },
+        select: { id: true, shareKey: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } },
+      })
+      await prisma.poll.update({ where: { id: poll.id }, data: { decidedOptionId: poll.options[0].id } })
+      return { id: poll.id, shareKey: poll.shareKey, scheduleId: schedule.id }
+    })
+    const decided = `${dayLabel(12, 'date')} 14:00〜17:00 に決定`
+    const outside = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const guest = await outside.newPage()
+    await loginAsNewMember(page)
+    for (const [viewer, url] of [[guest, `/answer/${shareKey}`], [page, `/polls/${id}`]] as const) {
+      await viewer.goto(url)
+      await expect(viewer.getByRole('heading', { level: 1, name: renamed })).toBeVisible()
+      await expect(viewer.getByText(decided)).toBeVisible()
+      await expect(viewer.getByText('スタジオ難波')).toBeVisible()
+      await expect(viewer.getByText('スタジオ梅田')).toHaveCount(0)
+      // 予定を別の日時に直したあとは、表のどの候補にも「決定」を付けない
+      await expect(viewer.locator('.board-table .board-best')).toHaveCount(0)
+    }
+    await page.goto('/polls')
+    await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: renamed })).toContainText(`${dayLabel(12)} 14:00〜17:00 に決定`)
+
+    // 予定を消すと、日程調整に残っている内容に戻り、消されたことが出る
+    await withDatabase((prisma) => prisma.activitySchedule.delete({ where: { id: scheduleId } }))
+    for (const [viewer, url] of [[guest, `/answer/${shareKey}`], [page, `/polls/${id}`]] as const) {
+      await viewer.goto(url)
+      await expect(viewer.getByRole('heading', { level: 1, name: title })).toBeVisible()
+      await expect(viewer.getByText(`${dayLabel(10, 'date')} 13:00 に決定`)).toBeVisible()
+      await expect(viewer.getByText('予定は削除されました。')).toBeVisible()
+      await expect(viewer.getByText('スタジオ梅田')).toBeVisible()
+      await expect(viewer.locator('.board-table .board-best')).toHaveText('決定')
+    }
+    await outside.close()
+  })
+
+  test('日程を決める画面は、過ぎた日が最多でも、先の日を選んで開く', async ({ page }) => {
+    const title = uniqueTitle('過ぎた日が最多')
+    const me = await loginAsNewMember(page)
+    const today = instantToWallClock(new Date())
+    const at = (days: number) => new Date(addDays(today, days).setUTCHours(19, 0, 0, 0))
+    // きのうの候補に ○、10日後の候補に ×（候補の日が、答えを集めている間に過ぎた形）
+    const { id } = await withDatabase(async (prisma) => {
+      const user = await prisma.user.findUniqueOrThrow({ where: { email: me.email }, select: { id: true } })
+      const poll = await prisma.poll.create({
+        data: { title, kind: 'activity', userId: user.id, options: { create: [{ startsAt: at(-1) }, { startsAt: at(10) }] } },
+        select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } },
+      })
+      await prisma.pollResponse.create({ data: { pollId: poll.id, userId: user.id, answers: { create: [{ optionId: poll.options[0].id, value: 'yes' }, { optionId: poll.options[1].id, value: 'no' }] } } })
+      return poll
+    })
+    await page.goto(`/polls/${id}/decide`)
+    await expect(page.getByRole('heading', { level: 1, name: '日程を決める' })).toBeVisible()
+    await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(10))} 19:00`) })).toBeChecked()
+    await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(-1))} 19:00`) })).not.toBeChecked()
+    await expect(page.getByText('選んだ日時は、候補から外れています。')).toHaveCount(0)
+    await expect(page.getByText('候補の日時が、どれも過ぎています。')).toHaveCount(0)
+
+    // 先の候補が無くなったら、どれも選ばずに、理由を出す
+    await withDatabase((prisma) => prisma.pollOption.deleteMany({ where: { pollId: id, startsAt: at(10) } }))
+    await page.goto(`/polls/${id}/decide`)
+    await expect(page.getByText('候補の日時が、どれも過ぎています。下から選ぶか、編集で候補を足してください。')).toBeVisible()
+    await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(-1))} 19:00`) })).not.toBeChecked()
+  })
+
+  test('締切に過ぎた日を入れると、作れない。入れたものは残り、直せば作れる', async ({ page }) => {
+    const title = uniqueTitle('過ぎた締切')
+    await loginAsNewMember(page)
+    await page.goto('/polls/new')
+    await page.getByLabel('題名').fill(title)
+    await setTime(page, '19:00')
+    await pressDay(page, dayLabel(10))
+    await expect(candidateRows(page)).toHaveCount(1)
+    const day = (days: number) => addDays(instantToWallClock(new Date()), days).toISOString().slice(0, 10)
+    await page.getByLabel('回答の締切').fill(day(-1))
+    await page.getByRole('button', { name: '作成する' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '締切に、過ぎた日は選べません' })).toBeVisible()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(candidateRows(page)).toHaveCount(1)
+    // 今日なら作れる（その日の終わりまで有効）
+    await page.getByLabel('回答の締切').fill(day(0))
+    await page.getByRole('button', { name: '作成する' }).click()
+    await page.waitForURL(/\/polls\/c[a-z0-9]{20,}$/)
+    await expect(page.getByText(`回答の締切: ${dayLabel(0)}`)).toBeVisible()
+
+    // 締切が過ぎたあとも、締切を変えなければ、ほかの欄を直せる
+    const id = page.url().split('/').at(-1)!
+    await withDatabase((prisma) => prisma.poll.update({ where: { id }, data: { deadline: new Date(`${day(-3)}T23:59:00.000Z`) } }))
+    await page.goto(`/polls/${id}/edit`)
+    await page.getByLabel('題名').fill(`${title} 直した`)
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(`/polls/${id}`)
+    await expect(page.getByRole('heading', { level: 1, name: `${title} 直した` })).toBeVisible()
+    await expect(page.getByText(`回答の締切: ${dayLabel(-3)}`)).toBeVisible()
+  })
+
+  test('パソコンの幅で回答者が多くても、名前は途中で折れない。入りきらない人は、横に送って見る', async ({ page }) => {
+    const names = Array.from({ length: 13 }, (_, i) => `見学の高田${i + 1}`)
+    const today = instantToWallClock(new Date())
+    const poll = await withDatabase(async (prisma) => {
+      const created = await prisma.poll.create({
+        data: { title: uniqueTitle('13人の表'), kind: 'activity', options: { create: [10, 17].map((days) => ({ startsAt: new Date(addDays(today, days).setUTCHours(19, 0, 0, 0)) })) } },
+        select: { id: true, options: { select: { id: true } } },
+      })
+      for (const [index, name] of names.entries())
+        await prisma.pollGuest.create({ data: { pollId: created.id, name, comment: index % 3 ? null : '少し遅れて行きます。先に始めてください', answers: { create: created.options.map(({ id }) => ({ optionId: id, value: 'yes' })) } } })
+      return created
+    })
+    await loginAsNewMember(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`/polls/${poll.id}`)
+    const table = page.locator('.board-table')
+    await table.scrollIntoViewIfNeeded()
+    // 名前は1行。コメントは、2〜3文字ずつに折れない（1行に5文字より多く入る）
+    const lines = (target: Locator) =>
+      target.evaluate((element) => {
+        const text = document.createRange()
+        text.selectNodeContents(element)
+        return new Set([...text.getClientRects()].map((line) => Math.round(line.top))).size
+      })
+    for (const name of names.slice(0, 3)) expect(await lines(table.getByText(name, { exact: true }))).toBe(1)
+    const comment = table.locator('.board-comment').first()
+    expect(await comment.evaluate((element) => element.getBoundingClientRect().width / parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThan(5)
+    // 入りきらない人は、右に送って見る。ページははみ出さない
+    await expect(page.getByRole('button', { name: /^右に\d+人 ›$/ })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  })
+
+  test('ログインせずに答えたあと、その回答が消されていたら、名前を押しても知らせは1つだけ出る', async ({ page, browser }) => {
+    const title = uniqueTitle('消された回答')
+    await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, title)
+    const outside = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const guest = await outside.newPage()
+    await guest.goto(await answerUrl(pollUrl))
+    await guest.getByRole('link', { name: '出欠を入力する' }).click()
+    await guest.getByLabel('名前').fill('体験の佐藤')
+    await guest.getByRole('button', { name: SAVE }).click()
+    const saved = guest.getByRole('status').filter({ hasText: '回答を保存しました' })
+    const gone = guest.getByText('直そうとした回答は、削除されています。新しく入力してください。')
+    await expect(saved).toBeVisible()
+
+    // 開いたままの画面の裏で、回答が消される
+    const pollId = pollUrl.split('/').at(-1)!
+    await withDatabase((prisma) => prisma.pollGuest.deleteMany({ where: { pollId, name: '体験の佐藤' } }))
+    await guest.getByRole('link', { name: '体験の佐藤' }).click()
+    await expect(gone).toBeVisible()
+    await expect(saved).toHaveCount(0)
+
+    // 入れ直して保存すると、「保存しました」だけになる
+    await guest.getByLabel('名前').fill('体験の佐藤')
+    await guest.getByRole('button', { name: SAVE }).click()
+    await expect(saved).toBeVisible()
+    await expect(gone).toHaveCount(0)
+
+    // 入れ直した回答も消されたら、もう1度知らせる（前の「保存しました」を残さない）
+    await withDatabase((prisma) => prisma.pollGuest.deleteMany({ where: { pollId, name: '体験の佐藤' } }))
+    await guest.getByRole('link', { name: '体験の佐藤' }).click()
+    await expect(gone).toBeVisible()
+    await expect(saved).toHaveCount(0)
+    await outside.close()
   })
 
   test('上のメニューは、ホームと「AIに頼む」のあとに、使う順に並ぶ', async ({ page }) => {

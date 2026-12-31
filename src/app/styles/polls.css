@@ -482,6 +482,20 @@
     overflow-wrap: break-word;
   }
 
+  /* パソコンでは、人が増えても、名前とコメントが読める幅を残す（入りきらない分は、横に送る）。
+     語の途中で折れるままだと、どの列もいちばん細い幅まで縮み、名前が2文字ずつに折れて表が縦に伸びる。
+     スマホは縦書きで収めるので、ここでは変えない */
+  @media (min-width: 561px) {
+    .board-person > * {
+      overflow-wrap: break-word;
+      word-break: keep-all;
+    }
+
+    .board-comment {
+      min-width: 6em;
+    }
+  }
+
   .board-more {
     padding: 6px 0;
     font-size: 12px;

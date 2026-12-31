@@ -9,12 +9,12 @@ import { formatPeriod, formatWallClock, isPastDay } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import { parseAfterParty } from '@/features/schedule/after-party.logic'
 import { KIND_LABEL, isScheduleKind, parseLocation, parseMapUrl, refreshMapUrl, schedulePath } from '@/features/schedule/schedule.logic'
-import { createScheduleFromPoll, findExistingSchedules, getScheduleHeadline, scheduleKey } from '@/features/schedule/schedule.service'
-import type { ScheduleKind } from '@/features/schedule/schedule.types'
+import { createScheduleFromPoll, getScheduleHeadline, listSchedulePlans, scheduleKey } from '@/features/schedule/schedule.service'
+import type { ScheduleKind, SchedulePlan } from '@/features/schedule/schedule.types'
 import { addBookingTask } from '@/features/schedule/tasks.service'
 import { asksBooking, parseBooking } from './booking.logic'
 import { guestsAsMembers, nameKey, onlyMemberNamed } from './guests.logic'
-import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, parseAnswers, parsePollInput } from './polls.logic'
+import { MAX_POLLS_PER_DAY, OPTIONS_CHANGED, attendanceFromAnswers, canManagePoll, followSchedule, followScheduleInList, parseAnswers, parsePollInput } from './polls.logic'
 import {
   createPoll,
   deletePoll,
@@ -36,14 +36,19 @@ import type { PollDetail, PollPeriod, PollSummary } from './polls.types'
 type RawPollInput = Parameters<typeof parsePollInput>[0]
 
 /**
- * 確定して作った予定が、そのあと削除されていたら、予定へのリンクを外す
- * （リンクを押した先が「見つかりません」にならないようにする）。
+ * 決まった日程調整を、作った予定のいまの内容に合わせる（予定が正。決めるときに直した題名・場所も、あとで直した日時も、ここで映る）。
+ * 予定が削除されていたら、予定へのリンクを外す（リンクを押した先が「見つかりません」にならないようにする）。
  */
-async function dropDeletedSchedules<T extends { schedule: PollSummary['schedule']; scheduleDeleted: boolean }>(polls: T[]): Promise<T[]> {
+async function followSchedules<T extends { schedule: PollSummary['schedule'] }>(polls: T[], follow: (poll: T, plan: SchedulePlan | null) => T): Promise<T[]> {
   const refs = polls.flatMap((poll) => (poll.schedule ? [poll.schedule] : []))
   if (refs.length === 0) return polls
-  const existing = await findExistingSchedules(refs)
-  return polls.map((poll) => (poll.schedule && !existing.has(scheduleKey(poll.schedule)) ? { ...poll, schedule: null, scheduleDeleted: true } : poll))
+  const plans = await listSchedulePlans(refs)
+  return polls.map((poll) => (poll.schedule ? follow(poll, plans.get(scheduleKey(poll.schedule)) ?? null) : poll))
+}
+
+/** 個別ページに出す形にする。ログインしていない人のページ（回答用のリンク）でも、同じものを出す */
+export async function presentPoll(poll: PollDetail): Promise<PollDetail> {
+  return (await followSchedules([poll], followSchedule))[0]
 }
 
 export async function listPolls(viewer: Actor): Promise<PollSummary[]> {
@@ -51,13 +56,14 @@ export async function listPolls(viewer: Actor): Promise<PollSummary[]> {
   // 自分の名前で、ログインせずに答えたものも、回答済みにする。同じ名前の人がいるかは、その名前の回答があるときだけ調べる
   const byName = (row: (typeof rows)[number]) => !row.answeredByViewer && row.guestNames.some((name) => nameKey(name) === nameKey(viewer.name))
   const isOnlyOne = rows.some(byName) && onlyMemberNamed(await listActiveMembers(), viewer.name)?.id === viewer.id
-  return dropDeletedSchedules(rows.map(({ guestNames, ...row }) => ({ ...row, answeredByViewer: row.answeredByViewer || (isOnlyOne && byName({ guestNames, ...row })) })))
+  const polls: PollSummary[] = rows.map(({ guestNames, ...row }) => ({ ...row, answeredByViewer: row.answeredByViewer || (isOnlyOne && byName({ guestNames, ...row })) }))
+  return followSchedules(polls, followScheduleInList)
 }
 
 export async function getPoll(_viewer: Actor, id: string): Promise<PollDetail> {
   const poll = await findPollDetail(id)
   if (!poll) throw new NotFoundError('日程調整が見つかりませんでした')
-  return (await dropDeletedSchedules([poll]))[0]
+  return presentPoll(poll)
 }
 
 /** 最近の候補で使った「何時から何時」。候補を作る画面の、時間のボタンに使う */
@@ -77,7 +83,7 @@ async function getManagedPoll(actor: Actor, id: string): Promise<PollDetail> {
  * 作るたびに全員へお知らせメールが届くので、メンバーが続けて作れる数には上限を付ける（管理者には付けない）。
  */
 export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: Date): Promise<string> {
-  const input = parsePollInput(raw)
+  const input = parsePollInput(raw, { now, current: null })
   if (!isAdminRole(actor.role)) {
     // 残っている件数ではなく、作った回数を数える（作って消すのを繰り返しても、メールは飛んでいるため）
     const allowed = await takeQuota([{ key: rateLimitKey('poll-create', actor.id), limit: MAX_POLLS_PER_DAY }], 24 * 60 * 60 * 1000, now)
@@ -86,13 +92,16 @@ export async function createPollAsMember(actor: Actor, raw: RawPollInput, now: D
   return createPoll(input, actor.id)
 }
 
-/** @param baseVersion 編集画面を開いたときの version（getPoll が返す）。その後にほかの人が更新していたら、保存しない */
-export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput, baseVersion: string): Promise<void> {
+/**
+ * @param baseVersion 編集画面を開いたときの version（getPoll が返す）。その後にほかの人が更新していたら、保存しない
+ * @param now 過ぎた締切と、足した候補の過ぎた日時を断るための、現在の時刻。変えていない締切と、前からある候補は、過ぎていても保存できる
+ */
+export async function updatePollAsManager(actor: Actor, id: string, raw: RawPollInput, baseVersion: string, now: Date = new Date()): Promise<void> {
   const poll = await getManagedPoll(actor, id)
   if (poll.status !== 'open') throw new ValidationError('受付中の日程調整だけ編集できます')
   // 重ねて保存すると、ほかの人が足した候補と、そこへの回答が消える
   if (poll.version !== baseVersion) throw new UpdatedSinceOpenedError('日程調整')
-  const input = parsePollInput(raw)
+  const input = parsePollInput(raw, { now, current: poll })
   const saved = await updatePoll(id, { ...input, locationUrl: refreshMapUrl(input, poll) }, new Date(poll.version))
   // 確かめてから書き込むまでの間に、更新・確定・中止された場合
   if (!saved) throw new UpdatedSinceOpenedError('日程調整')

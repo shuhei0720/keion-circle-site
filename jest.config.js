@@ -34,6 +34,7 @@ const customJestConfig = {
     'src/features/media/upload/part-uploader.ts',
     'src/features/media/upload/video-plan.ts',
     'src/lib/wallclock.ts',
+    'src/lib/deadline.ts',
     'src/lib/reminder-time.ts',
     'src/lib/roles.ts',
     'src/lib/rich-text.ts',

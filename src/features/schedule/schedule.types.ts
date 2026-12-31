@@ -104,3 +104,6 @@ export type ScheduleInput = {
 
 /** 予定に書いてあることば（活動報告を探すときに使う） */
 export type ScheduleWords = { title: string; location: string | null; songs: string[] }
+
+/** 予定の、いまの題名・日時・場所・懇親会（日程調整のページに、決まった内容として出す） */
+export type SchedulePlan = Pick<ScheduleDetail, 'title' | 'date' | 'endsAt' | 'location' | 'locationUrl' | 'afterParty'>

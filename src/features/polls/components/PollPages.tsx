@@ -21,7 +21,7 @@ import { listUsualStudios } from '@/features/studios/studios.service'
 import { busyDays } from '../candidates.logic'
 import { answerPath, earlyAnswerNote, ownAnswer } from '../guests.logic'
 import { answerPollAction, cancelPollAction, decidePollAction, deletePollAction, reopenPollAction, withdrawAnswerAction } from '../polls.actions'
-import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, periodValue, tallyPoll, waitingNames } from '../polls.logic'
+import { allAnswers, blankOptions, buildPollCopyText, buildReminderText, canManagePoll, defaultChoice, periodValue, tallyPoll, waitingNames } from '../polls.logic'
 import { getPoll, listRecentPeriods } from '../polls.service'
 import { AnswerForm } from './AnswerForm'
 import { DecideForm } from './DecideForm'
@@ -64,6 +64,8 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
   const answered = own !== null && own.guest === null
   const guest = poll.guests.find((row) => row.id === edit) ?? null
   const forGuest = guest !== null || edit === 'new'
+  /** 直そうとした、登録していない人の回答が、もう無い。自分の欄を出す */
+  const gone = Boolean(edit) && !forGuest
   const { unanswered, partly } = waitingNames(poll, members, now)
   const blanks = own ? blankOptions(poll.options, own.answers, now).length : 0
   const people = [
@@ -110,20 +112,21 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
       {open && (
         <section id="answer">
           <h2 className="section-title">{(forGuest ? guest : answered) ? '出欠を変更する' : '出欠を入力する'}</h2>
-          {edit && !forGuest && <p className="note">直そうとした回答は、削除されています。新しく入力してください。</p>}
           {forGuest ? (
-            <GuestForm poll={poll} guest={guest} now={now} userId={user.id} />
+            <GuestForm poll={poll} guest={guest} gone={null} now={now} userId={user.id} />
           ) : (
             <>
               {blanks > 0 && <p className="note">未回答の候補が{blanks}件あります。</p>}
               {own?.guest && <p className="note">ログインせずに入力された「{own.guest.name}」の回答です。「変更する」を押すと、自分の回答になります。別の人の回答なら、先に表の名前を押して、名前を変えてください。</p>}
-              <KeepInput name="answer" userId={user.id} notice="unsent">
+              {/* 消された回答を直す URL へ移ったら、欄を作り直す（前に出した「保存しました」を残さない） */}
+              <KeepInput key={gone ? `gone:${edit}` : 'own'} name="answer" userId={user.id} notice="unsent">
                 <AnswerForm
                   action={answerPollAction.bind(null, poll.id)}
                   options={poll.options}
                   memberName={displayName(user)}
                   current={own}
                   savedNote={answered ? '回答を保存しました。' : null}
+                  gone={gone}
                 />
               </KeepInput>
               {answered && (
@@ -271,15 +274,16 @@ export async function PollEditPage({ id }: { id: string }) {
 
 /**
  * 確定ページ。選んだ候補で予定を作る前の確認
- * @param option はじめに選んでおく候補。無ければ、○ がいちばん多い候補
+ * @param option はじめに選んでおく候補。無ければ、これからの候補のうち、○ がいちばん多いもの（defaultChoice）
  */
 export async function PollDecidePage({ id, option }: { id: string; option: string | undefined }) {
   const user = await requireUser(`/polls/${id}`)
   const poll = await pollOrNotFound(user, id)
   if (!canManagePoll(user, poll) || poll.status !== 'open') redirect(`/polls/${id}`)
+  const now = new Date()
   const tallies = tallyPoll(poll.options, allAnswers(poll))
   // 開いている間に候補から外れた日なら、どれも選ばない。別の日が選ばれていると、気づかずに決めてしまう
-  const chosen = option ? tallies.find((t) => t.option.id === option) : (tallies.find((t) => t.best) ?? tallies[0])
+  const chosen = option ? tallies.find((t) => t.option.id === option) : defaultChoice(tallies, now)
   const early = earlyAnswerNote(await listActiveMembers(), poll)
   return (
     <>
@@ -293,7 +297,8 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
           </>
         )}
       </p>
-      {!chosen && <p className="note">選んだ日時は、候補から外れています。選び直してください。</p>}
+      {option && !chosen && <p className="note">選んだ日時は、候補から外れています。選び直してください。</p>}
+      {!option && !chosen && <p className="note">候補の日時が、どれも過ぎています。下から選ぶか、編集で候補を足してください。</p>}
       <KeepInput name="decide" userId={user.id} notice="edit">
         <DecideForm
           action={decidePollAction.bind(null, poll.id)}
@@ -310,7 +315,7 @@ export async function PollDecidePage({ id, option }: { id: string; option: strin
           options={tallies.map((t) => ({
             id: t.option.id,
             period: formatPeriod(t.option.startsAt, t.option.endsAt, 'short'),
-            isPast: isPastDay(t.option.startsAt, new Date()),
+            isPast: isPastDay(t.option.startsAt, now),
             wanted: wantedTime(t.option.startsAt, t.option.endsAt),
             counts: `${STATUS_MARK.yes}${t.counts.yes} ${STATUS_MARK.maybe}${t.counts.maybe} ${STATUS_MARK.no}${t.counts.no}${t.best ? ' 最多' : ''}`,
           }))}

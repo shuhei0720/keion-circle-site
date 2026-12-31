@@ -27,9 +27,9 @@ export async function saveFeeSheetAction(_prev: FormState, formData: FormData): 
   let sheetId = id
   try {
     if (id) {
-      await updateFeeSheetAsAdmin(actor, id, raw, formText(formData, 'baseVersion'))
+      await updateFeeSheetAsAdmin(actor, id, raw, formText(formData, 'baseVersion'), new Date())
     } else {
-      sheetId = await createFeeSheetAsAdmin(actor, raw)
+      sheetId = await createFeeSheetAsAdmin(actor, raw, new Date())
       const created = sheetId
       // お知らせメールは応答を返したあとに送る。失敗しても、作成は成功のままにする
       after(() => notifyFeeSheetCreated(actor.id, created).catch((err) => log.error('fee.notifyCreated', err, { sheetId: created })))

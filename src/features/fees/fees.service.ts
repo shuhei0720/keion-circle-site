@@ -39,9 +39,10 @@ export async function listLastGuests(actor: Actor): Promise<string[]> {
 
 /**
  * 選んだメンバーを、いまの名前にして読む。同じ人が2回届いても1行にする
- * @param sheet 直すときの、いまの表
+ * @param now 過ぎた期限を断るための、現在の時刻
+ * @param sheet 直すときの、いまの表。期限を変えていなければ、過ぎていても通す
  */
-function readInput(raw: RawFeeSheet, activeMembers: Awaited<ReturnType<typeof listActiveMembers>>, sheet?: FeeSheetDetail): FeeSheetInput {
+function readInput(raw: RawFeeSheet, activeMembers: Awaited<ReturnType<typeof listActiveMembers>>, now: Date, sheet?: FeeSheetDetail): FeeSheetInput {
   const members = new Map(activeMembers.map((member) => [member.id, member]))
   const settled = (sheet?.entries ?? []).filter((entry) => entry.settledAt)
   const settledIds = new Set(settled.map((entry) => entry.userId))
@@ -56,7 +57,8 @@ function readInput(raw: RawFeeSheet, activeMembers: Awaited<ReturnType<typeof li
         return { person: { userId, name: displayName(member) }, amount }
       }),
     },
-    settled
+    settled,
+    { now, current: sheet?.deadline ?? null }
   )
   // メンバーを名前で足すと、本人のホームにもメールにも出ない。すでに表にいる人は、あとから同じ名前のメンバーが増えただけなので断らない
   const memberNames = new Set(activeMembers.map(displayName))
@@ -67,17 +69,17 @@ function readInput(raw: RawFeeSheet, activeMembers: Awaited<ReturnType<typeof li
 }
 
 /** 保存する前に、入力を確かめて、人ごとの金額まで決める */
-export async function readFeeSheetInput(actor: Actor, raw: RawFeeSheet): Promise<FeeSheetInput> {
+export async function readFeeSheetInput(actor: Actor, raw: RawFeeSheet, now: Date = new Date()): Promise<FeeSheetInput> {
   assertAdmin(actor)
-  return readInput(raw, await listActiveMembers())
+  return readInput(raw, await listActiveMembers(), now)
 }
 
-export async function createFeeSheetAsAdmin(actor: Actor, raw: RawFeeSheet): Promise<string> {
-  return createFeeSheet(await readFeeSheetInput(actor, raw), actor.id)
+export async function createFeeSheetAsAdmin(actor: Actor, raw: RawFeeSheet, now: Date = new Date()): Promise<string> {
+  return createFeeSheet(await readFeeSheetInput(actor, raw, now), actor.id)
 }
 
 /** 表を直す。済んだ人の行は動かさない（直すときは、先に取り消す） */
-export async function updateFeeSheetAsAdmin(actor: Actor, id: string, raw: RawFeeSheet, baseVersion: string): Promise<void> {
+export async function updateFeeSheetAsAdmin(actor: Actor, id: string, raw: RawFeeSheet, baseVersion: string, now: Date = new Date()): Promise<void> {
   assertAdmin(actor)
   const members = await listActiveMembers()
   await withLockedFeeSheet(id, async (tx, found) => {
@@ -88,7 +90,7 @@ export async function updateFeeSheetAsAdmin(actor: Actor, id: string, raw: RawFe
     const guests = guestsStillWaiting({ guests: typeof raw.guests === 'string' ? readGuestLines(raw.guests) : raw.guests, memberIds }, baseVersion, sheet.entries)
     // 済んだ人を、別の名前や別の選び方に直していたときは、どの行のことか分からない
     if (!guests) throw new UpdatedSinceOpenedError('表')
-    const { entries, ...input } = readInput({ ...raw, guests }, members, sheet)
+    const { entries, ...input } = readInput({ ...raw, guests }, members, now, sheet)
     const waiting = sheet.entries.filter((entry) => !entry.settledAt)
     if (sheet.direction !== input.direction && waiting.length < sheet.entries.length) {
       throw new ValidationError('済んだ人がいるので、「集める」と「渡す」を変えられません。先に、表のページで取り消してください')

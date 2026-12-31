@@ -101,14 +101,34 @@ export function areAllChosen(list: Candidate[], days: string[], ranges: TimeRang
   return ranges.every((range) => days.every((day) => hasStart(list, day, range))) && ranges.some((range) => days.some((day) => hasRange(list, day, range)))
 }
 
+/** その日に、まだ入っていない時間 */
+const lackingRanges = (list: Candidate[], day: string, ranges: TimeRange[]) => ranges.filter((range) => !hasStart(list, day, range))
+
 /**
  * 日を押したとき。選んでいる時間が全部入っていれば外し、足りなければ足りない時間だけを足す。
- * 足す時間があるときは、同じ始まりで終わりだけを直した候補を、そのまま残す（ほかの時間を足すついでに、終わりが変わらないようにする）
+ * 足す時間があるときは、同じ始まりで終わりだけを直した候補を、そのまま残す（ほかの時間を足すついでに、終わりが変わらないようにする）。
+ * 足すのは、渡された日の順（画面は、早い順に渡す）。その日に足りない時間が、上限までに全部は入らなくなったら、そこで止める（時間が欠けた日を作らない）
  */
 export function toggleRanges(list: Candidate[], days: string[], ranges: TimeRange[], saved: string[] = []): Candidate[] {
   if (areAllChosen(list, days, ranges)) return list.filter((c) => !(days.includes(c.day) && ranges.some((range) => isSameRange(c, range))))
-  const missing = ranges.filter((range) => days.some((day) => !hasStart(list, day, range)))
-  return (missing.length > 0 ? missing : ranges).reduce((next, range) => toggleDays(next, days, range, saved), list)
+  if (days.every((day) => lackingRanges(list, day, ranges).length === 0)) return ranges.reduce((next, range) => toggleDays(next, days, range, saved), list)
+  let next = list
+  for (const day of days) {
+    const lacking = lackingRanges(list, day, ranges)
+    if (next.length + lacking.length > MAX_OPTIONS) break
+    next = lacking.reduce((filled, range) => toggleDays(filled, [day], range, saved), next)
+  }
+  return next
+}
+
+/**
+ * 日を押しても、足せないか。上限まで入っているときと、その日に足りない時間が全部は入らないとき。
+ * 全部入っている日は、押すと外れるので、足せないとは言わない
+ */
+export function isFullFor(list: Candidate[], days: string[], ranges: TimeRange[]): boolean {
+  if (areAllChosen(list, days, ranges)) return false
+  const first = days.map((day) => lackingRanges(list, day, ranges).length).find((count) => count > 0) ?? 0
+  return list.length + Math.max(1, first) > MAX_OPTIONS
 }
 
 /** その候補だけ、時間を変える。並びは変えない（時刻を直している途中で、行が動かないようにする） */

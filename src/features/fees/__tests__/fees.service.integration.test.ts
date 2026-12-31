@@ -288,3 +288,17 @@ describe('お知らせメール', () => {
 it('期限は、その日の終わりとして保存する', async () => {
   expect((await getFeeSheet(admin, await create())).deadline).toEqual(parseWallClock('2037-08-10T23:59'))
 })
+
+it('過ぎた日の期限では作れない。直すときは、変えていない期限を残せる', async () => {
+  await expect(createFeeSheetAsAdmin(admin, raw({ deadline: '2037-07-31' }), NOW)).rejects.toThrow('期限に、過ぎた日は選べません')
+  // 今日が期限なら作れる
+  const id = await createFeeSheetAsAdmin(admin, raw({ deadline: '2037-08-01' }), NOW)
+  // 期限が過ぎたあと
+  const later = new Date('2037-08-05T03:00:00.000Z')
+  const update = async (over: Partial<Raw>) => updateFeeSheetAsAdmin(admin, id, raw(over), (await getFeeSheet(admin, id)).version, later)
+  await update({ title: '題名だけ直す', deadline: '2037-08-01' })
+  expect(await getFeeSheet(admin, id)).toMatchObject({ title: '題名だけ直す', deadline: parseWallClock('2037-08-01T23:59') })
+  await expect(update({ deadline: '2037-08-04' })).rejects.toThrow('期限に、過ぎた日は選べません')
+  await update({ deadline: '2037-08-20' })
+  expect((await getFeeSheet(admin, id)).deadline).toEqual(parseWallClock('2037-08-20T23:59'))
+})

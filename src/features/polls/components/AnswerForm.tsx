@@ -20,10 +20,12 @@ type Props = {
   current: { name?: string; answers: Record<string, AnswerValue>; comment: string | null } | null
   /** 保存したときの知らせ。null なら出さない（回答を取り消したあとに、残さない） */
   savedNote: string | null
+  /** 直そうとした回答が、もう無い（ほかで消された）。そのことを出す。保存できたら出さない（「保存しました」と並べない） */
+  gone: boolean
 }
 
 /** 名前と、候補ごとの ○ △ × を入れて回答するフォーム */
-export function AnswerForm({ action, options, memberName, current, savedNote }: Props) {
+export function AnswerForm({ action, options, memberName, current, savedNote, gone }: Props) {
   const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
   // 画面の準備が終わる前に送ってエラーになると、開き直したページになり、選んだものは残らない。
   // 全部 × や前の回答に戻すと、気づかずに送ってしまうので、選んでいない状態で出す
@@ -39,6 +41,7 @@ export function AnswerForm({ action, options, memberName, current, savedNote }: 
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
+      {gone && !state.saved && !state.error && <p className="note">直そうとした回答は、削除されています。新しく入力してください。</p>}
       {state.saved && savedNote && (
         <p className="note" role="status">
           {savedNote}

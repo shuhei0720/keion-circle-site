@@ -43,7 +43,7 @@ export type PollSummary = {
   responseCount: number
   /** 見ている人が回答済みか */
   answeredByViewer: boolean
-  /** 確定した日時。未確定なら null */
+  /** 確定した日時。未確定なら null。予定の日時を直したら、予定のほうに合わせる */
   decided: PollPeriod | null
   /** 確定して作った予定。未確定なら null */
   schedule: { kind: ScheduleKind; id: string } | null
@@ -66,6 +66,8 @@ export type PollDetail = {
   deadline: Date | null
   status: PollStatus
   decidedOptionId: string | null
+  /** 確定した日時。未確定なら null。予定の日時を直したら、予定のほうに合わせる */
+  decided: PollPeriod | null
   schedule: { kind: ScheduleKind; id: string } | null
   /** 確定して作った予定が、そのあと削除されたか（schedule は null になる） */
   scheduleDeleted: boolean

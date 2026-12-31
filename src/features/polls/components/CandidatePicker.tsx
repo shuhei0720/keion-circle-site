@@ -9,6 +9,7 @@ import {
   canRestore,
   daysOfWeekday,
   hasRange,
+  isFullFor,
   lostAnswers,
   parseCandidates,
   rangeLabel,
@@ -61,7 +62,8 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
   const ranges = pickedRanges(pick)
   // 時間を選んでいないときと、時刻が足りないときは、日を押せない
   const ready = isReady(pick)
-  const full = list.length >= MAX_OPTIONS
+  // 選んでいる時間が、もう1日ぶんは入らない。日ごとに、時間をそろえて入れるので、上限の少し手前から足せなくなる
+  const full = list.length + Math.max(1, ranges.length) > MAX_OPTIONS
   const lost = lostAnswers(answered, list)
   const toggle = (days: string[]) => setList((current) => toggleRanges(current, days, ranges, defaults))
 
@@ -109,7 +111,7 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
             const days = daysOfWeekday(months, i, today)
             const all = areAllChosen(list, days, ranges)
             return (
-              <button key={name} type="button" className={weekdayClass(i)} disabled={!ready || (full && !all)} onClick={() => toggle(days)} aria-pressed={all} aria-label={`${name}曜日をまとめて選ぶ`}>
+              <button key={name} type="button" className={weekdayClass(i)} disabled={!ready || isFullFor(list, days, ranges)} onClick={() => toggle(days)} aria-pressed={all} aria-label={`${name}曜日をまとめて選ぶ`}>
                 {name}
               </button>
             )
@@ -135,7 +137,7 @@ export function CandidatePicker({ defaults, recent, today, busy, answered }: Pro
                       key={di}
                       type="button"
                       className={['day', weekdayClass(di), cell.key === today && 'today', others.length > 0 && 'has-other'].filter(Boolean).join(' ')}
-                      disabled={cell.key < today || !ready || (full && !isIn)}
+                      disabled={cell.key < today || !ready || isFullFor(list, [cell.key], ranges)}
                       onClick={() => toggle([cell.key])}
                       aria-pressed={isIn}
                       aria-label={`${dayLabel(cell.key)}${others.length > 0 ? `（${others.join('、')} が入っています）` : ''}${events ? `（予定: ${events.join('、')}）` : ''}`}

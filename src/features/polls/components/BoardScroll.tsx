@@ -20,16 +20,17 @@ export function BoardScroll({ children }: { children: ReactNode }) {
   const [scrolls, setScrolls] = useState(false)
 
   useEffect(() => {
-    const scroller = box.current!
+    // 枠も、ここで1度だけ読む。ページを離れるとき（日程調整を削除したあとなど）、部品が外れてから measure がもう1度呼ばれることがあり、そのとき ref は空になっている
+    const [outer, scroller] = [frame.current!, box.current!]
     const measure = () => {
       // 日付の列は中身の幅なので、時間の列を止める位置（--day）は、描いたあとの幅で決める
       const day = scroller.querySelector('.board-day')
       if (day) scroller.style.setProperty('--day', `${day.getBoundingClientRect().width}px`)
       const { scrollLeft, scrollWidth, clientWidth } = scroller
       const canScroll = scrollWidth > clientWidth + 1
-      frame.current!.toggleAttribute('data-more', scrollLeft < scrollWidth - clientWidth - 1)
-      frame.current!.style.setProperty('--seen', `${(clientWidth / scrollWidth) * 100}%`)
-      frame.current!.style.setProperty('--at', `${(scrollLeft / scrollWidth) * 100}%`)
+      outer.toggleAttribute('data-more', scrollLeft < scrollWidth - clientWidth - 1)
+      outer.style.setProperty('--seen', `${(clientWidth / scrollWidth) * 100}%`)
+      outer.style.setProperty('--at', `${(scrollLeft / scrollWidth) * 100}%`)
       const next = canScroll ? countHidden(scroller) : { left: 0, right: 0 }
       setScrolls(canScroll)
       setHidden((current) => (current.left === next.left && current.right === next.right ? current : next))

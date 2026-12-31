@@ -8,17 +8,18 @@ import { GUEST_SAVES_PER_HOUR, MAX_GUESTS, parseGuestName } from './guests.logic
 import { deleteGuest, findPollIdByKey, findPollIdBySchedule, saveGuest } from './guests.repository'
 import { OPTIONS_CHANGED, parseAnswers } from './polls.logic'
 import { findPollDetail } from './polls.repository'
+import { presentPoll } from './polls.service'
 import type { PollDetail } from './polls.types'
 
 const HOUR_MS = 60 * 60 * 1000
 const CLOSED = 'この日程調整は受付を終了しています'
 
-/** 回答用のリンクから開く。鍵が違えば、見つからないことにする */
+/** 回答用のリンクから開く。鍵が違えば、見つからないことにする。決まったあとは、ログインしている人と同じく、予定のいまの内容を出す（予定のページは開けないので、ここが唯一の知らせ） */
 export async function getPollByKey(shareKey: unknown): Promise<PollDetail> {
   const id = typeof shareKey === 'string' && shareKey ? await findPollIdByKey(shareKey) : null
   const poll = id ? await findPollDetail(id) : null
   if (!poll) throw new NotFoundError('日程調整が見つかりませんでした')
-  return poll
+  return presentPoll(poll)
 }
 
 /** @param address 接続元。いたずらで大量に書き込まれるのを止める */

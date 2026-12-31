@@ -155,6 +155,18 @@ describe('入力の検証', () => {
     expect(() => parseSongPollInput({ title: '', description: '', deadline: '', eventId: '' })).toThrow('題名を入力してください')
     expect(() => parseSongPollInput({ title: 'a', description: '', deadline: '来週', eventId: '' })).toThrow('締切の日付が正しくありません')
   })
+
+  it('投票: 保存するときは、過ぎた日の締切を断る。今日と、直すときの変えていない締切は通す', () => {
+    // 日本時刻 2027-02-11 0:00 と、その1分前
+    const [today, lastMinute] = [new Date('2027-02-10T15:00:00.000Z'), new Date('2027-02-10T14:59:00.000Z')]
+    const parse = (deadline: string, now: Date, current: Date | null = null) => parseSongPollInput({ title: '春のライブ', description: '', deadline, eventId: '' }, { now, current }).deadline
+    expect(() => parse('2027-02-10', today)).toThrow('締切に、過ぎた日は選べません')
+    expect(parse('2027-02-10', lastMinute)).toEqual(new Date('2027-02-10T23:59:00.000Z'))
+    expect(parse('2027-02-11', today)).toEqual(new Date('2027-02-11T23:59:00.000Z'))
+    expect(parse('2027-02-10', today, new Date('2027-02-10T23:59:00.000Z'))).toEqual(new Date('2027-02-10T23:59:00.000Z'))
+    expect(() => parse('2027-02-09', today, new Date('2027-02-10T23:59:00.000Z'))).toThrow('締切に、過ぎた日は選べません')
+    expect(parse('', today, new Date('2027-02-10T23:59:00.000Z'))).toBeNull()
+  })
 })
 
 describe('同じ曲', () => {
