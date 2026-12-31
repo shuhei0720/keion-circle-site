@@ -38,6 +38,9 @@ const nextConfig: NextConfig = {
         { key: 'X-Frame-Options', value: 'DENY' },
       ],
     },
+    // 活動報告・ログインしていない人のトップ（最近の活動報告が出る）・ログインなしで答える日程調整には、人の名前や写真が載る。
+    // リンクを知っている人は読めるが、検索には載せない
+    ...['/', '/posts/:path*', '/answer/:path*'].map((source) => ({ source, headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noimageindex' }] })),
   ],
 
   // 写真は、表示する枠に合わせた大きさを配る（原寸の写真をそのまま送らない）
