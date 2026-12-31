@@ -10,6 +10,7 @@ const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf'
 
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+/** Safari につなぐのを待つ長さ。Appium の側（iphone.yml の --keep-alive-timeout）は、これより長くしてある */
 const CONNECT_TIMEOUT = 20 * 60_000
 /** 画面の中への問いかけの返事を待つ長さ。返事はふつう1秒以内、GitHub の遅い Mac でも十数秒で来る */
 const ANSWER_TIMEOUT = 60_000
@@ -52,6 +53,8 @@ async function connect(options) {
   try {
     return await send('POST', '/session', options, CONNECT_TIMEOUT)
   } catch (error) {
+    // 待ちきれなかったときは、Appium の中で1度目がまだ続いている。つなぎ直すと、iPhone の取り合いになって落ちる
+    if (error.code === NO_ANSWER) throw error
     console.log(`つなぎ直す: ${error.message}`)
     return send('POST', '/session', options, CONNECT_TIMEOUT)
   }

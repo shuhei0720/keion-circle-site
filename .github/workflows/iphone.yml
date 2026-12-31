@@ -126,7 +126,9 @@ jobs:
 
       - name: Try it on the iPhone
         run: |
-          appium --log appium.log --log-level error:debug &
+          # Appium は、何も付けないと、10分たった要求を切る。遅い Mac では、iPhone につなぎ終わる直前に切れて落ちる。
+          # 台本が待つ長さ（driver.js の CONNECT_TIMEOUT。20分）より長くする
+          appium --keep-alive-timeout 1500 --log appium.log --log-level error:debug &
           for i in $(seq 1 60); do curl -sf http://localhost:4723/status > /dev/null && break; sleep 1; done
           node scripts/iphone/${{ matrix.script }}.js "$UDID" iphone-result
 
