@@ -309,19 +309,6 @@ await check('アイコンの写真を変える', async () => {
   await phone.shot('avatar')
 })
 
-// 登録の確認が出るところは、本物の iPhone でしか確かめられない。シミュレータでは、カレンダーのアプリが呼ばれても開かない。
-// ここでは、iPhone がこのリンクをカレンダーのアプリに渡したことを、iPhone の記録で確かめる
-await check('マイページのボタンを押すと、iPhone がカレンダーのアプリを呼ぶ', async () => {
-  await open('/profile')
-  await phone.tapWeb('a[href^="webcal:"]')
-  await wait(5000)
-  await phone.shot('calendar')
-  const log = execFileSync('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--info', '--predicate', 'eventMessage CONTAINS "webcal:"'], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 26 })
-  const asked = log.split('\n').some((line) => /request to open "com\.apple\.mobilecal"/.test(line) && line.includes('MobileSafari'))
-  // 記録には登録の URL が入っていることがある。失敗の知らせに中身を書かない
-  if (!asked) throw new Error('カレンダーのアプリが呼ばれていない')
-})
-
 await check('日程調整: カレンダーを続けて押して作り、まとめて答える', async () => {
   await open('/polls/new')
   await phone.typeWeb('#poll-title', 'iPhone の試し')
@@ -485,7 +472,7 @@ await check('YouTube の動画を1回押して再生', async () => {
   await phone.shot('youtube')
 })
 
-// サイト全体の動画の送り先が変わるので、最後に試す
+// サイト全体の動画の送り先が変わるので、動画を使うほかの試しのあとに流す
 await check('YouTube につないで動画を付けると、Safari が動画から写真を取り、サムネになる', async () => {
   await open('/posts/videos')
   await phone.tapWeb('form .btn-primary')
@@ -523,7 +510,23 @@ await check('保存してある動画を YouTube へ移して「すべて付け�
   if (count !== 6) throw new Error(`写真が${count}枚`)
 })
 
+// 登録の確認が出るところは、本物の iPhone でしか確かめられない。シミュレータでは、カレンダーのアプリは、呼ばれてもすぐには開かない。
+// ここでは、iPhone がこのリンクをカレンダーのアプリに渡したことを、iPhone の記録で確かめる。
+// いちばん最後に流す: 呼ばれたアプリが、数分おくれて前に出ることがある（「位置情報を使ってよいか」の確認の窓つき）。
+// あとに試しが残っていると、Safari を操作できずに、続けて落ちる
+await check('マイページのボタンを押すと、iPhone がカレンダーのアプリを呼ぶ', async () => {
+  await open('/profile')
+  await phone.tapWeb('a[href^="webcal:"]')
+  await wait(5000)
+  await phone.shot('calendar')
+  const log = execFileSync('xcrun', ['simctl', 'spawn', udid, 'log', 'show', '--last', '2m', '--style', 'compact', '--info', '--predicate', 'eventMessage CONTAINS "webcal:"'], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 26 })
+  const asked = log.split('\n').some((line) => /request to open "com\.apple\.mobilecal"/.test(line) && line.includes('MobileSafari'))
+  // 記録には登録の URL が入っていることがある。失敗の知らせに中身を書かない
+  if (!asked) throw new Error('カレンダーのアプリが呼ばれていない')
+})
+
 const cancelled = phone.cancelledTaps()
-await phone.close()
+// 呼んだカレンダーのアプリが前に出ていて切れなくても、結果は出す。合否は、試しの結果だけで決まる
+await phone.close().catch((error) => console.log(`iPhone との接続を切れなかった: ${error.message}`))
 console.log(`\n${results.filter(([ok]) => ok).length} / ${results.length} 件できた（iPhone が指を取り消して押し直した回数: ${cancelled}）`)
 process.exit(results.every(([ok]) => ok) ? 0 : 1)
