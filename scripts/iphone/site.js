@@ -489,6 +489,49 @@ await check('予定: キーボードの改行では登録されない。日時�
   return `日時は ${date}`
 })
 
+await check('練習: 一覧の下のほうから開き、出欠を答えて「戻る」と、見ていた所に戻る', async () => {
+  const prisma = new PrismaClient()
+  const title = '戻る所の試し'
+  const year = new Date().getUTCFullYear() + 2
+  await prisma.activitySchedule.createMany({ data: Array.from({ length: 30 }, (_, index) => ({ title, content: '', date: new Date(Date.UTC(year, 0, 1 + index, 10)) })) })
+  const { id } = await prisma.activitySchedule.findFirstOrThrow({ where: { title }, orderBy: { date: 'desc' }, select: { id: true } })
+  try {
+    const link = `main a[href="/activity-schedules/${id}"]`
+    const answer = async (buttons) => {
+      const now = `document.querySelector('${buttons}[aria-pressed=true]')`
+      const was = await phone.run(`return ${now}?.value`)
+      await phone.tapWeb(`${buttons}[aria-pressed=false]`)
+      await phone.until(`${now} && ${now}.value !== ${JSON.stringify(was)} && !${now}.disabled`)
+    }
+    const place = async () => (await phone.run(`return [scrollY, document.querySelector('${link}').getBoundingClientRect().top, innerHeight].map(Math.round).join()`)).split(',').map(Number)
+    const notes = []
+    // Safari は、出欠を答えるたびに、同じ履歴でも別の印（Navigation API の key）に変える。開く前に一覧でも答えると、覚えた印が残っていない
+    for (const inList of [false, true]) {
+      await open('/activity-schedules')
+      await phone.reveal(link)
+      if (inList) await answer(`main li:has(a[href="/activity-schedules/${id}"]) .att button`)
+      const [before] = await place()
+      await phone.tapWeb(link)
+      await phone.until(`location.pathname === "/activity-schedules/${id}" && document.querySelector("main .att button") !== null`)
+      const length = await phone.run('return Math.round(document.documentElement.scrollHeight)')
+      await answer('main .att button')
+      await phone.run('history.back()')
+      await phone.until(`location.pathname === "/activity-schedules" && document.querySelector('${link}') !== null`)
+      await wait(1500)
+      const [after, top, height] = await place()
+      const note = `${inList ? '一覧でも答えて: ' : ''}位置 ${before} → ${after}、開いたページの長さ ${length}、行 ${top}（画面 ${height}）`
+      // 開いたページのほうが長いと、Safari が戻すだけで行が画面に入ってしまい、確かめたことにならない
+      if (length > before) throw new Error(`一覧が短くて確かめられない: ${note}`)
+      if (top < 0 || top > height) throw new Error(note)
+      notes.push(note)
+    }
+    return notes.join('。')
+  } finally {
+    await prisma.activitySchedule.deleteMany({ where: { title } })
+    await prisma.$disconnect()
+  }
+})
+
 await check('YouTube の動画を1回押して再生', async () => {
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'YouTube の試し')

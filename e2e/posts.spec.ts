@@ -6,6 +6,36 @@ import { test } from './test'
 import { E2E_USERS } from './users'
 
 test.describe('活動報告を探す', () => {
+  test('下のほうの報告を開き、コメントを送ってから戻っても、見ていた所に戻る', async ({ page }) => {
+    const title = uniqueTitle('送って戻る')
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+      // 昔の日付にする。今の日付だと、ほかの試しが見る一覧の1ページ目が、この報告で埋まる
+      await prisma.post.createMany({ data: Array.from({ length: 40 }, (_, index) => ({ title: `${title} ${index}番`, createdAt: new Date(Date.UTC(2020, 0, 1 + index)), content: '本文', status: 'published' as const, youtubeUrls: [], videoUrls: [], images: [], userId })) })
+    })
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await loginAsMember(page)
+    // ほかの試しの報告が割り込まないように、探した結果の一覧で比べる
+    await page.goto(`/posts?q=${encodeURIComponent(title)}`)
+    const row = page.getByRole('main').getByRole('listitem').last().getByRole('link', { name: title })
+    await waitReady(row)
+    await row.scrollIntoViewIfNeeded()
+    const top = async () => (await row.boundingBox())!.y
+    const [before, scrolled, name] = [await top(), await page.evaluate(() => window.scrollY), await row.innerText()]
+    await row.click()
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    // 開いた報告は、一覧で見ていた所までは送れない（送れる長さだと、ブラウザが戻すだけで合ってしまう）
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThan(scrolled - 200)
+    const send = page.getByRole('button', { name: 'コメントする' })
+    await waitReady(send)
+    await page.getByLabel('コメントを書く').fill('見たよ')
+    await send.click()
+    await expect(page.locator('#comments')).toContainText('見たよ')
+    await page.goBack()
+    await expect(row).toBeInViewport()
+    expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(2)
+  })
+
   test('課題曲の曲名で探して、報告を開き、戻ると結果に戻る。ログインしていないと、課題曲では見つからない', async ({ page, browser }) => {
     const title = uniqueTitle('探される報告')
     // ほかの試しの曲と重ならない名前。画面にはカタカナで書いてある

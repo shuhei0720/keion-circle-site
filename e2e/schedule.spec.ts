@@ -124,6 +124,31 @@ test.describe('練習とライブの一覧', () => {
     await expect(oldest).toBeInViewport()
   })
 
+  test('練習の一覧の下のほうから予定を開き、出欠を答えてから戻っても、見ていた所に戻る', async ({ page }) => {
+    const title = uniqueTitle('答えて戻る')
+    await withDatabase((prisma) => prisma.activitySchedule.createMany({ data: Array.from({ length: 40 }, (_, index) => ({ title: `${title} ${index}`, content: '', date: new Date(Date.UTC(2039, 0, 1 + index, 10)) })) }))
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await loginAsNewMember(page)
+    await page.goto('/activity-schedules')
+    const last = page.getByRole('main').getByRole('link', { name: `${title} 39`, exact: true })
+    await waitReady(last)
+    await last.scrollIntoViewIfNeeded()
+    const before = await page.evaluate(() => window.scrollY)
+    await last.click()
+    await expect(page.getByRole('heading', { level: 1, name: `${title} 39` })).toBeVisible()
+    // 開いた予定のページは、一覧で見ていた所の近くまでは送れない（送れる長さだと、ブラウザが戻すだけで、行が画面に入ってしまう）
+    expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(before)
+    const attend = page.getByRole('main').getByRole('button', { name: /○/ }).first()
+    await waitReady(attend)
+    await attend.click()
+    // 印は、押した瞬間に付く。保存が終わると、また押せるようになる
+    await expect(page.getByRole('main').getByRole('button', { name: /○/, pressed: true })).toBeEnabled()
+    await page.goBack()
+    // 位置の数字は比べない。並べて流すと、ほかの試しの予定が上に割り込んで、ずれる
+    await expect(last).toBeInViewport()
+    await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
+  })
+
   test('月を選ばずに開くと、今月の練習とライブが出る。日付として扱えない月でも開ける', async ({ page }) => {
     const title = uniqueTitle('今月')
     // 日本時刻の今日
