@@ -505,7 +505,7 @@ await check('練習: 一覧の下のほうから開き、出欠を答えて「�
     }
     const place = async () => (await phone.run(`return [scrollY, document.querySelector('${link}').getBoundingClientRect().top, innerHeight].map(Math.round).join()`)).split(',').map(Number)
     const notes = []
-    // Safari は、出欠を答えるたびに、同じ履歴でも別の印（Navigation API の key）に変える。開く前に一覧でも答えると、覚えた印が残っていない
+    // 出欠を答えると Next が履歴を書き直す。Safari は、書き直した履歴を別の印（Navigation API の key）に変えることがあるので、開く前に一覧でも答えた場合も見る
     for (const inList of [false, true]) {
       await open('/activity-schedules')
       await phone.reveal(link)
@@ -530,6 +530,27 @@ await check('練習: 一覧の下のほうから開き、出欠を答えて「�
     await prisma.activitySchedule.deleteMany({ where: { title } })
     await prisma.$disconnect()
   }
+})
+
+await check('使い方: 目次で飛んで読み進め、別のページから「戻る」と、見ていた所に戻る', async () => {
+  await open('/guide')
+  await phone.tapWeb('nav[aria-label=目次] a[href="#attendance"]')
+  await phone.until('location.hash === "#attendance"')
+  await wait(1000)
+  await phone.run('scrollBy(0, 700)')
+  await wait(1000)
+  const place = () => phone.run('return Math.round(scrollY)')
+  const before = await place()
+  await phone.run('document.querySelector("footer a[href=\\"/terms\\"]").click()')
+  await phone.until('document.querySelector("h1").innerText === "利用規約"')
+  await wait(1000)
+  await phone.run('history.back()')
+  await phone.until('document.querySelector("h1").innerText === "使い方"')
+  await wait(1500)
+  const [after, hash] = [await place(), await phone.run('return location.hash')]
+  const note = `位置 ${before} → ${after}（${hash}）`
+  if (Math.abs(after - before) > 2) throw new Error(note)
+  return note
 })
 
 await check('YouTube の動画を1回押して再生', async () => {
