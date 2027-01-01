@@ -1,7 +1,5 @@
 # 「何時から何時」と懇親会のありなしの、本番への入れ方
 
-プラン: `.claude/plans/065-time-range.md`
-
 ## 1. データベース（マージの前）
 
 `prisma/sql/2026-12-time-range.sql` を Supabase の SQL Editor で流す。列を6つ足すだけで、いまある中身は変えない。何度流しても結果は同じ。

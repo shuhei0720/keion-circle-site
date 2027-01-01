@@ -17,7 +17,7 @@ export function actionError(name: string, err: unknown): FormState {
   return { error: 'エラーが起きました。時間をおいてやり直してください。' }
 }
 
-/** 更新のあと、どの画面にも新しい内容が出るようにする（サイドバーにも一覧が出ているため全体を対象にする） */
+/** 更新のあと、どの画面にも新しい内容が出るようにする（サイドバーにも一覧が出ているため全体を対象にする。docs/adr/0020-refresh-and-return.md） */
 export function refreshSite(): void {
   revalidatePath('/', 'layout')
 }

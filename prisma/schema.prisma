@@ -500,7 +500,7 @@ model FeeEntry {
   @@unique([sheetId, userId])
 }
 
-/// 通知を受け取る端末（.claude/plans/029-push.md）
+/// 通知を受け取る端末
 model PushDevice {
   id        String   @id @default(cuid())
   userId    String
@@ -513,7 +513,7 @@ model PushDevice {
   @@index([userId])
 }
 
-/// 活動報告の動画に付けた曲（.claude/plans/042-my-songs.md）
+/// 活動報告の動画に付けた曲
 model PostSong {
   id           String   @id @default(cuid())
   postId       String
@@ -529,7 +529,7 @@ model PostSong {
   @@index([eventId])
 }
 
-/// 「日程を決める」画面に、いつも出すスタジオ（.claude/plans/067-studios.md）
+/// 「日程を決める」画面に、いつも出すスタジオ
 model UsualStudio {
   id        String   @id // 店の番号（src/features/studios/studio-list.ts）
   createdAt DateTime @default(now())

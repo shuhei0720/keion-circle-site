@@ -1,7 +1,5 @@
 # 予定をカレンダーアプリに登録する機能の、本番への入れ方
 
-プラン: `.claude/plans/023-calendar-feed.md`
-
 ## 1. データベース（マージの前）
 
 `prisma/sql/2026-12-calendar.sql` を Supabase の SQL Editor で流す。表を1つ足すだけで、いまある表の中身は変えない。何度流しても結果は同じ。

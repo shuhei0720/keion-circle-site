@@ -1,4 +1,4 @@
-// 予定の準備を足す・担当を決める・済みにする道具。外す・取り消す・削除は渡さない（.claude/plans/013）。
+// 予定の準備を足す・担当を決める・済みにする道具。外す・取り消す・削除は渡さない（docs/adr/0006-assistant-never-deletes.md）。
 import { ValidationError } from '@/lib/errors'
 import { isAdminRole } from '@/lib/roles'
 import { displayName } from '@/features/members/members.types'

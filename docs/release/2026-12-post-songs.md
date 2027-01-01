@@ -1,6 +1,6 @@
 # 動画に付ける曲の、本番への入れ方
 
-プラン: `.claude/plans/042-my-songs.md`
+こう決めた理由: [ADR 0008](../adr/0008-song-parts-by-name.md)
 
 ## 1. データベース（マージの前）
 

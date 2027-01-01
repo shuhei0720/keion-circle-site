@@ -1,4 +1,4 @@
--- サイトに保存した動画を YouTube へ移すための、列の追加（.claude/plans/009-move-videos-to-youtube.md）。
+-- サイトに保存した動画を YouTube へ移すための、列の追加。
 -- 追加だけなので、いまのサイトはそのまま動く。何度流しても同じ結果になる。
 BEGIN;
 

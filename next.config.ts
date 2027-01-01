@@ -29,7 +29,8 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
 
   // ほかのサイトの中に、このサイトの画面を埋め込ませない。透明にして重ねると、見ている人に、気づかせずにボタンを押させられる
-  // X-Frame-Options は、frame-ancestors を知らない古いブラウザのため
+  // X-Frame-Options は、frame-ancestors を知らない古いブラウザのため。
+  // CSP の、行き先を並べる指定（script-src・img-src など）は付けない。写真・動画・YouTube などの行き先を全部書き出すことになり、漏れるとその機能が止まる
   headers: async () => [
     {
       source: '/:path*',

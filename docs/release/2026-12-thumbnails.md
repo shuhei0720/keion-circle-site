@@ -1,6 +1,6 @@
 # 動画のサムネの、本番への入れ方
 
-プラン: `.claude/plans/060-video-thumbnails.md`
+こう決めた理由: [ADR 0014](../adr/0014-video-thumbnails.md)
 
 ## 1. データベース（マージの前）
 

@@ -67,20 +67,27 @@ src/
 
 - `User` を `include: { user: true }` で丸ごと取らない。`select` で列を限定する（`password` ハッシュを取り回さない）
 - エラーレスポンスに例外メッセージやスタックトレースを載せない。利用者向けの文言だけを返し、詳細はログへ出す
+- 外のサービスに送る内容や、ブラウザ・データベースに残す個人の情報を増やした・減らしたら、同じ PR でプライバシーポリシー（`src/app/privacy/page.tsx`）を直し、いちばん下の改定日に、変えた所を書き足す
 
 ## 画面（React / Next.js）
 
-- `page.tsx` は原則 Server Component にする。`'use client'` は操作を受ける末端のコンポーネントだけに付ける
+- `page.tsx` は原則 Server Component にする（送る JavaScript が少なくて済み、スマホで速い）。`'use client'` は操作を受ける末端のコンポーネントだけに付ける
 - 一覧の初期表示はサーバーで取得して描画する。表示後に `fetch` して読み込み中を出す作りにしない
 - `dangerouslySetInnerHTML` 禁止。利用者が入力した文字列を HTML として描画しない（本文は `src/components/RichText.tsx` で描く）
 - 一覧の項目・詳細・フォームは別ファイルに分ける。個別の URL を持つべき画面（詳細・編集）は一覧に埋め込まず、ルートを分ける
 - クライアント部品から、サーバー専用のファイル（`@/lib/action`、`*.service.ts`、`*.repository.ts`）を import しない。
   フォームの状態の型は `@/lib/form-state` から取る
+- 同じページの中へ飛ぶだけのリンクは、`Link` ではなく `<a href="#…">` で書く（`Link` だと、キーボードで飛んだあとの Tab が、元のリンクから続く）。「戻る」の補いは `useSamePageLinks.ts` がする。
+  本文も変わるもの（日程調整の `?edit=…#answer`）は `Link` にする
+- 画面のボタンの名前・手順・できることを変えたら、同じ PR で次も合わせる。催促の相手のような判定は `*.logic.ts` に1つだけ書き、画面と AI の道具の両方から呼ぶ
+  - 「AIに頼む」の指示文と道具（`src/features/assistant/assistant.prompt.ts`・`tools/`）
+  - 使い方の文（`src/features/guide/guide.content.ts`）と、動画を撮る台本（`scripts/lib/`）。手順を足し引きしたら `npm run guide:record` で撮り直す（撮り直さないと、動画の中の手順の印がずれる。テストでは気づけないことがある）
+  - iPhone の台本（`scripts/iphone/site.js`）
 
 ## 日時
 
 - 予定の日時（`ActivitySchedule.date`、`Event.date`、`PollOption.startsAt`、`Poll.deadline` と、予定・候補の `endsAt`）は、
-  「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない）
+  「日本時刻の数字を、そのまま UTC として保存」している（既存データの形。変えない。[ADR 0001](../adr/0001-wallclock-dates.md)）
 - 読み書き・表示・「今日」「過ぎた」の判定は、必ず `src/lib/wallclock.ts` を通す。`toLocaleString` や `getHours` を直接使わない
 - `createdAt` などの記録の時刻は本来の時刻。表示は `formatInstant` を使う
 - 関数に渡す「いま」（`now`）は、必ず本来の時刻（`new Date()`）にする。予定との比較は `isPastDay` / `daysUntil` / `hasPassed` /
@@ -96,6 +103,8 @@ src/
   React の状態で持つもの（増やした行など）は、`useKeptState` で続きに入れ、読んだ値は形を確かめてから使う。はじめの選択がほかの人の操作で変わる欄（いちばん集まれる日など）には `data-pinned` を付ける。「キャンセル」は `CancelLink` にする。
   URL に鍵が入るページでは、`page` に別の名前を渡す（鍵を端末に残さない）。
   パスワードの欄があるフォームは包まない。選んですぐ押すもの（曲の担当を1人足す欄など）も包まない。活動報告は、送り終えた写真と動画も残すので、別の仕組みを使う（`src/features/posts/unsaved-post.ts`）
+- 欄の値を React の状態で持つときは、画面の準備のときに1度だけ、欄に入っている値を読む（例: `PlaceInput.tsx`）。遅い回線では準備の前に打てて、React はその分を取り込まない。
+  準備が終わるまで欄を押せなくする形にはしない。テストは `e2e/helpers.ts` の `holdScripts` で書く
 - フォームの隠し項目の名前を `id` にしない（`form.id` が置き換わり、押したボタンの値が送られなくなる）。対象の ID は `targetId` で送る
 - ボタン1つで済む操作（出欠、いいね、削除、中止など）の Server Action は、`src/lib/action.ts` の `runButtonAction` で実行する。
   古い画面からの操作（すでに消された対象など）でエラー画面にせず、画面を最新にして終える。
@@ -104,9 +113,10 @@ src/
   窓は HTML だけで開くので、画面を動かすプログラムが届いていなくても使える。文字を打つ欄のあるフォームで使うときは、1行の欄の Enter を止める（`src/components/ignore-enter.ts`）。
   窓を開かずに中の送信ボタンが押されたとき（欄の Enter でフォームを送るブラウザ）は、送らずに窓を開いて聞く。どちらも、画面を動かすプログラムが届いてから効く（届く前は、欄の Enter で確かめずに送られる）。
   プログラムからの確認と知らせは `src/components/ask.ts` を使う
-- `ActionForm` と `useFormAction` には、Server Action をそのまま渡す。関数で包むと、画面を動かすプログラムが届くまで、押しても何も起きない
+- `ActionForm` と `useFormAction` には、Server Action をそのまま渡す。関数で包むと、画面を動かすプログラムが届くまで、押しても何も起きない（[ADR 0012](../adr/0012-works-before-scripts.md)）
 - 複数人が同時に触ると壊れる更新は、service の事前確認だけに頼らず、書き込みの条件（`updateMany` の `where`）か行の確保（`FOR UPDATE`）で守る
-  （例: 活動報告の更新は `updatedAt` が開いたときと同じ場合だけ、日程調整の確定・回答・編集と、曲の投票の票・候補・決定は行を押さえて順番に）
+  （例: 活動報告の更新は `updatedAt` が開いたときと同じ場合だけ、日程調整の確定・回答・編集と、曲の投票の票・候補・決定は行を押さえて順番に）。
+  課題曲の担当の出入りと、集金の「受け取った」だけなら、編集の保存を断らない（[ADR 0018](../adr/0018-keep-unsaved-input.md)）
 
 ## 見た目
 
@@ -118,7 +128,7 @@ src/
   - 場所（📍）・写真（📷）・動画（🎬）は `src/components/Mark.tsx`、一覧のコメントの数（💬）は `src/components/CommentCount.tsx` を通す。どちらも読み上げ用の言葉が付く
   - スタジオに電話するボタン（📞）は、文字（スマホは「電話」、パソコンは番号）を残して横に足す（`src/features/studios/components/StudioCard.tsx`）
 - 動きは、操作への返事（押した・移った・変わった）としてだけ使う。スクロールに合わせて浮かび上がる演出や、止まらずに動きつづける飾りは足さない
-  （使い方のページ・はじめの設定・ログインしていない人のトップに出す操作の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外。`.claude/plans/039-header-wave.md`）
+  （使い方のページ・はじめの設定・ログインしていない人のトップに出す操作の動画は、説明の中身なので例外。画面に入っている間だけ動き、押すと止まる。題名の帯の音の波も、依頼による例外）
   - CSS の動きは `src/app/styles/motion.css` にまとめ、`prefers-reduced-motion: no-preference` の中に書く（読み込みが終わらないときの知らせ `.slow-note` は、待つために使っているだけなので例外）
   - JavaScript で動かすものは `motionAllowed()` か `transitionView()`（どちらも `src/lib/view-transition.ts`）を通す
   - 「変わったとき」の動きは `transition` で書く。`animation` は、表示しただけでも動いてしまう
@@ -126,6 +136,8 @@ src/
     `<form action>` で送ること（`onClick` だけだと、画面の準備が終わる前に押した分が消える）
 - 色は `src/app/styles/colors.css` の変数（`--ink`・`--card`・`--link` など）を使う。色の値を画面や部品のクラスに直接書かない
   （直接書くと、片方の配色で読めなくなる）。変数を足すときは、2つの配色の両方に値を書く
+- 一覧（`.line-list`）の行のどこを押しても開くようにするときは、題名のリンクに `row-link` を付ける。行を `<a>` で包まない・`onClick` を付けない（読み上げ、キーボード、新しいタブで開く操作が崩れる）。
+  出欠のボタンが並ぶ予定の行（`ScheduleRow`）には付けない（ボタンを少し外しただけで、ページが移る）
 - スタイルは `src/app/styles/`（役割ごとにファイルを分け、`src/app/globals.css` が順番に読み込む）の部品クラス（`.entry`、`.form-table`、`.grid-table`、`.btn`、`.note` など）を使う。
   色や余白を画面ごとに書き足さない
 
@@ -151,4 +163,5 @@ src/
 
 - 予定の存在確認・見出しの取得など、ほかの機能のための読み取り関数が `schedule.service.ts` に増えている。300 行を超える前に、
   「ほかの機能から呼ばれる読み取り」を別ファイルへ分ける
+- 予定と集金の催促の文面を「だれに出すか」の判定が、画面（`ScheduleDetailView.tsx`・`FeePages.tsx`）と AI の道具（`share.tools.ts`）の2か所にある。いまは同じ結果になる
 - `after()` に回した処理（お知らせメール、保存先の片付け）は、失敗してもやり直さない（記録だけ残る）

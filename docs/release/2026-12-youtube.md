@@ -1,6 +1,6 @@
 # 動画を YouTube に上げる機能の、本番への入れ方とつなぎ方
 
-プラン: `.claude/plans/008-youtube-videos.md`
+こう決めた理由: [ADR 0007](../adr/0007-videos-on-youtube.md)
 
 ## 1. データベース（マージの前）
 
@@ -61,8 +61,6 @@ SELECT (SELECT count(*) FROM "YouTubeConnection") AS connections, (SELECT count(
 - 6か月使わないと鍵が切れるので、毎日の自動バックアップのときに1回使う。切れたら、お知らせメールを受け取る設定のサイト管理者にメールが届く
 
 ## 6. サイトに保存した動画を YouTube へ移す
-
-プラン: `.claude/plans/009-move-videos-to-youtube.md`
 
 ### データベース（マージの前）
 
