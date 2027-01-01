@@ -125,6 +125,12 @@ describe('parseSongs', () => {
     ])
   })
 
+  it('空いている担当に入った印を読む。名前の無い担当の印と、形の違う印は捨てる', () => {
+    const [instrument, player] = ['vocal', '渡辺']
+    const parts = [{ instrument, player, slot: true }, { instrument, player: ' ', slot: true }, { instrument, player, slot: 'true' }, { instrument, player, slot: false }]
+    expect(parseSongs(JSON.stringify([{ title: '曲', parts }]))[0].parts).toEqual([{ instrument, player, slot: true }, { instrument, player: '' }, { instrument, player }, { instrument, player }])
+  })
+
   it.each([null, undefined, '', '{こわれた', '"文字列"', '{"title":"配列ではない"}'])('読めない値 %p は空の一覧', (json) => {
     expect(parseSongs(json)).toEqual([])
   })

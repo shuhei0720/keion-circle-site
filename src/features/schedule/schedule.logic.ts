@@ -164,7 +164,7 @@ export function parseParts(raw: unknown): SongPart[] {
     (Array.isArray(raw) ? raw : [])
       .filter((p): p is Record<string, unknown> => typeof p === 'object' && p !== null)
       // 一覧の楽器が名前（「ドラム」）で入っている担当は、キーにそろえる。そろえないと、同じ楽器の空きに入れず、「未定」が残る
-      .map((p) => ({ instrument: KEY_OF_NAME.get(text(p.instrument)) ?? (text(p.instrument) || OTHER_INSTRUMENT), player: text(p.player) }))
+      .map((p) => ({ instrument: KEY_OF_NAME.get(text(p.instrument)) ?? (text(p.instrument) || OTHER_INSTRUMENT), player: text(p.player), ...(p.slot === true && text(p.player) && { slot: true }) }))
   )
 }
 

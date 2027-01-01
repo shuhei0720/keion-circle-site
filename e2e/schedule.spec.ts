@@ -552,6 +552,33 @@ test.describe('予定と出欠', () => {
     }
   })
 
+  test('空いている担当に入った人を、次の曲や新しいライブへ写しても、写した先の担当には、空きだった印が付かない', async ({ page }) => {
+    const part = { instrument: 'bass', player: E2E_USERS.member.name }
+    const songs = [{ title: '1曲目', sheetUrl: '', youtubeUrl: '', parts: [{ ...part, slot: true }] }]
+    const title = uniqueTitle('写す担当')
+    const { id } = await withDatabase((prisma) => prisma.event.create({ data: { title, content: '', date: new Date('2031-07-05T18:00:00Z'), songs: JSON.stringify(songs) }, select: { id: true } }))
+    const savedParts = async (eventId: string) => {
+      const saved = await withDatabase((prisma) => prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { songs: true } }))
+      return (JSON.parse(String(saved.songs)) as { parts: unknown }[]).map((song) => song.parts)
+    }
+    await loginAsAdminRole(page)
+    await page.goto(`/events/${id}/edit`)
+    await page.getByRole('button', { name: '課題曲を追加' }).click()
+    const second = page.getByRole('group', { name: '課題曲 2' })
+    await second.getByLabel('曲名', { exact: true }).fill('2曲目')
+    await second.getByRole('button', { name: '前の曲と同じ担当' }).click()
+    await page.getByRole('button', { name: '更新する' }).click()
+    await page.waitForURL(`/events/${id}`)
+    expect(await savedParts(id)).toEqual([songs[0].parts, [part]])
+
+    await page.getByRole('link', { name: 'この予定をもとに登録' }).click()
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await page.getByLabel('日時').fill('2031-08-02T18:00')
+    await page.getByRole('button', { name: '登録する' }).click()
+    await page.waitForURL((url) => /\/events\/c[a-z0-9]{20,}$/.test(url.pathname) && !url.pathname.endsWith(id))
+    expect(await savedParts(new URL(page.url()).pathname.split('/').at(-1)!)).toEqual([[part], [part]])
+  })
+
   test('課題曲の担当に、一覧に無い楽器を名前で入れられる。開き直しても、名前が入っている', async ({ page }) => {
     await loginAsAdminRole(page)
     await page.goto('/events/new')
@@ -671,7 +698,7 @@ test.describe('予定と出欠', () => {
   })
 
   test('遅い回線で、画面の準備が終わる前に「その他」を選んでも、楽器の名前の欄が出る', async ({ page }) => {
-    const parts = [{ instrument: 'vocal', player: E2E_USERS.member.name }, { instrument: 'タンバリン', player: E2E_USERS.member2.name }]
+    const parts = [{ instrument: 'vocal', player: E2E_USERS.member.name }, { instrument: 'タンバリン', player: E2E_USERS.member2.name, slot: true }]
     const songs = [{ title: '直す曲', sheetUrl: '', youtubeUrl: '', parts }]
     const { id } = await withDatabase((prisma) => prisma.event.create({ data: { title: uniqueTitle('準備の前にその他'), content: '', date: new Date('2031-07-05T18:00:00Z'), songs: JSON.stringify(songs) }, select: { id: true } }))
     await loginAsAdminRole(page)
@@ -682,7 +709,7 @@ test.describe('予定と出欠', () => {
     const button = page.getByRole('button', { name: '更新する' })
     await release(button)
     await song.getByLabel('課題曲 1 の担当 1 の楽器（名前）').fill('カズー')
-    // 書いてあった名前は、そのまま
+    // 書いてあった名前と、空きに入った印は、そのまま
     await expect(song.getByLabel('課題曲 1 の担当 2 の楽器（名前）')).toHaveValue('タンバリン')
     await button.click()
     await page.waitForURL(`/events/${id}`)

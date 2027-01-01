@@ -23,14 +23,23 @@ export function partRowKeys(keys: number[], count: number): number[] {
   return [...keys, ...Array.from({ length: count - keys.length }, (_, i) => next + i)]
 }
 
+/** 担当を、ほかの曲や新しいライブへ写す。空きに入った印は写さない（写した先では、空きを作っていない） */
+export const copiedParts = (parts: SongPart[]): SongPart[] => parts.map(({ instrument, player }) => ({ instrument, player }))
+
+/** 空いている担当を、名前で埋める。空きだったことを残し、外れたときに戻せるようにする */
+const fillVacant = (parts: SongPart[], index: number, { instrument, player }: SongPart): SongPart[] => parts.with(index, { instrument, player, slot: true })
+
+/** 担当から1人を外す。空いている担当に入った人なら、空きに戻す */
+const emptied = ({ instrument, slot }: SongPart): SongPart[] => (slot ? [{ instrument, player: '' }] : [])
+
 /** 担当を足す。もう入っている担当は増やさず、名前の入っていない同じ楽器の担当があれば、そこに入れる */
 function fillParts(current: SongPart[], added: SongPart[]): SongPart[] {
-  const parts = [...current]
+  let parts = [...current]
   for (const part of added) {
     if (parts.some((p) => p.instrument === part.instrument && p.player === part.player)) continue
     const vacant = parts.findIndex((p) => p.instrument === part.instrument && !p.player)
-    if (vacant === -1) parts.push(part)
-    else parts[vacant] = part
+    if (vacant === -1) parts.push(...copiedParts([part]))
+    else parts = fillVacant(parts, vacant, part)
   }
   return parts
 }
@@ -79,15 +88,16 @@ export function joinPart(songs: Song[], ref: SongRef, instrument: string, player
   if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new ValidationError('もう担当に入っています')
   const vacant = parts.findIndex((part) => part.instrument === instrument && !part.player)
   if (vacant === -1 && parts.length >= MAX_PARTS) throw new ValidationError(`担当は1曲に${MAX_PARTS}人までです`)
-  const next = vacant === -1 ? [...parts, { instrument, player }] : parts.with(vacant, { instrument, player })
+  const next = vacant === -1 ? [...parts, { instrument, player }] : fillVacant(parts, vacant, { instrument, player })
   return songs.map((song, index) => (index === ref.index ? { ...song, parts: next } : song))
 }
 
-/** 担当から外す */
+/** 担当から外す。空いている担当に入った人なら、空きに戻す */
 export function leavePart(songs: Song[], ref: SongRef, instrument: string, player: string): Song[] {
   const { parts } = songAt(songs, ref)
-  const next = parts.filter((part) => !(part.instrument === instrument && part.player === player))
-  if (next.length === parts.length) throw new ValidationError('この担当は外れています')
+  const isOwn = (part: SongPart) => part.instrument === instrument && part.player === player
+  if (!parts.some(isOwn)) throw new ValidationError('この担当は外れています')
+  const next = parts.flatMap((part) => (isOwn(part) ? emptied(part) : [part]))
   return songs.map((song, index) => (index === ref.index ? { ...song, parts: next } : song))
 }
 
@@ -138,7 +148,8 @@ export type SongRow = Song & {
 
 const hasTexts = (value: unknown, names: string[]) => typeof value === 'object' && value !== null && names.every((name) => typeof (value as Record<string, unknown>)[name] === 'string')
 const isParts = (value: unknown): value is SongPart[] => Array.isArray(value) && value.every((part) => hasTexts(part, ['instrument', 'player']))
-const copyParts = (parts: SongPart[]): SongPart[] => parts.map(({ instrument, player }) => ({ instrument, player }))
+/** 端末から読んだ担当から、知っている項目だけを取り出す */
+const knownParts = (parts: SongPart[]): SongPart[] => parts.map(({ instrument, player, slot }) => ({ instrument, player, ...(slot === true && { slot }) }))
 
 /** 行に付いた opened を読む。無いか、形が違えば null */
 function readOpened(row: unknown): OpenedSong | null {
@@ -146,7 +157,7 @@ function readOpened(row: unknown): OpenedSong | null {
   if (typeof opened !== 'object' || opened === null) return null
   const { index, total, parts } = opened as { index?: unknown; total?: unknown; parts?: unknown }
   const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value)
-  return isCount(index) && isCount(total) && isParts(parts) ? { index, total, parts: copyParts(parts) } : null
+  return isCount(index) && isCount(total) && isParts(parts) ? { index, total, parts: knownParts(parts) } : null
 }
 
 /** 端末から読んだ、入力の途中の課題曲を確かめる。形が違えば null */
@@ -160,7 +171,7 @@ export function parseSongRows(raw: unknown): SongRow[] | null {
       title,
       sheetUrl,
       youtubeUrl,
-      parts: copyParts(parts),
+      parts: knownParts(parts),
       ...(typeof was === 'string' && { was }),
       ...(opened && { opened }),
       ...(keepsVideos === true && { keepsVideos }),
@@ -220,9 +231,11 @@ export function withMemberChanges(raw: unknown, current: Song[]): unknown[] | nu
     if (isEmptyRow(row)) return row
     // 保存するときと同じ形にそろえてから比べる（「その他」に「ベース」と書いた担当を、ベースの担当と別のものにしない）
     const [parts, was, saved] = [savedParts(row.parts), savedParts(opened.parts), savedParts(now.parts)]
+    // 担当に触っていなければ、いまの担当をそのまま使う。空きは名前が無いので、出入りを重ねるだけでは、数が合わないことがある
+    if (JSON.stringify(parts) === JSON.stringify(was)) return { ...row, parts: saved }
     for (const left of partsOnlyIn(was, saved)) {
       const found = parts.findIndex((p) => p.instrument === left.instrument && p.player === left.player)
-      if (found !== -1) parts.splice(found, 1)
+      if (found !== -1) parts.splice(found, 1, ...emptied(left))
     }
     return { ...row, parts: fillParts(parts, partsOnlyIn(saved, was)) }
   })

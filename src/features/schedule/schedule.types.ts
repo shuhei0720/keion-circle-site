@@ -7,7 +7,12 @@ export type ScheduleKind = 'activity' | 'event'
 export const ATTENDANCE_STATUSES = ['yes', 'maybe', 'no'] as const
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number]
 
-export type SongPart = { instrument: string; player: string }
+export type SongPart = {
+  instrument: string
+  player: string
+  /** 空いている担当に入った人にだけ付く。外れたら、消さずに空きへ戻す */
+  slot?: true
+}
 export type Song = { title: string; sheetUrl: string; youtubeUrl: string; parts: SongPart[] }
 
 /** 課題曲に足す曲。bareTitle は、アーティストを付ける前の題名 */
