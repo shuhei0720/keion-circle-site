@@ -72,14 +72,12 @@ export async function ScheduleListPage({ kind, past: pastParam }: { kind: Schedu
       )}
       {list(upcoming, false)}
 
-      <h2 id="past" className="section-title">
-        終わった{label}
-      </h2>
+      <h2 className="section-title">終わった{label}</h2>
       {list(shownPast, true)}
       {shownPast.length < past.length && (
         <p>
-          {/* 押したあと、ページの一番上ではなく、この見出しへ戻る */}
-          <Link href={`${path}?past=all#past`}>
+          {/* 押した所に、続きが出る（ページの一番上へ戻さない）。#past で見出しへ飛ばすと、予定を開いて戻ったときも見出しまで戻ってしまう */}
+          <Link href={`${path}?past=all`} scroll={false}>
             終わった{label}をすべて見る（全 {past.length} 件） »
           </Link>
         </p>

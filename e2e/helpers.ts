@@ -66,6 +66,13 @@ export async function waitReady(target: Locator): Promise<void> {
   await expect.poll(() => target.evaluate((element) => Object.keys(element).some((key) => key.startsWith('__reactProps')))).toBe(true)
 }
 
+/** リンクで飛んだ先の見出しが画面に入っていて、上に貼り付いたメニュー（パソコンの幅）の下に隠れていないか */
+export async function expectBelowMenu(heading: Locator): Promise<void> {
+  await expect(heading).toBeInViewport()
+  const menu = (await heading.page().locator('.site-nav').boundingBox())!
+  expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+}
+
 /**
  * 時刻の欄を、人と同じように、時・分（と午前・午後）を1つずつ消して空にする。
  * fill('') はプログラムで空にするので、Safari と同じ仕組みのブラウザでは「正しくない入力」が残り、フォームが送れない（https://bugs.webkit.org/show_bug.cgi?id=269641）

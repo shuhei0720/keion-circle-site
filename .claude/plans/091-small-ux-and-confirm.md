@@ -60,7 +60,7 @@
 - `src/features/polls/polls.logic.ts` — 変更。`tallyPoll` は、答えた人が2人以上のときだけ印を付ける
 - `src/features/schedule/components/SongFields.tsx` — 変更。見出しの右に「↑」「↓」を出す
 - `src/features/schedule/components/SongsEditor.tsx` — 変更。隣の曲と入れ替える（`move`）
-- `src/features/schedule/components/ScheduleListPage.tsx` — 変更。見出しに `id="past"` を付け、リンクの先を `?past=all#past` にする
+- `src/features/schedule/components/ScheduleListPage.tsx` — 変更。見出しに `id="past"` を付け、リンクの先を `?past=all#past` にする（あとで `096-small-fixes-after-check.md` で、見出しへは飛ばず、押した所に続きを出す形に変えた）
 - `src/features/schedule/components/ScheduleDetailView.tsx` — 変更。「編集」を日時の行の右へ移す
 - `src/features/schedule/schedule.service.ts` — 変更。`notifyScheduleCreated` の文に、懇親会の行を足す
 - `src/features/fees/components/FeeSheetForm.tsx` — 変更。選んだ人数と「全員を選ぶ」「すべて外す」

@@ -546,9 +546,11 @@
     font-weight: bold;
   }
 
-  /* 上の余白を残して止める */
-  #answer {
-    scroll-margin-top: 12px;
+  /* 上の余白を残して止める。広い幅は frame.css */
+  @media (max-width: 760px) {
+    #answer {
+      scroll-margin-top: 12px;
+    }
   }
 
   .answer-field {
