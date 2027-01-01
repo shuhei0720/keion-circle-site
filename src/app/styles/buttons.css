@@ -87,7 +87,8 @@
     opacity: 0.6;
   }
 
-  .file-pick input:focus-visible + .btn {
+  .file-pick input:focus-visible + .btn,
+  .avatar-pick:has(input:focus-visible) .btn {
     outline: 2px solid var(--link);
     outline-offset: 1px;
   }
@@ -284,6 +285,14 @@
   .note,
   .note-error {
     scroll-margin-top: 72px;
+  }
+
+  /* 写真・動画を選ぶボタンのすぐ下に出る知らせは、ボタン（マイページでは、アイコン）にくっつけない */
+  .file-pick + .note,
+  .file-pick + .note-error,
+  .avatar-pick > .note,
+  .avatar-pick > .note-error {
+    margin-top: 8px;
   }
 
   .note {

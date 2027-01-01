@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsMember, loginAsNewMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
+import { expectBelowMenu, loginAsAdminRole, loginAsMember, loginAsNewMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
 import { test } from './test'
 import { E2E_PREFIX, E2E_USERS } from './users'
 
@@ -406,6 +406,34 @@ test('一覧の行の余白を押すと題名の先が開き、行の中の別�
   const box = (await row.boundingBox())!
   await row.click({ position: { x: box.width - 6, y: 5 } })
   await expect(page).toHaveURL(`/posts/${id}/edit`)
+  // はじめの設定の「このサイトですること」も、同じ形の行なので、余白で開く
+  await page.goto('/start')
+  const first = page.getByRole('listitem').filter({ hasText: '練習の出欠を答える' })
+  await first.click({ position: { x: (await first.boundingBox())!.width - 6, y: 5 } })
+  await expect(page).toHaveURL('/activity-schedules')
+})
+
+test('パソコンの幅で、ページの中のリンクを押して飛んだとき、見出しが上のメニューに隠れない', async ({ page }) => {
+  const title = uniqueTitle('見出しへ飛ぶ')
+  const { pollId, songPollId } = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    const poll = await prisma.poll.create({ data: { title, userId, options: { create: Array.from({ length: 12 }, (_, i) => ({ startsAt: new Date(Date.UTC(2035, 0, 1 + i, 13)) })) } }, select: { id: true } })
+    const songPoll = await prisma.songPoll.create({ data: { title, userId, candidates: { create: Array.from({ length: 12 }, (_, i) => ({ title: `${i + 1}曲目` })) } }, select: { id: true } })
+    return { pollId: poll.id, songPollId: songPoll.id }
+  })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await loginAsNewMember(page)
+  await page.goto(`/polls/${pollId}`)
+  const answer = page.getByRole('heading', { name: '出欠を入力する' })
+  // はじめから画面に入っていると、飛ばなくても通ってしまう
+  await expect(answer).not.toBeInViewport()
+  await page.getByRole('link', { name: '出欠を入力する' }).click()
+  await expectBelowMenu(answer)
+  await page.goto(`/songs/${songPollId}`)
+  const addSong = page.getByRole('heading', { name: '候補を出す' })
+  await expect(addSong).not.toBeInViewport()
+  await page.getByRole('link', { name: '候補を出す »' }).click()
+  await expectBelowMenu(addSong)
 })
 
 test('スマホの幅では、管理者のホームの上に「管理 »」が出て、下にある管理メニューへ飛べる', async ({ page }) => {

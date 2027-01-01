@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { deleteByTitle, withDatabase } from './database'
-import { clearButton, clearTime, copiedText, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, clearTime, copiedText, expectBelowMenu, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_PASSWORD, E2E_USERS } from './users'
@@ -97,7 +97,7 @@ test.describe('練習とライブの一覧', () => {
     await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
   })
 
-  test('「終わった練習をすべて見る」を押すと、ページの一番上ではなく、「終わった練習」の見出しへ戻る', async ({ page }) => {
+  test('「終わった練習をすべて見る」を押すと、押した所に続きが出る。予定を開いて戻っても、見ていた所に戻る', async ({ page }) => {
     // 終わった練習は、はじめは10件まで出る
     const title = uniqueTitle('終わった練習')
     await withDatabase((prisma) => prisma.activitySchedule.createMany({ data: Array.from({ length: 11 }, (_, index) => ({ title: `${title} ${index}`, content: '', date: new Date(Date.UTC(2020, 0, 1 + index, 10)) })) }))
@@ -105,19 +105,23 @@ test.describe('練習とライブの一覧', () => {
     await loginAsNewMember(page)
     await page.goto('/activity-schedules')
     const more = page.getByRole('link', { name: /^終わった練習をすべて見る/ })
-    await more.click()
-    await expect(page).toHaveURL('/activity-schedules?past=all#past')
-    await expect(page.getByRole('heading', { name: '終わった練習', exact: true })).toBeInViewport()
-    // 全部出たあとは、リンクは出ない。いちばん古い練習も並んでいる
-    await expect(page.getByRole('link', { name: `${title} 0`, exact: true })).toBeVisible()
-    await expect(more).toHaveCount(0)
-    // パソコンの幅では、メニューが上に貼り付く。見出しが、その下に隠れない
-    await page.setViewportSize({ width: 1280, height: 720 })
-    await page.goto('/activity-schedules?past=all#past')
     const heading = page.getByRole('heading', { name: '終わった練習', exact: true })
-    await expect(heading).toBeInViewport()
-    const menu = (await page.locator('.site-nav').boundingBox())!
-    expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+    await more.scrollIntoViewIfNeeded()
+    await expect(heading).not.toBeInViewport()
+    // 画面の準備の前に押すと、ふつうのリンクとして動き、ページの一番上から開く
+    await waitReady(more)
+    await more.click()
+    await expect(page).toHaveURL('/activity-schedules?past=all')
+    // 全部出たあとは、リンクは出ない。ページの一番上にも、見出しにも戻らない
+    // （位置の数字は比べない。並べて流すと、ほかの試しの予定が上に割り込んで、ずれる）
+    await expect(more).toHaveCount(0)
+    await expect(heading).not.toBeInViewport()
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    const oldest = page.getByRole('link', { name: `${title} 0`, exact: true })
+    await oldest.click()
+    await expect(page.getByRole('heading', { level: 1, name: `${title} 0` })).toBeVisible()
+    await page.goBack()
+    await expect(oldest).toBeInViewport()
   })
 
   test('月を選ばずに開くと、今月の練習とライブが出る。日付として扱えない月でも開ける', async ({ page }) => {
@@ -730,6 +734,7 @@ test.describe('予定と出欠', () => {
     const todo = member.getByRole('listitem').filter({ hasText: title }).filter({ hasText: '写真の撮影' })
     await todo.getByRole('link').click()
     await member.waitForURL(`${url}#tasks`)
+    await expectBelowMenu(member.getByRole('heading', { name: '準備', exact: true }))
     await expect(member.getByText('準備を足す')).toHaveCount(0)
     await expect(member.getByRole('button', { name: '「スタジオの予約」を済みにする' })).toHaveCount(0)
     await member.getByRole('button', { name: '「写真の撮影」を済みにする' }).click()

@@ -224,13 +224,27 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
   await phone.openKeyboard()
   await phone.until('document.querySelector("[role=log]").innerText.includes("ずっと話します。")', 60_000)
   const written = () => phone.run('return document.querySelector("[role=log]").innerText.length')
+  // iPhone の側から測ると、返事が1行増えた直後の一瞬だけ、増えたあとのページと、送る前の画面とで位置が計算され、
+  // 画面では動いていない欄が、1行ぶん下に読めることがある。続けて2回、同じ所に読めた値を使う。本当に動いていれば、はじめの位置とは違う所に読める。
+  // 使わなかった値も結果に出す。何度も出るようなら、本当にちらついているかもしれない
+  const unsettled = []
+  const settled = async (field) => {
+    let place = await phone.rect(field)
+    for (let i = 0; i < 5; i++) {
+      const next = await phone.rect(field)
+      if (next.y === place.y) return next
+      unsettled.push(`${place.y}→${next.y}`)
+      place = next
+    }
+    throw new Error(`欄が動き続けている（${unsettled.join('、')}）`)
+  }
   // 画面の上から測った、欄の上端と下端・キーボードの上のバーの上端。人に見える位置で確かめるので、画面の中ではなく iPhone の側で測る
   const look = async () => {
     await phone.native()
     const [field] = await phone.find("type == 'XCUIElementTypeTextView' AND label == '頼みたいこと'")
     const [done] = await phone.find("type == 'XCUIElementTypeButton' AND name IN {'Done', '完了'}", { timeout: 0 })
     if (!field || !done) throw new Error(field ? 'キーボードが出ていない' : '欄が見えない')
-    const { y, height } = await phone.rect(field)
+    const { y, height } = await settled(field)
     const { y: edge } = await phone.rect(done)
     await phone.web()
     return { top: y, bottom: y + height, edge }
@@ -247,8 +261,8 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
   const added = (await written()) - from
   // 打ち切られると、理由を見せるために画面が動く
   if (await phone.run('return document.querySelector(".chat-form[data-busy]") === null')) throw new Error('測り終える前に、答えが終わった')
-  const result = `欄の上端 ${places.map(({ top }) => top).join('→')}、下端 ${places[0].bottom}、キーボードの上端 ${places[0].edge}、増えた字 ${added}`
-  // 1行は24px。答えが3行より増えても、欄は動かない
+  const result = `欄の上端 ${places.map(({ top }) => top).join('→')}、下端 ${places[0].bottom}、キーボードの上端 ${places[0].edge}、増えた字 ${added}${unsettled.length > 0 ? `、読み直した値 ${unsettled.join('、')}` : ''}`
+  // 1行は約25px。答えが3行より増えても、欄は動かない
   if (added < 100 || places.some(({ top, bottom, edge }) => top < 0 || bottom > edge || Math.abs(top - places[0].top) > 5)) throw new Error(result)
   return result
 })

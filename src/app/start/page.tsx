@@ -37,16 +37,16 @@ export default async function StartPage() {
       <h2 className="section-title">このサイトですること</h2>
       <ul className="line-list">
         <li>
-          <Link href="/activity-schedules">練習の出欠を答える</Link>
+          <Link href="/activity-schedules" className="row-link">練習の出欠を答える</Link>
         </li>
         <li>
-          <Link href="/events">ライブの出欠を答えて、演奏する曲を見る</Link>
+          <Link href="/events" className="row-link">ライブの出欠を答えて、演奏する曲を見る</Link>
         </li>
         <li>
-          <Link href="/polls">日程調整に答える</Link>
+          <Link href="/polls" className="row-link">日程調整に答える</Link>
         </li>
         <li>
-          <Link href="/posts">活動報告で写真と動画を見る</Link>
+          <Link href="/posts" className="row-link">活動報告で写真と動画を見る</Link>
         </li>
       </ul>
       <p className="button-row">

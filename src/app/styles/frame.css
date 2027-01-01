@@ -110,6 +110,17 @@
     font-size: 15px;
   }
 
+  /* リンクで飛んだ先の見出しが、上のメニューに隠れないようにする。これより狭い幅では、メニューは貼り付かない */
+  @media (min-width: 761px) {
+    #tasks,
+    #comments,
+    #answer,
+    #add-song,
+    #calendar {
+      scroll-margin-top: 72px;
+    }
+  }
+
   /* 読み込みが10秒たっても終わらないときの知らせ（SlowNote）。中身を押し下げないように、高さを持たせない */
   .slow-note {
     position: sticky;

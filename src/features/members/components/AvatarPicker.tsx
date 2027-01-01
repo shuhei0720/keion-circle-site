@@ -35,7 +35,7 @@ export function AvatarPicker({ url, name }: { url: string | null; name: string |
   }
 
   return (
-    <div>
+    <div className="avatar-pick">
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <Avatar url={url} name={name} size={72} />
         <div>

@@ -241,6 +241,9 @@ test.describe('マイページ', () => {
     await loginAsNewMember(page)
     await page.goto('/profile')
     const remove = page.getByRole('button', { name: '写真を削除' })
+    // 選ぶ欄そのものは隠してあるので、キーボードで移ったときは、ボタンに枠を出す
+    await page.getByLabel('写真を選ぶ').focus()
+    await expect(page.getByText('写真を選ぶ', { exact: true })).toHaveCSS('outline-style', 'solid')
     await page.getByLabel('写真を選ぶ').setInputFiles(fixture('photo.jpg'))
     await expect(remove).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText('写真を変える')).toBeVisible()

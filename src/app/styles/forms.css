@@ -189,6 +189,8 @@
   }
 
   .past-choices .btn {
+    display: inline-flex;
+    align-items: center;
     min-height: 40px;
     max-width: 100%;
     white-space: normal;
