@@ -18,6 +18,7 @@ on:
       - 'src/features/assistant/components/FilePicker.tsx'
       - 'src/features/assistant/components/useFollowChat.ts'
       - 'src/features/members/components/AvatarPicker.tsx'
+      - 'src/features/shell/components/useReturnPlace.ts'
 
 permissions:
   contents: read

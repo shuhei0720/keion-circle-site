@@ -18,7 +18,7 @@ paths:
 - 次のコマンドは、実行前に `DATABASE_URL` のホストを確認する。`localhost` / `127.0.0.1` 以外なら実行しない
   - `prisma db push`、`prisma migrate dev`、`prisma migrate reset`、`prisma db seed`
   - `node scripts/create-admin.js`、`npm run dev:seed`
-  - `node scripts/iphone/site.js`（シミュレータの確認。見本の日程調整を足す）
+  - `node scripts/iphone/site.js`（シミュレータの確認。見本の日程調整と練習を足す。『戻る所の試し』という題名の練習は消す）
   - `npm run guide:record`（中身を全部消して見本を入れる。撮影専用のデータベース `keion_guide` でしか動かない）
   - `node scripts/restore-backup.js`（バックアップからの復元。ローカル以外に対しては `--confirm-host` を付けないと止まる。本番への実行は人が行う）
   - `npm run test:e2e`、`npm run test:integration`

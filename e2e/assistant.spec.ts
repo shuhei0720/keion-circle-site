@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { holdScripts, loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut } from './helpers'
+import { holdScripts, loginAsAdminRole, loginAsNewMember, uniqueTitle, logOut, waitReady } from './helpers'
 import { test } from './test'
 import { rateLimitKey } from '@/lib/rate-limit'
 
@@ -57,6 +57,24 @@ test('ホームの入力欄から頼むと、そのまま答えが返る。答�
   // 戻っても、会話は残っている。頼んだことが、もう一度送られることはない
   await page.goBack()
   await expect(log(page).getByText('あなた: こんにちは')).toHaveCount(1)
+})
+
+test('画面を一度も動かさずに離れてから戻ると、一番上が見える。前のページで見ていた所のままにならない', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsNewMember(page)
+  await page.goto('/assistant')
+  const link = page.getByRole('link', { name: '使い方', exact: true }).first()
+  await waitReady(link)
+  const scrolled = () => page.evaluate(() => window.scrollY)
+  // click() は、押す前に、リンクのある一番下まで画面を動かしてしまう
+  await link.evaluate((element: HTMLElement) => element.click())
+  await expect(page.getByRole('heading', { level: 1, name: '使い方' })).toBeVisible()
+  expect(await scrolled()).toBe(0)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  expect(await scrolled()).toBeGreaterThan(1000)
+  await page.goBack()
+  await expect(page.getByRole('heading', { level: 1, name: 'AIに頼む' })).toBeInViewport()
+  expect(await scrolled()).toBe(0)
 })
 
 test('遅い回線で、画面の準備が終わる前にホームで書いた頼みも失わない', async ({ page }) => {
