@@ -18,7 +18,9 @@ function PollRow({ poll, now }: { poll: PollSummary; now: Date }) {
         {poll.status === 'open' && !poll.answeredByViewer && <span className="tag soon">未回答</span>}
       </p>
       <p className="row-title">
-        <Link href={`/polls/${poll.id}`}>{poll.title}</Link>
+        <Link href={`/polls/${poll.id}`} className="row-link">
+          {poll.title}
+        </Link>
       </p>
       <div className="meta">
         候補 {poll.optionCount}件

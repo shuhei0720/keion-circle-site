@@ -21,7 +21,9 @@ function FeeSheetRow({ sheet, viewerId, now }: { sheet: FeeSheetSummary; viewerI
         )}
       </p>
       <p className="row-title">
-        <Link href={`/fees/${sheet.id}`}>{sheet.title}</Link>
+        <Link href={`/fees/${sheet.id}`} className="row-link">
+          {sheet.title}
+        </Link>
       </p>
       <div className="meta facts">
         <span>

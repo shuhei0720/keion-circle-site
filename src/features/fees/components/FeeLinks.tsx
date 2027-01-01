@@ -8,7 +8,9 @@ export function FeeLinks({ sheets, detail }: { sheets: FeeSheetSummary[]; detail
     <ul className="line-list">
       {sheets.map((sheet) => (
         <li key={sheet.id}>
-          <Link href={`/fees/${sheet.id}`}>{sheet.title}</Link>
+          <Link href={`/fees/${sheet.id}`} className="row-link">
+            {sheet.title}
+          </Link>
           <span className="meta">
             　{detail(sheet)}
             {sheet.deadline && `・期限 ${formatWallClock(sheet.deadline, 'shortDate')}`}

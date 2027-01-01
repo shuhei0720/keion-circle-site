@@ -186,6 +186,34 @@
     border-bottom: 0;
   }
 
+  /*
+   * 行・カードの全体を、題名のリンクとして押せるようにする（題名の文字だけだと、スマホでは的が小さい）。
+   * :has() の無いブラウザでは、広げたリンクが行に収まらず画面を覆うので、まとめて効かせない（題名の文字だけ押せる）
+   */
+  @supports selector(:has(a)) {
+    .line-list > li:has(.row-link) {
+      position: relative;
+    }
+
+    .row-link::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
+    /* 行の中のほかのリンクとボタンは、上に出して、押せるままにする */
+    .line-list > li:has(.row-link) :where(a, button, summary, input, select, textarea, label):not(.row-link) {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 行の中の小さいリンクは、押せる範囲を広げる（少し外しても、題名の先へ飛ばない）。行の高さと並びは変わらない */
+    .line-list > li:has(.row-link) a:not([class]) {
+      padding: 6px;
+      margin-inline: -6px;
+    }
+  }
+
   .main > .line-list > li {
     background: var(--card);
     border: 1px solid var(--card-rule);

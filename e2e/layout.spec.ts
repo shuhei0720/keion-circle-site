@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
-import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
+import { loginAsAdminRole, loginAsMember, loginAsNewMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
 import { test } from './test'
 import { E2E_PREFIX, E2E_USERS } from './users'
 
@@ -360,6 +360,52 @@ test.describe('スマホの幅での表示', () => {
       await expectNoSideScroll(page, path)
     }
   })
+})
+
+test('スマホの幅で、ホームの「やること」は帯と行が1つの箱になり、行のどこを押しても開く', async ({ page }) => {
+  const title = uniqueTitle('やることの箱')
+  const { id } = await withDatabase((prisma) => prisma.songPoll.create({ data: { title, candidates: { create: [{ title: '箱の曲' }] } }, select: { id: true } }))
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsNewMember(page)
+  await page.goto('/')
+  const row = page.getByRole('listitem').filter({ hasText: title })
+  // 帯（「曲の投票をしてください」と「AIに頼む」）のすぐ下に、間を空けずに行が続く（帯とカードを別々に出すと、1件でも場所を取る）
+  const band = page.getByText('曲の投票をしてください', { exact: true }).locator('xpath=..')
+  // 2つの位置は、同じ時点で測る
+  const gap = await row.locator('xpath=..').evaluate((list, bandNode) => {
+    const [above, below] = [bandNode.getBoundingClientRect(), list.getBoundingClientRect()]
+    return { y: Math.abs(below.top - above.bottom), x: Math.abs(below.left - above.left) }
+  }, (await band.elementHandle())!)
+  expect(gap.y).toBeLessThan(2)
+  expect(gap.x).toBeLessThan(2)
+  // 帯の「AIに頼む」は、そのまま押せる（行いっぱいに広げたリンクが、上にかぶっていない）
+  await page.getByRole('button', { name: /^AIに頼む: まだ投票していない曲の投票/ }).click({ trial: true })
+  // 題名の文字でなく、行の右下の余白を押しても開く
+  const box = (await row.boundingBox())!
+  await row.click({ position: { x: box.width - 6, y: box.height - 5 } })
+  await expect(page).toHaveURL(`/songs/${id}`)
+})
+
+test('一覧の行の余白を押すと題名の先が開き、行の中の別のリンクは自分の先が開く', async ({ page }) => {
+  const title = uniqueTitle('行を押す下書き')
+  const { id } = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    return prisma.post.create({ data: { title, content: '本文', status: 'draft', youtubeUrls: [], videoUrls: [], images: [], userId }, select: { id: true } })
+  })
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsAdminRole(page)
+  await page.goto('/posts/drafts')
+  const row = page.getByRole('listitem').filter({ hasText: title })
+  // 行いっぱいに広げた題名のリンクの下にならない（下になると、「表示」を押しても編集の画面が開く）。
+  // 字が小さいので、押せる範囲を広げてある。その端を押しても、「表示」の先が開く
+  const show = row.getByRole('link', { name: '表示' })
+  expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+  await show.click({ position: { x: 2, y: 2 } })
+  await expect(page).toHaveURL(`/posts/${id}`)
+  await page.goto('/posts/drafts')
+  const box = (await row.boundingBox())!
+  await row.click({ position: { x: box.width - 6, y: 5 } })
+  await expect(page).toHaveURL(`/posts/${id}/edit`)
 })
 
 test('スマホの幅では、管理者のホームの上に「管理 »」が出て、下にある管理メニューへ飛べる', async ({ page }) => {

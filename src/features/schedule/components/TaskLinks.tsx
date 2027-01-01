@@ -14,7 +14,9 @@ export function TaskLinks({ items }: Props) {
     <ul className="line-list">
       {items.map(({ key, schedule, label, detail }) => (
         <li key={key}>
-          <Link href={`${schedulePath(schedule.kind, schedule.id)}#tasks`}>{label}</Link>
+          <Link href={`${schedulePath(schedule.kind, schedule.id)}#tasks`} className="row-link">
+            {label}
+          </Link>
           <span className="meta">
             　{schedule.date ? formatWallClock(schedule.date, 'shortDate') : '日時未定'}・{detail}
           </span>
