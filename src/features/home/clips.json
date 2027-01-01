@@ -1,7 +1,7 @@
 {
   "top-poll": {
-    "version": "ee2265a3",
-    "seconds": 9.7,
+    "version": "60390ba8",
+    "seconds": 9.8,
     "steps": [
       {
         "step": 1,
@@ -10,7 +10,7 @@
     ]
   },
   "top-attendance": {
-    "version": "d7d937f7",
+    "version": "b60859ce",
     "seconds": 8.1,
     "steps": [
       {
@@ -20,7 +20,7 @@
     ]
   },
   "top-songs": {
-    "version": "29af7557",
+    "version": "d50e095f",
     "seconds": 14.3,
     "steps": [
       {
@@ -30,8 +30,8 @@
     ]
   },
   "top-own": {
-    "version": "bea9a236",
-    "seconds": 9.9,
+    "version": "65fc83b0",
+    "seconds": 10,
     "steps": [
       {
         "step": 1,
@@ -40,7 +40,7 @@
     ]
   },
   "top-fees": {
-    "version": "b9cdc544",
+    "version": "96b4f5c8",
     "seconds": 8.4,
     "steps": [
       {
@@ -50,8 +50,8 @@
     ]
   },
   "top-ai": {
-    "version": "b68d50f4",
-    "seconds": 13.5,
+    "version": "f5af2381",
+    "seconds": 13.4,
     "steps": [
       {
         "step": 1,
