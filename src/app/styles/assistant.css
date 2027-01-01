@@ -28,6 +28,27 @@
     margin: -3px -4px -3px 0;
   }
 
+  /* 「やること」の種類ごとの箱。帯を箱の頭にして、その下に行を並べる（帯とカードを別々に出すと、1件でも場所を取る） */
+  .todo-box {
+    overflow: hidden;
+    border: 1px solid var(--card-rule);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: var(--card-shadow);
+    margin-bottom: 10px;
+  }
+
+  .todo-box > .todo-note {
+    border: 0;
+    border-bottom: 1px solid var(--note-rule);
+    border-radius: 0;
+    margin: 0;
+  }
+
+  .todo-box > .line-list > li {
+    padding: 10px 12px;
+  }
+
   .ask-box input,
   .chat-question > input,
   .chat-form textarea {

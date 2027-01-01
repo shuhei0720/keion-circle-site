@@ -83,120 +83,128 @@ export default async function HomePage() {
       {todoCount(todo) === 0 && <p>特になし</p>}
 
       {todo.pollsToAnswer.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="日程調整に回答してください" ask={ask('pollsToAnswer')} />
           <ul className="line-list">
             {todo.pollsToAnswer.map((poll) => (
               <li key={poll.id}>
-                <Link href={`/polls/${poll.id}`}>{poll.title}</Link>
+                <Link href={`/polls/${poll.id}`} className="row-link">
+                  {poll.title}
+                </Link>
                 <span className="meta">
                   　候補 {poll.optionCount}件・回答 {poll.responseCount}名
                 </span>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {todo.schedulesToAnswer.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="出欠を回答してください" ask={ask('schedulesToAnswer')} />
           <ul className="line-list">
             {todo.schedulesToAnswer.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable />
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {todo.songPollsToVote.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="曲の投票をしてください" ask={ask('songPollsToVote')} />
           <ul className="line-list">
             {todo.songPollsToVote.map((poll) => (
               <li key={poll.id}>
-                <Link href={`/songs/${poll.id}`}>{poll.title}</Link>
+                <Link href={`/songs/${poll.id}`} className="row-link">
+                  {poll.title}
+                </Link>
                 <span className="meta">
                   　候補 {poll.candidateCount}曲・投票 {poll.voterCount}名
                 </span>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {todo.tasksToDo.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="担当の準備が残っています" ask={ask('tasksToDo')} />
           <TaskLinks items={todo.tasksToDo.map(({ id, title, schedule }) => ({ key: id, schedule, label: title, detail: schedule.title }))} />
-        </>
+        </section>
       )}
 
       {todo.feesToPay.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="支払いが残っています" ask={ask('feesToPay')} />
           <FeeLinks sheets={todo.feesToPay} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
-        </>
+        </section>
       )}
 
       {todo.feesToReceive.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="受け取っていないお金があります" ask={ask('feesToReceive')} />
           <FeeLinks sheets={todo.feesToReceive} detail={(sheet) => formatYen(ownUnsettled(sheet, user.id)!.amount)} />
-        </>
+        </section>
       )}
 
       {todo.pollsToDecide.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="日程を決めてください" ask={ask('pollsToDecide')} />
           <ul className="line-list">
             {todo.pollsToDecide.map((poll) => (
               <li key={poll.id}>
-                <Link href={`/polls/${poll.id}/decide`}>{poll.title}</Link>
+                <Link href={`/polls/${poll.id}/decide`} className="row-link">
+                  {poll.title}
+                </Link>
                 <span className="meta">　回答 {poll.responseCount}名</span>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {todo.songPollsToDecide.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="演奏する曲を決めてください" ask={ask('songPollsToDecide')} />
           <ul className="line-list">
             {todo.songPollsToDecide.map((poll) => (
               <li key={poll.id}>
-                <Link href={`/songs/${poll.id}/decide`}>{poll.title}</Link>
+                <Link href={`/songs/${poll.id}/decide`} className="row-link">
+                  {poll.title}
+                </Link>
                 <span className="meta">　投票 {poll.voterCount}名</span>
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {todo.tasksToAssign.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="準備の担当を決めてください" ask={ask('tasksToAssign')} />
           <TaskLinks items={todo.tasksToAssign.map(({ schedule, titles }) => ({ key: `${schedule.kind}:${schedule.id}`, schedule, label: schedule.title, detail: titles.join('、') }))} />
-        </>
+        </section>
       )}
 
       {todo.feesOverdue.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="未払いの人がいます" ask={ask('feesOverdue')} />
           <FeeLinks sheets={todo.feesOverdue} detail={(sheet) => `残り ${feeTotals(sheet.entries).restCount}名・${formatYen(feeTotals(sheet.entries).rest)}`} />
-        </>
+        </section>
       )}
 
       {todo.reportsToWrite.length > 0 && (
-        <>
+        <section className="todo-box">
           <TodoNote title="活動報告を書いてください" ask={ask('reportsToWrite')} />
           <ul className="line-list">
             {todo.reportsToWrite.map((item) => (
               <ScheduleRow key={`${item.kind}:${item.id}`} item={item} now={now} answerable={false} showReportLink />
             ))}
           </ul>
-        </>
+        </section>
       )}
 
       {isAiConfigured() && (

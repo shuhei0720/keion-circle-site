@@ -21,7 +21,9 @@ export default async function DraftsPage() {
         <ul className="line-list">
           {drafts.map((post) => (
             <li key={post.id}>
-              <Link href={`/posts/${post.id}/edit`}>{post.title}</Link>
+              <Link href={`/posts/${post.id}/edit`} className="row-link">
+                {post.title}
+              </Link>
               <div className="meta">
                 {formatInstant(post.savedAt, 'short')} に保存
                 <span className="sep">|</span>

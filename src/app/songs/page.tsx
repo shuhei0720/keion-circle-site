@@ -20,7 +20,9 @@ function SongPollRow({ poll }: { poll: SongPollSummary }) {
         {open && !poll.votedByViewer && <span className="tag soon">未投票</span>}
       </p>
       <p className="row-title">
-        <Link href={`/songs/${poll.id}`}>{poll.title}</Link>
+        <Link href={`/songs/${poll.id}`} className="row-link">
+          {poll.title}
+        </Link>
       </p>
       {poll.chosenTitles.length > 0 && <p>{poll.chosenTitles.join('、')}</p>}
       <div className="meta facts">
