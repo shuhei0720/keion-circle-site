@@ -1,18 +1,21 @@
 'use client'
 
-import { useState } from 'react'
-import { EMPTY_FORM_STATE, type FormAction } from '@/lib/form-state'
+import Link from 'next/link'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { EMPTY_FORM_STATE, type FormState } from '@/lib/form-state'
 import { formatPeriod } from '@/lib/wallclock'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
+import { useKeepInput } from '@/components/KeepInput'
 import { SubmitButton } from '@/components/SubmitButton'
 import { useFormAction } from '@/components/useFormAction'
 import { STATUS_LABEL, STATUS_MARK } from '@/features/schedule/schedule.logic'
 import { ATTENDANCE_STATUSES } from '@/features/schedule/schedule.types'
-import type { AnswerValue, PollOptionRef } from '../polls.types'
+import { rememberOwnAnswer } from '../own-answer'
+import type { AnswerState, AnswerValue, PollOptionRef } from '../polls.types'
 
 type Props = {
-  action: FormAction
+  action: (prev: FormState, formData: FormData) => Promise<AnswerState>
   options: PollOptionRef[]
   /** ログインしている本人が答えるときの名前。登録していない人の分を入れるときは null（名前の欄を出す） */
   memberName: string | null
@@ -22,11 +25,28 @@ type Props = {
   savedNote: string | null
   /** 直そうとした回答が、もう無い（ほかで消された）。そのことを出す。保存できたら出さない（「保存しました」と並べない） */
   gone: boolean
+  /** 登録していない人の回答を直すページ（`?edit=` を付けて開く）。渡すと、保存の知らせと、同じ名前のエラーに、直す所へのリンクを付ける */
+  editPath?: string
+  /** 渡すと、保存した回答を、この日程調整での「自分の回答」として端末に覚える（ログインしていない人が、あとで直せるように） */
+  rememberFor?: string
 }
 
 /** 名前と、候補ごとの ○ △ × を入れて回答するフォーム */
-export function AnswerForm({ action, options, memberName, current, savedNote, gone }: Props) {
-  const [state, form] = useFormAction(action, EMPTY_FORM_STATE)
+export function AnswerForm({ action, options, memberName, current, savedNote, gone, editPath, rememberFor }: Props) {
+  const [state, form] = useFormAction<AnswerState>(action, EMPTY_FORM_STATE)
+  const { finish } = useKeepInput()
+  const savedId = state.guest?.id
+  const editing = current !== null
+  useEffect(() => {
+    if (rememberFor && savedId) rememberOwnAnswer(rememberFor, savedId, Date.now(), { keepOther: editing })
+  }, [rememberFor, savedId, editing])
+  const editHref = (id: string) => `${editPath}?edit=${id}#answer`
+  /** 「この回答を直す »」を押したとき。新しく入れるのをやめるので、断られた入力の続きは残さない。新しいタブで開くときは、この画面が残るので消さない */
+  const leaveToEdit = (event: MouseEvent) => {
+    if (!(event.metaKey || event.ctrlKey || event.shiftKey)) finish()
+  }
+  // 新しく答えたあとは、欄が空に戻る。だれの回答を保存したかと、直す所を出す
+  const added = current === null && editPath ? state.guest : undefined
   // 画面の準備が終わる前に送ってエラーになると、開き直したページになり、選んだものは残らない。
   // 全部 × や前の回答に戻すと、気づかずに送ってしまうので、選んでいない状態で出す
   const [lost, setLost] = useState(state.error !== null)
@@ -41,10 +61,26 @@ export function AnswerForm({ action, options, memberName, current, savedNote, go
   return (
     <form {...form} onKeyDown={ignoreEnter}>
       <FormError message={state.error} />
+      {state.error && state.takenId && editPath && (
+        <p>
+          <Link href={editHref(state.takenId)} onClick={leaveToEdit}>
+            この回答を直す »
+          </Link>
+        </p>
+      )}
       {gone && !state.saved && !state.error && <p className="note">直そうとした回答は、削除されています。新しく入力してください。</p>}
       {state.saved && savedNote && (
         <p className="note" role="status">
-          {savedNote}
+          {added ? (
+            <>
+              「{added.name}」の回答を保存しました。
+              <Link href={editHref(added.id)} className="no-break">
+                直す
+              </Link>
+            </>
+          ) : (
+            savedNote
+          )}
         </p>
       )}
       <p className="answer-field">

@@ -115,7 +115,7 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
         <section id="answer">
           <h2 className="section-title">{(forGuest ? guest : answered) ? '出欠を変更する' : '出欠を入力する'}</h2>
           {forGuest ? (
-            <GuestForm poll={poll} guest={guest} gone={null} now={now} userId={user.id} />
+            <GuestForm poll={poll} guest={guest} gone={null} now={now} userId={user.id} path={path} />
           ) : (
             <>
               {blanks > 0 && <p className="note">未回答の候補が{blanks}件あります。</p>}
@@ -198,6 +198,17 @@ export async function PollDetailPage({ id, edit }: { id: string; edit: string | 
             <>
               <ActionForm action={reopenPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
                 <SubmitButton className="linklike">受付を再開する</SubmitButton>
+              </ActionForm>
+              <span className="sep">|</span>
+            </>
+          )}
+          {/* 決めたあとに予定を削除したら、決め直せるようにする */}
+          {poll.status === 'decided' && poll.scheduleDeleted && (
+            <>
+              <ActionForm action={reopenPollAction.bind(null, poll.id)} style={{ display: 'inline' }}>
+                <SubmitButton className="linklike" confirm={{ text: '受付中に戻しますか？\n回答はそのまま残り、日程を決め直せます。', yes: '受付中に戻す' }}>
+                  受付中に戻す
+                </SubmitButton>
               </ActionForm>
               <span className="sep">|</span>
             </>

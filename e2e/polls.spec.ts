@@ -940,22 +940,65 @@ test.describe('日程調整', () => {
     await guest.getByRole('radiogroup').nth(1).getByRole('radio', { name: '参加', exact: true }).check()
     await guest.getByLabel('コメント').fill('ベースを持って行きます')
     await guest.getByRole('button', { name: SAVE }).click()
-    await expect(guest.getByRole('status').filter({ hasText: '回答を保存しました' })).toBeInViewport()
+    // 欄が空に戻っても、だれの回答を保存したかが分かり、そこから直せる
+    const saved = guest.getByRole('status').filter({ hasText: '「体験の佐藤」の回答を保存しました' })
+    await expect(saved).toBeInViewport()
+    await expect(saved.getByRole('link', { name: '直す' })).toHaveAttribute('href', /\?edit=c[a-z0-9]+#answer$/)
     await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['不参加', '参加'])
     expect(await commentOf(guest, '体験の佐藤')).toBe('ベースを持って行きます')
-    // 欄は、次の人のために空に戻る。同じ名前では入れられない
+    // この端末で答えたので、上のボタンが、自分の回答を直す所へ進むボタンに変わる。読み込み直しても同じ
+    const own = guest.getByRole('link', { name: '自分の回答を直す' })
+    await expect(own).toBeVisible()
+    await expect(guest.getByRole('link', { name: '出欠を入力する' })).toHaveCount(0)
+    await guest.reload()
+    await expect(own).toBeVisible()
+    // 欄は、次の人のために空に戻る。同じ名前では入れられない。その回答を直す所へ進める
     await expect(guest.getByLabel('名前')).toHaveValue('')
     await guest.getByLabel('名前').fill('体験の佐藤')
     await guest.getByRole('button', { name: SAVE }).click()
-    await expect(guest.getByRole('alert').filter({ hasText: '表の名前を押してください' })).toBeInViewport()
-
-    // 表の名前を押して、直す
+    await expect(guest.getByRole('alert').filter({ hasText: '「体験の佐藤」は回答済みです。別の人なら、名前を変えてください。' })).toBeInViewport()
+    await guest.getByRole('link', { name: 'この回答を直す »' }).click()
+    await expect(guest.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
+    await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
+    // 直しに行ったので、断られた入力の続きは残らない（次に開いた人の欄に、前の人の名前を出さない）
+    await guest.goto(guestUrl)
+    await expect(guest.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
+    // 入力の続きが戻るのは、画面の準備のあと。「自分の回答を直す」も、準備のあとに出る
+    await expect(own).toBeVisible()
+    await expect(guest.getByLabel('名前')).toHaveValue('')
+    // 上のボタンからも、同じ所へ進む
+    await own.click()
+    await expect(guest).toHaveURL(/\?edit=c[a-z0-9]+#answer$/)
+    await expect(guest.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
+    await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
+    // 直す欄を開いている間は、上のボタンが、新しく答える欄へ戻るボタンになる。続けて別の人が答えても、前の人の回答は変わらない
+    await expect(own).toHaveCount(0)
+    await guest.getByRole('link', { name: '出欠を入力する' }).click()
+    await expect(guest.getByRole('heading', { name: '出欠を入力する' })).toBeInViewport()
+    await expect(guest.getByLabel('名前')).toHaveValue('')
+    await guest.getByLabel('名前').fill('体験の鈴木')
+    await guest.getByRole('button', { name: SAVE }).click()
+    const fixSecond = guest.getByRole('status').filter({ hasText: '「体験の鈴木」の回答を保存しました' }).getByRole('link', { name: '直す' })
+    const secondHref = (await fixSecond.getAttribute('href'))!
+    await expect.poll(() => marksOf(guest, '体験の鈴木')).toEqual(['不参加', '不参加'])
+    await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['不参加', '参加'])
+    // 覚えるのは、最後に答えた人の回答。表の名前から、ほかの人の回答を直しても、入れ替えない
+    await expect(own).toHaveAttribute('href', secondHref)
     await guest.getByRole('link', { name: '体験の佐藤' }).click()
     await expect(guest.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
     await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '未定', exact: true }).check()
     await guest.getByRole('button', { name: SAVE }).click()
     await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['未定', '参加'])
+    await guest.goto(guestUrl)
+    await expect(own).toHaveAttribute('href', secondHref)
+    // 覚えた回答を消すと、上のボタンは「出欠を入力する」に戻る（消された回答へは案内しない）
+    await own.click()
+    await expect(guest.getByLabel('名前')).toHaveValue('体験の鈴木')
+    await pressAndAgree(guest.getByRole('button', { name: 'この回答を削除' }))
+    await expect(guest.getByRole('link', { name: '体験の鈴木' })).toHaveCount(0)
+    await expect(guest.getByRole('link', { name: '出欠を入力する' })).toBeVisible()
+    await expect(own).toHaveCount(0)
 
     // メンバーが、登録していない人の分を足して、消す
     await page.goto(pollUrl)
@@ -967,6 +1010,8 @@ test.describe('日程調整', () => {
     await page.getByRole('link', { name: '間違えた名前' }).click()
     await pressAndAgree(page.getByRole('button', { name: 'この回答を削除' }))
     await expect(page).toHaveURL(pollUrl)
+    // ログインしている人が入れた分は、「自分の回答」として覚えない（覚えたものは、回答を消しても残るので、ここで見る）
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-answered:')))).toEqual([])
     await expect(page.getByText('回答者 2名')).toBeVisible()
 
     // 決めると、予定の出欠の表に、登録していない人の名前が出る。回答のページでは、もう答えられない
@@ -1094,6 +1139,11 @@ test.describe('日程調整', () => {
       // 決まったあとは、回答の締切を出さない（もう要らない）
       await expect(viewer.getByText('回答の締切')).toHaveCount(0)
     }
+    // 予定が残っている間は、受付中に戻せない（管理者にも出さない）
+    const admin = await newPageAs(browser, 'admin')
+    await admin.goto(`/polls/${id}`)
+    await expect(admin.getByRole('button', { name: 'この日程調整を削除' })).toBeVisible()
+    await expect(admin.getByRole('button', { name: '受付中に戻す' })).toHaveCount(0)
     await page.goto('/polls')
     await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: renamed })).toContainText(`${dayLabel(12)} 14:00〜17:00 に決定`)
 
@@ -1107,6 +1157,19 @@ test.describe('日程調整', () => {
       await expect(viewer.getByText('スタジオ梅田')).toBeVisible()
       await expect(viewer.locator('.board-table .board-best')).toHaveText('決定')
     }
+    // 予定を消したあとは、管理者が受付中に戻して、決め直せる。作った人でも管理者でもないメンバーには出ない
+    await expect(page.getByRole('button', { name: '受付中に戻す' })).toHaveCount(0)
+    await admin.reload()
+    const reopen = admin.getByRole('button', { name: '受付中に戻す' })
+    await reopen.click()
+    await expect(askBox(admin)).toContainText('回答はそのまま残り、日程を決め直せます。')
+    await askBox(admin).getByRole('button', { name: 'キャンセル' }).click()
+    await expect(admin.getByText('予定は削除されました。')).toBeVisible()
+    await pressAndAgree(reopen)
+    await expect(admin.getByText('予定は削除されました。')).toHaveCount(0)
+    await expect(admin.getByRole('link', { name: '日程を決める' })).toBeVisible()
+    // 受付中に戻ると、回答の締切がまた出る
+    await expect(admin.getByText(`回答の締切: ${dayLabel(5)}`)).toBeVisible()
     await outside.close()
   })
 

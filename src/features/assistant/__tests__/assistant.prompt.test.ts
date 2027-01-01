@@ -73,6 +73,7 @@ describe('systemPrompt', () => {
       expect(text).toContain('ログアウト（マイページ /profile のいちばん下の「ログアウト」）')
       expect(text).toContain('「メンバーの管理」の画面 /users/manage。サイト管理者だけ')
       expect(text).toContain('活動報告は編集画面（管理者だけ')
+      expect(text).toContain('決めた日程調整を受付中に戻すこと（予定を削除したあとに、作った人と管理者が、日程調整の画面の「受付中に戻す」で戻せる')
       // id を入れて組み立てる path は書かない（「id は見せない」「path が分からないときは書かない」とぶつかる）
       expect(text).not.toContain('/posts/〈id〉/edit')
     }

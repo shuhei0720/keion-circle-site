@@ -1980,6 +1980,15 @@ describe('消えると戻せないもの', () => {
     const reopening = await chat.say('再開して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'reopen' } }] }])
     expect(reopening.confirm).toMatchObject({ items: [{ title: '日程調整の受付を再開する' }] })
     expect((await chat.approve(reopening.confirm, [{ text: '再開しました' }])).done).toEqual(['日程調整「AI候補を外す」の受付を再開しました'])
+    // 再開の確認を出している間に、ほかの人が決めて、その予定が削除されたら、承認しても戻さない（承認のときに、状態を見直す。決めたものを戻すのは、日程調整の画面で）
+    await prisma.poll.update({ where: { id: poll.id }, data: { status: 'canceled' } })
+    const late = await chat.say('もう一度再開して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'reopen' } }] }])
+    const decided = { status: 'decided', decidedOptionId: poll.options[0].id, activityScheduleId: 'deleted-schedule' } as const
+    await prisma.poll.update({ where: { id: poll.id }, data: decided })
+    const refused = await chat.approve(late.confirm, [{ text: 'できませんでした' }])
+    expect(refused.done).toEqual([])
+    expect(lastResults(refused.seen)[0]).toMatchObject({ content: 'この日程調整は「決定」なので、受付を再開できません', isError: true })
+    expect(await prisma.poll.findUniqueOrThrow({ where: { id: poll.id } })).toMatchObject(decided)
   })
 })
 

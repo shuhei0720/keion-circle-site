@@ -15,10 +15,12 @@ type Props = {
   now: Date
   /** 入力している人。ログインしていなければ null */
   userId: string | null
+  /** このフォームを出しているページ。回答を直すときは、`?edit=` を付けて開く */
+  path: string
 }
 
 /** 登録していない人の回答を入れる・直す・消す欄 */
-export function GuestForm({ poll, guest, gone, now, userId }: Props) {
+export function GuestForm({ poll, guest, gone, now, userId, path }: Props) {
   const blanks = guest ? blankOptions(poll.options, guest.answers, now).length : 0
   return (
     <>
@@ -30,8 +32,10 @@ export function GuestForm({ poll, guest, gone, now, userId }: Props) {
           options={poll.options}
           memberName={null}
           current={guest}
-          savedNote="回答を保存しました。直すときは、表の名前を押してください。"
+          savedNote="回答を保存しました。"
           gone={gone !== null}
+          editPath={path}
+          rememberFor={userId === null ? poll.id : undefined}
         />
       </KeepInput>
       {guest && (

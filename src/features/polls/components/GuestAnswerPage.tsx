@@ -9,6 +9,7 @@ import { answerPath } from '../guests.logic'
 import { getPollByKey } from '../guests.service'
 import type { PollDetail } from '../polls.types'
 import { GuestForm } from './GuestForm'
+import { OwnAnswerButton } from './OwnAnswerButton'
 import { PollBoard } from './PollBoard'
 import { PollHead } from './PollHead'
 import { PollTop } from './PollTop'
@@ -42,9 +43,7 @@ export async function GuestAnswerPage({ shareKey, edit }: { shareKey: string; ed
       <PollHead poll={poll} now={now} member={false} />
       {poll.status === 'open' && (
         <p className="button-row">
-          <Link href={`${path}#answer`} className="btn btn-primary">
-            出欠を入力する
-          </Link>
+          <OwnAnswerButton pollId={poll.id} path={path} guestIds={poll.guests.map(({ id }) => id)} editing={guest !== null} />
         </p>
       )}
       <PollTop poll={poll} people={people} now={now} decidePath={null} />
@@ -55,7 +54,7 @@ export async function GuestAnswerPage({ shareKey, edit }: { shareKey: string; ed
       {poll.status === 'open' && (
         <section id="answer">
           <h2 className="section-title">{guest ? '出欠を変更する' : '出欠を入力する'}</h2>
-          <GuestForm poll={poll} guest={guest} gone={edit && !guest ? edit : null} now={now} userId={null} />
+          <GuestForm poll={poll} guest={guest} gone={edit && !guest ? edit : null} now={now} userId={null} path={path} />
           <p className="meta" style={{ marginTop: 16 }}>
             サイトに登録している人は、<Link href={`/auth/signin?callbackUrl=${encodeURIComponent(memberPath)}`}>ログイン</Link>してから入力してください。
           </p>

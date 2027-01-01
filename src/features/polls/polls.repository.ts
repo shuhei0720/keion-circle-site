@@ -269,9 +269,9 @@ export async function markCanceled(id: string): Promise<boolean> {
   return result.count === 1
 }
 
-/** 中止した日程調整を、受付中に戻す */
-export async function markReopened(id: string): Promise<boolean> {
-  const result = await prisma.poll.updateMany({ where: { id, status: 'canceled' }, data: { status: 'open' } })
+/** 受付中に戻す。from の状態で、version（確かめたときの updatedAt）から変わっていないときだけ。決めた分（決めた候補と、作った予定へのつながり）は消す */
+export async function markReopened(id: string, from: 'canceled' | 'decided', version: Date): Promise<boolean> {
+  const result = await prisma.poll.updateMany({ where: { id, status: from, updatedAt: version }, data: { status: 'open', decidedOptionId: null, activityScheduleId: null, eventId: null } })
   return result.count === 1
 }
 

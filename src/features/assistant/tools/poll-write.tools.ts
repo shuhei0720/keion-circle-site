@@ -39,6 +39,9 @@ import {
 
 const optionsText = (options: PollPeriod[]) => options.map(optionLabel).join('\n')
 
+/** ここから再開できるのは、中止したものだけ。決めたものを受付中に戻すのは、日程調整の画面で行う */
+const reopenCanceled: typeof cancelPoll = (actor, id) => reopenPoll(actor, id, { canceledOnly: true })
+
 /** @param mapUrl 地図の URL が指定されたかどうか（自動で付く地図のリンクは出さない） */
 function inputRows(input: PollInput, mapUrl: boolean) {
   return [
@@ -241,7 +244,7 @@ export const pollWriteTools: AssistantTool[] = [
       const poll = await managedPoll(ctx, input)
       const action = {
         cancel: { title: '日程調整を中止する', did: 'を中止しました', refusal: '中止できません', run: cancelPoll, from: 'open' },
-        reopen: { title: '日程調整の受付を再開する', did: 'の受付を再開しました', refusal: '受付を再開できません', run: reopenPoll, from: 'canceled' },
+        reopen: { title: '日程調整の受付を再開する', did: 'の受付を再開しました', refusal: '受付を再開できません', run: reopenCanceled, from: 'canceled' },
       }[String(input.action)]
       if (!action) throw new ValidationError('action は cancel か reopen で指定してください')
       if (poll.status !== action.from) throw new ValidationError(`この日程調整は「${POLL_STATUS_LABEL[poll.status]}」なので、${action.refusal}`)

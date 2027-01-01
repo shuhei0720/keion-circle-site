@@ -20,7 +20,7 @@ import {
   updatePollAsManager as updatePollAt,
   withdrawAnswer,
 } from '../polls.service'
-import { saveResponse } from '../polls.repository'
+import { markReopened, saveResponse } from '../polls.repository'
 
 // メールの送信だけを代役にして、送られる内容を確かめる（外部への通信はしない）
 const send = jest.fn().mockResolvedValue({ data: [{ id: 'mail_1' }], error: null })
@@ -383,6 +383,46 @@ describe('日程の確定', () => {
     await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
     expect(await getPoll(owner, id)).toMatchObject({ status: 'decided', schedule: null, scheduleDeleted: true })
     expect((await listPolls(owner)).find((p) => p.id === id)).toMatchObject({ schedule: null, scheduleDeleted: true })
+  })
+
+  it('決めたあとに予定が削除されたら、受付中に戻して、決め直せる。予定が残っている間は戻せない', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    const admin = await createTestUser('admin')
+    const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'activity', title: '', location: '' }, await openedBy(owner, id))
+    await expect(reopenPoll(owner, id)).rejects.toThrow('受付を再開できるのは')
+
+    await deleteScheduleAsAdmin(admin, 'activity', schedule.id, new Date())
+    const answers = (await getPoll(owner, id)).responses.length
+    // 作った人でも管理者でもないメンバーは、戻せない
+    await expect(reopenPoll(await createTestUser('member'), id)).rejects.toBeInstanceOf(ForbiddenError)
+    await reopenPoll(owner, id)
+    // 2回目（別のタブで同時に押したとき）は、何も変えずに断る
+    await expect(reopenPoll(admin, id)).rejects.toThrow('受付を再開できるのは')
+    expect(await getPoll(owner, id)).toMatchObject({ status: 'open', decided: null, schedule: null, scheduleDeleted: false })
+    expect((await getPoll(owner, id)).responses).toHaveLength(answers)
+    // 別の候補で決め直せる。新しい予定が残っている間は、また戻せない
+    const [first] = (await getPoll(owner, id)).options
+    const again = await decidePoll(owner, id, { optionId: first.id, kind: 'activity', title: '', location: '' }, await openedBy(owner, id))
+    await expect(reopenPoll(owner, id)).rejects.toThrow('受付を再開できるのは')
+    expect(await getPoll(owner, id)).toMatchObject({ status: 'decided', schedule: again, scheduleDeleted: false })
+  })
+
+  it('ライブの予定として決めたものも、予定が削除されたら戻せる。中止したものだけを戻す呼び方（「AIに頼む」）と、確かめたあとに変わっていたときは、戻さない', async () => {
+    const { owner, id, second } = await pollWithAnswers()
+    const admin = await createTestUser('admin')
+    const schedule = await decidePoll(owner, id, { optionId: second.id, kind: 'event', title: '', location: '' }, await openedBy(owner, id))
+    await deleteScheduleAsAdmin(admin, 'event', schedule.id, new Date())
+    const links = () => prisma.poll.findUniqueOrThrow({ where: { id }, select: { status: true, decidedOptionId: true, eventId: true, activityScheduleId: true } })
+    const decided = { status: 'decided', decidedOptionId: second.id, eventId: schedule.id, activityScheduleId: null }
+
+    await expect(reopenPoll(owner, id, { canceledOnly: true })).rejects.toThrow('受付を再開できるのは')
+    expect(await links()).toEqual(decided)
+    // 確かめたときから変わっていたら（ほかの人が、戻して決め直したあと）、新しい予定へのつながりを消さない
+    expect(await markReopened(id, 'decided', new Date(Date.parse(await versionOf(owner, id)) - 1))).toBe(false)
+    expect(await links()).toEqual(decided)
+
+    await reopenPoll(owner, id)
+    expect(await links()).toEqual({ status: 'open', decidedOptionId: null, eventId: null, activityScheduleId: null })
   })
 
   it('決めたあとのページと一覧は、予定のいまの題名・日時・場所を出す（回答用のリンクでも）。予定を消すと、日程調整に残った内容に戻り、消されたことが分かる', async () => {
