@@ -78,6 +78,7 @@
 - `src/features/shell/components/Sidebar.tsx` — 変更。管理メニューに `id="admin-menu"` を付ける
 - `src/features/assistant/tools/poll.tools.ts` — 変更。日程調整を調べる道具の説明に、「最多」は2人が答えるまでと、○ も △ も無いときは無いことを足す
 - `scripts/lib/guide-scenes.js` — 変更。使い方の動画を撮る台本で、「この日程に決める」「公開する」「この曲に決める」のあとに出る確認の窓にも答える（答えないと、窓が開いたまま止まる）
+- `scripts/iphone/site.js` — 変更。iPhone のシミュレータで流す通しの試しが、「公開する」を押したあとの確かめの窓に答える（報告を公開する3か所。見えているボタンは窓を開くだけになり、送るのは窓の中のボタン）
 - `src/app/styles/schedule.css` — 変更。「終わった練習」の見出しへ移ったとき、上に貼り付いたメニューに隠れないようにする
 - `src/app/styles/content.css` — 変更。題名の行の右のリンクを、折らない・縮めない。「管理 »」は 760px 以下でだけ出す
 - `docs/rules/architecture.md` — 変更。確認の窓の決まりを書き直す（文字を打つ欄のあるフォームでは、1行の欄の Enter を止めて使う。閉じた窓からは送らない。どちらも、画面の準備が済んでから効く）
