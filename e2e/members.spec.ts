@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, request, type Locator } from '@playwright/test'
 import { withDatabase } from './database'
 import { askBox, copiedText, cutActions, holdScripts, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree, waitReady } from './helpers'
+import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
 
@@ -322,10 +323,14 @@ test.describe('メンバーの管理（サイト管理者）', () => {
     await expect(earlyRow).toContainText('お知らせメール: オフ')
     await slow.close()
 
-    // 役割の変更だけ通信が切れる。失敗の文は役割の欄に出て、このあとのお知らせメールの結果とは混ざらない
+    // 役割の変更だけ通信が切れる。失敗の文は役割の欄に出て、このあとのお知らせメールの結果とは混ざらない。選んだ役割と「未保存」は残る
     await cutActions(page, '**/users/manage')
+    await again.getByLabel('役割:').selectOption('admin')
     await again.getByRole('button', { name: '変更', exact: true }).click()
-    await expect(again.locator('form', { has: page.getByLabel('役割:') }).getByRole('alert')).toContainText('通信が切れて')
+    const roleForm = again.locator('form', { has: page.getByLabel('役割:') })
+    await expect(roleForm.getByRole('alert')).toContainText('通信が切れて')
+    await expect(roleForm.getByRole('status')).toHaveText('未保存')
+    await expect(again.getByLabel('役割:')).toHaveValue('admin')
     await page.unroute('**/users/manage')
 
     // お知らせメール: オフ → オン → オフ
@@ -421,4 +426,122 @@ test('メンバーの一覧から、新しいメンバーを招待する文面�
   const text = await copiedText(page, copy, browserName)
   expect(text).toMatch(/登録はこちら\nhttps?:\/\/[^/]+\/auth\/signup$/)
   await expect(page.getByRole('img', { name: '登録の画面の QR コード' })).toBeVisible()
+})
+
+test('マイページで「その他」にチェックを入れると、名前の欄が「その他:」のうしろに出て、そのまま書ける', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsNewMember(page)
+  await page.goto('/profile')
+  const group = page.getByRole('group', { name: '演奏できる楽器' })
+  const other = group.getByRole('checkbox', { name: 'その他', exact: true })
+  await waitReady(other)
+  await other.check()
+  // チェックしたら、欄を押し直さなくても書ける
+  const field = group.getByLabel('その他の楽器の名前（1つめ）')
+  await expect(field).toBeFocused()
+  await page.keyboard.type('タンバリン')
+  await expect(field).toHaveValue('タンバリン')
+  // 欄は「その他:」と同じ行に出る（スマホは2列なので、チェックと同じ並びに置くと、別の楽器の真下に回り、その楽器の名前の欄に見える）
+  const [label, box] = [(await group.getByText('その他:', { exact: true }).boundingBox())!, (await field.boundingBox())!]
+  expect(label.x + label.width).toBeLessThanOrEqual(box.x)
+  expect(label.y + label.height).toBeGreaterThan(box.y)
+  expect(label.y).toBeLessThan(box.y + box.height)
+  // 読み込み直して出た欄には、勝手に移らない（画面が欄まで動いてしまう）
+  await page.getByRole('button', { name: '保存する' }).last().click()
+  await expect(page.getByText('保存しました。')).toBeVisible()
+  await page.reload()
+  await expect(field).toHaveValue('タンバリン')
+  await expect(field).not.toBeFocused()
+})
+
+test('スマホの幅で、役割の札が付く人の名前は、途中で折れない（札のほうが次の行へ回る）', async ({ page }) => {
+  // 姓と名の間に空白のある管理者。札と1行に入らないと、名前の空白で折れていた
+  const admin = await createTempMember('admin')
+  const name = `佐藤 健太郎${admin.name.slice(-4)}`
+  await withDatabase((prisma) => prisma.user.update({ where: { email: admin.email }, data: { name } }))
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsNewMember(page)
+  await page.goto('/users')
+  const row = page.getByRole('row').filter({ hasText: name })
+  const person = row.getByRole('link', { name, exact: true })
+  const [link, tag] = [(await person.boundingBox())!, (await row.getByText('［管理者］').boundingBox())!]
+  // 名前は1行（2行に折れると、高さが文字の大きさの3倍を超える）。札は、名前の下の行へ回っている
+  expect(link.height / (await person.evaluate((element) => parseFloat(getComputedStyle(element).fontSize)))).toBeLessThan(2.4)
+  expect(tag.y).toBeGreaterThanOrEqual(link.y + link.height - 1)
+})
+
+test('メンバーの管理で、役割を選んだだけの間は「未保存」、「変更」を押すと「変更しました」と出る', async ({ page }) => {
+  // 役割を変えるので、ほかのテストと共有しない利用者で試す
+  const target = await createTempMember()
+  await loginAsSiteAdmin(page)
+  await page.goto('/users/manage')
+  const row = page.getByRole('listitem').filter({ hasText: target.email })
+  const [role, change] = [row.getByLabel('役割:'), row.getByRole('button', { name: '変更', exact: true })]
+  const roleForm = row.locator('form', { has: page.getByLabel('役割:') })
+  const note = roleForm.getByRole('status')
+  /** 役割の変更の返事を、返した関数を呼ぶまで止める */
+  const hold = async () => {
+    let answer = () => {}
+    const waiting = new Promise<void>((resolve) => (answer = resolve))
+    await page.unroute('**/users/manage')
+    await page.route('**/users/manage', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      const response = await route.fetch()
+      await waiting
+      await route.fulfill({ response })
+    })
+    return answer
+  }
+  await waitReady(change)
+  await expect(note).toHaveText('')
+  await role.selectOption('admin')
+  await expect(note).toHaveText('未保存')
+  // 元の役割に選び直すと、消える
+  await role.selectOption('member')
+  await expect(note).toHaveText('')
+  await role.selectOption('admin')
+  await change.click()
+  await expect(note).toHaveText('変更しました')
+  await expect(role).toHaveValue('admin')
+  // そのまま、役割を変えずにもう一度「変更」を押すと、「変更しました」は消える
+  await change.click()
+  await expect(note).toHaveText('')
+  await expect(change).toBeEnabled()
+  await expect(note).toHaveText('')
+  // ほかのサイト管理者が役割を戻したあとに、この行が出し直されたら、欄はいまの役割になり、「変更しました」も「未保存」も出ない
+  await withDatabase((prisma) => prisma.user.update({ where: { email: target.email }, data: { role: 'member' } }))
+  const mail = row.getByRole('button', { name: /^オ(ン|フ)にする$/ })
+  const before = (await mail.textContent())!
+  await mail.click()
+  await expect(mail).not.toHaveText(before)
+  await expect(role).toHaveValue('member')
+  await expect(note).toHaveText('')
+  // 役割を変えずに「変更」を押しても、「変更しました」とは出ない
+  await change.click()
+  await expect(change).toBeEnabled()
+  await expect(note).toHaveText('')
+  // 送っている間に選び直した分は、残らない。保存のあとは、欄がいまの役割に戻るので、「未保存」も残さない
+  let answer = await hold()
+  await change.click()
+  await expect(roleForm.getByRole('button')).toBeDisabled()
+  await role.selectOption('admin')
+  await expect(note).toHaveText('未保存')
+  answer()
+  await expect(change).toBeEnabled()
+  await expect(role).toHaveValue('member')
+  await expect(note).toHaveText('')
+  // 役割を変えたときも同じ。欄も知らせも、送った役割のものになる
+  await role.selectOption('admin')
+  answer = await hold()
+  await change.click()
+  await expect(roleForm.getByRole('button')).toBeDisabled()
+  await role.selectOption('site_admin')
+  answer()
+  await expect(note).toHaveText('変更しました')
+  await expect(role).toHaveValue('admin')
+  await page.unroute('**/users/manage')
+  // 自分で変えた分も、読み込み直したあとは、何も出ない
+  await page.reload()
+  await expect(role).toHaveValue('admin')
+  await expect(note).toHaveText('')
 })

@@ -221,13 +221,18 @@ describe('tallyPoll', () => {
   })
 
   it('完全に同点の候補には、すべて印を付ける', () => {
-    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes', c: 'no' } }])
+    const tallies = tallyPoll(options, [{ answers: { a: 'yes', b: 'yes', c: 'no' } }, { answers: { a: 'maybe', b: 'maybe', c: 'no' } }])
     expect(tallies.map((t) => t.best)).toEqual([true, true, false])
+  })
+
+  it('1人しか答えていない間は、どれにも印を付けない（その人の ○ が、そのまま「最多」になるだけ）', () => {
+    expect(tallyPoll(options, [{ answers: { a: 'yes', b: 'no', c: 'no' } }]).some((t) => t.best)).toBe(false)
   })
 
   it('回答が無いとき・全員 × のときは、どれにも印を付けない', () => {
     expect(tallyPoll(options, []).some((t) => t.best)).toBe(false)
-    expect(tallyPoll(options, [{ answers: { a: 'no', b: 'no', c: 'no' } }]).some((t) => t.best)).toBe(false)
+    const allNo = { answers: { a: 'no', b: 'no', c: 'no' } } as const
+    expect(tallyPoll(options, [allNo, allNo]).some((t) => t.best)).toBe(false)
   })
 })
 

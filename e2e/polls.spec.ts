@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { booking, copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
+import { askBox, booking, copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -165,14 +165,25 @@ test.describe('日程調整', () => {
     await early.goto(page.url())
     await withDatabase((prisma) => prisma.poll.update({ where: { id: pollUrl.split('/').at(-1) }, data: { updatedAt: new Date() } }))
     await booking(early).getByRole('radio', { name: '済み' }).check()
+    // 決める前に確かめる。画面の準備の前は、選んだ日を読めていないので、日付を出さずに聞く
     await early.getByRole('button', { name: 'この日程に決める' }).click()
+    await expect(askBox(early)).toContainText('この日程に決めますか？')
+    await askBox(early).getByRole('button', { name: '決める' }).click()
     await expect(early.getByRole('alert').filter({ hasText: '更新されました' })).toBeVisible()
     await slow.close()
 
     await page.reload()
     await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
     await booking(page).getByRole('radio', { name: '済み' }).check()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    // 選んだ日時で聞く。やめれば、決まらない
+    const decide = page.getByRole('button', { name: 'この日程に決める' })
+    await decide.click()
+    await expect(askBox(page)).toContainText(`${dayLabel(17)} 19:00`)
+    await expect(askBox(page)).toContainText('メンバーにお知らせメールが届きます')
+    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await expect(askBox(page)).toHaveCount(0)
+    await expect(page).toHaveURL(/\/decide$/)
+    await pressAndAgree(decide)
 
     // 予定ができ、回答が出欠として入っている
     await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
@@ -313,7 +324,7 @@ test.describe('日程調整', () => {
     await page.goto(`${url}/decide`)
     await pick()
     await booking(page).getByRole('radio', { name: '済み' }).check()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.getByRole('main').getByRole('link', { name: /地図/ }).first()).toHaveAttribute('href', map)
   })
@@ -364,7 +375,7 @@ test.describe('日程調整', () => {
     await expect(candidateRows(page).nth(2)).toContainText(`${dayLabel(12)} 19:00〜23:00`)
 
     // 入力の続きが出ないように、やめてから開き直す
-    await page.getByRole('link', { name: 'キャンセル' }).click()
+    await pressAndAgree(page.getByRole('link', { name: 'キャンセル' }))
     await page.waitForURL(pollUrl)
 
     // 時間と長さの両方を選んでも、どちらも残る。選んだ始まりが入る、2時間の区切りになる
@@ -620,7 +631,7 @@ test.describe('日程調整', () => {
     await page.getByRole('link', { name: '日程を決める' }).click()
     await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(10))} 13:00〜17:00`) })).toBeChecked()
     await expect(party.getByRole('radio', { name: 'あり' })).toBeChecked()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.getByRole('row', { name: /^日時/ })).toContainText(`${dayLabel(10, 'date')} 13:00〜17:00`)
     await expect(page.getByRole('row', { name: '懇親会 あり' })).toBeVisible()
@@ -962,7 +973,7 @@ test.describe('日程調整', () => {
     await page.getByRole('link', { name: '日程を決める' }).click()
     await page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(17))} 19:00`) }).check()
     await booking(page).getByRole('radio', { name: '済み' }).check()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/activity-schedules\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('row').filter({ hasText: '○ 参加' })).toContainText('登録していない人（1）: 体験の佐藤')
     await guest.goto(guestUrl)
@@ -1062,7 +1073,7 @@ test.describe('日程調整', () => {
     const { id, shareKey, scheduleId } = await withDatabase(async (prisma) => {
       const schedule = await prisma.activitySchedule.create({ data: { title: renamed, content: '', date: at(12, 14), endsAt: at(12, 17), location: 'スタジオ難波' }, select: { id: true } })
       const poll = await prisma.poll.create({
-        data: { title, kind: 'activity', location: 'スタジオ梅田', status: 'decided', activityScheduleId: schedule.id, options: { create: [{ startsAt: at(10, 13) }, { startsAt: at(17, 13) }] } },
+        data: { title, kind: 'activity', location: 'スタジオ梅田', status: 'decided', deadline: at(5, 0), activityScheduleId: schedule.id, options: { create: [{ startsAt: at(10, 13) }, { startsAt: at(17, 13) }] } },
         select: { id: true, shareKey: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } },
       })
       await prisma.poll.update({ where: { id: poll.id }, data: { decidedOptionId: poll.options[0].id } })
@@ -1080,6 +1091,8 @@ test.describe('日程調整', () => {
       await expect(viewer.getByText('スタジオ梅田')).toHaveCount(0)
       // 予定を別の日時に直したあとは、表のどの候補にも「決定」を付けない
       await expect(viewer.locator('.board-table .board-best')).toHaveCount(0)
+      // 決まったあとは、回答の締切を出さない（もう要らない）
+      await expect(viewer.getByText('回答の締切')).toHaveCount(0)
     }
     await page.goto('/polls')
     await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: renamed })).toContainText(`${dayLabel(12)} 14:00〜17:00 に決定`)
@@ -1095,6 +1108,19 @@ test.describe('日程調整', () => {
       await expect(viewer.locator('.board-table .board-best')).toHaveText('決定')
     }
     await outside.close()
+  })
+
+  test('題名の下の行は、スマホの幅でも、「予定の種類」「懇親会」が言葉の途中で折れない', async ({ page }) => {
+    const title = uniqueTitle('折れない行')
+    const { id } = await withDatabase((prisma) =>
+      prisma.poll.create({ data: { title, kind: 'activity', location: 'スタジオ梅田 第3スタジオ', afterParty: true, options: { create: [{ startsAt: new Date('2037-02-11T13:00:00Z') }] } }, select: { id: true } }),
+    )
+    await page.setViewportSize({ width: 320, height: 640 })
+    await loginAsNewMember(page)
+    await page.goto(`/polls/${id}`)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    // 行が折れるのは、項目と項目の間だけ（1つの項目が、2行にまたがらない）
+    for (const item of ['予定の種類: 練習', '懇親会: あり']) expect(await page.getByText(item, { exact: true }).evaluate((element) => element.getClientRects().length), item).toBe(1)
   })
 
   test('日程を決める画面は、過ぎた日が最多でも、先の日を選んで開く', async ({ page }) => {
@@ -1118,6 +1144,10 @@ test.describe('日程調整', () => {
     await expect(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(-1))} 19:00`) })).not.toBeChecked()
     await expect(page.getByText('選んだ日時は、候補から外れています。')).toHaveCount(0)
     await expect(page.getByText('候補の日時が、どれも過ぎています。')).toHaveCount(0)
+    // 「日時」「種類」を選ぶ丸は、ほかの画面の丸と同じ 18px（ブラウザのままの 13px だと、指で押しにくい）
+    const width = async (radio: Locator) => (await radio.boundingBox())!.width
+    expect(await width(page.getByRole('radio', { name: new RegExp(`^${escapeRegExp(dayLabel(10))} 19:00`) }))).toBe(18)
+    for (const kind of ['練習', 'ライブ']) expect(await width(page.getByRole('radiogroup', { name: '種類' }).getByRole('radio', { name: kind, exact: true })), kind).toBe(18)
 
     // 先の候補が無くなったら、どれも選ばずに、理由を出す
     await withDatabase((prisma) => prisma.pollOption.deleteMany({ where: { pollId: id, startsAt: at(10) } }))

@@ -7,6 +7,7 @@ import type { Actor } from '@/lib/session'
 import { hasPassed, isPastDay } from '@/lib/wallclock'
 import { listActiveMembers, listNotificationRecipients } from '@/features/members/members.service'
 import type { PersonRef } from '@/features/members/members.types'
+import { afterPartyLabel } from './after-party.logic'
 import { scheduleVersion, withMemberChanges } from './event-songs.logic'
 import { announcedCancellation, announcedChange, changeText, headlineText, type ScheduleChange, type ScheduleHeadline } from './notices.logic'
 import { KIND_LABEL, buildIcs, isAttendanceStatus, isScheduleKind, parseScheduleInput, parseSongs, refreshMapUrl, scheduleListPath, schedulePath } from './schedule.logic'
@@ -217,14 +218,14 @@ export async function removeScheduleComment(actor: Actor, commentId: string): Pr
 }
 
 /** 新しい予定のお知らせメールを送る。作成した本人には送らない。もう始まった予定（あとから記録のために入れたもの）には、出欠のお願いを送らない */
-export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'endsAt' | 'location'>, now: Date): Promise<void> {
+export async function notifyScheduleCreated(actorId: string, kind: ScheduleKind, id: string, input: Pick<ScheduleInput, 'title' | 'date' | 'endsAt' | 'location' | 'afterParty'>, now: Date): Promise<void> {
   if (input.date && hasPassed(input.date, now)) return
   const recipients = await listNotificationRecipients(actorId)
   await sendNotice(recipients, {
     subject: `【BOLD軽音】${KIND_LABEL[kind]}の予定「${input.title}」`,
     lines: [
       `${KIND_LABEL[kind]}の予定を登録しました。`,
-      headlineText(input),
+      [headlineText(input), ...(input.afterParty === null ? [] : [`懇親会: ${afterPartyLabel(input.afterParty)}`])].join('\n'),
       '出欠の回答をお願いします。',
     ],
     linkLabel: '出欠を回答する',

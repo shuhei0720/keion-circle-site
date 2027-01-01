@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
-import { loginAsSiteAdmin } from './helpers'
+import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin } from './helpers'
 import { test } from './test'
 import { E2E_PREFIX, E2E_USERS } from './users'
 
@@ -360,4 +360,29 @@ test.describe('スマホの幅での表示', () => {
       await expectNoSideScroll(page, path)
     }
   })
+})
+
+test('スマホの幅では、管理者のホームの上に「管理 »」が出て、下にある管理メニューへ飛べる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsAdminRole(page)
+  await page.goto('/')
+  const jump = page.getByRole('link', { name: '管理 »' })
+  const menu = page.getByRole('heading', { name: '管理メニュー' })
+  await expect(menu).not.toBeInViewport()
+  await jump.click()
+  await expect(page).toHaveURL(/#admin-menu$/)
+  await expect(menu).toBeInViewport()
+  // 広い画面では、管理メニューが右に見えているので、出さない
+  await page.setViewportSize({ width: 1200, height: 800 })
+  await page.goto('/')
+  await expect(menu).toBeInViewport()
+  await expect(jump).toBeHidden()
+})
+
+test('メンバーのホームには、「管理 »」を出さない', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsMember(page)
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: '使い方 »' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '管理 »' })).toHaveCount(0)
 })

@@ -107,7 +107,7 @@ export function parseAnswers(raw: Record<string, unknown>, optionIds: string[], 
 
 /**
  * 候補ごとの集計。いちばん都合のよい候補（○ が最多、同数なら △ が多いほう）に印を付ける。
- * 回答が1件も無いときは、どれにも印を付けない。
+ * 答えた人が1人までのときは、どれにも印を付けない（1人の ○ が、全部「最多」になる）。
  */
 export function tallyPoll(options: PollOptionRef[], responses: Pick<PollResponseRow, 'answers'>[]): OptionTally[] {
   const tallies = options.map((option) => {
@@ -123,7 +123,7 @@ export function tallyPoll(options: PollOptionRef[], responses: Pick<PollResponse
     if (t.counts.yes !== best.counts.yes) return t.counts.yes > best.counts.yes ? t : best
     return t.counts.maybe > best.counts.maybe ? t : best
   }, null)
-  if (top && top.counts.yes + top.counts.maybe > 0) {
+  if (top && responses.length >= 2 && top.counts.yes + top.counts.maybe > 0) {
     for (const t of tallies) t.best = t.counts.yes === top.counts.yes && t.counts.maybe === top.counts.maybe
   }
   return tallies

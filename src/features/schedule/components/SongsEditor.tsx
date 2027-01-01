@@ -33,6 +33,8 @@ export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props)
     setNextKey((n) => n + 1)
   }
 
+  /** 隣の曲と入れ替える。開いたときの順番（opened）は行に付いたままなので、保存のときの見分けは変わらない */
+  const move = (from: number, to: number) => setSongs((current) => current.map((song, index) => (index === from ? current[to] : index === to ? current[from] : song)))
   const change = (key: number, patch: Partial<SongRow>) => setSongs((current) => current.map((s) => (s.key === key ? { ...s, ...patch } : s)))
   const sent = songs.map((song) => {
     const { title, sheetUrl, youtubeUrl, parts, was, keepsVideos, opened } = song
@@ -52,6 +54,8 @@ export function SongsEditor({ name, defaultSongs, members, videoTitles }: Props)
           members={members}
           onChange={(patch) => change(song.key, patch)}
           onRemove={() => setSongs((current) => current.filter((s) => s.key !== song.key))}
+          onMoveUp={index > 0 ? () => move(index, index - 1) : undefined}
+          onMoveDown={index < songs.length - 1 ? () => move(index, index + 1) : undefined}
         >
           {canRenameInVideos(song, songs, videoTitles) && (
             <label className="hint" style={{ marginTop: 6 }}>

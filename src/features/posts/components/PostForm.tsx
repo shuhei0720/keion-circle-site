@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, type MouseEvent } from 'react'
 import { ask } from '@/components/ask'
+import { DISCARD_QUESTION } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
 import { ignoreEnter } from '@/components/ignore-enter'
 import { SubmitButton } from '@/components/SubmitButton'
@@ -139,7 +140,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
     if (event.metaKey || event.ctrlKey || event.shiftKey) return
     if (!written()) return keep()
     event.preventDefault()
-    if (!(await ask({ text: '書きかけを消して戻りますか？', yes: '消して戻る', no: '書き続ける' }))) return
+    if (!(await ask(DISCARD_QUESTION))) return
     discard()
     router.push(cancelHref)
   }
@@ -260,7 +261,8 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
         </p>
       )}
       <div className="button-row">
-        <SubmitButton className="btn btn-primary" name="intent" value="publish" pendingLabel="保存中…" disabled={busy}>
+        {/* 公開は取り消せず、押すとすぐメールが出るので、隣の「下書き保存」との押しまちがいを確かめる */}
+        <SubmitButton className="btn btn-primary" name="intent" value="publish" pendingLabel="保存中…" disabled={busy} confirm={published ? undefined : { text: '公開しますか？\nメンバーにお知らせメールが届きます。', yes: '公開する' }}>
           {published ? '更新する' : '公開する'}
         </SubmitButton>
         {!published && (

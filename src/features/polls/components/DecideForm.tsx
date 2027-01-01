@@ -78,8 +78,11 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
             </th>
             <td>
               {options.map((option) => (
-                <label key={option.id} style={{ display: 'block', padding: '5px 0' }}>
-                  <input data-pinned type="radio" name="optionId" value={option.id} data-past={option.isPast || undefined} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required /> <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
+                <label key={option.id} className="check">
+                  <input data-pinned type="radio" name="optionId" value={option.id} data-past={option.isPast || undefined} defaultChecked={option.id === defaultOptionId} onChange={() => setPicked((current) => ({ ...current, optionId: option.id }))} required />
+                  <span>
+                    <span className="no-break">{option.period}</span>　<span className="no-break">{option.counts}</span>
+                  </span>
                 </label>
               ))}
             </td>
@@ -87,12 +90,16 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
           <tr>
             <th scope="row">種類</th>
             <td>
-              <label style={{ marginRight: 16 }}>
-                <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} onChange={() => setPicked((current) => ({ ...current, kind: 'activity' }))} /> 練習
-              </label>
-              <label>
-                <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} onChange={() => setPicked((current) => ({ ...current, kind: 'event' }))} /> ライブ
-              </label>
+              <div role="radiogroup" aria-label="種類" style={{ display: 'flex', flexWrap: 'wrap', columnGap: 18 }}>
+                <label className="check">
+                  <input type="radio" name="kind" value="activity" defaultChecked={defaultKind === 'activity'} onChange={() => setPicked((current) => ({ ...current, kind: 'activity' }))} />
+                  <span>練習</span>
+                </label>
+                <label className="check">
+                  <input type="radio" name="kind" value="event" defaultChecked={defaultKind === 'event'} onChange={() => setPicked((current) => ({ ...current, kind: 'event' }))} />
+                  <span>ライブ</span>
+                </label>
+              </div>
             </td>
           </tr>
           <tr>
@@ -151,7 +158,8 @@ export function DecideForm({ action, pollId, version, options, defaultOptionId, 
         </tbody>
       </table>
       <div className="button-row">
-        <SubmitButton className="btn btn-primary" pendingLabel="作成中…">
+        {/* 画面の準備の前は、選んだ日を読めていないので、日付を出さずに聞く */}
+        <SubmitButton className="btn btn-primary" pendingLabel="作成中…" confirm={{ text: `${ready && option ? `${option.period} に` : 'この日程に'}決めますか？\nメンバーにお知らせメールが届きます。`, yes: '決める' }}>
           この日程に決める
         </SubmitButton>
         <CancelLink href={`/polls/${pollId}`} />

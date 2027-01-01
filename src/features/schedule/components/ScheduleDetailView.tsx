@@ -66,9 +66,13 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
 
   return (
     <article className="entry">
-      <p className="entry-date">
-        <span className="tag">{KIND_LABEL[schedule.kind]}</span> {schedule.date ? formatPeriod(schedule.date, schedule.endsAt) : '日時未定'}
-      </p>
+      {/* 管理者の「編集」は、出欠・準備・コメントを送った先でなく、いちばん上に置く。題名の横だと題名が折れるので、日時の行の右に置く */}
+      <div className="title-row">
+        <p className="entry-date">
+          <span className="tag">{KIND_LABEL[schedule.kind]}</span> {schedule.date ? formatPeriod(schedule.date, schedule.endsAt) : '日時未定'}
+        </p>
+        {admin && <Link href={`${path}/edit`}>編集</Link>}
+      </div>
       <h1 className="entry-title">{schedule.title}</h1>
 
       <table className="grid-table" style={{ margin: '12px 0' }}>
@@ -221,8 +225,6 @@ export function ScheduleDetailView({ schedule, viewer, members, tasks, guests }:
       {admin && (
         <div className="entry-footer">
           登録: {displayName(schedule.createdBy)}
-          <span className="sep">|</span>
-          <Link href={`${path}/edit`}>編集</Link>
           <span className="sep">|</span>
           <Link href={`${schedulePath(schedule.kind, 'new')}?from=${schedule.id}`}>この予定をもとに登録</Link>
           <span className="sep">|</span>

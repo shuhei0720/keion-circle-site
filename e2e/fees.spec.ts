@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { addDays, instantToWallClock } from '@/lib/wallclock'
+import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
 import { clearButton, copiedText, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
@@ -64,6 +64,9 @@ test('管理者が予定から集金の表を作る → 本人のホームに出
   await page.getByRole('button', { name: `${me} の2,000円を受け取った` }).click()
   await expect(row(page, me)).toContainText('支払い済み')
   await expect(row(page, me)).toContainText(E2E_USERS.admin.name)
+  // 済んだ日は「12/31(木)」と短く書く（「12月31日(木)」だと、スマホでは日付の途中で折れる）
+  await expect(row(page, me)).toContainText(formatWallClock(instantToWallClock(new Date()), 'slashDate'))
+  await expect(row(page, me)).not.toContainText('日(')
   await expect(total(page)).toContainText('済み 2,000円 残り 2名・3,000円')
   await member.goto('/')
   await expect(member.getByRole('heading', { level: 1, name: 'ホーム' })).toBeVisible()
@@ -97,6 +100,28 @@ test('集金の表を作る画面で、予定と前回の人を選べる', async
   // もう書いた人は、2回入れない
   await again.click()
   await expect(guests).toHaveValue(['新しい人', ...names].join('\n'))
+})
+
+test('集金の表を作る画面で、選んだ人数が出て、「全員を選ぶ」「すべて外す」で一度に選べる', async ({ page }) => {
+  await loginAsAdminRole(page)
+  await page.goto('/fees/new')
+  const [all, none] = [page.getByRole('button', { name: '全員を選ぶ' }), page.getByRole('button', { name: 'すべて外す' })]
+  await waitReady(all)
+  const people = await page.locator('input[name="member"]').count()
+  const chosen = page.locator('input[name="member"]:checked')
+  const note = page.getByText(/名を選択中/)
+  // 頭から比べる（「0名」が「10名」にも当たらないように）
+  const counted = (count: number) => new RegExp(`^${count}名を選択中`)
+  await expect(note).toHaveText(counted(0))
+  await all.click()
+  await expect(chosen).toHaveCount(people)
+  await expect(note).toHaveText(counted(people))
+  // 1人外すと、数も減る
+  await page.getByRole('checkbox', { name: me, exact: true }).uncheck()
+  await expect(note).toHaveText(counted(people - 1))
+  await none.click()
+  await expect(chosen).toHaveCount(0)
+  await expect(note).toHaveText(counted(0))
 })
 
 test('期限は、入っているときだけ「消す」が出て、押すと空になる。そのまま保存できる', async ({ page }) => {

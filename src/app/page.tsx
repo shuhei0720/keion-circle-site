@@ -69,7 +69,14 @@ export default async function HomePage() {
     <>
       <div className="title-row">
         <h1 className="page-title">ホーム</h1>
-        <Link href="/guide">使い方 »</Link>
+        <span className="title-links">
+          {admin && (
+            <a href="#admin-menu" className="to-admin">
+              管理 »
+            </a>
+          )}
+          <Link href="/guide">使い方 »</Link>
+        </span>
       </div>
       {setupLeft && <SetupNote {...push} />}
       <h2 className="section-title">やること{todoCount(todo) > 0 && `（${todoCount(todo)}件）`}</h2>

@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -40,6 +40,29 @@ test.describe('活動報告を探す', () => {
 })
 
 test.describe('活動報告', () => {
+  test('「公開する」は、確かめてから公開する。題名が空のままでは聞かず、窓を開かずに送ろうとしても聞く', async ({ page }) => {
+    const title = uniqueTitle('確かめてから公開')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const publish = page.getByRole('button', { name: '公開する' })
+    await waitReady(publish)
+    // 題名が空なら、ブラウザが欄を知らせる。「はい」と答えさせてから断らない
+    await publish.click()
+    await expect(askBox(page)).toBeHidden()
+    await page.getByLabel('題名').fill(title)
+    await publish.click()
+    await expect(askBox(page)).toContainText('公開しますか？')
+    await expect(askBox(page)).toContainText('メンバーにお知らせメールが届きます')
+    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await expect(askBox(page)).toBeHidden()
+    // 欄の Enter で送ろうとすると、ブラウザは、閉じた窓の中の送信ボタンを押したことにする。そのときも、送らずに聞く
+    await page.locator('form [popover] button[type="submit"]').evaluate((button: HTMLButtonElement) => button.click())
+    await expect(askBox(page)).toContainText('公開しますか？')
+    await expect(page).toHaveURL('/posts/new')
+    await askBox(page).getByRole('button', { name: '公開する' }).click()
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  })
+
   test('管理者が書いた報告が一覧に出て、メンバーがいいねとコメントをできる', async ({ page, browser }) => {
     const title = uniqueTitle('活動報告')
     await loginAsAdminRole(page)
@@ -48,7 +71,7 @@ test.describe('活動報告', () => {
     await page.getByLabel('本文').fill('サビのキメが揃ってきました。\n参考: https://example.com/score')
     await page.getByLabel('YouTube').fill('https://www.youtube.com/watch?v=aqz-KE-bpKQ')
     await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 
@@ -123,7 +146,7 @@ test.describe('活動報告', () => {
     await expect(page.getByLabel('本文')).toHaveValue(new RegExp(`👥 参加メンバー\n[^🎵]*${E2E_USERS.member.name}`))
     await expect(page.getByLabel('本文')).toHaveValue(new RegExp(`👥 参加メンバー\n[^🎵]*${E2E_USERS.member2.name}`))
     await page.getByLabel('題名').fill(title)
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     for (const { name } of [E2E_USERS.member, E2E_USERS.member2]) await expect(page.getByRole('article')).toContainText(name)
   })
@@ -137,11 +160,17 @@ test.describe('活動報告', () => {
     await expect(body).toHaveValue(/^📅 日時: \n📍 場所: \n👥 参加メンバー\n\n🎵 曲\n\n\n📝 当日の様子\n\n\n💭 次回に向けて\n$/)
     await body.fill((await body.inputValue()).replace('📝 当日の様子\n', '📝 当日の様子\n新曲を合わせました。'))
     await page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true }).check()
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const report = page.getByRole('article')
     await expect(report).toContainText(/👥 参加メンバー\s+.+\s+📝 当日の様子\s+新曲を合わせました。/)
     await expect(report).not.toContainText(/日時|場所|🎵|次回に向けて/)
+    // 本文に全員の名前があるので、写真の下に同じ名前をもう一度並べない
+    await expect(page.getByText(/^参加メンバー（/)).toHaveCount(0)
+    // 本文に名前の無い報告では、下の行に出す（だれが参加したかが、どこにも出なくならないように）
+    await withDatabase((prisma) => prisma.post.update({ where: { id: page.url().split('/').pop()! }, data: { content: '📝 当日の様子\n新曲を合わせました。' } }))
+    await page.reload()
+    await expect(page.getByText(`参加メンバー（1名）: ${E2E_USERS.member.name}`)).toBeVisible()
   })
 
   test('書いている途中で画面を閉じても、続きから書ける。公開したら、新しい報告は空で始まる', async ({ page }) => {
@@ -162,7 +191,7 @@ test.describe('活動報告', () => {
     await expect(page.getByLabel('本文')).toHaveValue('1行目\n2行目')
     await expect(page.getByRole('checkbox', { name: E2E_USERS.member.name, exact: true })).toBeChecked()
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible()
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('link', { name: '写真 1 を開く' })).toBeVisible()
     await page.goto('/posts')
@@ -214,7 +243,7 @@ test.describe('活動報告', () => {
 
     await page.getByLabel('題名').fill(title)
     await page.getByLabel('本文').fill('保存した本文')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 
@@ -297,7 +326,7 @@ test.describe('活動報告', () => {
     expect(await kept()).toContain('続き')
     expect(discards).toEqual([])
 
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('heading', { name: title })).toBeVisible()
     const photo = page.getByRole('link', { name: '写真 1 を開く' }).locator('img')
@@ -312,7 +341,7 @@ test.describe('活動報告', () => {
     const kept = () => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('bold-post:')).length)
     await page.getByLabel('題名').fill(title)
     await cutActions(page, '**/posts/new')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await expect(page.getByRole('alert').filter({ hasText: '通信が切れて' })).toBeVisible()
     expect(await kept()).toBe(1)
     await page.unroute('**/posts/new')
@@ -326,7 +355,7 @@ test.describe('活動報告', () => {
       await slow
       await route.fulfill({ response })
     })
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await expect(page.getByRole('button', { name: '保存中…' }).first()).toBeVisible()
     await page.getByRole('navigation').getByRole('link', { name: 'メンバー' }).first().click()
     answer()
@@ -346,7 +375,7 @@ test.describe('活動報告', () => {
     const [first, second] = await images()
     await page.getByRole('button', { name: '写真 2 を1枚目にする' }).click()
     expect(await images()).toEqual([second, first])
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 
@@ -385,12 +414,12 @@ test.describe('活動報告', () => {
     await page.getByLabel('題名').fill(title)
     await page.getByLabel('本文').fill('長い本文')
     await cutActions(page, '**/posts/new')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await expect(page.getByRole('alert').filter({ hasText: '通信が切れて' })).toBeVisible()
     await expect(page.getByLabel('題名')).toHaveValue(title)
     await expect(page.getByLabel('本文')).toHaveValue('長い本文')
     await page.unroute('**/posts/new')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
 
     // 結果を返さないボタン（削除など）も同じ。書きかけのコメントも残る
@@ -448,7 +477,7 @@ test.describe('活動報告', () => {
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(uniqueTitle('長いコメント'))
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const comment = `${uniqueTitle('改行')}\n<Aメロ>を練習\n`
     await page.getByLabel('コメントを書く').fill(comment + 'あ'.repeat(1000 - comment.length))
@@ -464,7 +493,7 @@ test.describe('活動報告', () => {
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
     await page.getByLabel('本文').fill('最初の本文')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 

@@ -108,6 +108,14 @@
     margin-top: 12px;
   }
 
+  /* 課題曲の見出しの右の「↑」「↓」 */
+  .song-move {
+    display: inline-flex;
+    gap: 6px;
+    margin-left: 10px;
+    vertical-align: middle;
+  }
+
   .part-form {
     display: flex;
     flex-wrap: wrap;
@@ -133,8 +141,9 @@
     max-width: 100%;
   }
 
-  /* ライブの「担当に入る」と、予定を直す画面では、名前の欄が出たら、行の空いている幅を名前の欄に使う（長い名前を、書きながら読めるように） */
+  /* ライブの「担当に入る」・曲の投票の「担当に入れる」と、予定を直す画面では、名前の欄が出たら、行の空いている幅を名前の欄に使う（長い名前を、書きながら読めるように） */
   .join-song .instrument-input:has(input),
+  .song-panel .instrument-input:has(input),
   .form-table .instrument-input:has(input) {
     flex: 1 1 auto;
   }

@@ -106,7 +106,7 @@ export function SongVoting({ pollId, voteAction, partAction, open, songs, addedO
                   </span>
                 )}
                 <button type="button" className="linklike song-more" aria-expanded={shown === id} aria-label={`${label} の担当と投票した人`} onClick={() => setShown(shown === id ? null : id)}>
-                  担当{candidate.parts.length}・票{candidate.votes.length}
+                  担当{candidate.parts.length}・票{candidate.votes.length} <span aria-hidden="true">{shown === id ? '▲' : '▼'}</span>
                 </button>
               </div>
               {shown === id && <SongPanel pollId={pollId} open={open} candidate={candidate} viewer={viewer} members={members} usual={usual} partAction={partAction} />}

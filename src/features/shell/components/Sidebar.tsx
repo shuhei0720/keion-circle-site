@@ -33,7 +33,7 @@ export async function Sidebar({ user }: { user: Actor | null }) {
   return (
     <>
       {user && isAdminRole(user.role) && (
-        <section className="side-box">
+        <section id="admin-menu" className="side-box">
           <h2>管理メニュー</h2>
           <ul className="side-links">
             <li>

@@ -373,10 +373,14 @@ describe('予定の管理', () => {
       return mails.filter((mail) => mail.to === member.email)
     }
 
-    const created = (date: string) => received(() => notifyScheduleCreated(admin.id, 'activity', 'cschedule', { ...before, date: new Date(date) }, BEFORE))
+    const created = (date: string, afterParty: boolean | null = null) => received(() => notifyScheduleCreated(admin.id, 'activity', 'cschedule', { ...before, date: new Date(date), afterParty }, BEFORE))
     // いまは、日本の時刻で 6月1日の 12:00
     const [today] = await created('2027-06-01T12:01:00.000Z')
     expect(today.text).toContain('出欠の回答をお願いします。')
+    // 懇親会は、決めてあるときだけ、場所の下に書く
+    expect(today.text).not.toContain('懇親会')
+    expect((await created('2027-06-01T12:01:00.000Z', true))[0].text).toContain('場所: スタジオ難波\n懇親会: あり\n')
+    expect((await created('2027-06-01T12:01:00.000Z', false))[0].text).toContain('場所: スタジオ難波\n懇親会: なし\n')
     // もう始まった予定と、あとから記録のために登録した予定では、送らない
     expect(await created('2027-06-01T12:00:00.000Z')).toEqual([])
     expect(await created('2027-06-01T00:00:00.000Z')).toEqual([])

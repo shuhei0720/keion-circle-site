@@ -72,7 +72,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
     await sendVideo(page, 'cut-once.mp4')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
     await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
@@ -127,7 +127,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByText('このサイトから上げた動画ではありません')).toHaveCount(0)
     // 1回目は「まだ」と答えて、画面が頼み直している
     expect(registers).toEqual([503, 200])
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await expect(page.getByRole('button', { name: 'YouTube の動画 1を再生する' })).toBeVisible()
     // このサイトの動画として記録されている（題名が、報告の題名に直る）
@@ -280,7 +280,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     const title = uniqueTitle('移す動画')
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
     const originalUrl = await attachOldVideo(title, fileURLToPath(new URL('./fixtures/iphone-spatial.mov', import.meta.url)))
@@ -319,7 +319,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.getByLabel('題名').fill(title)
     await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(realVideo('attendance'))
     await expect(page.getByText(/^送信済み/)).toBeVisible({ timeout: 45_000 })
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
 
     const find = async () => (await remoteVideos(page)).find((video) => video.snippet.title === title)?.id
@@ -366,7 +366,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.getByLabel('題名').fill(title)
     await sendVideo(page, 'a.mp4')
     await sendVideo(page, 'b.mp4')
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const ids = async () => (await remoteVideos(page)).filter((video) => video.snippet.title.startsWith(title)).map((video) => video.id)
     await expect.poll(async () => (await ids()).length, { timeout: 15_000 }).toBe(2)
@@ -442,7 +442,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
       await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile(name))
       await expect(page.getByText(/送信済み（3\.0MB）/)).toHaveCount(['a.mp4', 'b.mp4', 'c.mp4'].indexOf(name) + 1, { timeout: 30_000 })
     }
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const ids = async () => (await remoteVideos(page)).filter((video) => video.snippet.title.startsWith(title)).map((video) => video.id)
     await expect.poll(async () => (await ids()).length, { timeout: 15_000 }).toBe(3)
@@ -479,7 +479,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     const title = uniqueTitle('途中で読み込み直す動画')
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     await attachOldVideo(title, fileURLToPath(new URL('./fixtures/iphone-spatial.mov', import.meta.url)))
     await connect(page)

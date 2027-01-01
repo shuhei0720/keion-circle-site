@@ -1,6 +1,6 @@
 import { parseWallClock } from '@/lib/wallclock'
 import type { ScheduleDetail } from '@/features/schedule/schedule.types'
-import { EMPTY_REPORT, buildReportDraft, dropEmptyHeadings, lostLines, replacePeople, reportRows, reportTemplate, screenLines, type ReportParts } from '../report-template.logic'
+import { EMPTY_REPORT, buildReportDraft, dropEmptyHeadings, listsAllPeople, lostLines, replacePeople, reportRows, reportTemplate, screenLines, type ReportParts } from '../report-template.logic'
 
 const parts: ReportParts = {
   kind: 'activity',
@@ -289,6 +289,42 @@ describe('replacePeople', () => {
 
   it('見出しが本文の最後でも足せる', () => {
     expect(replacePeople('👥 参加メンバー', [], ['けんた'])).toBe('👥 参加メンバー\n  けんた')
+  })
+})
+
+describe('listsAllPeople（本文の「参加メンバー」に、選んだ人が全員書いてあるか）', () => {
+  const body = (people: string[]) => reportTemplate({ ...parts, people })
+
+  it('全員が書いてあれば true。手で足した人がいても、選んだ人がそろっていれば true', () => {
+    expect(listsAllPeople(body(['けんた', 'さくら']), ['さくら', 'けんた'])).toBe(true)
+    expect(listsAllPeople(body(['けんた', 'さくら', '見学の人']), ['けんた', 'さくら'])).toBe(true)
+  })
+
+  it('1人でも書かれていなければ false。同じ名前の人は、人数ぶん要る', () => {
+    expect(listsAllPeople(body(['けんた']), ['けんた', 'さくら'])).toBe(false)
+    expect(listsAllPeople(body(['けんた']), ['けんた', 'けんた'])).toBe(false)
+    expect(listsAllPeople(body(['けんた', 'けんた']), ['けんた', 'けんた'])).toBe(true)
+  })
+
+  it('姓と名の間に空白のある名前も、1人として数える', () => {
+    expect(listsAllPeople(body(['佐藤 健', 'さくら']), ['佐藤 健', 'さくら'])).toBe(true)
+    expect(listsAllPeople(body(['佐藤 健']), ['佐藤 健', '佐藤'])).toBe(false)
+  })
+
+  it('全角の空白で書き直した名前は、同じ人として数える', () => {
+    expect(listsAllPeople(body(['佐藤　健', 'さくら']), ['佐藤 健', 'さくら'])).toBe(true)
+  })
+
+  it('名前の一部だけが合う・「さん」や補足が付いているときは false（どちらの向きでも）', () => {
+    expect(listsAllPeople(body(['佐藤']), ['佐藤 健'])).toBe(false)
+    expect(listsAllPeople(body(['けんたさん']), ['けんた'])).toBe(false)
+    expect(listsAllPeople(body(['けんた（途中から）']), ['けんた'])).toBe(false)
+  })
+
+  it('選んだ人がいない・本文に「参加メンバー」が無い・ひな形と違う書き方のときは false（ページの下の行を出す）', () => {
+    expect(listsAllPeople(body(['けんた']), [])).toBe(false)
+    expect(listsAllPeople('きょうは楽しかった', ['けんた'])).toBe(false)
+    expect(listsAllPeople(body(['けんた、さくら']), ['けんた', 'さくら'])).toBe(false)
   })
 })
 

@@ -24,6 +24,7 @@ import { getSongChoices, listPostSongs, listPostVideos } from '@/features/posts/
 import { buildPostCopyText } from '@/features/posts/posts.logic'
 import { getPost, getPostNeighbors } from '@/features/posts/posts.service'
 import type { PostDetail } from '@/features/posts/posts.types'
+import { listsAllPeople } from '@/features/posts/report-template.logic'
 import { schedulePath } from '@/features/schedule/schedule.logic'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { removalNote } from '@/features/youtube/youtube.logic'
@@ -80,7 +81,8 @@ export default async function PostPage({ params }: Props) {
 
         <PhotoGrid urls={post.images} />
 
-        {post.participants.length > 0 && (
+        {/* 本文に全員の名前が書いてあるときは、同じ名前をもう一度並べない */}
+        {post.participants.length > 0 && !listsAllPeople(post.content, post.participants.map((person) => displayName(person))) && (
           <p className="meta" style={{ marginTop: 12 }}>
             参加メンバー（{post.participants.length}名）:{' '}
             {post.participants.map((person, index) => (

@@ -50,7 +50,7 @@ function EntryRow({ sheet, entry, viewer }: { sheet: FeeSheetDetail; entry: FeeE
           <>
             {SETTLED_LABEL[sheet.direction]}
             <span className="meta">
-              　{formatInstant(entry.settledAt, 'shortDate')} {settlerName(entry)}
+              　<span className="no-break">{formatInstant(entry.settledAt, 'slashDate')}</span> {settlerName(entry)}
             </span>
           </>
         ) : (

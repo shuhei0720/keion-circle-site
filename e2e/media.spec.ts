@@ -52,7 +52,7 @@ test.describe('写真と動画', () => {
     await page.getByLabel(/^動画を選ぶ/).setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: videoWithPlace(place) })
     await expect(page.getByText(/送信済み（/)).toBeVisible({ timeout: 90_000 })
     await expect(page.getByRole('button', { name: '公開する' })).toBeEnabled()
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
 
@@ -149,7 +149,7 @@ test.describe('写真と動画', () => {
     await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
 
     // 残した写真で公開する
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
     await expect(page.getByRole('img', { name: '写真 1' })).toBeVisible()
@@ -205,7 +205,7 @@ test.describe('写真と動画', () => {
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
     const postUrl = page.url()
     const originalUrl = await attachOldVideo(title, fixture('iphone-spatial.mov'))

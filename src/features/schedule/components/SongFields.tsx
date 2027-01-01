@@ -19,6 +19,9 @@ type Props = {
   members: string[]
   onChange: (patch: Partial<Song>) => void
   onRemove: () => void
+  /** 順番を1つ上・下へ。動かせない端では undefined */
+  onMoveUp?: () => void
+  onMoveDown?: () => void
   /** 曲名の下に出すもの */
   children?: ReactNode
 }
@@ -35,7 +38,7 @@ export function PartsForm() {
 }
 
 /** 課題曲の1曲分の欄 */
-export function SongFields({ number, song, previousParts, members, onChange, onRemove, children }: Props) {
+export function SongFields({ number, song, previousParts, members, onChange, onRemove, onMoveUp, onMoveDown, children }: Props) {
   const id = useId()
   const video = useVideoSearch((youtubeUrl) => onChange({ youtubeUrl }))
   const root = useRef<HTMLFieldSetElement>(null)
@@ -68,7 +71,19 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
   }
   return (
     <fieldset ref={root} style={{ border: '1px solid var(--rule)', borderRadius: 10, padding: '8px 10px', marginBottom: 10 }}>
-      <legend style={{ padding: '0 6px', fontWeight: 'bold' }}>課題曲 {number}</legend>
+      <legend style={{ padding: '0 6px', fontWeight: 'bold' }}>
+        課題曲 {number}
+        {(onMoveUp || onMoveDown) && (
+          <span className="song-move">
+            <button type="button" className="btn btn-small" aria-label={`課題曲 ${number} を上へ`} disabled={!onMoveUp} onClick={onMoveUp}>
+              ↑
+            </button>
+            <button type="button" className="btn btn-small" aria-label={`課題曲 ${number} を下へ`} disabled={!onMoveDown} onClick={onMoveDown}>
+              ↓
+            </button>
+          </span>
+        )}
+      </legend>
       <label className="hint" htmlFor={`song-title-${id}`}>
         曲名
       </label>

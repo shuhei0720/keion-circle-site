@@ -11,7 +11,7 @@ type Props = {
   className?: string
   /** 送信中に表示する文字 */
   pendingLabel?: string
-  /** 送る前に確かめること。キャンセルしたら送信しない。文字を打つ欄のあるフォームでは使わない（欄で Enter を押すと、確かめずに送られる） */
+  /** 送る前に確かめること。キャンセルしたら送信しない。欄の Enter で送ろうとしたときも、送らずに聞く（画面の準備が済んでから。その前は、ブラウザがそのまま送る） */
   confirm?: Question
   name?: string
   value?: string
@@ -43,10 +43,19 @@ export function SubmitButton({ children, className = 'btn', pendingLabel, confir
   }
   return (
     <>
-      <button type="button" popoverTarget={boxId} onClick={() => toggleWithoutPopover(boxId)} {...look}>
+      <button
+        type="button"
+        popoverTarget={boxId}
+        onClick={(event) => {
+          // 必須の欄が空のまま「はい」と答えさせない。先に、ブラウザの知らせを出す（窓は開かない）
+          if (event.currentTarget.form?.reportValidity() === false) return event.preventDefault()
+          toggleWithoutPopover(boxId)
+        }}
+        {...look}
+      >
         {label}
       </button>
-      <SubmitQuestion id={boxId} question={confirm} name={name} value={value} />
+      <SubmitQuestion id={boxId} question={confirm} name={name} value={value} disabled={look.disabled} />
     </>
   )
 }

@@ -27,7 +27,9 @@ export default async function StartPage() {
         <DeviceSetup {...push} onHome={await isSetupLeft(push)} />
       )}
       <p>
-        サイトに出る名前: {displayName(user)}　<Link href="/profile">変える</Link>
+        サイトに出る名前: {displayName(user)}　<Link href="/profile" className="no-break">
+          名前・楽器・アイコンを入れる »
+        </Link>
         <br />
         <span className="meta">活動報告では、ログインしていない人にも見えます。</span>
       </p>

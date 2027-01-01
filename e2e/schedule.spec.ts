@@ -97,6 +97,29 @@ test.describe('練習とライブの一覧', () => {
     await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
   })
 
+  test('「終わった練習をすべて見る」を押すと、ページの一番上ではなく、「終わった練習」の見出しへ戻る', async ({ page }) => {
+    // 終わった練習は、はじめは10件まで出る
+    const title = uniqueTitle('終わった練習')
+    await withDatabase((prisma) => prisma.activitySchedule.createMany({ data: Array.from({ length: 11 }, (_, index) => ({ title: `${title} ${index}`, content: '', date: new Date(Date.UTC(2020, 0, 1 + index, 10)) })) }))
+    await page.setViewportSize({ width: 390, height: 664 })
+    await loginAsNewMember(page)
+    await page.goto('/activity-schedules')
+    const more = page.getByRole('link', { name: /^終わった練習をすべて見る/ })
+    await more.click()
+    await expect(page).toHaveURL('/activity-schedules?past=all#past')
+    await expect(page.getByRole('heading', { name: '終わった練習', exact: true })).toBeInViewport()
+    // 全部出たあとは、リンクは出ない。いちばん古い練習も並んでいる
+    await expect(page.getByRole('link', { name: `${title} 0`, exact: true })).toBeVisible()
+    await expect(more).toHaveCount(0)
+    // パソコンの幅では、メニューが上に貼り付く。見出しが、その下に隠れない
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await page.goto('/activity-schedules?past=all#past')
+    const heading = page.getByRole('heading', { name: '終わった練習', exact: true })
+    await expect(heading).toBeInViewport()
+    const menu = (await page.locator('.site-nav').boundingBox())!
+    expect((await heading.boundingBox())!.y).toBeGreaterThanOrEqual(menu.y + menu.height)
+  })
+
   test('月を選ばずに開くと、今月の練習とライブが出る。日付として扱えない月でも開ける', async ({ page }) => {
     const title = uniqueTitle('今月')
     // 日本時刻の今日
@@ -199,7 +222,11 @@ test.describe('予定と出欠', () => {
     await expect(member).toHaveURL('/')
     await member.context().close()
 
-    await page.getByRole('link', { name: '編集', exact: true }).click()
+    // 管理者の「編集」は、出欠・準備・コメントを送った先ではなく、いちばん上（題名の上の、日時の行の右）に1つだけ出る
+    const edit = page.getByRole('link', { name: '編集', exact: true })
+    await expect(edit).toHaveCount(1)
+    expect((await edit.boundingBox())!.y).toBeLessThan((await page.getByRole('heading', { level: 1, name: title }).boundingBox())!.y)
+    await edit.click()
     await page.getByLabel('題名').fill(`${title} 改`)
     // iPhone の選ぶ画面は、開いただけで今の時刻（21:03 など）が入る。きりのよい時刻でなくても登録できる
     await page.getByLabel('日時').fill('2031-03-15T21:03')
@@ -424,6 +451,43 @@ test.describe('予定と出欠', () => {
       { title: '直した曲', sheetUrl: 'https://example.com/sheet', parts: [parts[0], { instrument: 'bass', player: E2E_USERS.admin.name }, { instrument: 'guitar', player: 'ゲストの人' }] },
       { title: 'そのままの曲', parts: [] },
     ])
+  })
+
+  test('課題曲の順番を、「↑」「↓」で入れ替えられる。担当も一緒に動く', async ({ page }) => {
+    const [guitar, bass] = [{ instrument: 'guitar', player: E2E_USERS.member.name }, { instrument: 'bass', player: E2E_USERS.member2.name }]
+    const songs = [['1番目の曲', [guitar]], ['2番目の曲', []], ['3番目の曲', [bass]]].map(([title, parts]) => ({ title, sheetUrl: '', youtubeUrl: '', parts }))
+    const { id } = await withDatabase((prisma) => prisma.event.create({ data: { title: uniqueTitle('順番を入れ替える'), content: '', date: new Date('2031-07-06T18:00:00Z'), songs: JSON.stringify(songs) }, select: { id: true } }))
+    await loginAsAdminRole(page)
+    await page.goto(`/events/${id}/edit`)
+    const name = (number: number) => page.getByRole('group', { name: `課題曲 ${number}` }).getByLabel('曲名', { exact: true })
+    const move = (label: string) => page.getByRole('button', { name: label, exact: true })
+    const update = page.getByRole('button', { name: '更新する' })
+    await waitReady(update)
+    // 端の曲は、その先へは動かせない
+    await expect(move('課題曲 1 を上へ')).toBeDisabled()
+    await expect(move('課題曲 3 を下へ')).toBeDisabled()
+    await move('課題曲 3 を上へ').click()
+    await expect(name(2)).toHaveValue('3番目の曲')
+    await expect(name(3)).toHaveValue('2番目の曲')
+    await move('課題曲 1 を下へ').click()
+    await expect(name(1)).toHaveValue('3番目の曲')
+    await expect(name(2)).toHaveValue('1番目の曲')
+    await update.click()
+    await page.waitForURL(`/events/${id}`)
+    const saved = await withDatabase((prisma) => prisma.event.findUniqueOrThrow({ where: { id }, select: { songs: true } }))
+    expect(JSON.parse(String(saved.songs))).toMatchObject([
+      { title: '3番目の曲', parts: [bass] },
+      { title: '1番目の曲', parts: [guitar] },
+      { title: '2番目の曲', parts: [] },
+    ])
+  })
+
+  test('課題曲が1曲だけのときは、「↑」「↓」を出さない', async ({ page }) => {
+    const { id } = await withDatabase((prisma) => prisma.event.create({ data: { title: uniqueTitle('1曲だけ'), content: '', date: new Date('2031-07-07T18:00:00Z'), songs: JSON.stringify([{ title: 'ひとつの曲', sheetUrl: '', youtubeUrl: '', parts: [] }]) }, select: { id: true } }))
+    await loginAsAdminRole(page)
+    await page.goto(`/events/${id}/edit`)
+    await expect(page.getByRole('group', { name: '課題曲 1' }).getByLabel('曲名', { exact: true })).toHaveValue('ひとつの曲')
+    await expect(page.getByRole('button', { name: /^課題曲 1 を(上|下)へ$/ })).toHaveCount(0)
   })
 
   test('課題曲の担当を外したまま別のページへ行き、「戻る」で帰っても、担当が入れ替わらない。その間にほかの人が入れた担当も残る', async ({ page }) => {
@@ -962,7 +1026,7 @@ test.describe('開催後の活動報告', () => {
 
     // 公開する
     await page.getByRole('link', { name: '編集して公開する' }).click()
-    await page.getByRole('button', { name: '公開する' }).click()
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(postUrl)
     await expect(page.getByText('管理者にだけ表示')).toHaveCount(0)
     await expect(page.getByRole('heading', { level: 1, name: `11月7日 ${title} 活動報告` })).toBeVisible()

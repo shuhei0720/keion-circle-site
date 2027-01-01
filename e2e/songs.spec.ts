@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { clearButton, copiedText, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, clearButton, copiedText, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -71,7 +71,13 @@ test.describe('曲の投票', () => {
     await page.getByRole('link', { name: '曲を決める', exact: true }).click()
     await expect(page.getByRole('checkbox', { name: songA })).toBeChecked()
     await page.getByRole('checkbox', { name: songB }).uncheck()
-    await page.getByRole('button', { name: 'この曲に決める' }).click()
+    // 決める前に、選んだ曲の数で確かめる。やめれば、決まらない
+    const decide = page.getByRole('button', { name: 'この曲に決める' })
+    await decide.click()
+    await expect(askBox(page)).toContainText('1曲に決めますか？')
+    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await expect(page).toHaveURL(/\/decide$/)
+    await pressAndAgree(decide)
     await page.waitForURL(/\/events\//)
     await expect(page.getByRole('heading', { level: 1, name: eventTitle })).toBeVisible()
     const songs = page.getByRole('table').filter({ hasText: '曲名' })
@@ -173,7 +179,7 @@ test.describe('曲の投票', () => {
     // うしろの順位と点が、切れずに見える
     expect(await pick.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true)
     await pick.getByRole('checkbox').check()
-    await page.getByRole('button', { name: 'この曲に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この曲に決める' }))
     await expect(page.getByText('1曲に決定')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   })
@@ -226,7 +232,10 @@ test.describe('曲の投票', () => {
 
     await early.goto(`${path}/decide`)
     await early.getByRole('checkbox', { name: /曲ア/ }).uncheck()
+    // 画面の準備の前は、選んだ曲を読めていないので、数を出さずに聞く
     await early.getByRole('button', { name: 'この曲に決める' }).click()
+    await expect(askBox(early)).toContainText('選んだ曲に決めますか？')
+    await askBox(early).getByRole('button', { name: '決める' }).click()
     await expect(early.getByRole('alert').filter({ hasText: '曲を選んでください' })).toBeVisible()
     await slow.close()
   })
@@ -278,15 +287,20 @@ test.describe('曲の投票', () => {
     const path = await seedPoll(uniqueTitle('その他の担当'), ['曲ア'])
     await loginAsMember(page)
     await page.goto(path)
-    await page.getByRole('button', { name: '曲ア の担当と投票した人' }).click()
+    // 「担当0・票0」は、押すと開くことが分かるように、開く・閉じるの印を付ける
+    const toggle = page.getByRole('button', { name: '曲ア の担当と投票した人' })
+    await expect(toggle).toHaveText(/担当0・票0\s*▼/)
+    await toggle.click()
+    await expect(toggle).toHaveText(/担当0・票0\s*▲/)
     const instrument = page.getByLabel('楽器', { exact: true })
     const name = page.getByLabel('楽器（名前）')
     const add = () => page.getByRole('button', { name: '担当に入れる' }).click()
     await instrument.selectOption('other')
     await name.fill('タンバリン')
-    // スマホの幅でも、欄がフォームからはみ出さない
+    // スマホの幅でも、欄がフォームからはみ出さない。名前の欄は、行の空いている幅を使う（5文字ぶんしか見えないと、長い名前を書きながら読めない）
     await page.setViewportSize({ width: 390, height: 664 })
     expect(await page.locator('.part-form').evaluate((form) => form.scrollWidth <= form.clientWidth)).toBe(true)
+    await expect.poll(async () => (await name.boundingBox())!.width).toBeGreaterThan(130)
     await add()
     await expect(row(page, '曲ア').getByRole('listitem').filter({ has: page.getByRole('img', { name: 'タンバリン', exact: true }) })).toContainText(E2E_USERS.member.name)
     // 次に入れるときも、同じ楽器が入っている
