@@ -64,6 +64,8 @@ export function digestPost(content: string | null | undefined): PostDigest {
   }
 
   const lines = (content ?? '').split('\n')
+  // 先に1回だけ探す。行ごとに下の行を全部見ると、長い本文でとても遅くなる
+  const setlistEnd = lines.findLastIndex((line) => SETLIST_END.test(line.trim()))
   for (const [index, raw] of lines.entries()) {
     const line = raw.replace(/^#+\s*/, '').trim().replace(LABEL_ICON, '')
     if (RULE.test(line)) {
@@ -81,7 +83,7 @@ export function digestPost(content: string | null | undefined): PostDigest {
       if (LISTED.test(line)) songIndent = indent
       else if (indent > songIndent || (indent > 0 && /^\p{Extended_Pictographic}/u.test(line))) continue
       // 番号の無い行は、下に「当日の様子」があれば曲名、無ければ曲のあとに続けて書いた文章
-      if (at.gap && !LISTED.test(line) && !lines.slice(index).some((below) => SETLIST_END.test(below.trim()))) open('body')
+      if (at.gap && !LISTED.test(line) && index > setlistEnd) open('body')
     }
     const label = LABEL.exec(line)
     const heading = label ? null : MARKED_HEADING.exec(line)

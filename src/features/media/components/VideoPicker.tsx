@@ -35,8 +35,8 @@ type Props = {
   defaultVideos: ExistingVideo[]
   /** defaultVideos のうち、まだ保存していない動画の URL（書きかけの続きから始めたとき） */
   unsavedUrls?: string[]
-  /** まだ作り直されることがある間は false */
-  ready?: boolean
+  /** defaultVideos が、書きかけの続きか。あとから true になったら、1度だけ読み直す（PhotoPicker と同じ） */
+  resumed: boolean
   /** 送り終えていない本数が変わるたびに呼ばれる */
   onPendingChange?: (count: number) => void
   /** この画面で送り終えた動画を、保存する前に外したときに呼ばれる（保存先から消すため） */
@@ -44,9 +44,14 @@ type Props = {
 }
 
 /** 動画を選んで送る欄。1本ずつ順番に、destination の送り方で送る */
-export function VideoPicker({ destination, defaultVideos, unsavedUrls, ready, onPendingChange, onDiscard }: Props) {
+export function VideoPicker({ destination, defaultVideos, unsavedUrls, resumed, onPendingChange, onDiscard }: Props) {
   const inputId = useId()
   const [existing, setExisting] = useState(defaultVideos)
+  const [shown, setShown] = useState(resumed)
+  if (resumed && !shown) {
+    setShown(true)
+    setExisting(defaultVideos)
+  }
   // 送り先は選んだときのものを覚えておく（あとで送り先が変わっても、送った動画には影響しない）
   const { items, busy, add, remove: removeItem } = useUploadQueue<{ destination: VideoDestination; video: SentVideo }>()
 
@@ -112,7 +117,7 @@ export function VideoPicker({ destination, defaultVideos, unsavedUrls, ready, on
 
       {destination && (
         <>
-          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple ready={ready} button={destination.label} hint={destination.hint} onFiles={(files) => addFiles(files, destination)} />
+          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple button={destination.label} hint={destination.hint} onFiles={(files) => addFiles(files, destination)} />
           <IPhoneVideoNote />
         </>
       )}

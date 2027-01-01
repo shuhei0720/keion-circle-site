@@ -79,6 +79,13 @@ describe('digestPost', () => {
     expect(digestPost(`${songs}\n\n📝 当日の様子\n楽しかった`).text).toBe('楽しかった')
   })
 
+  it('長い本文でも、抜粋をすぐに作る', () => {
+    const content = `🎵 曲\n\n${'あ\n'.repeat(9_500)}\n📝 当日の様子\n通しで3回。`
+    const started = performance.now()
+    expect(digestPost(content).text).toBe('通しで3回。')
+    expect(performance.now() - started).toBeLessThan(300)
+  })
+
   it('番号の無い曲名は、空いた行をはさんでも、「当日の様子」までは曲として読む', () => {
     const story = '📝 当日の様子\n\n通しで3回。'
     expect(digestPost(`🎵 曲\n\n朝焼けドライブ\nスタートライン\n\n${story}`).text).toBe('通しで3回。')
