@@ -1,7 +1,5 @@
 # 予定の準備と担当の、本番への入れ方
 
-プラン: `.claude/plans/034-schedule-tasks.md`
-
 ## 1. データベース（マージの前）
 
 `prisma/sql/2026-12-schedule-tasks.sql` を Supabase の SQL Editor で流す。表を1つ足すだけで、いまある表の中身は変えない。何度流しても結果は同じ。

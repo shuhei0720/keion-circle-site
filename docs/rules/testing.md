@@ -75,6 +75,8 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - はじめて流す前と、`@playwright/test` の版が上がったあとに、`npx playwright install chromium` でテスト用のブラウザを入れる（Mac は macOS 14 以上）
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
   `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
+- 写真を選ぶ画面や「戻る」の位置など、WebKit でも分からない iPhone の動きは、シミュレータのジョブ（`.github/workflows/iphone.yml`。台本は `scripts/iphone/`）で確かめる。
+  `paths` のファイルを変えた PR でだけ流れ、マージの必須の確認には入っていない。流れたら、通るまでマージしない。iPhone のための直しを別のファイルに入れたら、`paths` に足す
 - 実行の流れ：ローカル DB を起動 → `npx prisma db push` → `node scripts/dev-storage.js`（写真・動画の保存先と YouTube と曲の検索とスタジオの空きと通知の配信元の代役。`PUSH_DEV_ENDPOINT`・`MUSIC_DEV_ENDPOINT`・`STUDIO_DEV_ENDPOINT` は `.env.example` のとおりに設定する）と
   `node scripts/dev-ai.js`（AI の代役。`ANTHROPIC_API_KEY`・`ANTHROPIC_BASE_URL` は `.env.example` のとおりに設定する）→ `npm run test:e2e`
   （シード投入とアプリ起動は Playwright が行う）

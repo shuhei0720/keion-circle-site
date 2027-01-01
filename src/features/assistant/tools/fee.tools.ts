@@ -1,4 +1,4 @@
-// 集金の表を調べる・作る・「受け取った」を付ける道具。取り消し・変更・削除は渡さない（.claude/plans/013）。
+// 集金の表を調べる・作る・「受け取った」を付ける道具。取り消し・変更・削除は渡さない（docs/adr/0006-assistant-never-deletes.md）。
 import { ValidationError } from '@/lib/errors'
 import { formatInstant } from '@/lib/wallclock'
 import { isAdminRole } from '@/lib/roles'

@@ -374,7 +374,7 @@ describe('権限', () => {
     expect(await tools('admin')).not.toContain('take_backup')
     const all = await tools('site_admin')
     expect(all).toEqual(expect.arrayContaining(['get_backup', 'take_backup', 'create_report', 'set_my_avatar']))
-    // 書き込む道具は、ここに挙げたものだけ。足すときは、消したり外したりするものでないかを確かめる（プラン013）
+    // 書き込む道具は、ここに挙げたものだけ。足すときは、消したり外したりするものでないかを確かめる（docs/adr/0006-assistant-never-deletes.md）
     const read = /^(list|get|search|copy|find|ask)_/
     expect(all.filter((name) => !read.test(name)).sort()).toEqual(WRITE_TOOLS)
   })

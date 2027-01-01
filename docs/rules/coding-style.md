@@ -55,6 +55,7 @@ paths:
 
 - 型は `type` で書く。`interface` は、ライブラリの型を広げるときだけ（`src/types/next-auth.d.ts`）
 - 外から来る値（フォーム、URL、API の応答）は `unknown` か `FormData` で受け、`*.logic.ts` の関数で確かめてから使う。`as` は、代役でも本物でも形が決まっている API の応答にだけ使い、無いかもしれない項目には `?` を付ける
+- 外から来た、ホスト名を含みうる URL は、`new URL` や `URL.canParse` に渡す前に、`isTooLongUrl`（`src/lib/text.ts`）で長さを見る（長すぎるホスト名は、読むだけで時間がかかる）
 - 決まった値の組を、選択肢や確認にも使うときは、`as const` の配列を1つ置いて型を作る（例: `ATTENDANCE_STATUSES`）
 - 「無い」は `null` で表す
 
@@ -83,3 +84,4 @@ paths:
 
 - 足す前に issue で相談する。数十行で書けるものは、自分で書く
 - `package-lock.json` も一緒にコミットする
+- `package.json` に `engines` を足さない。Vercel は画面の設定よりこちらを使うので、本番の Node.js の版が変わる

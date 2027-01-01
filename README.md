@@ -123,7 +123,7 @@ src/
 prisma/                   スキーマと、本番に適用する SQL（prisma/sql/）
 e2e/                      E2E テスト
 scripts/                  開発用・運用用のスクリプト
-docs/                     要件定義・開発ルール・本番適用の手順
+docs/                     要件定義・開発ルール・大きな決定の記録・本番適用の手順
 ```
 
 機能: `auth`（登録・ログイン）、`home`（ホームの「やること」）、`polls`（日程調整）、`studios`（スタジオの空き）、`schedule`（予定・出欠・準備の担当）、`songs`（曲の投票）、`fees`（集金）、
@@ -172,8 +172,9 @@ docs/                     要件定義・開発ルール・本番適用の手順
 | [`AGENTS.md`](AGENTS.md) | AI コーディングエージェント向けの地図 |
 | [`docs/development-flow.md`](docs/development-flow.md) | 開発の進め方（要件 → プラン → テスト → 実装 → レビュー） |
 | [`docs/rules/`](docs/rules/) | 開発ルール（構成・書き方・ログ・テスト・データベース・レビュー） |
-| [`docs/requirements/`](docs/requirements/) | 要件定義 |
-| [`.claude/plans/`](.claude/plans/) | 機能ごとのプラン（設計と判断の記録） |
+| [`docs/requirements/`](docs/requirements/) | 要件定義（いまのサイトがどう動くか） |
+| [`docs/adr/`](docs/adr/README.md) | 大きな決定の記録（何を決めたか、なぜか、やめた案） |
+| [`.claude/plans/`](.claude/plans/) | 作業中のプラン（PR を出すときに消す） |
 | [`docs/dbrestore/`](docs/dbrestore/) | バックアップと復元 |
 | [`docs/release/`](docs/release/) | 本番への適用手順 |
 

@@ -1,6 +1,6 @@
 # スタジオの空きの、本番への入れ方
 
-プラン: `.claude/plans/067-studios.md`
+こう決めた理由: [ADR 0017](../adr/0017-studio-openings.md)
 
 ## 1. データベース（マージの前）
 

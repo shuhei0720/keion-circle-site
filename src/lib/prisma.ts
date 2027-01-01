@@ -21,4 +21,4 @@ if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
 
 // 読み込まれたときには、つなぎに行かない（最初の問い合わせでつなぐ）。問い合わせを投げて温めておくのも同じ。
 // Vercel は、関数を起動だけして止めることがある。つなぐ途中で止まると、相手が時間切れで切り、
-// 動き出したあとの最初の問い合わせが失敗する（.claude/plans/078-no-eager-db-connect.md）
+// 動き出したあとの最初の問い合わせが失敗する。.catch() を付けても直らない（最初の問い合わせは、同じ接続を待つ）

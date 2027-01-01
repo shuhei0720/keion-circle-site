@@ -60,6 +60,7 @@ BOLD 軽音の部員が直していくサイト。コードは公開している
 | データベースの変更、パッケージの追加 | 同上。理由も書く |
 
 - どれから始めるか迷ったら、[`good first issue`](https://github.com/shuhei0720/keion-circle-site/labels/good%20first%20issue) の付いた issue を見る
+- 前に決めたことと、その理由は [`docs/adr/`](docs/adr/README.md) にある。それを変える提案なら、どれを変えるかを issue に書く
 - 始めるときは、issue に「やります」と書く。2週間動きが無ければ、ほかの人が引き継いでよい
 - 相談の issue には、何を・どう変えるか・どう確かめるかを書く。AI に作らせるときは、代わりに[プラン](docs/development-flow.md)を書かせる
 
@@ -84,7 +85,8 @@ npm run test:unit
 ```
 
 - はじめに [`coding-style.md`](docs/rules/coding-style.md) を読む。画面の文を変えるなら [`architecture.md`](docs/rules/architecture.md) の「画面の言葉」、置き場所に迷ったら同じ文書の「構造」を見る
-- 動きを変えたら、テストも足す（[`testing.md`](docs/rules/testing.md)）
+- 動きを変えたら、テストも足す（[`testing.md`](docs/rules/testing.md)）。[要件定義](docs/requirements/2026-12-renewal.md)に書いてある動きなら、そこも直す
+- 前の大きな決定を変えたら、[`docs/adr/`](docs/adr/README.md) に1枚足す。書き方が分からなければ、メンテナーが書く
 - データベースを読み書きする所を変えたら、`npm run test:integration` も流す
 - 画面を変えたら、スマートフォンの幅で実際に操作する。配色は2つあるので、両方で見る（フッターのボタンで切り替わる）
 - 画面を操作するテスト（E2E）は、PR を出すと自動で流れる。手元で流さなくてよい

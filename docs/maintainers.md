@@ -66,7 +66,7 @@ Vercel・Supabase・Cloudflare・Google・Resend・Claude の画面には招か�
 | --- | --- | --- |
 | `DATABASE_URL`・`DIRECT_URL` | [Supabase](https://supabase.com/dashboard) のデータベースの設定でパスワードを変える | 再デプロイが終わるまで、サイトが動かない |
 | `SUPABASE_SERVICE_ROLE_KEY` | [Supabase](https://supabase.com/dashboard) の API キーの設定 | 再デプロイが終わるまで、写真を足せない |
-| `R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY` | [Cloudflare](https://dash.cloudflare.com/) の R2 の API トークン | 再デプロイが終わるまで、動画の追加と自動バックアップが止まる |
+| `R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY` | [Cloudflare](https://dash.cloudflare.com/) の R2 の API トークン | 再デプロイが終わるまで、動画の追加と自動バックアップが止まる。同じ鍵でバックアップも読めるので、中身（メールアドレス、パスワードのハッシュ、カレンダーと日程調整の回答用の URL）も見られたものとして扱う。カレンダーの URL は、使う人にマイページで作り直してもらう。受付中の日程調整は作り直す |
 | `AUTH_SECRET`・`NEXTAUTH_SECRET` | 自分で作る（`openssl rand -base64 32`） | 全員がログインし直す。YouTube は先に「接続を切る」を押し、変えたあとでつなぎ直す。スマホの通知は届かなくなるので、`PushDevice` の表を空にして、使う人に入れ直してもらう。「AIに頼む」の接続元ごとの使用量は0に戻る |
 | `GOOGLE_CLIENT_SECRET` | [Google Cloud のクライアント](https://console.cloud.google.com/auth/clients) | 再デプロイが終わるまで、Google でログインできない |
 | `RESEND_API_KEY` | [Resend の API Keys](https://resend.com/api-keys) | 再デプロイが終わるまで、メールが届かない |

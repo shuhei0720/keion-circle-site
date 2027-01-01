@@ -1,6 +1,6 @@
 # 日程調整にログインなしで答える機能の、本番への入れ方
 
-プラン: `.claude/plans/036-poll-without-login.md`
+こう決めた理由: [ADR 0009](../adr/0009-poll-without-login.md)
 
 ## 1. データベース（マージの前）
 
