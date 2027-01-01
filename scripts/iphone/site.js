@@ -327,6 +327,8 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   await open('/polls/new')
   await phone.typeWeb('#poll-title', 'iPhone の試し')
   await phone.tapWeb('.time-choices.is-ranges .opt:nth-child(2)')
+  // 今月だと、今日の 13:00 が入って、午後に流したときだけ「過ぎた日時は入れられません」と断られる
+  await phone.tapWeb('.day-picker button[aria-label="次の月"]')
   await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
   const count = () => phone.run('return document.querySelectorAll(".candidates-list li").length')
   const saturdays = await count()
