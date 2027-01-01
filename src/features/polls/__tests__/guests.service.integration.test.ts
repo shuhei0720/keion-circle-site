@@ -81,14 +81,22 @@ describe('登録していない人の回答', () => {
     await expect(answer(poll, '佐藤', ['yes'], { guestId: saved.id })).rejects.toThrow('この回答は削除されました')
   })
 
+  it('保存した回答の ID と名前を返す（保存の知らせに、名前と、直す所を出す）', async () => {
+    const poll = await create()
+    const saved = await answer(poll, ' 高田 ', ['yes'])
+    expect(saved).toEqual({ id: guestNamed(await getPollByKey(poll.key), '高田').id, name: '高田' })
+    expect(await answer(poll, '高田（見学）', ['no'], { guestId: saved.id })).toEqual({ id: saved.id, name: '高田（見学）' })
+  })
+
   it('同じ名前は1件だけ。同時に送っても増えない。直すときに、ほかの人の名前にもできない', async () => {
     const poll = await create()
     const results = await Promise.allSettled([answer(poll, '佐藤 健', ['yes']), answer(poll, '佐藤　健', ['no'])])
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
-    await expect(answer(poll, '佐藤健', ['no'])).rejects.toThrow('表の名前を押してください')
     await answer(poll, '鈴木', ['yes'])
     const detail = await getPollByKey(poll.key)
     expect(detail.guests).toHaveLength(2)
+    // 同じ名前の回答を直す所へ案内できるように、その回答の ID を返す
+    await expect(answer(poll, '佐藤健', ['no'])).rejects.toMatchObject({ message: expect.stringContaining('回答済みです'), guestId: detail.guests.find((guest) => guest.name !== '鈴木')!.id })
     await expect(answer(poll, '佐藤健', ['no'], { guestId: guestNamed(detail, '鈴木').id })).rejects.toThrow('回答済みです')
   })
 

@@ -29,8 +29,18 @@ async function limitSaves(address: string, now: Date): Promise<void> {
   if (!allowed) throw new ValidationError('入力の回数が多すぎます。時間をおいてやり直してください。')
 }
 
+/** 同じ名前の回答が、もうある。その回答を直す所へ案内できるように、回答の ID を持つ */
+export class TakenNameError extends ValidationError {
+  constructor(
+    message: string,
+    readonly guestId: string,
+  ) {
+    super(message)
+  }
+}
+
 /** 登録していない人の回答を保存する。guestId が空なら、新しく答える */
-export async function saveGuestAnswer(shareKey: unknown, raw: { guestId: unknown; name: unknown; answers: Record<string, unknown>; comment: unknown }, address: string, now: Date): Promise<void> {
+export async function saveGuestAnswer(shareKey: unknown, raw: { guestId: unknown; name: unknown; answers: Record<string, unknown>; comment: unknown }, address: string, now: Date): Promise<{ id: string; name: string }> {
   const poll = await getPollByKey(shareKey)
   if (poll.status !== 'open') throw new ValidationError(CLOSED)
   const name = parseGuestName(raw.name)
@@ -39,10 +49,11 @@ export async function saveGuestAnswer(shareKey: unknown, raw: { guestId: unknown
   const result = await saveGuest(poll.id, typeof raw.guestId === 'string' && raw.guestId ? raw.guestId : null, { name, ...parsed })
   if (result === 'closed') throw new ValidationError(CLOSED)
   if (result === 'changed') throw new ValidationError(OPTIONS_CHANGED)
-  if (result === 'taken') throw new ValidationError(`「${name}」は回答済みです。直すときは、表の名前を押してください（表に無ければ、ページを開き直してください）。別の人なら、名前を変えてください。`)
+  if (typeof result === 'object' && 'taken' in result) throw new TakenNameError(`「${name}」は回答済みです。別の人なら、名前を変えてください。`, result.taken)
   if (result === 'member') throw new ValidationError(`「${name}」は、ログインして回答済みです。直すときは、ログインしてください。別の人なら、名前を変えてください。`)
   if (result === 'full') throw new ValidationError(`ログインせずに答えられるのは${MAX_GUESTS}人までです`)
   if (result === 'gone') throw new ValidationError('この回答は削除されました。ページを開き直して、入力し直してください。')
+  return { id: result.saved, name }
 }
 
 /** 登録していない人の回答を消す。回数の上限は付けない（いたずらを片付ける人が、先に止まる） */

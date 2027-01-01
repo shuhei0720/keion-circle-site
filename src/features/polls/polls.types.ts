@@ -1,4 +1,5 @@
 // 日程調整の型。
+import type { FormState } from '@/lib/form-state'
 import type { PersonRef } from '@/features/members/members.types'
 import type { AttendanceStatus, ScheduleKind } from '@/features/schedule/schedule.types'
 
@@ -100,3 +101,6 @@ export type OptionTally = {
   /** いちばん都合のよい候補か */
   best: boolean
 }
+
+/** 回答のフォームへ返す結果。guest は保存した（登録していない人の）回答、takenId は同じ名前でもうある回答 */
+export type AnswerState = FormState & { guest?: { id: string; name: string }; takenId?: string }

@@ -184,9 +184,12 @@ export async function cancelPoll(actor: Actor, id: string): Promise<void> {
   if (!(await markCanceled(id))) throw new ValidationError('受付中の日程調整だけ中止できます')
 }
 
-export async function reopenPoll(actor: Actor, id: string): Promise<void> {
-  await getManagedPoll(actor, id)
-  if (!(await markReopened(id))) throw new ValidationError('中止した日程調整だけ受付を再開できます')
+/** 受付中に戻す。中止したものと、決めたあとに予定が削除されたもの（決め直せるように）だけ。canceledOnly なら、中止したものだけ（「AIに頼む」から） */
+export async function reopenPoll(actor: Actor, id: string, { canceledOnly = false } = {}): Promise<void> {
+  const poll = await getManagedPoll(actor, id)
+  const from = !canceledOnly && poll.status === 'decided' && poll.scheduleDeleted ? 'decided' : 'canceled'
+  // 確かめたあとに、ほかの人が戻して決め直していたら（新しい予定ができている）、戻さない
+  if (!(await markReopened(id, from, new Date(poll.version)))) throw new ValidationError('受付を再開できるのは、中止した日程調整と、決めたあとに予定を削除した日程調整だけです')
 }
 
 /** 新しい日程調整のお知らせメールを送る。作った本人には送らない */
