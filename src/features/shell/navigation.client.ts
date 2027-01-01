@@ -2,6 +2,9 @@
 
 // 「いま、別のページへ移っている途中か」を、メニュー・弦・本文の動きで共有する（ブラウザの中だけの状態）。
 
+/** いま出ているページ（`#…` は含めない） */
+export const pageUrl = () => window.location.pathname + window.location.search
+
 type Waiting = {
   /** 行き先（`/schedule` など） */
   href: string

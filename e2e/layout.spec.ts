@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
-import { expectBelowMenu, loginAsAdminRole, loginAsMember, loginAsNewMember, loginAsSiteAdmin, uniqueTitle } from './helpers'
+import { expectBelowMenu, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, loginAsSiteAdmin, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_PREFIX, E2E_USERS } from './users'
 
@@ -427,13 +427,98 @@ test('パソコンの幅で、ページの中のリンクを押して飛んだ�
   const answer = page.getByRole('heading', { name: '出欠を入力する' })
   // はじめから画面に入っていると、飛ばなくても通ってしまう
   await expect(answer).not.toBeInViewport()
-  await page.getByRole('link', { name: '出欠を入力する' }).click()
+  const toAnswer = page.getByRole('link', { name: '出欠を入力する' })
+  await waitReady(toAnswer)
+  await toAnswer.click()
+  await expectBelowMenu(answer)
+  // 上に戻ってもう一度押しても、飛ぶ
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await expect(answer).not.toBeInViewport()
+  await toAnswer.click()
   await expectBelowMenu(answer)
   await page.goto(`/songs/${songPollId}`)
   const addSong = page.getByRole('heading', { name: '候補を出す' })
   await expect(addSong).not.toBeInViewport()
   await page.getByRole('link', { name: '候補を出す »' }).click()
   await expectBelowMenu(addSong)
+})
+
+/** フッターのリンクから、画面を動かさずに別のページを開く（click() は、押す前に、リンクのある一番下まで動かしてしまう） */
+async function openFromFooter(page: Page, name: string): Promise<void> {
+  await page.getByRole('contentinfo').getByRole('link', { name }).evaluate((link: HTMLElement) => link.click())
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+}
+
+test('「出欠を入力する」で飛んで回答を送ったあと、次に開いたページは上から出る', async ({ page }) => {
+  const pollId = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    return (await prisma.poll.create({ data: { title: uniqueTitle('答えて移る'), userId, options: { create: Array.from({ length: 12 }, (_, i) => ({ startsAt: new Date(Date.UTC(2035, 0, 1 + i, 13)) })) } }, select: { id: true } })).id
+  })
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsNewMember(page)
+  await page.goto(`/polls/${pollId}`)
+  const toAnswer = page.getByRole('link', { name: '出欠を入力する' })
+  await waitReady(toAnswer)
+  await toAnswer.click()
+  const answer = page.locator('#answer')
+  await answer.getByLabel('コメント').fill('行けます')
+  await answer.getByRole('button', { name: '入力する' }).click()
+  await expect(answer).toContainText('回答を保存しました')
+  // ここが一番上だと、次のページを上に戻さなくても通ってしまう
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(500)
+  await openFromFooter(page, '使い方')
+  await expect(page.getByRole('heading', { level: 1, name: '使い方' })).toBeInViewport()
+})
+
+test('ページの中へ飛ぶリンクを押してから、別のページへ行って戻ると、読み込み直さずに、見ていた所に戻る', async ({ page }) => {
+  const title = uniqueTitle('飛んで戻る')
+  const songPollId = await withDatabase(async (prisma) => {
+    const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })
+    return (await prisma.songPoll.create({ data: { title, userId, candidates: { create: Array.from({ length: 12 }, (_, i) => ({ title: `${i + 1}曲目` })) } }, select: { id: true } })).id
+  })
+  await page.setViewportSize({ width: 390, height: 664 })
+  await loginAsAdminRole(page)
+  const pages = [
+    { path: '/', link: '管理 »', target: '管理メニュー' },
+    { path: '/guide', link: '活動報告を書く', target: '活動報告を書く' },
+    { path: `/songs/${songPollId}`, link: '候補を出す »', target: '候補を出す' },
+  ]
+  for (const { path, link, target } of pages) {
+    await page.goto(path)
+    const heading = page.getByRole('heading', { name: target, exact: true })
+    await expect(heading).not.toBeInViewport()
+    const jump = page.getByRole('main').getByRole('link', { name: link, exact: true })
+    await waitReady(jump)
+    await jump.click()
+    await expect(page).toHaveURL(new RegExp(`${path}#`))
+    await expect(heading).toBeInViewport()
+    // 飛んだあとに少し動かす。動かさないと、見ていた所でなく `#` の先に戻っても、通ってしまう
+    await page.evaluate(() => window.scrollBy({ top: -150, behavior: 'instant' }))
+    const top = () => page.evaluate(() => Math.round(window.scrollY))
+    const before = await top()
+    // 読み込み直すと消える目印
+    await page.evaluate(() => (document.body.dataset.kept = 'yes'))
+    await openFromFooter(page, '利用規約')
+    await page.goBack()
+    await expect(heading).toBeInViewport()
+    await expect.poll(top).toBe(before)
+    await expect(page).toHaveURL(new RegExp(`${path}#`))
+    await expect(page.locator('body')).toHaveAttribute('data-kept', 'yes')
+  }
+})
+
+test('画面の準備の前にページの中へ飛んでも、飛ぶ前の履歴まで一度に戻ると、元のページが出る', async ({ page }) => {
+  await loginAsNewMember(page)
+  const release = await holdScripts(page)
+  await page.goto('/guide', { waitUntil: 'commit' })
+  const link = page.getByRole('navigation', { name: '目次' }).getByRole('link', { name: '出欠を答える' })
+  await link.click()
+  await expect(page).toHaveURL(/\/guide#/)
+  await release(link)
+  await openFromFooter(page, '利用規約')
+  await page.evaluate(() => window.history.go(-2))
+  await expect(page.getByRole('heading', { level: 1, name: '使い方' })).toBeVisible()
+  await expect(page).toHaveURL(/\/guide$/)
 })
 
 test('スマホの幅では、管理者のホームの上に「管理 »」が出て、下にある管理メニューへ飛べる', async ({ page }) => {

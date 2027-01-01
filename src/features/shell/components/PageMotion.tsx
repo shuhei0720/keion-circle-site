@@ -3,9 +3,10 @@
 import { usePathname, useSearchParams } from 'next/navigation'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { motionAllowed } from '@/lib/view-transition'
-import { finishWaiting, startWaiting } from '../navigation.client'
+import { finishWaiting, pageUrl, startWaiting } from '../navigation.client'
 import { navigationTarget } from '../string.logic'
 import { useReturnPlace } from './useReturnPlace'
+import { useSamePageLinks } from './useSamePageLinks'
 
 /** 一度に動かす数。多すぎると、読みはじめるまで待たされる */
 const MAX_ITEMS = 9
@@ -23,7 +24,8 @@ export function PageMotion({ children }: { children: React.ReactNode }) {
   const location = `${usePathname()}?${search}`
   const shown = useRef(location)
   // 本文を動かす前に呼ぶ（どの部分を動かすかは、いまの位置で決まるので）
-  useReturnPlace(location)
+  useReturnPlace(location, main)
+  useSamePageLinks(location)
 
   // リンクが押されたら「移動中」にする（どこに置いたリンクでも拾えるよう、ページ全体で受ける）
   useEffect(() => {
@@ -32,7 +34,7 @@ export function PageMotion({ children }: { children: React.ReactNode }) {
       const href = link && navigationTarget(link, event, window.location.href)
       if (!href) return
       // いまのページのリンクを押したら、着く前の移動をやめたことになる
-      if (href === window.location.pathname + window.location.search) finishWaiting()
+      if (href === pageUrl()) finishWaiting()
       else startWaiting({ href, x: event.detail === 0 ? null : event.clientX })
     }
     document.addEventListener('click', onClick)

@@ -493,6 +493,28 @@ test('答えを待つ間にほかの画面へ移っても、続きが届く。�
   await expect.poll(end).toBeLessThan(480)
 })
 
+test('答えを待つ間にほかの画面へ移り、届いてからブラウザの「戻る」で戻ると、答えの終わりが見える', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 480 })
+  await loginAsNewMember(page)
+  await open(page)
+  const answered = page.waitForEvent('requestfinished', {
+    predicate: (request) => request.method() === 'POST' && request.url().endsWith('/api/assistant'),
+    timeout: 30_000,
+  })
+  await ask(page, 'ゆっくり話して')
+  const reply = log(page).getByText('ゆっくり話します。')
+  await expect(reply).toBeVisible()
+  await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: '練習' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '練習' })).toBeVisible()
+  await answered
+  await page.goBack()
+  await expect(reply).toHaveText('ゆっくり話します。'.repeat(80))
+  // 画面は、答えの終わりへ動いたあと、次に描くときにも動くことがある
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  // 離れる前に見ていた位置のままだと、離れている間に増えた分が下に隠れる
+  expect(await reply.evaluate((element) => element.getBoundingClientRect().bottom)).toBeLessThan(480)
+})
+
 test.describe('会話の中で写真と動画を選ぶ', () => {
   test('活動報告を、写真と動画を付けて公開するまで進められる。使わなかった写真は、保存先から消える', async ({ page }) => {
     // 動画の変換を含むため、ほかのテストより時間がかかる
