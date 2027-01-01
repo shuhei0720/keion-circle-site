@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useVideoSearch } from '@/features/youtube/components/useVideoSearch'
 import { VideoUrlInput } from '@/features/youtube/components/VideoUrlInput'
-import { nextInstrument, partRowKeys } from '../event-songs.logic'
+import { copiedParts, nextInstrument, partRowKeys } from '../event-songs.logic'
 import type { Song } from '../schedule.types'
 import { InstrumentInput, readInstrument } from './InstrumentInput'
 import { PlayerInput, readPlayer } from './PlayerInput'
@@ -46,7 +46,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
   const readTyped = useEffectEvent(() => {
     const read = (name: string) => root.current!.querySelector<HTMLInputElement>(`#${CSS.escape(`song-${name}-${id}`)}`)!.value
     const rows = root.current!.querySelectorAll('.part-form')
-    const parts = song.parts.map((part, i) => ({ instrument: readInstrument(rows[i]), player: readPlayer(rows[i]) }))
+    const parts = song.parts.map((part, i) => ({ ...part, instrument: readInstrument(rows[i]), player: readPlayer(rows[i]) }))
     const typed = { title: read('title'), youtubeUrl: read('youtube'), sheetUrl: read('sheet'), parts }
     if (JSON.stringify({ ...song, ...typed }) !== JSON.stringify(song)) onChange(typed)
   })
@@ -139,7 +139,7 @@ export function SongFields({ number, song, previousParts, members, onChange, onR
           担当を追加
         </button>
         {song.parts.length === 0 && previousParts.length > 0 && (
-          <button type="button" className="btn btn-small" onClick={() => onChange({ parts: previousParts })}>
+          <button type="button" className="btn btn-small" onClick={() => onChange({ parts: copiedParts(previousParts) })}>
             前の曲と同じ担当
           </button>
         )}

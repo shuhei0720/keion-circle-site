@@ -1,12 +1,14 @@
-import { canRenameInVideos, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, partRowKeys, playerMatcher, renamedSongs, scheduleVersion, withMemberChanges } from '../event-songs.logic'
+import { canRenameInVideos, copiedParts, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, partRowKeys, playerMatcher, renamedSongs, scheduleVersion, withMemberChanges } from '../event-songs.logic'
 import { parseSongs } from '../schedule.logic'
-import type { EventWithSongs, Song } from '../schedule.types'
+import type { EventWithSongs, Song, SongPart } from '../schedule.types'
 
 const song = (title: string, over: Partial<Song> = {}): Song => ({ title, sheetUrl: '', youtubeUrl: '', parts: [], ...over })
 /** 曲の投票から足す曲。アーティストがあれば、題名のうしろに付く */
 const added = (bareTitle: string, artist = '', over: Partial<Song> = {}) => ({ ...song(artist ? `${bareTitle}（${artist}）` : bareTitle, over), bareTitle })
 const bass = { instrument: 'bass', player: '太郎' }
 const drums = { instrument: 'drums', player: '花子' }
+/** 空いている担当に入った人 */
+const filled = (part: SongPart): SongPart => ({ ...part, slot: true })
 const titles = (songs: Song[]) => songs.map((s) => s.title)
 
 describe('課題曲に足す', () => {
@@ -21,7 +23,7 @@ describe('課題曲に足す', () => {
 
   it('もう入っている動画は、上書きしない。名前の空いている担当には、その楽器の人を入れる', () => {
     const now = [song('曲', { youtubeUrl: 'https://youtu.be/mine', parts: [{ instrument: 'bass', player: '' }] })]
-    expect(mergeSongs(now, [added('曲', '', { youtubeUrl: 'https://youtu.be/other', parts: [bass, drums] })])).toEqual([song('曲', { youtubeUrl: 'https://youtu.be/mine', parts: [bass, drums] })])
+    expect(mergeSongs(now, [added('曲', '', { youtubeUrl: 'https://youtu.be/other', parts: [bass, drums] })])).toEqual([song('曲', { youtubeUrl: 'https://youtu.be/mine', parts: [filled(bass), drums] })])
   })
 
   it('アーティストを足しただけなら、同じ曲とみなす', () => {
@@ -43,12 +45,16 @@ describe('課題曲に足す', () => {
   })
 })
 
+it('担当を写すとき、空きに入った印は写さない', () => {
+  expect(copiedParts([filled(bass), drums, { instrument: 'vocal', player: '' }])).toEqual([bass, drums, { instrument: 'vocal', player: '' }])
+})
+
 describe('担当に入る・外れる', () => {
   const songs = [song('曲A', { parts: [bass] }), song('曲B', { parts: [{ instrument: 'drums', player: '' }] })]
 
   it('選んだ曲にだけ足す。名前の空いた同じ楽器の担当があれば、そこに入る', () => {
     expect(joinPart(songs, { index: 0, title: '曲A' }, 'bass', '花子')).toEqual([song('曲A', { parts: [bass, { instrument: 'bass', player: '花子' }] }), songs[1]])
-    expect(joinPart(songs, { index: 1, title: '曲B' }, 'drums', '花子')[1].parts).toEqual([drums])
+    expect(joinPart(songs, { index: 1, title: '曲B' }, 'drums', '花子')[1].parts).toEqual([filled(drums)])
   })
 
   it('同じ担当に2回は入れない。31人目は断る', () => {
@@ -57,7 +63,7 @@ describe('担当に入る・外れる', () => {
     expect(() => joinPart(full, { index: 0, title: '曲' }, 'bass', '太郎')).toThrow('30人まで')
     // 空いている枠に入るなら、人数は増えない
     const vacant = [song('曲', { parts: [...full[0].parts.slice(1), { instrument: 'bass', player: '' }] })]
-    expect(joinPart(vacant, { index: 0, title: '曲' }, 'bass', '太郎')[0].parts.at(-1)).toEqual(bass)
+    expect(joinPart(vacant, { index: 0, title: '曲' }, 'bass', '太郎')[0].parts.at(-1)).toEqual(filled(bass))
   })
 
   it('曲の順番か題名が、画面を開いたときと違えば断る。別の曲の担当を変えない', () => {
@@ -72,10 +78,23 @@ describe('担当に入る・外れる', () => {
     expect(() => leavePart(both, { index: 0, title: '曲' }, 'drums', '太郎')).toThrow('この担当は外れています')
   })
 
+  it('空いている担当に入って外れると、入る前に戻る。次の人が、そこに入れる。自分で足した担当は、外れると消える', () => {
+    const ref = { index: 1, title: '曲B' }
+    const joined = joinPart(songs, ref, 'drums', '花子')
+    const left = leavePart(joined, ref, 'drums', '花子')
+    expect(left).toEqual(songs)
+    expect(leavePart(joinPart(left, ref, 'drums', '太郎'), ref, 'drums', '太郎')).toEqual(songs)
+    // 保存して読み直しても同じ
+    expect(leavePart(parseSongs(JSON.stringify(joined)), ref, 'drums', '花子')).toEqual(songs)
+    expect(leavePart(joinPart(songs, ref, 'bass', '花子'), ref, 'bass', '花子')).toEqual(songs)
+    // 同じ担当が2つあるときは、空きだった分だけを残す
+    expect(leavePart([song('曲', { parts: [filled(bass), bass] })], { index: 0, title: '曲' }, 'bass', '太郎')[0].parts).toEqual([{ instrument: 'bass', player: '' }])
+  })
+
   it('楽器が名前で入っている担当（以前のデータ）でも、同じ楽器の空きに入る。2回は入れない', () => {
     const saved = JSON.stringify([{ title: '曲', parts: [{ instrument: 'ドラム', player: '' }, { instrument: 'ベース', player: '太郎' }] }])
     const joined = joinPart(parseSongs(saved), { index: 0, title: '曲' }, 'drums', '花子')
-    expect(joined[0].parts).toEqual([drums, bass])
+    expect(joined[0].parts).toEqual([filled(drums), bass])
     expect(() => joinPart(parseSongs(saved), { index: 0, title: '曲' }, 'bass', '太郎')).toThrow('もう担当に入っています')
   })
 })
@@ -231,7 +250,7 @@ describe('課題曲の題名を直す', () => {
 
 describe('parseSongRows（端末に残した、入力の途中の課題曲を読む）', () => {
   it('残したものを、そのまま読む。番号は付け直し、知らない項目は落とす', () => {
-    const kept = [{ key: 3, ...song('曲A', { parts: [bass, { instrument: '', player: '' }] }), was: '曲', keepsVideos: true }, { key: 5, ...song(''), extra: 1 }]
+    const kept = [{ key: 3, ...song('曲A', { parts: [filled(bass), { instrument: '', player: '' }] }), was: '曲', keepsVideos: true }, { key: 5, ...song(''), extra: 1 }]
     expect(parseSongRows(JSON.parse(JSON.stringify(kept)))).toEqual([
       { ...kept[0], key: 0 },
       { ...song(''), key: 1 },
@@ -240,7 +259,7 @@ describe('parseSongRows（端末に残した、入力の途中の課題曲を読
   })
 
   it('開いたときの担当（opened）も読む。形が違えば、足した行と同じに扱う', () => {
-    const opened = { index: 2, total: 3, parts: [bass] }
+    const opened = { index: 2, total: 3, parts: [filled(bass), drums] }
     const rows = [
       { ...song('曲A'), opened: { ...opened, extra: 1 } },
       { ...song('曲B'), opened: { index: '0', total: 3, parts: [] } },
@@ -284,8 +303,37 @@ describe('withMemberChanges（編集画面を開いている間に、メンバ�
 
   it('名前の入っていない同じ楽器の担当があれば、そこに入れる。管理者が同じ人を入れていたら、増やさない', () => {
     const current = [song('曲A', { parts: [bass] })]
-    expect(partsOf(withMemberChanges([sent('曲A', [vocal, vacant], 0, [vacant])], current))).toEqual([[vocal, bass]])
+    expect(partsOf(withMemberChanges([sent('曲A', [vocal, vacant], 0, [vacant])], current))).toEqual([[vocal, filled(bass)]])
     expect(partsOf(withMemberChanges([sent('曲A', [bass], 0, [])], current))).toEqual([[bass]])
+  })
+
+  it('空いている担当に入っていた人が外れたら、空きに戻す。そこに別の人が入っていたら、その人を入れる', () => {
+    const row = sent('曲A', [vocal, filled(bass)], 0, [filled(bass)])
+    expect(partsOf(withMemberChanges([row], [song('曲A', { parts: [vacant] })]))).toEqual([[vocal, vacant]])
+    const next = filled({ instrument: 'bass', player: '花子' })
+    expect(partsOf(withMemberChanges([row], [song('曲A', { parts: [next] })]))).toEqual([[vocal, next]])
+    // 自分で足した担当から外れた人は、空きを残さない
+    expect(partsOf(withMemberChanges([sent('曲A', [vocal, bass], 0, [bass])], [song('曲A')]))).toEqual([[vocal]])
+    // 管理者がその担当を消していたら、戻さない
+    expect(partsOf(withMemberChanges([sent('曲A', [vocal], 0, [filled(bass)])], [song('曲A', { parts: [vacant] })]))).toEqual([[vocal]])
+  })
+
+  it('空きが残っていない所へ足す人には、空きに入った印を付けない（外れたときに、いらない空きを残さない）', () => {
+    const current = [song('曲A', { parts: [filled(bass)] })]
+    const other = { instrument: 'bass', player: '花子' }
+    // 管理者が、空きを消した・別の人で埋めた
+    expect(partsOf(withMemberChanges([sent('曲A', [], 0, [vacant])], current))).toEqual([[bass]])
+    expect(partsOf(withMemberChanges([sent('曲A', [other], 0, [vacant])], current))).toEqual([[other, bass]])
+  })
+
+  it('管理者が担当に触っていなければ、いまの担当をそのまま残す（空きの数も変えない）', () => {
+    const [hanako, jiro] = [drums, { instrument: 'drums', player: '次郎' }]
+    const row = (opened: SongPart[]) => sent('曲A（直した）', opened, 0, opened)
+    // 次郎が足してから、空きに入っていた花子が外れた
+    const left = [{ instrument: 'drums', player: '' }, jiro]
+    expect(partsOf(withMemberChanges([row([filled(hanako)])], [song('曲A', { parts: left })]))).toEqual([left])
+    // 2人とも外れてから、花子が空きに入り直した
+    expect(partsOf(withMemberChanges([row([filled(jiro), hanako])], [song('曲A', { parts: [filled(hanako)] })]))).toEqual([[filled(hanako)]])
   })
 
   it('管理者が外した・直した担当は、管理者の入力のまま。開いたあとに変わっていなければ、何も足さない', () => {
@@ -299,11 +347,11 @@ describe('withMemberChanges（編集画面を開いている間に、メンバ�
     const current = [song('曲A', { parts: [bass] })]
     // 「その他」に「ベース」と書いた・名前の終わりに空白がある
     expect(partsOf(withMemberChanges([sent('曲A', [{ instrument: 'ベース', player: '太郎 ' }], 0, [])], current))).toEqual([[bass]])
-    expect(partsOf(withMemberChanges([sent('曲A', [{ instrument: 'ベース', player: '' }], 0, [])], current))).toEqual([[bass]])
+    expect(partsOf(withMemberChanges([sent('曲A', [{ instrument: 'ベース', player: '' }], 0, [])], current))).toEqual([[filled(bass)]])
     // 半角カナ・印つきで書いた楽器も、保存するときは同じ値になる
     for (const instrument of ['ﾍﾞｰｽ', '🎸ベース']) {
       expect(partsOf(withMemberChanges([sent('曲A', [{ instrument, player: '太郎' }], 0, [])], current))).toEqual([[bass]])
-      expect(partsOf(withMemberChanges([sent('曲A', [{ instrument, player: '' }], 0, [])], current))).toEqual([[bass]])
+      expect(partsOf(withMemberChanges([sent('曲A', [{ instrument, player: '' }], 0, [])], current))).toEqual([[filled(bass)]])
     }
     // 一覧に無い楽器も同じ。以前のデータに残る書き方（半角カナ）で入っている担当が外れたことにも、気づける
     const tambourine = { instrument: 'タンバリン', player: '太郎' }
@@ -330,8 +378,8 @@ describe('withMemberChanges（編集画面を開いている間に、メンバ�
   })
 
   it('同じ担当が2つあるときは、数も見る', () => {
-    expect(partsOf(withMemberChanges([sent('曲A', [bass, bass], 0, [bass, bass])], [song('曲A', { parts: [bass] })]))).toEqual([[bass]])
-    expect(partsOf(withMemberChanges([sent('曲A', [bass], 0, [bass])], [song('曲A', { parts: [bass, bass] })]))).toEqual([[bass]])
+    expect(partsOf(withMemberChanges([sent('曲A', [vocal, bass, bass], 0, [bass, bass])], [song('曲A', { parts: [bass] })]))).toEqual([[vocal, bass]])
+    expect(partsOf(withMemberChanges([sent('曲A', [vocal, bass], 0, [bass])], [song('曲A', { parts: [bass, bass] })]))).toEqual([[vocal, bass]])
   })
 
   it('もとの曲が見つからない行と、担当の形が違う行は、そのまま返す', () => {

@@ -14,7 +14,7 @@ import { getReportDraft } from '@/features/posts/posts.service'
 import { reportTemplate } from '@/features/posts/report-template.logic'
 import { youtubeState } from '@/features/youtube/youtube-connection.service'
 import { KIND_LABEL, carriedMapUrl, scheduleListPath, schedulePath } from '../schedule.logic'
-import { playerNames } from '../event-songs.logic'
+import { copiedParts, playerNames } from '../event-songs.logic'
 import { listRecentPlaces } from '../schedule-choices.service'
 import { getSchedule } from '../schedule.service'
 import type { ScheduleKind } from '../schedule.types'
@@ -70,7 +70,7 @@ export async function ScheduleNewPage({ kind, from }: { kind: ScheduleKind; from
         <ScheduleForm
           {...choices}
           cancelHref={base ? schedulePath(kind, base.id) : scheduleListPath(kind)}
-          defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', endTime: '', afterParty: null, location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: base?.songs ?? [] }}
+          defaults={{ id: null, version: null, kind, title: base?.title ?? '', date: '', endTime: '', afterParty: null, location: base?.location ?? '', locationUrl: base ? carriedMapUrl(base) : '', content: base?.content ?? '', songs: (base?.songs ?? []).map((song) => ({ ...song, parts: copiedParts(song.parts) })) }}
         />
       </KeepInput>
     </>

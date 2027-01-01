@@ -49,6 +49,22 @@ describe('課題曲の担当', () => {
     expect(await partsOf(id)).toEqual([[], ['drums:もう1人']])
   })
 
+  it('空いている担当に入って外れると、空きに戻り、ほかの人が入れる。管理者が編集画面を開いている間でも同じ', async () => {
+    const id = await newEvent('2037-07-01T18:00', JSON.stringify([{ title: '曲A', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'vocal', player: '' }] }]))
+    const song = { index: 0, title: '曲A' }
+    await joinEventSong(member, id, song, 'vocal', NOW)
+    expect(await partsOf(id)).toEqual([['vocal:担当する人']])
+    await leaveEventSong(member, id, song, 'vocal', NOW)
+    expect(await partsOf(id)).toEqual([['vocal:']])
+    await joinEventSong(other, id, song, 'vocal', NOW)
+    expect(await partsOf(id)).toEqual([['vocal:もう1人']])
+    const opened = await getSchedule(admin, 'event', id)
+    await leaveEventSong(other, id, song, 'vocal', NOW)
+    const sent = opened.songs.map((row, index) => ({ ...row, opened: { index, total: opened.songs.length, parts: row.parts } }))
+    await updateScheduleAsAdmin(admin, id, raw('2037-07-01T18:00', JSON.stringify(sent)), opened.version, NOW)
+    expect(await partsOf(id)).toEqual([['vocal:']])
+  })
+
   it('いまの選択肢に無い、以前の楽器の担当も外せる。名前が未設定の人は、入ることも外れることもできない', async () => {
     const parts = [{ instrument: 'guitar', player: '担当する人' }, { instrument: 'bass', player: '名前未設定' }]
     const id = await newEvent('2037-07-01T18:00', JSON.stringify([{ title: '曲A', sheetUrl: '', youtubeUrl: '', parts }]))

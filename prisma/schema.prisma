@@ -217,7 +217,7 @@ model Event {
   afterParty   Boolean? // 懇親会があるか。決まっていなければ NULL
   locationName String? // 開催場所名
   locationUrl  String? // 開催場所URL（Google Mapsなど）
-  songs        String? // 課題曲配列（JSON文字列）[{title, sheetUrl, youtubeUrl, parts: [{instrument, player}]}]
+  songs        String? // 課題曲配列（JSON文字列）[{title, sheetUrl, youtubeUrl, parts: [{instrument, player, slot?}]}]。slot は、空いている担当に入った印
   userId       String?
   user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
   participants EventParticipant[]

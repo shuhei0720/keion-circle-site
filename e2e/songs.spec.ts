@@ -562,7 +562,7 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     )
 
   test('メンバーが、ライブの課題曲の担当に入り、外れる。画面の準備が終わる前に押しても入れる', async ({ page, browser }) => {
-    const { id } = await seedEvent(uniqueTitle('担当のライブ'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }])
+    const { id } = await seedEvent(uniqueTitle('担当のライブ'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }, { title: '曲ウ', parts: [{ instrument: 'drums', player: '' }] }])
     await loginAsMember(page)
     await page.goto(`/events/${id}`)
     const table = page.getByRole('table').filter({ hasText: '曲名' })
@@ -594,6 +594,18 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await expect(table).not.toContainText(me)
     // 外れたあとに「入りました」を残さない
     await expect(page.getByText('に入りました。')).toHaveCount(0)
+
+    // 空いている担当に入ってから外れると、「未定」に戻る
+    const vacant = table.getByRole('row').filter({ hasText: '曲ウ' })
+    await expect(vacant).toContainText('🥁 未定')
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲ウ' })
+    await page.getByLabel('楽器').selectOption('drums')
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(vacant).toContainText(`🥁 ${me}`)
+    await expect(vacant).not.toContainText('未定')
+    await page.getByRole('button', { name: '曲ウ のドラムから外れる' }).click()
+    await expect(vacant).not.toContainText(me)
+    await expect(vacant).toContainText('🥁 未定')
 
     const slow = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
     const early = await slow.newPage()
