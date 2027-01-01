@@ -255,20 +255,20 @@ await check('AI: 答えている間に次の頼みを書いても、書いてい
 
 await check('AI: 写真を1枚', async () => {
   await open('/assistant')
-  await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-1' })
+  await pickFromLibrary(phone, '.chat-files input[accept="image/*"] + label', { name: 'ai-photo-1' })
   await phone.until('document.querySelectorAll(".chat-files img").length === 1', 60_000)
   await phone.shot('ai-photo-1')
 })
 
 await check('AI: 写真を続けて3枚', async () => {
   const before = await phone.run('return document.querySelectorAll(".chat-files img").length')
-  await pickFromLibrary(phone, '.chat-files input[accept="image/*"]', { name: 'ai-photo-3', count: 3 })
+  await pickFromLibrary(phone, '.chat-files input[accept="image/*"] + label', { name: 'ai-photo-3', count: 3 })
   await phone.until(`document.querySelectorAll(".chat-files img").length === ${before + 3}`, 60_000)
   await phone.shot('ai-photo-3')
 })
 
 await check('AI: 動画を1本', async () => {
-  await pickFromLibrary(phone, '.chat-files input[accept^="video/"]', { name: 'ai-video', kinds: ['Video'] })
+  await pickFromLibrary(phone, '.chat-files input[accept^="video/"] + label', { name: 'ai-video', kinds: ['Video'] })
   await phone.until('document.querySelector(".chat-files").innerText.includes("動画1")', 60_000)
   await phone.shot('ai-video')
 })
@@ -276,7 +276,7 @@ await check('AI: 動画を1本', async () => {
 await check('活動報告: 写真3枚と動画1本を付けて公開', async () => {
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'iPhone の試し')
-  await pickFromLibrary(phone, 'form input[accept="image/*"]', { name: 'post-photo', count: 3 })
+  await pickFromLibrary(phone, 'form input[accept="image/*"] + label', { name: 'post-photo', count: 3 })
   await phone.until('document.querySelectorAll("input[type=hidden][name=images]").length === 3', 60_000)
   // 動画を送っている間に画面が消えないように頼む。Safari が断らないかを控える。
   // navigator.wakeLock そのものを書き換えると、選ぶ画面を開いている間に Safari が作り直して、控えが途切れることがある
@@ -298,7 +298,7 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
       return reply
     }
     return true`)
-  await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
+  await pickFromLibrary(phone, 'form input[accept^="video/"] + label', { name: 'post-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("form button.btn-primary[popovertarget]").disabled', 60_000)
   const locks = await phone.run('return window.wakeLocks')
   await publishPost()
@@ -327,6 +327,8 @@ await check('日程調整: カレンダーを続けて押して作り、まと�
   await open('/polls/new')
   await phone.typeWeb('#poll-title', 'iPhone の試し')
   await phone.tapWeb('.time-choices.is-ranges .opt:nth-child(2)')
+  // 今月だと、今日の 13:00 が入って、午後に流したときだけ「過ぎた日時は入れられません」と断られる
+  await phone.tapWeb('.day-picker button[aria-label="次の月"]')
   await phone.tapWeb('.day-picker-week button[aria-label="土曜日をまとめて選ぶ"]')
   const count = () => phone.run('return document.querySelectorAll(".candidates-list li").length')
   const saturdays = await count()
@@ -493,7 +495,7 @@ await check('YouTube につないで動画を付けると、Safari が動画か�
   await phone.until('document.querySelector("main").innerText.includes("YouTube とつなぎました")', 60_000)
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'サムネの試し')
-  await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'thumbnail-video', kinds: ['Video'] })
+  await pickFromLibrary(phone, 'form input[accept^="video/"] + label', { name: 'thumbnail-video', kinds: ['Video'] })
   await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("form button.btn-primary[popovertarget]").disabled', 120_000)
   await publishPost()
   await open('/posts/videos')

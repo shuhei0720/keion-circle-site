@@ -19,7 +19,9 @@ export type VideoDestination = {
   /** 送り終えた動画の URL を入れる、フォームの項目名 */
   name: string
   accept: string
+  /** 選ぶボタンの字と、その横の補足 */
   label: string
+  hint: string
   /** 送信中に出す、時間の目安 */
   note: string
   upload: (file: File, options: { signal: AbortSignal; onProgress: (progress: VideoUploadProgress) => void }) => Promise<SentVideo>
@@ -110,10 +112,7 @@ export function VideoPicker({ destination, defaultVideos, unsavedUrls, ready, on
 
       {destination && (
         <>
-          <label htmlFor={inputId} className="hint">
-            {destination.label}
-          </label>
-          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple ready={ready} onFiles={(files) => addFiles(files, destination)} />
+          <FileInput id={inputId} noun="動画" accept={destination.accept} multiple ready={ready} button={destination.label} hint={destination.hint} onFiles={(files) => addFiles(files, destination)} />
           <IPhoneVideoNote />
         </>
       )}

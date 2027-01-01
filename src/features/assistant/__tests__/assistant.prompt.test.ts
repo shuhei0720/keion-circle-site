@@ -32,7 +32,7 @@ describe('systemPrompt', () => {
     expect(member).toContain('済んだことの話なら、過ぎた日のうちいちばん近い日にする')
     expect(admin).toContain('活動報告を作る・やった練習を登録するなど、済んだことの話なら、過ぎた日のうちいちばん近い日にする')
     // 写真は、アイコンにするものだけを選べる
-    expect(member).toContain('アイコンにする写真を、下の『写真』から選んでください')
+    expect(member).toContain('アイコンにする写真を、下の『写真を選ぶ』から選んでください')
     expect(member).not.toContain('動画1')
   })
 
@@ -44,7 +44,7 @@ describe('systemPrompt', () => {
     for (const text of ADMIN_STEPS) expect(admin).toContain(text)
     expect(admin).toContain('日程や曲を決める: 日程は、いちばん集まれる日が同点なら')
     expect(admin).toContain('懇親会があるか（任意）: 予定か日程調整を作る頼みで')
-    expect(admin).toContain('写真・動画を、下の『写真』『動画』から選んでください')
+    expect(admin).toContain('写真・動画を、下の『写真を選ぶ』『動画を選ぶ』から選んでください')
     // より新しい予定の下書きがあれば、その続きにする。まだ報告の無い予定が無ければ、いちばん新しい下書きの続きにする
     expect(admin).toContain('それより新しい予定の下書きがあれば、その下書きの続きにする')
     expect(admin).toContain('まだ報告の無い予定が無く、下書きだけがあるときは、いちばん新しい下書きの続きにする')

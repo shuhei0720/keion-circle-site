@@ -84,7 +84,7 @@ export const TOP_SCENES = {
       await text.waitFor()
       await wait(700)
       await type(text, '新曲を通しで合わせた')
-      const photos = page.getByLabel('写真', { exact: true })
+      const photos = page.getByLabel('写真を選ぶ', { exact: true })
       await show(photos)
       await photos.setInputFiles(files.slice(0, 2))
       await wait(1000)

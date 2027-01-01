@@ -277,8 +277,10 @@
     margin-top: 8px;
   }
 
-  .chat-files label {
-    margin-top: 12px;
+  /* 「写真を選ぶ」「動画を選ぶ」を横に並べる */
+  .chat-files .file-pick {
+    display: inline-flex;
+    margin: 12px 8px 0 0;
   }
 
   .confirm-warning {

@@ -1,11 +1,29 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect } from '@playwright/test'
-import { loginAsAdminRole, loginAsMember, pressAndAgree, uniqueTitle } from './helpers'
+import { expect, type Page } from '@playwright/test'
+import { loginAsAdminRole, loginAsMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { attachOldVideo } from './old-video'
 import { test } from './test'
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
+/** 写真・動画を選ぶボタン。もとの欄は隠してあるので、押すのはこちら */
+const pickButton = (page: Page, noun: '写真' | '動画') => page.getByText(`${noun}を選ぶ`, { exact: true })
+
+/** 落とす写真（小さい PNG。1回に落とす分は、1枚ずつ中身を変える）を、ブラウザの中で用意する */
+const photosToDrop = (page: Page, names: string[]) =>
+  page.evaluateHandle(async (names) => {
+    const transfer = new DataTransfer()
+    for (const [index, name] of names.entries()) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 8, height: 8 })
+      canvas.getContext('2d')!.fillRect(0, 0, index + 1, 8)
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((made) => resolve(made!), 'image/png'))
+      transfer.items.add(new File([blob], name, { type: 'image/png' }))
+    }
+    return transfer
+  }, names)
+
+/** 重ねている間の知らせ（dragover）を受けるか。受けない所には落とせず、ブラウザがそのファイルを開く */
+const acceptsDrop = (target: HTMLElement) => !target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true }))
 
 /** 横向きに撮った印（Orientation = 6）と、撮影した場所に見立てた印を入れた写真（JPEG の付帯情報は、先頭の2バイトのすぐあとに入る） */
 function photoWithPlace(mark: string): Buffer {
@@ -263,17 +281,74 @@ test.describe('写真と動画', () => {
   })
 })
 
+test('「写真を選ぶ」は、キーボードで止まって開ける。ボタンにファイルを落としても選べる', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium' || isMobile, 'キーボードで止まる所と、ファイルを落とす操作は、パソコンのブラウザで試す')
+  // 写真を4枚送る（縮めてから、1枚ずつ）
+  test.setTimeout(60_000)
+  await loginAsAdminRole(page)
+  await page.goto('/posts/new')
+  const input = page.getByLabel(/^写真を選ぶ/)
+  // 画面の準備の前に選ぶと、選んだものが届かない
+  await waitReady(input)
+  // 隠してあるのは見た目だけ。Tab で止まり、止まっている間は、見えているボタンに枠が出る
+  await input.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  // 選ぶ画面を待つ用意は、キーを押す前に、ブラウザまで届けておく。押すのと同時に用意すると、届く前に選ぶ画面が開くことがあり、
+  // 画面の無いブラウザはそれをすぐ閉じるので、待ちが終わらない（キーは、押す前の確かめが無いぶん、クリックより早く届く）
+  const opened = page.waitForEvent('filechooser')
+  await expect(input).toBeFocused()
+  await expect(pickButton(page, '写真')).toHaveCSS('outline-style', 'solid')
+  await page.keyboard.press('Space')
+  const chooser = await opened
+  await chooser.setFiles(fixture('photo.jpg'))
+  await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+  // ブラウザの欄と同じように、落としても選べる。受けるのは、ボタンと、横の補足（補足に落としても、ブラウザがファイルを開かない）
+  const hint = page.getByText('複数可', { exact: true })
+  expect(await pickButton(page, '写真').evaluate(acceptsDrop)).toBe(true)
+  expect(await hint.evaluate(acceptsDrop)).toBe(true)
+  await pickButton(page, '写真').dispatchEvent('drop', { dataTransfer: await photosToDrop(page, ['drop.png']) })
+  await expect(page.getByRole('button', { name: '写真 2 を外す' })).toBeVisible({ timeout: 30_000 })
+  // いくつも選べる欄では、落とした分が全部付く
+  await hint.dispatchEvent('drop', { dataTransfer: await photosToDrop(page, ['drop-2.png', 'drop-3.png']) })
+  await expect(page.getByRole('button', { name: '写真 4 を外す' })).toBeVisible({ timeout: 30_000 })
+})
+
+test('1枚だけ選ぶ欄（メンバーの「AIに頼む」）に写真を2枚落としても、付くのは1枚。落として選ぶと、前の知らせは消える', async ({ page, browserName, isMobile }) => {
+  test.skip(browserName !== 'chromium' || isMobile, 'ファイルを落とす操作は、パソコンのブラウザで試す')
+  test.setTimeout(60_000)
+  await loginAsMember(page)
+  await page.goto('/assistant')
+  const input = page.getByLabel('写真を選ぶ', { exact: true })
+  await waitReady(input)
+  // 選んでいる間に、端末がページを捨てて読み込み直したときの知らせを出しておく（印が残ったままの状態を作る）
+  const notice = page.getByText('ページが読み込み直されました')
+  await page.evaluate(() => window.addEventListener('pagehide', () => sessionStorage.setItem('bold-picking:写真', location.pathname)))
+  await page.reload()
+  await expect(notice).toBeVisible()
+  await pickButton(page, '写真').dispatchEvent('drop', { dataTransfer: await photosToDrop(page, ['first.png', 'second.png']) })
+  await expect(notice).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('送信中です')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '写真 2 を外す' })).toHaveCount(0)
+  // 2枚目は、送ろうともしていない（送って失敗したものは、名前が残る）
+  await expect(page.getByText('second.png')).toHaveCount(0)
+})
+
 test('iPhone でなければ、選ばずに閉じても何も出ない', async ({ page, isMobile }) => {
   // 自動テストの「iPhone」では、下の iPhone 用のテストのほうを見る
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }))
   await loginAsAdminRole(page)
   await page.goto('/assistant')
-  const input = page.getByLabel('写真', { exact: true })
+  const input = page.getByLabel('写真を選ぶ', { exact: true })
+  // ブラウザの欄（選んだあとも「選択されていません」と出る）は見せず、「写真を選ぶ」のボタンだけを出す
+  await expect(pickButton(page, '写真')).toBeVisible()
+  expect((await input.boundingBox())!.width).toBeLessThanOrEqual(1)
   const mark = () => page.evaluate(() => sessionStorage.getItem('bold-picking:写真'))
   // 欄が動いていることを、選んでいる間だけ付く印で確かめる。
   // filechooser を待たないと、画面の無いブラウザは選ぶ画面をすぐに閉じ、印も消える
   await expect(async () => {
-    await Promise.all([page.waitForEvent('filechooser', { timeout: 5_000 }), isMobile ? input.tap() : input.click()])
+    await Promise.all([page.waitForEvent('filechooser', { timeout: 5_000 }), isMobile ? pickButton(page, '写真').tap() : pickButton(page, '写真').click()])
     expect(await mark()).toBe('/assistant')
   }).toPass()
   await input.dispatchEvent('cancel')
@@ -286,13 +361,13 @@ test.describe('iPhone で写真を選ぶ', () => {
 
   test('届くまでの間と、届かなかったときに、様子とやり直し方が出る', async ({ page }) => {
     await loginAsAdminRole(page)
-    for (const [path, label] of [['/assistant', '写真'], ['/posts/new', /^写真を選ぶ/]] as const) {
+    for (const path of ['/assistant', '/posts/new']) {
       await page.goto(path)
-      const input = page.getByLabel(label, typeof label === 'string' ? { exact: true } : undefined)
+      const input = page.getByLabel('写真を選ぶ', { exact: true })
       const waiting = page.getByText('が届くのを待っています')
       const missing = page.getByText('届いていません')
       await expect(page.getByText('選んだあとの待ち時間は')).toBeVisible()
-      const [first] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
+      const [first] = await Promise.all([page.waitForEvent('filechooser'), pickButton(page, '写真').click()])
       expect(first.isMultiple()).toBe(true)
       await expect(waiting).toBeVisible()
       await expect(waiting).toContainText('新しいタブで')
@@ -301,7 +376,7 @@ test.describe('iPhone で写真を選ぶ', () => {
       await expect(waiting).toBeHidden()
       await expect(missing).toBeVisible()
 
-      const [second] = await Promise.all([page.waitForEvent('filechooser'), input.click()])
+      const [second] = await Promise.all([page.waitForEvent('filechooser'), pickButton(page, '写真').click()])
       await expect(missing).toBeHidden()
       await second.setFiles(fixture('photo.jpg'))
       await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
@@ -312,8 +387,8 @@ test.describe('iPhone で写真を選ぶ', () => {
     // 写真が届く前に、動画の欄も押した。iPhone は写真の結果だけを返すので、動画の「待っています」を残さない
     await page.goto('/assistant')
     await expect(page.getByText('選んだあとの待ち時間は')).toBeVisible()
-    const [photos] = await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('写真', { exact: true }).click()])
-    await Promise.all([page.waitForEvent('filechooser'), page.getByLabel('動画', { exact: true }).click()])
+    const [photos] = await Promise.all([page.waitForEvent('filechooser'), pickButton(page, '写真').click()])
+    await Promise.all([page.waitForEvent('filechooser'), pickButton(page, '動画').click()])
     await expect(page.getByText('動画が届くのを待っています')).toBeVisible()
     await photos.setFiles(fixture('photo.jpg'))
     await expect(page.getByRole('button', { name: '写真 2 を外す' })).toBeVisible({ timeout: 30_000 })
@@ -322,7 +397,7 @@ test.describe('iPhone で写真を選ぶ', () => {
 
     // 届いたもの（はじめに AI の画面で選んだ1枚）があるときに開いて閉じても、届いた分は残る。知らせは、送ったら片付く
     await page.goto('/assistant')
-    const input = page.getByLabel('写真', { exact: true })
+    const input = page.getByLabel('写真を選ぶ', { exact: true })
     await expect(page.getByText('選んだあとの待ち時間は')).toBeVisible()
     const arrived = page.getByRole('button', { name: '写真 1 を外す' })
     await expect(arrived).toBeVisible()
@@ -350,7 +425,7 @@ test.describe('iPhone で写真を選ぶ', () => {
     })
     await loginAsAdminRole(page)
     await page.goto('/posts/new')
-    await Promise.all([page.waitForEvent('filechooser'), page.getByLabel(/^動画を選ぶ/).click()])
+    await Promise.all([page.waitForEvent('filechooser'), pickButton(page, '動画').click()])
     await expect.poll(() => page.evaluate(() => (window as unknown as { wakeLockCalls: string[] }).wakeLockCalls)).toEqual(['request', 'release'])
   })
 
@@ -360,7 +435,7 @@ test.describe('iPhone で写真を選ぶ', () => {
     const notice = page.getByText('ページが読み込み直されました')
     // iPhone の説明は、画面が動きはじめてから出る。知らせも同じときに出るので、これを待ってから有無を確かめる
     const started = page.getByText('選んだあとの待ち時間は')
-    const openPicker = () => Promise.all([page.waitForEvent('filechooser'), page.getByLabel('写真', { exact: true }).click()])
+    const openPicker = () => Promise.all([page.waitForEvent('filechooser'), pickButton(page, '写真').click()])
 
     await openPicker()
     await page.reload()
