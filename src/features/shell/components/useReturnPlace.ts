@@ -7,15 +7,15 @@ type WithNavigation = Window & { navigation?: { currentEntry: NavigationHistoryE
 
 const pageUrl = () => window.location.pathname + window.location.search
 
-/** いまの履歴の印。同じ一覧を2回開いたときも、別々に覚えられる。印の無いブラウザでは、URL で見分ける */
-const entryKey = () => (window as WithNavigation).navigation?.currentEntry?.key ?? pageUrl()
+/**
+ * いまの履歴の印。同じ一覧を2回開いたときも、別々に覚えられる。印の無いブラウザもある。
+ * iPhone の Safari（iOS 26.5）では、Next が履歴を書き直すたびに、同じ履歴でも別の印に変わる（戻ったあと、出欠を答えたあと）
+ */
+const entryKey = () => (window as WithNavigation).navigation?.currentEntry?.key
 
-// 調べるための記録（あとで外す）
-type Noted = Window & { places?: string[]; variant?: string }
-function note(what: string) {
-  const w = window as Noted
-  w.places ??= []
-  w.places.push(`${Math.round(performance.now())} ${what} 印${entryKey().slice(-4)} ${window.location.pathname.slice(-5)}${window.location.hash ? '#' : ''} y${Math.round(window.scrollY)} 長さ${document.documentElement.scrollHeight}`)
+/** 見ている位置を、印と URL の両方で覚える。印が変わっていたら、URL のほうを使う */
+function remember(places: Map<string, number>): void {
+  for (const name of [entryKey(), pageUrl()]) if (name) places.set(name, window.scrollY)
 }
 
 /**
@@ -26,29 +26,19 @@ function note(what: string) {
  */
 export function useReturnPlace(location: string): void {
   const places = useRef(new Map<string, number>())
-  const returning = useRef<{ key: string; top: number } | null>(null)
+  const returning = useRef<{ url: string; top: number } | null>(null)
   const shown = useRef('')
 
   useEffect(() => {
     const onScroll = () => {
       // 着くのを待つ間は、ブラウザが切った位置に動く。それで覚え直さない
-      note(`scroll${returning.current ? '（待ち）' : ''}`)
-      if (!returning.current) places.current.set(entryKey(), window.scrollY)
+      if (!returning.current) remember(places.current)
     }
     const onPopState = () => {
-      const key = entryKey()
-      const top = places.current.get(key)
+      const url = pageUrl()
+      const top = places.current.get(entryKey() ?? url) ?? places.current.get(url)
       // 写真を閉じたときなど、ページが変わらない「戻る」では何もしない
-      returning.current = top === undefined || pageUrl() === shown.current ? null : { key, top }
-      note(`popstate 覚え${top} 待ち${returning.current !== null}`)
-      const end = performance.now() + 2500
-      let last = -1
-      const watch = () => {
-        if (Math.round(window.scrollY) !== last) note('  描画')
-        last = Math.round(window.scrollY)
-        if (performance.now() < end) requestAnimationFrame(watch)
-      }
-      requestAnimationFrame(watch)
+      returning.current = top === undefined || url === shown.current ? null : { url, top }
     }
     window.addEventListener('scroll', onScroll, { passive: true })
     // 覚えているページは、Next がこの知らせの中ですぐに出す。それより先に受け取る
@@ -63,22 +53,9 @@ export function useReturnPlace(location: string): void {
     shown.current = pageUrl()
     const place = returning.current
     returning.current = null
-    // 待っている間に、別のページへ移ったときは戻さない
-    note(`入れ替わり 待ち${place?.top}（印${place?.key.slice(-4)}）`)
-    if (place?.key === entryKey()) window.scrollTo({ top: place.top, behavior: 'instant' })
-    note('  戻したあと')
-    if (place && (window as Noted).variant === 'b') {
-      const end = performance.now() + 1000
-      const again = () => {
-        if (Math.abs(window.scrollY - place.top) > 2) {
-          note('  ずれた → もう一度')
-          window.scrollTo({ top: place.top, behavior: 'instant' })
-        }
-        if (performance.now() < end) requestAnimationFrame(again)
-      }
-      requestAnimationFrame(again)
-    }
+    // 待っている間に、別のページへ移ったときは戻さない。印は変わることがあるので、URL で見分ける
+    if (place?.url === pageUrl()) window.scrollTo({ top: place.top, behavior: 'instant' })
     // 一度も動かさずに、次のページを開くこともある
-    places.current.set(entryKey(), window.scrollY)
+    remember(places.current)
   }, [location])
 }
