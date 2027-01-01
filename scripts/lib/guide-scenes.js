@@ -325,7 +325,9 @@ export const SCENES = {
       await show(booking, 0.4)
       await tap(booking.getByText('これから'), { after: 1000 })
       step(5)
-      await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 1500 })
+      await tap(page.getByRole('button', { name: 'この日程に決める' }), { after: 900 })
+      // 確かめの窓が出る。「決める」と答える
+      await tap(page.getByRole('alertdialog').getByRole('button', { name: '決める' }), { after: 1500 })
       await wait(800)
     },
   },
@@ -406,7 +408,9 @@ export const SCENES = {
       await photos.setInputFiles(files.slice(0, 2))
       await wait(1800)
       step(4)
-      await tap(page.getByRole('button', { name: /公開/ }).first(), { after: 1800 })
+      await tap(page.getByRole('button', { name: /公開/ }).first(), { after: 900 })
+      // 確かめの窓が出る。「公開する」と答える
+      await tap(page.getByRole('alertdialog').getByRole('button', { name: '公開する' }), { after: 1800 })
       await wait(900)
     },
   },
@@ -433,7 +437,9 @@ export const SCENES = {
       await tap(page.getByRole('link', { name: '曲を決める' }), { after: 1000 })
       await tap(page.getByRole('checkbox', { name: /雨あがりの街/ }), { after: 900 })
       step(5)
-      await tap(page.getByRole('button', { name: 'この曲に決める' }), { after: 1500 })
+      await tap(page.getByRole('button', { name: 'この曲に決める' }), { after: 900 })
+      // 確かめの窓が出る。「決める」と答える
+      await tap(page.getByRole('alertdialog').getByRole('button', { name: '決める' }), { after: 1500 })
       // ライブのページに移り、課題曲に入っている
       await show(page.getByRole('heading', { name: '課題曲' }), 0.3)
       await wait(900)

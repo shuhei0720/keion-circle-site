@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock, startOfDay } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { booking, clearButton, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, booking, clearButton, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -232,6 +232,12 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await expect(notice(page)).toHaveCount(0)
     expect(await kept(page)).toEqual([])
 
+    // 何も変えていなければ、「キャンセル」は確かめずに戻る
+    await page.getByRole('link', { name: 'キャンセル' }).click()
+    await page.waitForURL(url)
+    await page.goto(`${url}/decide`)
+    await expect(page.getByRole('radio', { name: days[0] })).toBeChecked()
+
     // サイトの中のほかのページへ移っただけなら残る。「キャンセル」では残らない
     await change()
     await page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: '日程調整' }).click()
@@ -239,7 +245,13 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     await page.goBack()
     await expect(notice(page)).toBeVisible()
     await expect(place).toHaveValue('スタジオ続き')
-    await page.getByRole('link', { name: 'キャンセル' }).click()
+    // 変えた欄があるので、消す前に確かめる。やめれば、画面も続きも残る
+    const cancel = page.getByRole('link', { name: 'キャンセル' })
+    await cancel.click()
+    await askBox(page).getByRole('button', { name: '書き続ける' }).click()
+    await expect(place).toHaveValue('スタジオ続き')
+    expect(await kept(page)).not.toEqual([])
+    await pressAndAgree(cancel)
     await page.waitForURL(url)
     expect(await kept(page)).toEqual([])
   })

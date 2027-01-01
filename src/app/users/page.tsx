@@ -39,7 +39,10 @@ export default async function MembersPage() {
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <Avatar url={member.avatarUrl} name={member.name} size={32} />
                     <span>
-                      <Link href={`/users/${member.id}`}>{displayName(member)}</Link>
+                      {/* 名前は、入る幅なら途中で折らない（入らないときは、役割の札が次の行へ回る） */}
+                      <Link href={`/users/${member.id}`} style={{ display: 'inline-block' }}>
+                        {displayName(member)}
+                      </Link>
                       {member.id === user.id && <span className="meta nowrap">（自分）</span>}
                       {isAdminRole(member.role) && <span className="meta nowrap"> ［{roleLabel(member.role)}］</span>}
                     </span>

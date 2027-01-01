@@ -35,7 +35,8 @@ export function SignUpForm({ children, mailFirst }: Props) {
     <>
       {children}
       <details className="fold" open={mailFirst || state.error !== null}>
-        <summary>メールアドレスで登録</summary>
+        {/* 文字だけだと、押せると気づかない */}
+        <summary className="btn">メールアドレスで登録</summary>
         <form {...form}>
           <FormError message={state.error} />
           <table className="form-table">

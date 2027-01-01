@@ -155,11 +155,23 @@
     gap: 0 12px;
   }
 
-  /* 「その他」に書く楽器の名前。チェックと同じ幅の欄を、チェックのうしろに並べる */
-  .check-grid input[type='text'] {
-    width: 100%;
-    min-width: 0;
+  /* 「その他」に書く楽器の名前。チェックの下に、行の幅いっぱいで並べる */
+  .check-grid .other-names {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
     margin-bottom: 6px;
+    color: var(--ink-soft);
+    font-size: 13px;
+  }
+
+  .check-grid .other-names input[type='text'] {
+    flex: 1 1 8em;
+    width: 8em;
+    min-width: 0;
+    max-width: 16em;
   }
 
   /* 欄の下に並べる、前に使ったもの・選べる予定 */

@@ -71,6 +71,20 @@ async function pressToSend(css, expression) {
   return phone.until(expression, 60_000)
 }
 
+// 活動報告の「公開する」。見えているボタンは、確かめの窓を開くだけで、送るのは窓の中のボタン
+const PUBLISH = 'form button.btn-primary[popovertarget]'
+const PUBLISH_YES = '.ask-cover:popover-open button[value=publish]'
+
+/** 「公開する」を押し、確かめの窓で「公開する」と答えて、報告のページに着くまで待つ */
+async function publishPost() {
+  const asked = `document.querySelector(${JSON.stringify(PUBLISH_YES)}) !== null`
+  await phone.tapWeb(PUBLISH)
+  // 指が届かなかったとき（上の pressToSend の説明のとおり）だけ、もう1度押す。窓が開いているのに押すと、閉じてしまう
+  if (!(await phone.until(asked, 10_000).catch(() => false))) await phone.tapWeb(PUBLISH)
+  await phone.until(asked)
+  return pressToSend(PUBLISH_YES, '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
+}
+
 /** 違うパスワードを入れ、キーボードをどうにかしてから、ログインを1回押す。断られたら、指の動きの記録を返す */
 async function pressSignIn(close, keyboard) {
   await open('/auth/signin')
@@ -285,9 +299,9 @@ await check('活動報告: 写真3枚と動画1本を付けて公開', async () 
     }
     return true`)
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'post-video', kinds: ['Video'] })
-  await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 60_000)
+  await phone.until('document.querySelectorAll("input[type=hidden][name=videoUrls]").length === 1 && !document.querySelector("form button.btn-primary[popovertarget]").disabled', 60_000)
   const locks = await phone.run('return window.wakeLocks')
-  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
+  await publishPost()
   await wait(3000)
   await phone.shot('post')
   // 1回目は選ぶ画面を開くとき、2回目が送っている間の分
@@ -463,7 +477,7 @@ await check('YouTube の動画を1回押して再生', async () => {
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'YouTube の試し')
   await phone.typeWeb('[name=youtubeUrls]', 'https://www.youtube.com/watch?v=aqz-KE-bpKQ')
-  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
+  await publishPost()
   await wait(2000)
   await phone.tapWeb('.media-box .play')
   await phone.until('document.querySelector(".media-box iframe") !== null')
@@ -480,8 +494,8 @@ await check('YouTube につないで動画を付けると、Safari が動画か�
   await open('/posts/new')
   await phone.typeWeb('#post-title', 'サムネの試し')
   await pickFromLibrary(phone, 'form input[accept^="video/"]', { name: 'thumbnail-video', kinds: ['Video'] })
-  await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("button[value=publish]").disabled', 120_000)
-  await pressToSend('button[value=publish]', '/^\\/posts\\/(?!new)[^/]+$/.test(location.pathname)')
+  await phone.until('document.querySelectorAll("input[type=hidden][name=youtubeUrls]").length === 1 && !document.querySelector("form button.btn-primary[popovertarget]").disabled', 120_000)
+  await publishPost()
   await open('/posts/videos')
   await open(await phone.until('document.querySelector(".video-list a[href^=\\"/posts/videos/\\"]")?.getAttribute("href")', 30_000))
   await phone.until('document.querySelector(".thumbnail-now")?.naturalWidth === 1920', 60_000)

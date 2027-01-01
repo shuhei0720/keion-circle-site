@@ -214,6 +214,15 @@ function findNames(lines: string[]): { at: number; count: number; names: string[
   return next && !readHeading(next) ? null : { at, count: below[0]?.trim() === '' ? 1 : 0, names: [] }
 }
 
+/** 本文の「参加メンバー」に、選んだ人が全員書いてあるか。書いてあれば、ページの下に同じ名前をもう一度並べない */
+export function listsAllPeople(content: string, people: string[]): boolean {
+  const found = findNames(content.split('\n'))
+  if (!found || people.length === 0) return false
+  const names = people.map(tightName)
+  const written = [...joinSplitNames(found.names, new Set(names))]
+  return names.every((name) => takeName(written, name))
+}
+
 /**
  * 参加メンバーを選び直したとき、本文の「参加メンバー」の名前も合わせる。手で足した人（サイトに登録していない人など）は残す。
  * 書き方を変えてある（選んでいた人がそろっていない・選んだ人が別の書き方で入っている・外す人に補足が付いている・読点で区切ってある）ときは、null を返す（本文に触らない）

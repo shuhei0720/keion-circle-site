@@ -50,7 +50,7 @@ export const pollTools: AssistantTool[] = [
   }),
   readTool({
     name: 'get_poll',
-    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数と名前（names）、いちばん都合のよい候補（best。同点なら2つ以上）、頼んだ人の回答（my_answers）、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login は、サイトにログインせずに、回答用のリンクから答えた人。決まっていれば、decided が決まった日時（作った予定の日時を直していれば、予定のいまの日時）。schedule_deleted が true なら、作った予定は削除されている。',
+    description: '日程調整1件の詳しい内容を調べる。候補ごとの ○△× の数と名前（names）、いちばん都合のよい候補（best。同点なら2つ以上。答えた人が2人になるまでと、○ も △ も無いときは無い）、頼んだ人の回答（my_answers）、まだ答えていない人（not_answered）、あとから足された候補だけ答えていない人（partly_answered）が分かる。without_login は、サイトにログインせずに、回答用のリンクから答えた人。決まっていれば、decided が決まった日時（作った予定の日時を直していれば、予定のいまの日時）。schedule_deleted が true なら、作った予定は削除されている。',
     properties: { id: ID_SCHEMA },
     required: ['id'],
     status: '日程調整の回答を確認中',

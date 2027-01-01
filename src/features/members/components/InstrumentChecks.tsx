@@ -29,6 +29,13 @@ export function InstrumentChecks({ instruments }: { instruments: string[] }) {
   const [other, setOther] = useState(own.length > 0 || instruments.includes(OTHER_CHOICE))
   const [names, setNames] = useState(() => withSpare(own))
   const root = useRef<HTMLDivElement>(null)
+  // 「その他」にチェックを入れたら、そのまま名前を書けるように、欄へ移す（読み込みや、入力の続きで出たときは移さない）
+  const first = useRef<HTMLInputElement>(null)
+  const justChecked = useRef(false)
+  useLayoutEffect(() => {
+    if (other && justChecked.current) first.current?.focus()
+    justChecked.current = false
+  }, [other])
   // 遅い回線では、画面の準備が終わる前にチェックや名前を入れられる。React はそれを取り込まないので、最初に1度だけ読む
   const readTyped = useEffectEvent(() => {
     setOther(root.current!.querySelector<HTMLInputElement>(`input[value="${OTHER_CHOICE}"]`)!.checked)
@@ -49,7 +56,12 @@ export function InstrumentChecks({ instruments }: { instruments: string[] }) {
       {INSTRUMENT_CHOICES.map((instrument) =>
         instrument === OTHER_CHOICE ? (
           <label key={instrument} className="check">
-            <input type="checkbox" name="instruments" value={instrument} data-keep="off" autoComplete="off" checked={other} onChange={(event) => setOther(event.target.checked)} />
+            <input type="checkbox" name="instruments" value={instrument} data-keep="off" autoComplete="off" checked={other}
+              onChange={(event) => {
+                justChecked.current = event.target.checked
+                setOther(event.target.checked)
+              }}
+            />
             <InstrumentChoice name={instrument} />
           </label>
         ) : (
@@ -59,22 +71,28 @@ export function InstrumentChecks({ instruments }: { instruments: string[] }) {
           </label>
         ),
       )}
-      {other &&
-        names.map((name, index) => (
-          <input
-            key={index}
-            type="text"
-            name="otherInstruments"
-            data-keep="off"
-            // 読み直したときに、ブラウザが欄の値を自分で戻さないようにする（戻すのは、入力の続きだけ）
-            autoComplete="off"
-            aria-label={`その他の楽器の名前（${index + 1}つめ）`}
-            placeholder={index === 0 ? '楽器の名前' : 'ほかにもあれば'}
-            value={name}
-            maxLength={OWN_INSTRUMENT_MAX}
-            onChange={(event) => setNames((now) => grown(now.map((name, at) => (at === index ? event.target.value : name))))}
-          />
-        ))}
+      {/* 行の幅いっぱいに出す。チェックと同じ列に置くと、スマホでは左の列（別の楽器の下）に回り、その楽器の名前の欄に見える */}
+      {other && (
+        <div className="other-names">
+          <span aria-hidden="true">その他:</span>
+          {names.map((name, index) => (
+            <input
+              key={index}
+              ref={index === 0 ? first : undefined}
+              type="text"
+              name="otherInstruments"
+              data-keep="off"
+              // 読み直したときに、ブラウザが欄の値を自分で戻さないようにする（戻すのは、入力の続きだけ）
+              autoComplete="off"
+              aria-label={`その他の楽器の名前（${index + 1}つめ）`}
+              placeholder={index === 0 ? '楽器の名前' : 'ほかにもあれば'}
+              value={name}
+              maxLength={OWN_INSTRUMENT_MAX}
+              onChange={(event) => setNames((now) => grown(now.map((name, at) => (at === index ? event.target.value : name))))}
+            />
+          ))}
+        </div>
+      )}
       <input {...kept} />
     </div>
   )

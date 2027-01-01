@@ -70,7 +70,8 @@ export function SongDecideForm({ action, cancelHref, songs, events, defaultEvent
         </tbody>
       </table>
       <div className="button-row">
-        <SubmitButton className="btn btn-primary" pendingLabel="保存中…">
+        {/* 画面の準備の前は、選んだ曲を読めていないので、数を出さずに聞く。1曲も選んでいなければ聞かない（すぐ断られる） */}
+        <SubmitButton className="btn btn-primary" pendingLabel="保存中…" confirm={!values || picked.length > 0 ? { text: `${values ? `${picked.length}曲` : '選んだ曲'}に決めますか？\nメンバーにお知らせメールが届きます。`, yes: '決める' } : undefined}>
           この曲に決める
         </SubmitButton>
         <CancelLink href={cancelHref} />

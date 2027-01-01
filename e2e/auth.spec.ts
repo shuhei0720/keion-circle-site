@@ -91,7 +91,19 @@ test.describe('ログイン', () => {
     await expect(page.getByRole('link', { name: 'ブラウザで開く' })).toBeVisible()
     // Google を使えないので、メールの欄は開いておく
     await expect(page.getByRole('textbox', { name: 'メールアドレス' })).toBeVisible()
+    // ログインの画面でも、使えない Google よりメールアドレスを先に出す
+    await page.goto('/auth/signin')
+    const [mail, google] = [page.getByRole('heading', { name: 'メールアドレスでログイン' }), page.getByRole('heading', { name: 'Google アカウントでログイン' })]
+    expect((await mail.boundingBox())!.y).toBeLessThan((await google.boundingBox())!.y)
     await context.close()
+  })
+
+  test('ログインの画面は、登録の画面と同じ並び（Google が先、メールアドレスがあと）', async ({ page }) => {
+    await page.goto('/auth/signin')
+    const [google, mail] = [page.getByRole('heading', { name: 'Google アカウントでログイン' }), page.getByRole('heading', { name: 'メールアドレスでログイン' })]
+    expect((await google.boundingBox())!.y).toBeLessThan((await mail.boundingBox())!.y)
+    // メールアドレスの欄は、見出しの下にある
+    expect((await mail.boundingBox())!.y).toBeLessThan((await page.getByRole('textbox', { name: 'メールアドレス' }).boundingBox())!.y)
   })
 
   test('Google から戻れなかったときは、ログイン画面で知らせる', async ({ page }) => {
@@ -153,7 +165,7 @@ test.describe('新規登録', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'はじめの設定' })).toBeVisible()
     // 登録した本人としてログインしている（メニューの名前は、スマホの幅では出さない）
     await expect(page.getByText(`サイトに出る名前: ${user.name}`)).toBeVisible()
-    await page.getByRole('main').getByRole('link', { name: '変える' }).click()
+    await page.getByRole('main').getByRole('link', { name: '名前・楽器・アイコンを入れる »' }).click()
     await expect(page.getByLabel('名前', { exact: true })).toHaveValue(user.name)
 
     // リンクは1回しか使えない

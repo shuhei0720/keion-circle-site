@@ -15,10 +15,11 @@ const NOTICES = {
   unsent: { text: '入力の続きです。まだ送っていません。', undo: '元に戻す', question: { text: '入力した内容を消して、元に戻しますか？', yes: '元に戻す' } },
 }
 
-const KeepContext = createContext({ finish: () => {}, keeps: (_form: HTMLFormElement): boolean => false })
+const KeepContext = createContext({ finish: () => {}, keeps: (_form: HTMLFormElement): boolean => false, written: (): boolean => false })
 /**
  * finish は、送り終えたときと、取りやめたときに呼ぶ。端末に残した続きを消す。
  * keeps は、続きを残しているフォームなら true。包んだ中には、別に送るフォームもある（曲の票の中の、担当を足すフォーム）
+ * written は、開いたときから変えた欄があれば true（「キャンセル」で消す前に確かめるのに使う）
  */
 export const useKeepInput = () => useContext(KeepContext)
 
@@ -83,7 +84,17 @@ function KeptForm({ name, userId, page: pageName, notice, formId, children }: Pr
     progress.current = next
     removeUnsavedInput(kept.current)
   }, [])
-  const context = useMemo(() => ({ finish: () => forget('finished'), keeps: (form: HTMLFormElement) => form === findForm() }), [forget, findForm])
+  const context = useMemo(
+    () => ({
+      finish: () => forget('finished'),
+      keeps: (form: HTMLFormElement) => form === findForm(),
+      written: () => {
+        const form = findForm()
+        return form !== null && readChanged(form) !== null
+      },
+    }),
+    [forget, findForm]
+  )
 
   function touch() {
     progress.current = 'touched'

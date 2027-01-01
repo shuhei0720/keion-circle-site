@@ -35,6 +35,25 @@
     gap: 12px;
   }
 
+  /* 右のリンクは、題名が長くても折らない・縮めない */
+  .title-row > a,
+  .title-links {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .title-links {
+    display: flex;
+    gap: 14px;
+  }
+
+  /* 管理メニューは、広い画面では右に見えている。下に回る幅でだけ、そこへ飛ぶリンクを出す */
+  @media (min-width: 761px) {
+    .title-links .to-admin {
+      display: none;
+    }
+  }
+
   .section-title {
     font-size: 20px;
     line-height: 1.4;

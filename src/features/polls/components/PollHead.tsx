@@ -19,17 +19,18 @@ type Props = {
 export function PollHead({ poll, now, member }: Props) {
   const { decided } = poll
   const details = [
-    member && <>予定の種類: {KIND_LABEL[poll.kind]}</>,
+    member && <span className="no-break">予定の種類: {KIND_LABEL[poll.kind]}</span>,
     poll.location && (
       <>
         <Mark emoji="📍" label="場所" /> {poll.locationUrl ? <a href={poll.locationUrl} target="_blank" rel="noopener noreferrer">{poll.location}</a> : poll.location}
       </>
     ),
-    poll.afterParty !== null && <>懇親会: {afterPartyLabel(poll.afterParty)}</>,
-    poll.deadline && (
+    poll.afterParty !== null && <span className="no-break">懇親会: {afterPartyLabel(poll.afterParty)}</span>,
+    // 決まったあと・中止のあとは、もう要らない
+    poll.status === 'open' && poll.deadline && (
       <>
         回答の締切: {formatWallClock(poll.deadline, 'shortDate')}
-        {poll.status === 'open' && isPastDeadline(poll.deadline, now) && '（締切後も回答可）'}
+        {isPastDeadline(poll.deadline, now) && '（締切後も回答可）'}
       </>
     ),
   ].filter(Boolean)

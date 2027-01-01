@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { EMPTY_FORM_STATE } from '@/lib/form-state'
 import { CancelLink } from '@/components/CancelLink'
 import { FormError } from '@/components/FormError'
@@ -49,6 +49,18 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
   const [state, form] = useFormAction(saveFeeSheetAction, EMPTY_FORM_STATE)
   const { editing } = defaults
   const guests = useRef<HTMLTextAreaElement>(null)
+  const people = useRef<HTMLUListElement>(null)
+  const [chosen, setChosen] = useState(() => members.filter((member) => member.chosen).length)
+  const boxes = () => [...people.current!.querySelectorAll<HTMLInputElement>('input[name="member"]')]
+  const recount = () => setChosen(boxes().filter((box) => box.checked).length)
+  function chooseAll(checked: boolean) {
+    for (const box of boxes()) box.checked = checked
+    recount()
+  }
+  // 画面の準備の前に押した分・入力の続きとして戻った分・もとにする予定を選び直した分を、数え直す
+  useEffect(() => {
+    setChosen(people.current!.querySelectorAll('input[name="member"]:checked').length)
+  }, [chosenFrom])
 
   return (
     <form {...form} onKeyDown={ignoreEnter}>
@@ -112,7 +124,18 @@ export function FeeSheetForm({ defaults, members, settled = [], lastGuests = [],
             </th>
             <td>
               <span className="hint">金額が違う人だけ、選んでから右の欄に入れます。</span>
-              <ul key={chosenFrom} className="fee-people">
+              <p className="hint" style={{ margin: '6px 0 0' }}>
+                {chosen}名を選択中
+                <span className="sep">|</span>
+                <button type="button" className="linklike" onClick={() => chooseAll(true)}>
+                  全員を選ぶ
+                </button>
+                <span className="sep">|</span>
+                <button type="button" className="linklike" onClick={() => chooseAll(false)}>
+                  すべて外す
+                </button>
+              </p>
+              <ul key={chosenFrom} ref={people} className="fee-people" onChange={recount}>
                 {members.map((member) => (
                   <li key={member.id}>
                     <label className="check">

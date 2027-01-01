@@ -72,11 +72,14 @@ export async function ScheduleListPage({ kind, past: pastParam }: { kind: Schedu
       )}
       {list(upcoming, false)}
 
-      <h2 className="section-title">終わった{label}</h2>
+      <h2 id="past" className="section-title">
+        終わった{label}
+      </h2>
       {list(shownPast, true)}
       {shownPast.length < past.length && (
         <p>
-          <Link href={`${path}?past=all`}>
+          {/* 押したあと、ページの一番上ではなく、この見出しへ戻る */}
+          <Link href={`${path}?past=all#past`}>
             終わった{label}をすべて見る（全 {past.length} 件） »
           </Link>
         </p>

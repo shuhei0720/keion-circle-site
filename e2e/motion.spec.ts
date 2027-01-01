@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
-import { askBox, loginAsAdminRole, newPageAs, uniqueTitle } from './helpers'
+import { askBox, loginAsAdminRole, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
 import { test } from './test'
 
 const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url))
@@ -13,7 +13,7 @@ async function publishPost(page: Page, label: string, photos = 0): Promise<void>
     await page.getByLabel(/^写真を選ぶ/).setInputFiles(PHOTO)
     await expect(page.getByRole('button', { name: `写真 ${n} を外す` })).toBeVisible({ timeout: 30_000 })
   }
-  await page.getByRole('button', { name: '公開する' }).click()
+  await pressAndAgree(page.getByRole('button', { name: '公開する' }))
   await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
 }
 

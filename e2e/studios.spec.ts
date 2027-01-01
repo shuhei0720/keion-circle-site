@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { addDays, dayKey, instantToWallClock, parseWallClock } from '@/lib/wallclock'
 import { STUDIOS } from '@/features/studios/studio-list'
 import { withDatabase } from './database'
-import { askBox, booking, cutActions, loginAsNewMember, uniqueTitle, waitReady } from './helpers'
+import { askBox, booking, cutActions, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 
 /** 自分の日程調整を作り、「日程を決める」画面の URL を返す。候補は、10日後の 13:00〜17:00 と、17日後の 19:00（終わりは無し） */
@@ -54,7 +54,7 @@ test.describe('スタジオの空き', () => {
     await expect(usual(page, 'ベースオントップ アメ村店').getByRole('button', { name: 'ここにする' })).toBeVisible()
 
     await booking(page).getByRole('radio', { name: '済み' }).check()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.getByRole('main').getByText('スタジオ246 JUSO').first()).toBeVisible()
     // 予約が済んでいれば、準備は残らない
@@ -84,12 +84,14 @@ test.describe('スタジオの空き', () => {
     const decide = page.getByRole('button', { name: 'この日程に決める' })
     await decide.click()
     expect(await booking(page).getByRole('radio').first().evaluate((radio: HTMLInputElement) => radio.validity.valueMissing)).toBe(true)
-    await page.locator('form').filter({ has: decide }).evaluate((form: HTMLFormElement) => (form.noValidate = true))
-    await decide.click()
+    // 選んでいないうちは、確かめの窓も出さない（「決める」と答えさせてから断らない）
+    await expect(askBox(page)).toHaveCount(0)
+    await booking(page).getByRole('radio').evaluateAll((radios: HTMLInputElement[]) => radios.forEach((radio) => (radio.required = false)))
+    await pressAndAgree(decide)
     await expect(page.getByRole('alert').filter({ hasText: 'スタジオの予約が「これから」か「済み」かを選んでください' })).toBeVisible()
 
     await booking(page).getByRole('radio', { name: 'これから' }).check()
-    await decide.click()
+    await pressAndAgree(decide)
     await page.waitForURL(/\/activity-schedules\//)
     const url = new URL(page.url()).pathname
     const task = page.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })
@@ -113,7 +115,7 @@ test.describe('スタジオの空き', () => {
     await booking(page).getByRole('radio', { name: 'これから' }).check()
     await page.getByLabel('場所', { exact: true }).fill('')
     await expect(booking(page)).toBeHidden()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/activity-schedules\//)
     await expect(page.locator('#tasks').getByRole('listitem')).toHaveCount(0)
 
@@ -124,7 +126,7 @@ test.describe('スタジオの空き', () => {
     await expect(booking(page)).toBeVisible()
     await page.getByRole('radio', { name: 'ライブ' }).check()
     await expect(booking(page)).toBeHidden()
-    await page.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(page.getByRole('button', { name: 'この日程に決める' }))
     await page.waitForURL(/\/events\//)
     await expect(page.locator('#tasks').getByRole('listitem')).toHaveCount(0)
   })
@@ -141,7 +143,7 @@ test.describe('スタジオの空き', () => {
     await expect(booking(early)).toBeHidden()
     await early.getByRole('radio', { name: '練習' }).check()
     await booking(early).getByRole('radio', { name: 'これから' }).check()
-    await early.getByRole('button', { name: 'この日程に決める' }).click()
+    await pressAndAgree(early.getByRole('button', { name: 'この日程に決める' }))
     await early.waitForURL(/\/activity-schedules\//)
     await expect(early.locator('#tasks').getByRole('listitem').filter({ hasText: 'スタジオの予約' })).toContainText(/担当: (?!未定)/)
     await context.close()
