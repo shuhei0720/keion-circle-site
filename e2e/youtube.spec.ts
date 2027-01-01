@@ -257,8 +257,6 @@ test.describe('YouTube の限定公開に動画を置く', () => {
 
     await page.request.post(`${YOUTUBE}/dev/revoke`)
     await page.goto('/posts/new')
-    // 書きかけの続きが出るときに、入力欄が作り直される。その前に選んだ動画は消える
-    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
     await (await youtubePicker(page)).setInputFiles(videoFile('b.mp4'))
     await expect(page.getByText('YouTube との接続が切れています。', { exact: false }).first()).toBeVisible()
     await page.reload()

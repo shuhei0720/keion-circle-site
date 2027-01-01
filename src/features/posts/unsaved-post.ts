@@ -1,5 +1,6 @@
 // 書いている途中の活動報告を、端末（localStorage）に残す。保存・公開したら消す。
 import type { ExistingVideo } from '@/features/media/components/VideoPicker'
+import { leaveSignedOutMark, readSignedOutMark } from '@/lib/signed-out-mark'
 
 /** 残しておく内容。フォームの初期値と同じ形で、続きから始めるときに差し替える */
 export type UnsavedPost = {
@@ -21,8 +22,8 @@ export type UnsavedPlace = {
 }
 type Saved = { savedAt: number; version: string | null; post: UnsavedPost }
 
-/** ログアウトを押してから、次にフォームを開くまで。画面が移り終わるまでの間に、消したものを書き戻さない */
-let signedOut = false
+/** このタブで、最後にフォームを開いたときの、ログアウトの印 */
+let openedMark: string | null = null
 
 const PREFIX = 'bold-post:'
 const LIFETIME_MS = 14 * 24 * 60 * 60 * 1000
@@ -55,9 +56,9 @@ function parsePost(raw: Partial<UnsavedPost> | undefined): UnsavedPost | null {
  * 同じ端末で別の人がフォームを開いたときは、前の人の書きかけを消す
  */
 export function loadUnsavedPost(place: UnsavedPlace, now: number): UnsavedPost | null {
-  signedOut = false
   removeKeys((key) => !key.startsWith(`${PREFIX}${place.userId}:`))
   try {
+    openedMark = readSignedOutMark()
     const saved = JSON.parse(localStorage.getItem(keyOf(place)) ?? 'null') as Partial<Saved> | null
     if (!saved) return null
     if (saved.version === place.version && typeof saved.savedAt === 'number' && now - saved.savedAt < LIFETIME_MS) {
@@ -72,22 +73,23 @@ export function loadUnsavedPost(place: UnsavedPlace, now: number): UnsavedPost |
 }
 
 export function saveUnsavedPost(place: UnsavedPlace, post: UnsavedPost, now: number): void {
-  if (signedOut) return
   try {
+    if (readSignedOutMark() !== openedMark) return
     localStorage.setItem(keyOf(place), JSON.stringify({ savedAt: now, version: place.version, post } satisfies Saved))
   } catch {
     // 保存できない設定のブラウザでは、画面を開いている間だけ覚えておく
   }
 }
 
+/** この報告の書きかけを消す。フォームを開いたあとにログアウトしていれば、入り直して新しく書いた分なので残す */
 export function removeUnsavedPost(place: UnsavedPlace): void {
-  removeKeys((key) => key === keyOf(place))
+  removeKeys((key) => key === keyOf(place) && readSignedOutMark() === openedMark)
 }
 
-/** ログアウトしたときに、すべて消す */
-export function removeUnsavedPosts(): void {
-  signedOut = true
+/** ログアウトしたときに、すべて消す。開いたままのフォームからも、もう残さない */
+export function removeUnsavedPosts(now: number): void {
   removeKeys(() => true)
+  leaveSignedOutMark(now)
 }
 
 /** このタブの印。同じ報告を書いているほかのタブと見分ける */

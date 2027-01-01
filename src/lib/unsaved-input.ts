@@ -1,5 +1,6 @@
 // 入力の途中の内容を、端末（localStorage）に残す。保存・取りやめ・ログアウトで消す。活動報告の書きかけは features/posts/unsaved-post.ts。
 import type { ChangedFields } from './changed-fields'
+import { leaveSignedOutMark, readSignedOutMark } from './signed-out-mark'
 
 /** どの入力の途中か */
 export type InputPlace = {
@@ -18,10 +19,7 @@ const PREFIX = 'bold-input:'
 /** 電話や予約のために離れて戻るまでの間だけ残す */
 const LIFETIME_MS = 24 * 60 * 60 * 1000
 
-/** ログアウトするたびに変わる印を置く所。タブごとに持つと、ほかのタブで開いたままのフォームが、消したものを書き戻す */
-const SIGNED_OUT_KEY = 'bold-signed-out'
-
-/** このタブで、最後にフォームを開いたときの印。変わっていたら、そのあとにログアウトしている */
+/** このタブで、最後にフォームを開いたときの、ログアウトの印 */
 let openedMark: string | null = null
 
 const GUEST_PREFIX = `${PREFIX}guest:`
@@ -63,7 +61,7 @@ export function loadUnsavedInput(place: InputPlace, version: string | null, now:
   removeOldInputs(now)
   removeKeys((key) => !key.startsWith(ownPrefix(place)))
   try {
-    openedMark = localStorage.getItem(SIGNED_OUT_KEY)
+    openedMark = readSignedOutMark()
     const saved = parseSaved(localStorage.getItem(keyOf(place)), now)
     if (saved?.version === version) return saved
   } catch {
@@ -75,7 +73,7 @@ export function loadUnsavedInput(place: InputPlace, version: string | null, now:
 
 export function saveUnsavedInput(place: InputPlace, input: UnsavedInput, now: number): void {
   try {
-    if (place.userId !== null && localStorage.getItem(SIGNED_OUT_KEY) !== openedMark) return
+    if (place.userId !== null && readSignedOutMark() !== openedMark) return
     localStorage.setItem(keyOf(place), JSON.stringify({ savedAt: now, ...input } satisfies Saved))
   } catch {
     // 保存できない設定のブラウザでは、画面を開いている間だけ残る
@@ -89,9 +87,5 @@ export function removeUnsavedInput(place: InputPlace): void {
 /** ログアウトしたときに、ログインしていた人の分をすべて消す。開いたままのフォームからも、もう残さない */
 export function removeUnsavedInputs(now: number): void {
   removeKeys((key) => !key.startsWith(GUEST_PREFIX))
-  try {
-    localStorage.setItem(SIGNED_OUT_KEY, String(now))
-  } catch {
-    // 保存できない設定のブラウザでは、書き戻すものも無い
-  }
+  leaveSignedOutMark(now)
 }

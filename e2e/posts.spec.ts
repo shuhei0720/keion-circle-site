@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, logOut, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -257,6 +257,149 @@ test.describe('活動報告', () => {
     await expect(page.getByText('書きかけの続きです。')).toBeVisible()
     await expect(page.getByLabel('題名')).toHaveValue(title)
     expect(await kept()).toContain(title)
+  })
+
+  test('ログアウトのとき: ほかのタブで開いたままの報告からも、画面の準備の前に押したときも、書きかけが端末に残らない', async ({ page }) => {
+    const keptPosts = () => page.evaluate(() => Object.entries(localStorage).flatMap(([key, value]) => (key.startsWith('bold-post:') ? [value] : [])))
+    await loginAsAdminRole(page)
+    const other = await page.context().newPage()
+    const write = async () => {
+      await other.goto('/posts/new')
+      await other.getByLabel('題名').fill('見せない題名')
+      await expect.poll(async () => (await keptPosts()).join()).toContain('見せない題名')
+    }
+    await write()
+    await logOut(page)
+    await waitReady(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' }))
+    // 開いたままの欄を触ったときにも、残そうとする
+    await other.getByLabel('題名').fill('あとから書いた題名')
+    await other.goto('/guide')
+    expect(await keptPosts()).toEqual([])
+
+    await loginAsAdminRole(page)
+    await write()
+    await other.close()
+    const release = await holdScripts(page)
+    await page.goto('/profile', { waitUntil: 'commit' })
+    await page.getByRole('button', { name: 'ログアウト' }).click()
+    await page.waitForURL((url) => url.pathname === '/', { waitUntil: 'commit' })
+    await release(page.getByRole('navigation', { name: 'メニュー' }).getByRole('link', { name: 'ログイン' }))
+    await expect.poll(keptPosts).toEqual([])
+  })
+
+  test('画面の準備の前に選ぶ画面を開いても、選んだ写真と動画が、書きかけの続きに付く', async ({ page }) => {
+    // 写真を2回と、動画を送る
+    test.setTimeout(120_000)
+    const title = uniqueTitle('準備の前に選ぶ')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')).toContain('/storage/')
+    const photos = () => page.locator('input[name="images"]').evaluateAll((fields) => fields.map((field) => (field as HTMLInputElement).value))
+    const [before] = await photos()
+
+    const release = await holdScripts(page)
+    await page.goto('/posts/new', { waitUntil: 'commit' })
+    const choose = async (button: string) => {
+      const opened = page.waitForEvent('filechooser')
+      await page.getByText(button, { exact: true }).click()
+      return opened
+    }
+    const [photo, video] = [await choose('写真を選ぶ'), await choose('動画を選ぶ')]
+    await release(page.getByRole('button', { name: '公開する' }))
+    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
+    await photo.setFiles('e2e/fixtures/photo.jpg')
+    await video.setFiles('e2e/fixtures/iphone-spatial.mov')
+    await expect(page.getByLabel('題名')).toHaveValue(title)
+    await expect(page.getByRole('button', { name: '写真 2 を外す' })).toBeVisible({ timeout: 30_000 })
+    // 新しい写真は、続きの写真のうしろに付く
+    expect((await photos())[0]).toBe(before)
+    await expect(page.getByText('写真・動画の送信が終わるまで保存できません。')).toHaveCount(0, { timeout: 30_000 })
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
+    await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
+    await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible()
+    await expect(page.getByRole('link', { name: '写真 2 を開く' })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^動画.*を再生する$/ })).toHaveCount(1)
+  })
+
+  test('画面の準備の前に選び終えた写真も、準備のあとに付く', async ({ page }) => {
+    await loginAsAdminRole(page)
+    const release = await holdScripts(page)
+    await page.goto('/posts/new', { waitUntil: 'commit' })
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+    await release(page.getByRole('button', { name: '公開する' }))
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 20_000 })
+  })
+
+  test('保存を送っている途中で写真を外しても、「キャンセル」で移っても、公開された報告の写真は消えない', async ({ page }) => {
+    const title = uniqueTitle('送る途中でやめる')
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill(title)
+    await page.getByLabel(/^写真を選ぶ/).setInputFiles('e2e/fixtures/photo.jpg')
+    await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
+    const photo = await page.locator('input[name="images"]').inputValue()
+    // 公開の操作だけを、サーバーに届く前で止めておく。そのあとの操作は、先に届く
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const sent: string[] = []
+    await page.route('**/*', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback()
+      sent.push(route.request().url())
+      if (sent.length === 1) await held
+      await route.continue()
+    })
+    await pressAndAgree(page.getByRole('button', { name: '公開する' }))
+    await expect.poll(() => sent).toHaveLength(1)
+    // 送ったあとに外しても、送った内容は変わらない
+    await page.getByRole('button', { name: '写真 1 を外す' }).click()
+    // 聞かずに移る
+    await page.getByRole('link', { name: 'キャンセル' }).click()
+    release()
+    // 画面が移るのは、保存の返事が届いてから
+    await page.waitForURL((url) => url.pathname !== '/posts/new')
+    await expect.poll(() => withDatabase((prisma) => prisma.post.count({ where: { title, status: 'published' } }))).toBe(1)
+    // 写真を消す頼みを送っていない
+    expect(sent).toHaveLength(1)
+    expect((await page.request.get(photo)).status()).toBe(200)
+  })
+
+  test('書いている画面を開いたまま、ほかのタブで人が替わっても、前の人の書きかけは次の人に出ない', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    await page.getByLabel('題名').fill('前の人の題名')
+    const other = await page.context().newPage()
+    await other.goto('/')
+    await logOut(other)
+    await loginAsSiteAdmin(other)
+    // 同じ画面への移動では、欄の中身がそのまま残りうる
+    await page.getByRole('link', { name: '活動報告を書く' }).first().click()
+    await expect(page.getByLabel('題名')).toHaveValue('')
+    await page.getByRole('button', { name: '全員を選ぶ' }).click()
+    await expect.poll(() => page.evaluate(() => Object.values(localStorage).join())).toContain('participantIds')
+    expect(await page.evaluate(() => Object.values(localStorage).join())).not.toContain('前の人の題名')
+  })
+
+  test('続きを消したタブで触っても、ほかのタブの書きかけは消えない', async ({ page }) => {
+    await loginAsAdminRole(page)
+    await page.goto('/posts/new')
+    const kept = () => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.startsWith('bold-post:'))?.[1] ?? '')
+    await page.getByLabel('題名').fill('先の題名')
+    await expect.poll(kept).toContain('先の題名')
+    await page.reload()
+    await expect(page.getByText('書きかけの続きです。')).toBeVisible()
+    await page.getByLabel('題名').fill('')
+    await expect.poll(kept).toBe('')
+    const other = await page.context().newPage()
+    await other.goto('/posts/new')
+    await other.getByLabel('題名').fill('ほかのタブの題名')
+    await expect.poll(kept).toContain('ほかのタブの題名')
+    // 中身は変わらないが、確かめ直しは起きる
+    await page.getByRole('button', { name: 'すべて外す' }).click()
+    await page.goto('/guide')
+    expect(await kept()).toContain('ほかのタブの題名')
   })
 
   test('書きかけは、「最初から書く」と「キャンセル」で消せる。編集では、保存した内容に戻る', async ({ page }) => {

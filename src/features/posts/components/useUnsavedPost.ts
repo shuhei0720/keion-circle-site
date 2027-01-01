@@ -14,7 +14,7 @@ type Options = {
   ready: boolean
   /** 保存されている内容。これと同じなら、書きかけとして残さない */
   saved: UnsavedPost
-  /** 書きかけの続きから始めたか */
+  /** 書きかけの続きから始めたか。端末を読み終えてから決まる */
   resumed: boolean
   /** 送り終えていない写真と動画の数。1つ終わるたびに残す */
   sending: number
@@ -47,19 +47,22 @@ export function useUnsavedPost({ place, ready, saved, resumed, sending }: Option
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const stopped = useRef(false)
   /** この画面の書きかけが、端末に残っているか。ほかのタブが残したものを消さないために見る */
-  const kept = useRef(resumed)
+  const kept = useRef(false)
   // 画面が作り直されるたびに変わる値を、下の処理から読めるようにする
   const latest = useRef({ place, ready, saved })
   useEffect(() => {
     latest.current = { place, ready, saved }
   })
+  useEffect(() => {
+    if (resumed) kept.current = true
+  }, [resumed])
 
   /** 書きかけを消し、これより後は残さない */
   const finish = useCallback(() => {
     stopped.current = true
     removeUnsavedPost(latest.current.place)
   }, [])
-  const [state, { ref: formRef, action, onSubmit }] = useFormAction(savePostAction, EMPTY_FORM_STATE, {
+  const [state, { ref: formRef, action, onSubmit }, saving] = useFormAction(savePostAction, EMPTY_FORM_STATE, {
     onRedirect: (path) => {
       // ログインが切れていて、ログインの画面へ移るときは残す
       if (isSavedPage(path, latest.current.place)) finish()
@@ -114,6 +117,8 @@ export function useUnsavedPost({ place, ready, saved, resumed, sending }: Option
   return {
     state,
     form: { ref: formRef, action, onSubmit, onInput: keepSoon, onClick: keepSoon, onSubmitCapture: keep },
+    /** 保存を送ってから、返事が届くまで */
+    saving,
     written,
     keep,
     finish,

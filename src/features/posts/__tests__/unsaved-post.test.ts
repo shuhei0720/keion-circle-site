@@ -13,6 +13,9 @@ const post: UnsavedPost = {
   participantIds: ['u1'],
 }
 
+/** 端末に残っている書きかけ */
+const kept = () => Object.keys(localStorage).filter((key) => key.startsWith('bold-post:'))
+
 beforeEach(() => {
   localStorage.clear()
   // フォームを開いた状態から始める
@@ -54,17 +57,39 @@ it('同じ端末で別の人が使ったら、前の人の書きかけを消す�
 it('ログアウトでは、すべて消す', () => {
   saveUnsavedPost(place, post, NOW)
   saveUnsavedPost({ ...place, target: 'p1', version: 'v1' }, post, NOW)
-  removeUnsavedPosts()
-  expect(localStorage).toHaveLength(0)
+  removeUnsavedPosts(NOW)
+  expect(kept()).toEqual([])
 })
 
-it('ログアウトを押したあと、画面が移り終わる前の保存では書き戻さない。次にフォームを開けば、また残る', () => {
-  removeUnsavedPosts()
+it('ログアウトを押したあと、開いたままのフォームからは書き戻さない。次にフォームを開けば、また残る', () => {
+  removeUnsavedPosts(NOW)
   saveUnsavedPost(place, post, NOW)
-  expect(localStorage).toHaveLength(0)
+  expect(kept()).toEqual([])
   loadUnsavedPost(place, NOW)
   saveUnsavedPost(place, post, NOW)
   expect(loadUnsavedPost(place, NOW)).toEqual(post)
+})
+
+it('ほかのタブでログアウトしたあとも、書き戻さない', () => {
+  saveUnsavedPost(place, post, NOW)
+  // ほかのタブの部品は、変数を分け合わない。端末に置いたものだけで分かる必要がある
+  jest.isolateModules(() => {
+    const otherTab = jest.requireActual<typeof import('../unsaved-post')>('../unsaved-post')
+    otherTab.removeUnsavedPosts(NOW)
+  })
+  saveUnsavedPost(place, post, NOW)
+  expect(kept()).toEqual([])
+})
+
+it('ほかのタブでログアウトして入り直し、新しく書いた分は、開いたままのフォームから消さない', () => {
+  jest.isolateModules(() => {
+    const otherTab = jest.requireActual<typeof import('../unsaved-post')>('../unsaved-post')
+    otherTab.removeUnsavedPosts(NOW)
+    otherTab.loadUnsavedPost(place, NOW)
+    otherTab.saveUnsavedPost(place, post, NOW)
+  })
+  removeUnsavedPost(place)
+  expect(kept()).toHaveLength(1)
 })
 
 it('決まった項目だけを読む。版や状態など、ほかの項目が紛れていても使わない', () => {

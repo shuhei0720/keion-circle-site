@@ -50,22 +50,30 @@ type Props = {
   cancelHref: string
 }
 
+type Start = { count: number; texts: number; ready: boolean; unsaved: UnsavedPost | null }
+
 const urlsOf = (videos: ExistingVideo[]) => videos.map((video) => video.url)
 const notIn = (saved: string[], urls: string[]) => urls.filter((url) => !saved.includes(url))
 
 /** 活動報告の作成・編集フォーム。書きかけが端末に残っていれば、その続きから始める */
 export function PostForm(props: Props) {
+  // 開いたままの画面で、ログインしている人が替わったら、作り直す。前の人が書いた分を、次の人の書きかけにしない
+  return <ResumableForm key={props.userId} {...props} />
+}
+
+function ResumableForm(props: Props) {
   const { userId, defaults } = props
   const { id: postId, version, source } = defaults
   const target = postId ?? (source ? `${source.kind}-${source.id}` : 'new')
   const place = useMemo(() => ({ userId, target, version }), [userId, target, version])
-  // count は、フォームを作り直すたびに増やす
-  const [start, setStart] = useState<{ count: number; ready: boolean; unsaved: UnsavedPost | null }>({ count: 0, ready: false, unsaved: null })
+  // count はフォームを丸ごと、texts は文の欄だけを作り直すたびに増やす
+  const [start, setStart] = useState<Start>({ count: 0, texts: 0, ready: false, unsaved: null })
   useEffect(() => {
     // 端末に残したものは、サーバーでは分からない。画面が動きはじめてから読む
     const timer = setTimeout(() => {
       const unsaved = loadUnsavedPost(place, Date.now())
-      setStart(({ count }) => ({ count: unsaved ? count + 1 : count, ready: true, unsaved }))
+      // はじめの1回は、丸ごとは作り直さない。写真を選ぶ画面を開いていると、その欄が無くなり、選んだものが届かない
+      setStart(({ count, texts, ready }) => ({ count: unsaved && ready ? count + 1 : count, texts: unsaved && !ready ? texts + 1 : texts, ready: true, unsaved }))
     })
     return () => clearTimeout(timer)
   }, [place])
@@ -75,15 +83,18 @@ export function PostForm(props: Props) {
       key={start.count}
       {...props}
       place={place}
+      texts={start.texts}
       ready={start.ready}
       unsaved={start.unsaved}
-      onStartOver={() => setStart(({ count }) => ({ count: count + 1, ready: true, unsaved: null }))}
+      onStartOver={() => setStart((current) => ({ ...current, count: current.count + 1, unsaved: null }))}
     />
   )
 }
 
 type FieldsProps = Omit<Props, 'userId'> & {
   place: UnsavedPlace
+  /** 文の欄の key。続きを出すときに変わる */
+  texts: number
   /** 端末の書きかけを読み終えたか */
   ready: boolean
   /** 続きから始めるときの、書きかけの内容 */
@@ -91,25 +102,32 @@ type FieldsProps = Omit<Props, 'userId'> & {
   onStartOver: () => void
 }
 
-function PostFields({ defaults: before, place, ready, unsaved, onStartOver, members, youtube, cancelHref }: FieldsProps) {
+function PostFields({ defaults: before, place, texts, ready, unsaved, onStartOver, members, youtube, cancelHref }: FieldsProps) {
   // 選べる人だけにそろえる。選べない人が混ざると、何も変えていなくても書きかけに見える
   const saved = { ...before, participantIds: before.participantIds.filter((id) => members.some((member) => member.id === id)) }
   const defaults = unsaved ? { ...saved, ...unsaved } : saved
   const [photosPending, setPhotosPending] = useState(0)
   const [videosPending, setVideosPending] = useState(0)
   const router = useRouter()
-  const [checked, setChecked] = useState(() => new Set(defaults.participantIds.filter((id) => members.some((member) => member.id === id))))
-  // 送ったのに使わなかった写真・動画を、保存先に残さない。同じ書きかけをほかのタブで開いていれば、そちらで使うので残す
-  const discardMedia = useCallback(
-    async (urls: string[]) => {
-      if (urls.length > 0 && !(await isWrittenElsewhere(place))) discardInBatches(discardUnsavedMediaAction, urls)
-    },
-    [place],
-  )
-  const onDiscard = useCallback((url: string) => void discardMedia([url]), [discardMedia])
+  const selectable = () => new Set(defaults.participantIds.filter((id) => members.some((member) => member.id === id)))
+  const [checked, setChecked] = useState(selectable)
+  const [shown, setShown] = useState(unsaved !== null)
+  if (unsaved && !shown) {
+    setShown(true)
+    setChecked(selectable())
+  }
   const busy = photosPending + videosPending > 0
   const published = defaults.status === 'published'
-  const { state, form, written, keep, finish } = useUnsavedPost({ place, ready, saved, resumed: unsaved !== null, sending: photosPending + videosPending })
+  const { state, form, saving, written, keep, finish } = useUnsavedPost({ place, ready, saved, resumed: unsaved !== null, sending: photosPending + videosPending })
+  // 送ったのに使わなかった写真・動画を、保存先に残さない。同じ書きかけをほかのタブで開いていれば、そちらで使うので残す。
+  // 保存を送っている途中も残す。片付けが保存より先に済むと、公開した報告の写真が無くなる
+  const discardMedia = useCallback(
+    async (urls: string[]) => {
+      if (urls.length > 0 && !saving && !(await isWrittenElsewhere(place))) discardInBatches(discardUnsavedMediaAction, urls)
+    },
+    [place, saving],
+  )
+  const onDiscard = useCallback((url: string) => void discardMedia([url]), [discardMedia])
 
   /** 参加メンバーを選び直す。本文の「参加メンバー」の名前も合わせる */
   function choose(next: Set<string>) {
@@ -138,7 +156,8 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
   async function cancel(event: MouseEvent) {
     // 新しいタブで開くときは、この画面が残る
     if (event.metaKey || event.ctrlKey || event.shiftKey) return
-    if (!written()) return keep()
+    // 送っている途中は聞かない（聞いている間に保存が済んで、移った先に窓が残る）。保存できれば、書きかけも消える
+    if (saving || !written()) return keep()
     event.preventDefault()
     if (!(await ask(DISCARD_QUESTION))) return
     discard()
@@ -180,7 +199,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <span className="required">必須</span>
             </th>
             <td>
-              <input id="post-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} />
+              <input key={texts} id="post-title" name="title" type="text" required maxLength={100} defaultValue={defaults.title} />
             </td>
           </tr>
           <tr>
@@ -212,14 +231,14 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-content">本文</label>
             </th>
             <td>
-              <TextArea id="post-content" name="content" rows={Math.max(12, screenLines(defaults.content))} maxLength={20000} defaultValue={defaults.content} />
+              <TextArea key={texts} id="post-content" name="content" rows={Math.max(12, screenLines(defaults.content))} maxLength={20000} defaultValue={defaults.content} />
               <span className="hint">URL はリンクになります。</span>
             </td>
           </tr>
           <tr>
             <th scope="row">写真</th>
             <td>
-              <PhotoPicker name="images" defaultUrls={defaults.images} unsavedUrls={notIn(saved.images, defaults.images)} ready={ready} onPendingChange={setPhotosPending} onDiscard={onDiscard} />
+              <PhotoPicker name="images" defaultUrls={defaults.images} unsavedUrls={notIn(saved.images, defaults.images)} resumed={unsaved !== null} onPendingChange={setPhotosPending} onDiscard={onDiscard} />
             </td>
           </tr>
           <tr>
@@ -229,7 +248,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
                 destination={youtube === 'expired' ? null : VIDEO_DESTINATIONS[youtube === 'ready' ? 'youtube' : 'site']}
                 defaultVideos={defaults.videos}
                 unsavedUrls={notIn(urlsOf(saved.videos), urlsOf(defaults.videos))}
-                ready={ready}
+                resumed={unsaved !== null}
                 onPendingChange={setVideosPending}
                 onDiscard={onDiscard}
               />
@@ -248,7 +267,7 @@ function PostFields({ defaults: before, place, ready, unsaved, onStartOver, memb
               <label htmlFor="post-youtube">YouTube の URL</label>
             </th>
             <td>
-              <TextArea id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
+              <TextArea key={texts} id="post-youtube" name="youtubeUrls" rows={2} defaultValue={defaults.youtubeUrls.join('\n')} placeholder="https://www.youtube.com/watch?v=..." />
               <span className="hint">すでに YouTube にある動画（1行に1つ）</span>
             </td>
           </tr>
