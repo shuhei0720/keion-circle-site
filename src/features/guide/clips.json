@@ -1,7 +1,7 @@
 {
   "start": {
-    "version": "95682d65",
-    "seconds": 9,
+    "version": "27c1c58f",
+    "seconds": 9.1,
     "steps": [
       {
         "step": 1,
@@ -14,7 +14,7 @@
     ]
   },
   "attendance": {
-    "version": "19e63c27",
+    "version": "a6588251",
     "seconds": 8.3,
     "steps": [
       {
@@ -32,8 +32,8 @@
     ]
   },
   "poll-answer": {
-    "version": "8ef39fc9",
-    "seconds": 14.1,
+    "version": "582a7e4d",
+    "seconds": 14.2,
     "steps": [
       {
         "step": 1,
@@ -41,13 +41,13 @@
       },
       {
         "step": 2,
-        "at": 9.3
+        "at": 9.4
       }
     ]
   },
   "poll-new": {
-    "version": "de6040f0",
-    "seconds": 26.7,
+    "version": "822639b6",
+    "seconds": 27.1,
     "steps": [
       {
         "step": 1,
@@ -59,20 +59,20 @@
       },
       {
         "step": 3,
-        "at": 12.7
+        "at": 12.8
       },
       {
         "step": 4,
-        "at": 18.6
+        "at": 18.8
       },
       {
         "step": 5,
-        "at": 23.7
+        "at": 24
       }
     ]
   },
   "songs": {
-    "version": "c422b0ad",
+    "version": "4280a97c",
     "seconds": 24.8,
     "steps": [
       {
@@ -85,16 +85,16 @@
       },
       {
         "step": 3,
-        "at": 9.8
+        "at": 9.9
       },
       {
         "step": 4,
-        "at": 17.6
+        "at": 17.8
       }
     ]
   },
   "song-parts": {
-    "version": "85bcfdca",
+    "version": "00465a51",
     "seconds": 15.8,
     "steps": [
       {
@@ -107,13 +107,13 @@
       },
       {
         "step": 3,
-        "at": 10.3
+        "at": 10.4
       }
     ]
   },
   "own-songs": {
-    "version": "0b6fdf3d",
-    "seconds": 16,
+    "version": "75425f77",
+    "seconds": 15.8,
     "steps": [
       {
         "step": 1,
@@ -125,13 +125,13 @@
       },
       {
         "step": 3,
-        "at": 7.8
+        "at": 7.7
       }
     ]
   },
   "own-tasks": {
-    "version": "ed77150e",
-    "seconds": 13,
+    "version": "b8574e5c",
+    "seconds": 13.3,
     "steps": [
       {
         "step": 1,
@@ -139,17 +139,17 @@
       },
       {
         "step": 2,
-        "at": 5.5
+        "at": 5.6
       },
       {
         "step": 3,
-        "at": 7.6
+        "at": 7.7
       }
     ]
   },
   "fees": {
-    "version": "e23f0bfe",
-    "seconds": 10.4,
+    "version": "76c9d0a4",
+    "seconds": 10.5,
     "steps": [
       {
         "step": 1,
@@ -157,13 +157,13 @@
       },
       {
         "step": 4,
-        "at": 5.6
+        "at": 5.8
       }
     ]
   },
   "calendar": {
-    "version": "46b01ad1",
-    "seconds": 10.7,
+    "version": "a5ffdf71",
+    "seconds": 8.5,
     "steps": [
       {
         "step": 1,
@@ -175,13 +175,13 @@
       },
       {
         "step": 3,
-        "at": 4.4
+        "at": 4.3
       }
     ]
   },
   "push": {
-    "version": "a8e33795",
-    "seconds": 8.4,
+    "version": "02b3be08",
+    "seconds": 8.3,
     "steps": [
       {
         "step": 1,
@@ -194,8 +194,8 @@
     ]
   },
   "invite": {
-    "version": "835d9811",
-    "seconds": 7.9,
+    "version": "31d4b9ed",
+    "seconds": 7.7,
     "steps": [
       {
         "step": 1,
@@ -203,13 +203,13 @@
       },
       {
         "step": 2,
-        "at": 4.7
+        "at": 4.6
       }
     ]
   },
   "posts": {
-    "version": "64b6bd3a",
-    "seconds": 16.6,
+    "version": "48b8f253",
+    "seconds": 16.7,
     "steps": [
       {
         "step": 1,
@@ -217,13 +217,13 @@
       },
       {
         "step": 2,
-        "at": 8.5
+        "at": 8.6
       }
     ]
   },
   "profile": {
-    "version": "2512c0ee",
-    "seconds": 12.2,
+    "version": "66c66df0",
+    "seconds": 12.3,
     "steps": [
       {
         "step": 2,
@@ -232,7 +232,7 @@
     ]
   },
   "assistant": {
-    "version": "6ec46ae8",
+    "version": "8581cabb",
     "seconds": 7.1,
     "steps": [
       {
@@ -246,7 +246,7 @@
     ]
   },
   "assistant-report": {
-    "version": "4d63ff87",
+    "version": "9e2385e6",
     "seconds": 14,
     "steps": [
       {
@@ -263,13 +263,13 @@
       },
       {
         "step": 4,
-        "at": 9.9
+        "at": 9.8
       }
     ]
   },
   "poll-decide": {
-    "version": "5752e44c",
-    "seconds": 22.8,
+    "version": "fd484829",
+    "seconds": 24.1,
     "steps": [
       {
         "step": 1,
@@ -277,24 +277,24 @@
       },
       {
         "step": 2,
-        "at": 6.1
+        "at": 6
       },
       {
         "step": 3,
-        "at": 11.9
+        "at": 11.7
       },
       {
         "step": 4,
-        "at": 16.6
+        "at": 16.3
       },
       {
         "step": 5,
-        "at": 19.3
+        "at": 19.1
       }
     ]
   },
   "schedule-new": {
-    "version": "8409cb85",
+    "version": "b15c6afc",
     "seconds": 12.6,
     "steps": [
       {
@@ -312,8 +312,8 @@
     ]
   },
   "tasks": {
-    "version": "b96b2214",
-    "seconds": 17.3,
+    "version": "7ded585d",
+    "seconds": 17.1,
     "steps": [
       {
         "step": 1,
@@ -330,8 +330,8 @@
     ]
   },
   "fees-new": {
-    "version": "91d26387",
-    "seconds": 17.5,
+    "version": "8dfebeb4",
+    "seconds": 17.6,
     "steps": [
       {
         "step": 1,
@@ -343,7 +343,7 @@
       },
       {
         "step": 4,
-        "at": 8.2
+        "at": 8.3
       },
       {
         "step": 5,
@@ -356,8 +356,8 @@
     ]
   },
   "report": {
-    "version": "3415f498",
-    "seconds": 13.1,
+    "version": "501319a0",
+    "seconds": 14.7,
     "steps": [
       {
         "step": 1,
@@ -369,13 +369,13 @@
       },
       {
         "step": 4,
-        "at": 8.9
+        "at": 8.8
       }
     ]
   },
   "songs-decide": {
-    "version": "bb85e19d",
-    "seconds": 21.7,
+    "version": "a9a68f9d",
+    "seconds": 23.4,
     "steps": [
       {
         "step": 1,
@@ -387,12 +387,12 @@
       },
       {
         "step": 5,
-        "at": 17.5
+        "at": 17.4
       }
     ]
   },
   "video": {
-    "version": "a0b982d0",
+    "version": "7089620b",
     "seconds": 14.4,
     "steps": [
       {
@@ -401,13 +401,13 @@
       },
       {
         "step": 3,
-        "at": 3.4
+        "at": 3.5
       }
     ]
   },
   "video-songs": {
-    "version": "46a50e4f",
-    "seconds": 18.1,
+    "version": "3c39bfb6",
+    "seconds": 18.4,
     "steps": [
       {
         "step": 1,
@@ -419,13 +419,13 @@
       },
       {
         "step": 3,
-        "at": 9.8
+        "at": 10
       }
     ]
   },
   "members": {
-    "version": "3ddd25a9",
-    "seconds": 12.6,
+    "version": "8e31968b",
+    "seconds": 12.9,
     "steps": [
       {
         "step": 1,
@@ -433,13 +433,13 @@
       },
       {
         "step": 2,
-        "at": 9.7
+        "at": 10
       }
     ]
   },
   "install": {
-    "version": "fe7006f2",
-    "seconds": 24.8,
+    "version": "461b1197",
+    "seconds": 24.9,
     "steps": [
       {
         "step": 1,
@@ -447,11 +447,11 @@
       },
       {
         "step": 2,
-        "at": 7.9
+        "at": 7.8
       },
       {
         "step": 3,
-        "at": 15.3
+        "at": 15.4
       },
       {
         "step": 4,
