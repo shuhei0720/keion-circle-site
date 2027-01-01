@@ -492,8 +492,15 @@ test('ページの中へ飛ぶリンクを押してから、別のページへ�
     await jump.click()
     await expect(page).toHaveURL(new RegExp(`${path}#`))
     await expect(heading).toBeInViewport()
-    // 飛んだあとに少し動かす。動かさないと、見ていた所でなく `#` の先に戻っても、通ってしまう
-    await page.evaluate(() => window.scrollBy({ top: -150, behavior: 'instant' }))
+    // 飛んだあとに少し動かす。動かさないと、見ていた所でなく `#` の先に戻っても、通ってしまう。
+    // 動いた知らせを待つ。サイトはそれで位置を覚える（人が次を押すころには届いているが、テストはその前に移れてしまう）
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          window.addEventListener('scroll', resolve, { once: true })
+          window.scrollBy({ top: -150, behavior: 'instant' })
+        }),
+    )
     const top = () => page.evaluate(() => Math.round(window.scrollY))
     const before = await top()
     // 読み込み直すと消える目印
