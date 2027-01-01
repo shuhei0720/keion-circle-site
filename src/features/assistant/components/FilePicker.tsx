@@ -105,13 +105,11 @@ export function FilePicker({ attachable, uploads, tray, sent, onPick, onUnpick, 
         </ul>
       )}
       {/* 写真と動画を1つの欄にまとめない。1つでも用意に失敗すると、iPhone は選んだものを全部取り消す。動画の失敗に写真を巻き込ませない */}
-      <label htmlFor={photoInputId}>写真</label>
-      <FileInput id={photoInputId} noun="写真" accept="image/*" multiple={forPost} onFiles={(files) => addFiles(files, 'photo')} />
+      <FileInput id={photoInputId} noun="写真" accept="image/*" multiple={forPost} button="写真を選ぶ" onFiles={(files) => addFiles(files, 'photo')} />
       {!forPost && <p className="meta">アイコンを変えるときに選びます。</p>}
       {destination && (
         <>
-          <label htmlFor={videoInputId}>動画</label>
-          <FileInput id={videoInputId} noun="動画" accept={destination.accept} multiple onFiles={(files) => addFiles(files, 'video')} />
+          <FileInput id={videoInputId} noun="動画" accept={destination.accept} multiple button="動画を選ぶ" onFiles={(files) => addFiles(files, 'video')} />
           <IPhoneVideoNote />
         </>
       )}

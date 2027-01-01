@@ -145,7 +145,7 @@ function decide(messages) {
     if (!told) {
       const questions = [
         { question: `「${schedule.title}」の当日の様子は？`, options: [], optional: true },
-        { question: '写真・動画を、下の「写真」「動画」から選んでください', options: [], optional: true },
+        { question: '写真・動画を、下の「写真を選ぶ」「動画を選ぶ」から選んでください', options: [], optional: true },
       ]
       return { tool: ['ask_user', { questions }] }
     }

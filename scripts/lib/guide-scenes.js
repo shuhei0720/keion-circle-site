@@ -287,7 +287,7 @@ export const SCENES = {
       step(2)
       await wait(900)
       await type(text, '新曲を通しで合わせた')
-      const input = page.getByLabel('写真', { exact: true })
+      const input = page.getByLabel('写真を選ぶ', { exact: true })
       await show(input)
       await input.setInputFiles(files.slice(0, 2))
       await wait(1500)
@@ -457,8 +457,9 @@ export const SCENES = {
     from: ({ report }) => `/posts/${report.id}/edit`,
     play: async ({ page, point, show, tap, step, wait }) => {
       step(1)
-      const input = page.getByLabel(/^動画を選ぶ（YouTube/)
-      await point(input, 0.15)
+      const input = page.getByLabel('動画を選ぶ', { exact: true })
+      // 欄そのものは隠してある。見えているボタンを指す
+      await point(page.getByText('動画を選ぶ', { exact: true }), 0.5)
       // 渡し終わるころには、もう送り始めている。渡している間は次の1枚が撮れないので、注意書きが薄いまま止まらないように、はじめから濃く出す
       await page.addStyleTag({ content: '.note { animation: none !important; }' })
       step(3)

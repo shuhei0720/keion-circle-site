@@ -71,7 +71,7 @@ async function openPicker(phone, target) {
 
 /**
  * ファイルを選ぶ欄を押し、写真アプリから選んで、サイトの画面へ戻る。
- * @param {string | { text: string }} target 欄。欄が隠してあるときは、見えているボタンの文字
+ * @param {string | { text: string }} target 押す所の CSS（欄か、隠した欄の代わりのラベル）。CSS で指せないときは、見えているボタンの文字
  * @param {{ name: string, kinds?: string[], count?: number, single?: boolean }} options kinds: 選ぶもの（Photo / Video）。並んでいる順に count 個選ぶ
  */
 export async function pickFromLibrary(phone, target, { name, kinds = ['Photo'], count = 1, single = false }) {

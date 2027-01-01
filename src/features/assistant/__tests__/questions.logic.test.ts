@@ -140,7 +140,7 @@ describe('答え方', () => {
   })
 
   it('写真と動画の欄は、それを聞かれたときだけ出す', () => {
-    expect(asksForFiles([question({ text: '場所は？' }), question({ text: '写真・動画を、下の「写真」「動画」から選んでください' })])).toBe(true)
+    expect(asksForFiles([question({ text: '場所は？' }), question({ text: '写真・動画を、下の「写真を選ぶ」「動画を選ぶ」から選んでください' })])).toBe(true)
     expect(asksForFiles([question({ text: '場所は？', options: ['写真スタジオ'] })])).toBe(false)
   })
 

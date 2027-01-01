@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { expect, type Page, type Request } from '@playwright/test'
+import { expect, type Locator, type Page, type Request } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
 import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
@@ -50,8 +50,15 @@ async function connect(page: Page): Promise<void> {
   await expect(page.getByText('接続中のチャンネル: 開発用チャンネル')).toBeVisible()
 }
 
+/** YouTube へ送る「動画を選ぶ」の欄。送り先は、ボタンの横の補足に出ている */
+async function youtubePicker(page: Page): Promise<Locator> {
+  const picker = page.getByLabel('動画を選ぶ', { exact: true })
+  await expect(picker).toHaveAccessibleDescription(/^YouTube に限定公開で上がります/)
+  return picker
+}
+
 async function sendVideo(page: Page, name: string): Promise<void> {
-  await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile(name))
+  await (await youtubePicker(page)).setInputFiles(videoFile(name))
   await expect(page.getByText(/送信済み（3\.0MB）/)).toBeVisible({ timeout: 30_000 })
 }
 
@@ -151,7 +158,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     page.on('request', (request) => {
       if (request.method() === 'PUT') ranges.push(request.headers()['content-range'])
     })
-    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles({ name: 'cut-once.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(size, 7) })
+    await (await youtubePicker(page)).setInputFiles({ name: 'cut-once.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(size, 7) })
     await expect(page.getByText(/送信済み（33\.0MB）/)).toBeVisible({ timeout: 60_000 })
     // 1回目は途中で切れる。届いた所の続きから、32MB までずつ送る
     const pieces = ranges.map((range) => /^bytes (\d+)-(\d+)\/(\d+)$/.exec(range ?? '')!.slice(1).map(Number))
@@ -171,7 +178,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
       const before = (await remoteVideos(page)).length
 
       await page.goto('/posts/new')
-      const picker = page.getByLabel(/^動画を選ぶ（YouTube/)
+      const picker = await youtubePicker(page)
       await picker.setInputFiles(longVideoFile('long.mp4'))
       await expect(page.getByText('15分を超える動画は、チャンネルの電話番号の確認が済むまで上げられません')).toBeVisible()
       expect(await remoteVideos(page)).toHaveLength(before)
@@ -252,7 +259,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto('/posts/new')
     // 書きかけの続きが出るときに、入力欄が作り直される。その前に選んだ動画は消える
     await expect(page.getByText('書きかけの続きです。')).toBeVisible()
-    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile('b.mp4'))
+    await (await youtubePicker(page)).setInputFiles(videoFile('b.mp4'))
     await expect(page.getByText('YouTube との接続が切れています。', { exact: false }).first()).toBeVisible()
     await page.reload()
     await expect(page.getByLabel(/^動画を選ぶ/)).toHaveCount(0)
@@ -271,7 +278,9 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await expect(page.getByRole('button', { name: 'YouTube とつなぐ' })).toBeVisible()
     await expect(page.getByText('YouTube とつなぎました')).toHaveCount(0)
     await page.goto('/posts/new')
-    await expect(page.getByLabel('動画を選ぶ（長い動画も可）')).toBeVisible()
+    // つないでいなければ、サイトの保存先へ送る欄になる（補足に YouTube と出ない）
+    await expect(page.getByText('動画を選ぶ', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('動画を選ぶ', { exact: true })).toHaveAccessibleDescription('長い動画も可')
   })
 
   test('サイトに保存した動画を移すと、報告の動画が入れ替わる。元の動画は、確かめてから消す', async ({ page }) => {
@@ -317,7 +326,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     const title = uniqueTitle('サムネの動画')
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
-    await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(realVideo('attendance'))
+    await (await youtubePicker(page)).setInputFiles(realVideo('attendance'))
     await expect(page.getByText(/^送信済み/)).toBeVisible({ timeout: 45_000 })
     await pressAndAgree(page.getByRole('button', { name: '公開する' }))
     await page.waitForURL(/\/posts\/c[a-z0-9]{20,}$/)
@@ -439,7 +448,7 @@ test.describe('YouTube の限定公開に動画を置く', () => {
     await page.goto('/posts/new')
     await page.getByLabel('題名').fill(title)
     for (const name of ['a.mp4', 'b.mp4', 'c.mp4']) {
-      await page.getByLabel(/^動画を選ぶ（YouTube/).setInputFiles(videoFile(name))
+      await (await youtubePicker(page)).setInputFiles(videoFile(name))
       await expect(page.getByText(/送信済み（3\.0MB）/)).toHaveCount(['a.mp4', 'b.mp4', 'c.mp4'].indexOf(name) + 1, { timeout: 30_000 })
     }
     await pressAndAgree(page.getByRole('button', { name: '公開する' }))

@@ -13,6 +13,10 @@ type Props = {
   multiple?: boolean
   disabled?: boolean
   className?: string
+  /** ボタンの字。渡すと、ブラウザの欄（選んだあとも「選択されていません」と出る）は隠して、このボタンだけを出す */
+  button?: string
+  /** ボタンの横に出す補足（「複数可」など） */
+  hint?: string
   /** まだ作り直されることがある間は false（書きかけを読み終えるまで）。知らせを、消える欄に出さないため */
   ready?: boolean
   onFiles: (files: File[]) => void
@@ -26,7 +30,7 @@ type Stage = 'idle' | 'picking' | 'nothing' | 'reloaded'
  * iPhone は、選んだものを iCloud から取り寄せてからサイトに渡す。その間も、取り寄せに失敗して渡さなかったときも、
  * サイトには何も知らせない。何も起きていないように見えるので、いまの様子とやり直し方を出す。
  */
-export function FileInput({ id, noun, accept, multiple = false, disabled, className, ready = true, onFiles }: Props) {
+export function FileInput({ id, noun, accept, multiple = false, disabled, className, button, hint, ready = true, onFiles }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const [stage, setStage] = useState<Stage>('idle')
   const isIPhone = useIsIPhone()
@@ -73,29 +77,63 @@ export function FileInput({ id, noun, accept, multiple = false, disabled, classN
     }
   }, [noun, ready])
 
+  /** 届いたものを受け取る。選ぶ画面からも、落としたときも、ここを通る（前の知らせを片付けてから渡す） */
+  const receive = (files: File[]) => {
+    clearPicking(noun)
+    setStage(files.length > 0 ? 'idle' : 'nothing')
+    if (files.length > 0) onFiles(files)
+  }
+
+  const field = (
+    <input
+      ref={input}
+      id={id}
+      type="file"
+      className={button ? 'sr-only' : className}
+      aria-describedby={button && hint ? `${id}-hint` : undefined}
+      accept={accept}
+      multiple={multiple}
+      disabled={disabled}
+      onClick={() => {
+        markPicking(noun)
+        if (noun === '動画') prepareStayAwake()
+        setStage('picking')
+      }}
+      onChange={(event) => {
+        const files = [...(event.target.files ?? [])]
+        event.target.value = ''
+        receive(files)
+      }}
+    />
+  )
+
   return (
     <>
-      <input
-        ref={input}
-        id={id}
-        type="file"
-        className={className}
-        accept={accept}
-        multiple={multiple}
-        disabled={disabled}
-        onClick={() => {
-          markPicking(noun)
-          if (noun === '動画') prepareStayAwake()
-          setStage('picking')
-        }}
-        onChange={(event) => {
-          const files = [...(event.target.files ?? [])]
-          event.target.value = ''
-          clearPicking(noun)
-          setStage(files.length > 0 ? 'idle' : 'nothing')
-          if (files.length > 0) onFiles(files)
-        }}
-      />
+      {button ? (
+        // パソコンでは、ブラウザの欄と同じように、この行（ボタンと補足）へ落としても選べる。使えない間も受け止めて、ブラウザにファイルを開かせない
+        <div
+          className="file-pick"
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault()
+            const files = [...event.dataTransfer.files]
+            if (!disabled && files.length > 0) receive(multiple ? files : files.slice(0, 1))
+          }}
+        >
+          {field}
+          {/* 隠した欄の代わりに押す所 */}
+          <label htmlFor={id} className="btn btn-small" aria-disabled={disabled || undefined}>
+            {button}
+          </label>
+          {hint && (
+            <span id={`${id}-hint`} className="hint">
+              {hint}
+            </span>
+          )}
+        </div>
+      ) : (
+        field
+      )}
       {stage === 'reloaded' && (
         <p className="note-error" role="alert">
           {noun}を選んでいる間に、ページが読み込み直されました。もう一度選んでください。

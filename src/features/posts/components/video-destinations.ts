@@ -18,7 +18,8 @@ export const VIDEO_DESTINATIONS: Record<'youtube' | 'site', VideoDestination> = 
   youtube: {
     name: 'youtubeUrls',
     accept: 'video/*,.mp4,.mov,.m4v,.webm,.mkv,.avi',
-    label: '動画を選ぶ（YouTube に限定公開で上がります。長い動画も可）',
+    label: '動画を選ぶ',
+    hint: 'YouTube に限定公開で上がります。長い動画も可',
     note: '元の画質のまま送ります。1GB で数分〜20分ほどです。Wi-Fi 推奨。',
     upload: sendToYouTube,
     doneText: ({ bytes }) => `送信済み（${formatBytes(bytes)}）。YouTube の処理が終わると再生できます。`,
@@ -26,7 +27,8 @@ export const VIDEO_DESTINATIONS: Record<'youtube' | 'site', VideoDestination> = 
   site: {
     name: 'videoUrls',
     accept: 'video/mp4,video/quicktime,video/webm,video/x-m4v,.mp4,.mov,.m4v,.webm',
-    label: '動画を選ぶ（長い動画も可）',
+    label: '動画を選ぶ',
+    hint: '長い動画も可',
     note: '1時間の動画で10〜30分ほどかかります。Wi-Fi 推奨。',
     // 端末の中で軽い形（720p）に変換しながら、小分けにして送る
     upload: uploadVideo,

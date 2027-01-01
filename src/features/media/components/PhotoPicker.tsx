@@ -67,10 +67,7 @@ export function PhotoPicker({ name, defaultUrls, unsavedUrls, ready, onPendingCh
       ))}
       <PickedPhotos urls={urls} onRemove={remove} onFirst={(url) => setUrls((current) => [url, ...current.filter((u) => u !== url)])} />
       {urls.length > 1 && <span className="hint">一覧では、1枚目が大きく出ます。</span>}
-      <label htmlFor={inputId} className="hint">
-        写真を選ぶ（複数可）
-      </label>
-      <FileInput id={inputId} noun="写真" accept="image/*" multiple ready={ready} onFiles={(files) => void addFiles(files)} />
+      <FileInput id={inputId} noun="写真" accept="image/*" multiple ready={ready} button="写真を選ぶ" hint="複数可" onFiles={(files) => void addFiles(files)} />
       {pending > 0 && (
         <p className="note" role="status">
           写真を送信中…（残り {pending} 枚）

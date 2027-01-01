@@ -160,12 +160,12 @@ test('管理者の画面でも、例と入力欄が、開いてすぐ見える�
   await open(page)
   await expect(page.getByRole('list', { name: '例' })).toBeInViewport({ ratio: 1 })
   await expect(page.getByRole('textbox', { name: '頼みたいこと' })).toBeInViewport()
-  await expect(page.getByLabel('写真', { exact: true })).toBeVisible()
+  await expect(page.getByText('写真を選ぶ', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
   await expect(question(page, /候補の日は？/)).toBeInViewport({ ratio: 1 })
   // 質問から「答える」までが、1つの画面に入る
   await expect(page.getByRole('button', { name: '答える', exact: true })).toBeInViewport({ ratio: 1 })
-  await expect(page.getByLabel('写真', { exact: true })).toBeHidden()
+  await expect(page.getByText('写真を選ぶ', { exact: true })).toBeHidden()
 })
 
 test('例を押すと、そのまま頼む。AI の質問に、ボタンで答えて登録できる', async ({ page }) => {
@@ -316,7 +316,8 @@ test('写真を選んでいる間に、写真と関係のない質問が届い�
   await loginAsAdminRole(page)
   await open(page)
   const opened = page.waitForEvent('filechooser')
-  await page.getByLabel('写真', { exact: true }).click()
+  // もとの欄は隠してあるので、見えているボタンを押す
+  await page.getByText('写真を選ぶ', { exact: true }).click()
   const chooser = await opened
   await page.getByRole('button', { name: '日程調整を作って', exact: true }).click()
   await expect(question(page, /候補の日は？/)).toBeVisible()
@@ -489,9 +490,9 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
     await expect(question(page, /当日の様子は？/)).toBeVisible()
 
     // 送り終わるのを待たずに「答える」を押せる。終わったら、そのまま送る
-    const input = page.getByLabel('写真', { exact: true })
+    const input = page.getByLabel('写真を選ぶ', { exact: true })
     await input.setInputFiles([fixture('photo.jpg'), fixture('photo.jpg')])
-    await page.getByLabel('動画', { exact: true }).setInputFiles(fixture('clip.mp4'))
+    await page.getByLabel('動画を選ぶ', { exact: true }).setInputFiles(fixture('clip.mp4'))
     await question(page, /当日の様子は？/).getByRole('textbox').fill('新曲を通しで合わせた。')
     await page.getByRole('button', { name: '答える', exact: true }).click()
     await expect(confirmBox(page)).toBeVisible({ timeout: 90_000 })
@@ -541,7 +542,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await expect(replies.last()).toBeInViewport({ ratio: 1 })
     }
     await page.getByRole('button', { name: '頼む', exact: true }).evaluate((button) => button.scrollIntoView({ block: 'start' }))
-    await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
+    await page.getByLabel('写真を選ぶ', { exact: true }).setInputFiles(fixture('photo.jpg'))
     await expect(page.getByRole('button', { name: '写真 1 を外す' })).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('button', { name: '頼む', exact: true })).toBeInViewport()
   })
@@ -769,7 +770,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
   test('送れなかったものがあれば、頼まずに止まる。もう一度押すと、送れた分で頼む', async ({ page }) => {
     await loginAsNewMember(page, 'admin')
     await open(page)
-    const input = page.getByLabel('写真', { exact: true })
+    const input = page.getByLabel('写真を選ぶ', { exact: true })
     const broken = { name: '壊れた写真.heic', mimeType: 'image/heic', buffer: Buffer.from('not an image') }
     const stopped = page.getByText('まだ頼んでいません')
     await input.setInputFiles(broken)
@@ -804,7 +805,7 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await held
       await route.continue().catch(() => {})
     })
-    await page.getByLabel('写真', { exact: true }).setInputFiles(fixture('photo.jpg'))
+    await page.getByLabel('写真を選ぶ', { exact: true }).setInputFiles(fixture('photo.jpg'))
     await ask(page, '前の会話の頼み')
     await expect(page.getByText('送信が終わったら送ります')).toBeVisible()
     await page.getByRole('button', { name: '新しい会話' }).click()
@@ -821,8 +822,8 @@ test.describe('会話の中で写真と動画を選ぶ', () => {
       await loginAsNewMember(page, role)
       await open(page)
       // メンバーが選べるのは、アイコンにする写真だけ
-      const input = page.getByLabel('写真', { exact: true })
-      const video = page.getByLabel('動画', { exact: true })
+      const input = page.getByLabel('写真を選ぶ', { exact: true })
+      const video = page.getByLabel('動画を選ぶ', { exact: true })
       // 1つの欄で両方は選ばせない（iPhone は、1つでも用意に失敗すると全部を取り消す）
       await expect(input).toHaveAttribute('accept', 'image/*')
       await expect(video).toHaveCount(role === 'admin' ? 1 : 0)
