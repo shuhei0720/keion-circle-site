@@ -39,3 +39,23 @@ export function assertLocalDatabase(databaseUrl) {
     )
   }
 }
+
+/**
+ * 人が本番へ向けても打つスクリプトの守り。確かめた接続先を、画面に出す形で返す。ローカル以外は、ホスト名を指定しないと例外で止める。
+ * 指定したのに違うときは、ローカルでも止める（渡したつもりの接続先が使われず、手元につながっていることがある）。
+ * @param {string | undefined} databaseUrl
+ * @param {string | null} confirmHost 指定したホスト名。指定しなければ null
+ * @returns {string} 画面に出す接続先。Supabase は、ちがうプロジェクトでもホスト名が同じことがあるので、利用者名（postgres.<プロジェクトの ID>）も入れる
+ */
+export function confirmDatabase(databaseUrl, confirmHost) {
+  const host = databaseHostOf(databaseUrl)
+  if (!host) throw new Error('DATABASE_URL が設定されていないか、接続文字列として読み取れません')
+  if (confirmHost === null && !isLocalDatabaseUrl(databaseUrl)) {
+    throw new Error(`データベース（${host}）はローカルではありません。実行するには --confirm-host=${host} を付けてください`)
+  }
+  if (confirmHost !== null && confirmHost !== host) {
+    throw new Error(`接続先のデータベース（${host}）が、--confirm-host で指定したホスト名と違います`)
+  }
+  const { pathname, username } = new URL(databaseUrl)
+  return `${host}${pathname}（利用者: ${username}）`
+}
