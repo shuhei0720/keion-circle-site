@@ -52,13 +52,13 @@ export function uniqueTitle(label: string): string {
 /** 進める前に出る、確認の窓（「削除しますか？」など）と、知らせの窓 */
 export const askBox = (page: Page): Locator => page.getByRole('alertdialog')
 
-/** 押すと確認の窓が出るボタンを押し、進めるほう（「削除する」など）を押す */
+/** 押すと確認の窓が出るボタンを押し、進めるほう（「削除する」など）を押す。窓のボタンが、開くボタンと同じ場所に出る画面もあるので、2回目は pressByKey で押す */
 export async function pressAndAgree(button: Locator): Promise<void> {
   await button.click()
   const box = askBox(button.page())
   // 改行の書き方を間違えて、記号のまま出ていないか
   await expect(box).not.toContainText('\\n')
-  await box.getByRole('button').first().click()
+  await pressByKey(box.getByRole('button').first())
 }
 
 /** 画面の準備が、target まで進むのを待つ。React は、準備に入った要素に印を付ける。欄を見たあとなら、下にある送信ボタンを渡す */
@@ -118,6 +118,14 @@ export async function cutActions(page: Page, path: string): Promise<void> {
   await page.route(path, (route) => (route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback()))
 }
 
+/** サーバーへの操作（POST）だけを、ms ミリ秒待ってから届ける（電波が弱いとき）。戻すときは page.unroute(path) */
+export async function slowActions(page: Page, path: string, ms: number): Promise<void> {
+  await page.route(path, async (route) => {
+    if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, ms))
+    await route.fallback()
+  })
+}
+
 /**
  * 文面をコピーするボタンを押し、コピーされた文面を返す。
  * クリップボードの許可を出して中身を読めるのは Chromium だけなので、ほかのブラウザでは、書き込む所だけを差し替えて受け取る
@@ -145,3 +153,25 @@ export async function replaceClipboard(page: Page, mode: 'record' | 'refuse') {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
   }, mode === 'refuse')
 }
+
+/**
+ * 少し前に、同じ場所の別のボタンを押したあとで押す。テストは人より速く、続けて2回押したと見なされることがあるので、
+ * 見なされることのないキーボードで押す（src/components/double-tap.ts）
+ */
+export async function pressByKey(button: Locator): Promise<void> {
+  // press は click と違い、押せるようになるのを待たない
+  await expect(button).toBeEnabled()
+  await button.press('Enter')
+}
+
+/**
+ * 画面の同じ場所（左上から 100px）を、決めた時刻に押したことにする。続けて2回押したときの動きを、返事の速さに左右されずに確かめるため
+ * @param at その画面を開いてからのミリ秒。間を空けて押すときは、返事の待ち時間より十分あと（20秒など）にする
+ * @returns 押したことが効いたか（画面のプログラムが止めたら false）
+ */
+export const tapAt = (button: Locator, at: number): Promise<boolean> =>
+  button.evaluate((element, timeStamp) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: 100, clientY: 100 })
+    Object.defineProperty(event, 'timeStamp', { value: timeStamp })
+    return element.dispatchEvent(event)
+  }, at)

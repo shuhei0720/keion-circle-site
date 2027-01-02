@@ -1,6 +1,6 @@
 // 曲の投票に関するユースケース（手順と認可）。
 import { assertAdmin, assertOwnerOrAdmin } from '@/lib/authorize'
-import { NotFoundError, UpdatedSinceOpenedError, ValidationError } from '@/lib/errors'
+import { NotFoundError, OutdatedScreenError, UpdatedSinceOpenedError, ValidationError } from '@/lib/errors'
 import { sendNotice } from '@/lib/notifications'
 import { isAdminRole } from '@/lib/roles'
 import type { Actor } from '@/lib/session'
@@ -145,7 +145,7 @@ export async function reopenSongPoll(actor: Actor, id: string): Promise<void> {
 export async function addCandidate(actor: Actor, pollId: string, raw: RawCandidate): Promise<CandidateInput> {
   const input = parseCandidateInput(raw)
   await changeOpenPoll(pollId, async (tx, poll) => {
-    if (poll.candidates.some((candidate) => isSameSong(candidate, input))) throw new ValidationError(`「${songLabel(input)}」はもう候補にあります`)
+    if (poll.candidates.some((candidate) => isSameSong(candidate, input))) throw new OutdatedScreenError(`「${songLabel(input)}」はもう候補にあります`)
     assertCandidateCount(poll.candidates.length + 1)
     await createCandidates(tx, pollId, [input], actor.id)
   })
@@ -210,7 +210,7 @@ export async function addSongPart(actor: Actor, pollId: string, candidateId: str
   if (player.length > 40) throw new ValidationError('名前は40文字以内で入力してください')
   return changeOpenPoll(pollId, async (tx, poll) => {
     const { parts } = candidateOf(poll, candidateId)
-    if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new ValidationError('もう担当に入っています')
+    if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new OutdatedScreenError('もう担当に入っています')
     if (parts.length >= 30) throw new ValidationError('担当は1曲に30人までです')
     await createPart(tx, { candidateId, instrument, player, userId: actor.id })
   })

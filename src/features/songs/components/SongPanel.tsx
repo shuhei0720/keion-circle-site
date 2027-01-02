@@ -40,7 +40,8 @@ function PartForm({ partAction, candidate, viewer, members, usual }: Pick<Props,
       <FormError message={state.error} />
       <input type="hidden" name="candidateId" value={candidate.id} />
       <div className="part-form">
-        <InstrumentField key={`${usual}:${player.count}`} name="instrument" label="楽器" required empty="楽器を選ぶ" initial={usual} />
+        {/* usual が変わっただけでは作り直さない（断られて画面が新しくなったときに、選んだ楽器が別のものに変わる） */}
+        <InstrumentField key={`instrument:${player.count}`} name="instrument" label="楽器" required empty="楽器を選ぶ" initial={usual} />
         <PlayerInput key={player.count} name="player" label="担当する人" members={members} value={player.name} onChange={(name) => setPlayer(({ count }) => ({ name, count }))} required />
         <SubmitButton className="btn btn-small">担当に入れる</SubmitButton>
       </div>

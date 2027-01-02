@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, logOut, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, cutActions, holdScripts, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, logOut, newPageAs, pressAndAgree, pressByKey, slowActions, tapAt, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -83,7 +83,7 @@ test.describe('活動報告', () => {
     await publish.click()
     await expect(askBox(page)).toContainText('公開しますか？')
     await expect(askBox(page)).toContainText('メンバーにお知らせメールが届きます')
-    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: 'キャンセル' }))
     await expect(askBox(page)).toBeHidden()
     // 欄の Enter で送ろうとすると、ブラウザは、閉じた窓の中の送信ボタンを押したことにする。そのときも、送らずに聞く
     await page.locator('form [popover] button[type="submit"]').evaluate((button: HTMLButtonElement) => button.click())
@@ -123,8 +123,18 @@ test.describe('活動報告', () => {
     // メンバーがいいねとコメント
     const member = await newPageAs(browser, 'member')
     await member.goto(postUrl)
-    await member.getByRole('button', { name: /いいね/ }).click()
-    await expect(member.getByRole('button', { name: /いいね.*1/ })).toBeVisible()
+    const like = member.getByRole('button', { name: /いいね/ })
+    await waitReady(like)
+    await slowActions(member, postUrl, 900)
+    const start = await member.evaluate(() => performance.now())
+    await tapAt(like, start)
+    await expect(like).toHaveText(/いいね済み.*1/)
+    // 続けて押しても、取り消したことにならない（返事を待つ間も、遅い返事が来たあとも）
+    expect(await tapAt(like, start + 600)).toBe(false)
+    await expect(like).toHaveAttribute('aria-disabled', 'false')
+    expect(await tapAt(like, start + 1_200)).toBe(false)
+    await member.unroute(postUrl)
+    await expect(like).toHaveText(/いいね済み.*1/)
     await member.getByLabel('コメントを書く').fill('おつかれさまでした！')
     await member.getByRole('button', { name: 'コメントする' }).click()
     await expect(member.getByRole('heading', { name: 'コメント (1)' })).toBeVisible()
@@ -428,7 +438,7 @@ test.describe('活動報告', () => {
     // 確認の窓でやめると、画面も書きかけも残る
     const declines = async (button: Locator, no: string, body: string) => {
       await button.click()
-      await askBox(page).getByRole('button', { name: no }).click()
+      await pressByKey(askBox(page).getByRole('button', { name: no }))
       await expect(askBox(page)).toHaveCount(0)
       await expect(page.getByLabel('本文')).toHaveValue(body)
       expect(await kept()).toBe(1)
@@ -439,8 +449,10 @@ test.describe('活動報告', () => {
 
     await page.getByLabel('本文').fill('やめる直し')
     await expect.poll(kept).toBe(1)
-    await declines(page.getByRole('link', { name: 'キャンセル' }), '書き続ける', 'やめる直し')
-    await pressAndAgree(page.getByRole('link', { name: 'キャンセル' }))
+    const cancel = page.getByRole('link', { name: 'キャンセル' })
+    await declines(cancel, '書き続ける', 'やめる直し')
+    await pressByKey(cancel)
+    await askBox(page).getByRole('button', { name: '消して戻る' }).click()
     await page.waitForURL(postUrl)
     expect(await kept()).toBe(0)
   })
@@ -600,7 +612,7 @@ test.describe('活動報告', () => {
     await cutActions(page, '**/posts/c*')
     await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))
     await expect(askBox(page)).toContainText('通信が切れて')
-    await askBox(page).getByRole('button', { name: '閉じる' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: '閉じる' }))
     await expect(page.getByLabel('コメント')).toHaveValue('書きかけ')
     await page.unroute('**/posts/c*')
     await pressAndAgree(page.getByRole('button', { name: 'この報告を削除' }))

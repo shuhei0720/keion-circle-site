@@ -35,6 +35,7 @@ const customJestConfig = {
     'src/features/media/upload/part-assembler.ts',
     'src/features/media/upload/part-uploader.ts',
     'src/features/media/upload/video-plan.ts',
+    'src/components/double-tap.ts',
     'src/lib/wallclock.ts',
     'src/lib/deadline.ts',
     'src/lib/reminder-time.ts',

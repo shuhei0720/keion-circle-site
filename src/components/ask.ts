@@ -1,3 +1,5 @@
+import { isDoubleTap, type Press } from './double-tap'
+
 /** 進める前に確かめること。1行目が見出しになる */
 export type Question = {
   text: string
@@ -39,7 +41,9 @@ function open({ text, yes, no }: Question): Promise<boolean> {
     element.type = 'button'
     element.className = className
     element.textContent = label
-    element.addEventListener('click', () => dialog.close(answer))
+    element.addEventListener('click', ({ timeStamp, clientX, clientY, detail }) => {
+      if (!isDoubleTap({ currentTarget: element, timeStamp, clientX, clientY, detail })) dialog.close(answer)
+    })
     return element
   }
   const row = document.createElement('span')
@@ -63,8 +67,11 @@ function open({ text, yes, no }: Question): Promise<boolean> {
   })
 }
 
-/** 進めてよいか確かめる。「キャンセル」と Esc では false */
-export const ask = (question: Question): Promise<boolean> => open({ no: NO, ...question })
+/**
+ * 進めてよいか確かめる。「キャンセル」と Esc では false
+ * @param press 窓を出すきっかけになった、ボタンの onClick。続けて2回押した分が、窓の中のボタンに当たらないようにする
+ */
+export const ask = (question: Question, press: Press): Promise<boolean> => (isDoubleTap(press) ? Promise.resolve(false) : open({ no: NO, ...question }))
 
 /** いま出ている知らせ。圏外で続けて押したときに、同じ窓を重ねない */
 const telling = new Set<string>()

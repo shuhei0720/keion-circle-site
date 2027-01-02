@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, request, type Locator } from '@playwright/test'
 import { withDatabase } from './database'
-import { askBox, copiedText, cutActions, holdScripts, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree, waitReady } from './helpers'
+import { askBox, copiedText, cutActions, holdScripts, loginAs, loginAsMember, loginAsNewMember, loginAsSiteAdmin, pressAndAgree, pressByKey, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_SIGNUP_DOMAIN, E2E_USERS } from './users'
@@ -37,8 +37,9 @@ test.describe('マイページ', () => {
     const names = group.getByRole('textbox')
     const written = (number: number) => group.getByLabel(`その他の楽器の名前（${number}つめ）`)
     const other = group.getByRole('checkbox', { name: 'その他', exact: true })
+    // 続けて保存すると、前の「保存しました」が残っている。返事が来るのを待ってから確かめる
     const save = async () => {
-      await page.getByRole('button', { name: '保存する' }).click()
+      await Promise.all([page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/profile')), page.getByRole('button', { name: '保存する' }).click()])
       await expect(page.getByRole('status').filter({ hasText: '保存しました' })).toBeVisible()
     }
     // 「その他」を選ぶまで、名前の欄は出ない
@@ -252,7 +253,7 @@ test.describe('マイページ', () => {
     await cutActions(page, '**/profile')
     await remove.click()
     await expect(askBox(page)).toContainText('写真を削除できませんでした')
-    await askBox(page).getByRole('button', { name: '閉じる' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: '閉じる' }))
     await expect(page.getByLabel('自己紹介')).toHaveValue('書きかけ')
     await page.unroute('**/profile')
     // 最後に消して、元の状態に戻す
@@ -340,7 +341,7 @@ test.describe('メンバーの管理（サイト管理者）', () => {
     await expect(again).toContainText('お知らせメール: オフ')
     await again.getByRole('button', { name: 'オンにする' }).click()
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: オン')
-    await page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByRole('button', { name: 'オフにする' }).click()
+    await pressByKey(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email }).getByRole('button', { name: 'オフにする' }))
     await expect(page.getByRole('listitem').filter({ hasText: E2E_USERS.roleTarget.email })).toContainText('お知らせメール: オフ')
   })
 

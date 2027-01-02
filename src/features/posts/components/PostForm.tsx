@@ -159,13 +159,13 @@ function PostFields({ defaults: before, place, texts, ready, unsaved, onStartOve
     // 送っている途中は聞かない（聞いている間に保存が済んで、移った先に窓が残る）。保存できれば、書きかけも消える
     if (saving || !written()) return keep()
     event.preventDefault()
-    if (!(await ask(DISCARD_QUESTION))) return
+    if (!(await ask(DISCARD_QUESTION, event))) return
     discard()
     router.push(cancelHref)
   }
 
-  async function startOver() {
-    if (!(await ask(saved.id ? { text: '書きかけを消して、保存した内容に戻しますか？', yes: '戻す' } : { text: '書きかけを消しますか？', yes: '消す' }))) return
+  async function startOver(event: MouseEvent) {
+    if (!(await ask(saved.id ? { text: '書きかけを消して、保存した内容に戻しますか？', yes: '戻す' } : { text: '書きかけを消しますか？', yes: '消す' }, event))) return
     discard()
     onStartOver()
   }

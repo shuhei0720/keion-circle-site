@@ -20,6 +20,12 @@ export class UpdatedSinceOpenedError extends ValidationError {
   }
 }
 
+/**
+ * 画面を開いたあとに、ほかの画面で変わっていた。画面を新しくすれば理由が見えるので、actionError が新しくする。
+ * 使ってよい場合は docs/rules/architecture.md の「入力フォームとボタン」。編集画面の保存には使わない（UpdatedSinceOpenedError を使う）
+ */
+export class OutdatedScreenError extends ValidationError {}
+
 /** まだ準備ができていない。少し待ってやり直せば通る（上げた直後の動画が、YouTube に出そろっていないとき） */
 export class NotReadyError extends AppError {}
 
