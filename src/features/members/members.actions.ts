@@ -7,18 +7,20 @@ import { log } from '@/lib/logging/logger'
 import { requireUser } from '@/lib/session'
 import { removeAvatarImages } from '@/features/media/media.service'
 import { hideSetup } from './setup-later'
-import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, saveOwnProfile, unusedAvatars } from './members.service'
+import { changeNotifications, changeRole, removeOwnAvatar, removeUser, saveOwnAvatar, unusedAvatars } from './members.service'
+import { saveOwnProfile } from './profile.service'
 
 export async function saveProfileAction(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser('/profile')
   try {
-    await saveOwnProfile(user, {
+    const raw = {
       name: formText(formData, 'name'),
       bio: formText(formData, 'bio'),
       instruments: formTexts(formData, 'instruments'),
       otherInstruments: formTexts(formData, 'otherInstruments'),
       emailNotifications: formData.get('emailNotifications') === 'on',
-    })
+    }
+    await saveOwnProfile(user, raw, new Date())
   } catch (err) {
     return actionError('members.saveProfile', err)
   }

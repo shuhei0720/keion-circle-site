@@ -7,6 +7,7 @@ import {
   countAttendance,
   googleCalendarUrl,
   instrumentName,
+  asksAttendance,
   isAwaitingReport,
   mapSearchUrl,
   parseScheduleInput,
@@ -94,6 +95,12 @@ describe('splitUpcomingPast', () => {
     // 日本時刻 12/26 0:00
     expect(splitUpcomingPast(tonight, new Date('2026-12-25T15:00:00.000Z')).past).toHaveLength(1)
   })
+})
+
+it('asksAttendance: 始まった予定の出欠は聞かない。日時が未定なら聞く', () => {
+  expect(asksAttendance({ date: at('2026-12-25T12:01') }, NOW)).toBe(true)
+  expect(asksAttendance({ date: at('2026-12-25T12:00') }, NOW)).toBe(false)
+  expect(asksAttendance({ date: null }, NOW)).toBe(true)
 })
 
 describe('isAwaitingReport', () => {

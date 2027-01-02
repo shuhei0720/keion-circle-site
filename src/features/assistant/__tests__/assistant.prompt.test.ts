@@ -82,6 +82,28 @@ describe('systemPrompt', () => {
     expect(admin).toContain('活動報告は編集画面（管理者だけ。get_post の edit_path）')
   })
 
+  it('「全部」と言い切られたら、聞かずに全部進めさせる', () => {
+    for (const text of [member, admin]) expect(text).toContain('当てはまるものを全部並べて1回で聞き、まとめて進める。「全部参加で」のように、全部と言い切られていれば、聞かずに全部進める')
+  })
+
+  it('予定の登録を頼まれたメンバーには、日程調整で自分から予定を作れることも教えさせる', () => {
+    expect(member).toContain('予定の登録を頼まれたときは、日程調整を作って自分で日程を決めれば予定になることも伝える')
+    expect(admin).not.toContain('予定の登録を頼まれたときは')
+  })
+
+  it('集金の表では、立て替えた人の分を、作ったあとに済みにさせる', () => {
+    expect(admin).toContain('集めるときに、立て替えた人が表に入っていれば、作ったあとに settle_fee で、その人の分に「受け取った」を付ける')
+    expect(member).not.toContain('settle_fee')
+  })
+
+  it('スマホの通知は、お知らせメールを止めていても届くと教えさせる', () => {
+    for (const text of [member, admin]) expect(text).toContain('スマホの通知: お知らせメールと同じ内容が届く（お知らせメールを止めていても届く）')
+  })
+
+  it('ほかの人の日程調整の回答を頼まれたら、本人に送る文面を一緒に出させる', () => {
+    for (const text of [member, admin]) expect(text).toContain('ほかの人の回答を頼まれたら、本人に送る文面（get_share_text）を一緒に出す')
+  })
+
   it('役割が同じなら、毎回同じ文になる。知らない役割は、メンバーと同じ', () => {
     expect(systemPrompt('admin')).toBe(admin)
     expect(systemPrompt('unknown')).toBe(member)

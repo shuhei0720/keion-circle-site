@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { isAdminRole } from '@/lib/roles'
 import { requireUser } from '@/lib/session'
 import { listSongsOf } from '../event-songs.service'
-import { KIND_LABEL, isAwaitingReport, scheduleListPath, schedulePath, splitUpcomingPast } from '../schedule.logic'
+import { KIND_LABEL, asksAttendance, isAwaitingReport, scheduleListPath, schedulePath, splitUpcomingPast } from '../schedule.logic'
 import { listSchedules } from '../schedule.service'
 import type { ScheduleKind, ScheduleSummary } from '../schedule.types'
 import { LiveSongs } from './LiveSongs'
@@ -22,7 +22,7 @@ export async function ScheduleListPage({ kind, past: pastParam }: { kind: Schedu
   const { upcoming, past } = splitUpcomingPast(await listSchedules(user, { kind }), now)
   const shownPast = pastParam === 'all' ? past : past.slice(0, PAST_LIMIT)
   const songs = kind === 'event' ? await listSongsOf([...upcoming, ...shownPast].map(({ id }) => id)) : null
-  const unanswered = upcoming.filter((item) => item.myStatus === null).length
+  const unanswered = upcoming.filter((item) => item.myStatus === null && asksAttendance(item, now)).length
 
   const list = (items: ScheduleSummary[], isPast: boolean) =>
     items.length === 0 ? (

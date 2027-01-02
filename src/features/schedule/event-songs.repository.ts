@@ -42,6 +42,12 @@ export async function findSongsOf(eventIds: string[]): Promise<Map<string, Song[
   return new Map(rows.map(({ id, songs }) => [id, parseSongs(songs)]))
 }
 
+/** この日時からあとのライブと、日時が未定のライブのうち、課題曲のあるもの。まとめて書き換えるときに、いつも同じ順で行を押さえるため、ID の順に並べる */
+export async function findSongsFrom(tx: EventSongsTx, from: Date): Promise<{ id: string; songs: Song[] }[]> {
+  const rows = await tx.event.findMany({ where: { songs: { not: null }, OR: [{ date: { gte: from } }, { date: null }] }, orderBy: { id: 'asc' }, select: { id: true, songs: true } })
+  return rows.map(({ id, songs }) => ({ id, songs: parseSongs(songs) }))
+}
+
 /**
  * 課題曲を書き換える。読んでから書くまでの間、行を押さえる（同時に来た変更を、消さないため）。
  * @param change いまの課題曲（と、ライブの日時）から、新しい課題曲を作る。null を返したら、何も変えない

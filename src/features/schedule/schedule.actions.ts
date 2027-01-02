@@ -46,7 +46,8 @@ export async function saveScheduleAction(_prev: FormState, formData: FormData): 
     if (id) {
       const now = new Date()
       const { kind, change } = await updateScheduleAsAdmin(actor, id, raw, formText(formData, 'baseVersion'), now)
-      if (kind === 'event') await renameVideoSongs(actor, id, renamedSongs(raw.songs))
+      // 予定はもう保存してある。ここで止めると、保存できなかったように見え、変更のお知らせも送られない
+      if (kind === 'event') await renameVideoSongs(actor, id, renamedSongs(raw.songs)).catch((err) => log.error('schedule.songs.rename', err, { scheduleId: id }))
       path = schedulePath(kind, id)
       if (change) after(() => notifyScheduleChanged(actor.id, kind, id, change, now).catch((err) => log.error('schedule.notify', err, { scheduleId: id })))
     } else {

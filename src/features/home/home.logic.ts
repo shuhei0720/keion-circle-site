@@ -1,8 +1,8 @@
 // ホームの「やること」を組み立てる純粋関数。
 import { isPastDeadline } from '@/features/polls/polls.logic'
 import type { PollSummary } from '@/features/polls/polls.types'
-import { happenedWithinDays, hasPassed, isPastDay } from '@/lib/wallclock'
-import { isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
+import { happenedWithinDays, isPastDay } from '@/lib/wallclock'
+import { asksAttendance, isAwaitingReport, splitUpcomingPast } from '@/features/schedule/schedule.logic'
 import type { ScheduleSummary } from '@/features/schedule/schedule.types'
 import { BOOKING_TASK } from '@/features/schedule/tasks.logic'
 import type { OpenTask } from '@/features/schedule/tasks.types'
@@ -77,8 +77,8 @@ export function buildHomeView(schedules: ScheduleSummary[], polls: PollSummary[]
   const finished = schedules
     .filter((item) => isAwaitingReport(item, now) && happenedWithinDays(item.date!, now, REPORT_REMINDER_DAYS))
     .sort((a, b) => b.date!.getTime() - a.date!.getTime())
-  // 始まった予定の出欠は催促しない（その日のうちは「次の予定」から答えられる）
-  const answerable = upcoming.filter((item) => item.date === null || !hasPassed(item.date, now))
+  // 始まった予定には、「次の予定」から答えられる
+  const answerable = upcoming.filter((item) => asksAttendance(item, now))
   const schedulesToAnswer = answerable.some(isUnanswered) ? answerable.filter((item) => isUnanswered(item) || isJustAnswered(item, now)) : []
   const asked = new Set(schedulesToAnswer)
   // 過ぎた日のスタジオの予約は、もうすることが無い（写真や報告は、終わったあとにすることがある）

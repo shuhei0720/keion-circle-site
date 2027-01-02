@@ -115,10 +115,18 @@ export async function findAvatarUrl(id: string): Promise<string | null> {
   return row?.avatarUrl ?? null
 }
 
-export async function updateOwnProfile(id: string, data: ProfileInput): Promise<void> {
-  await prisma.user.update({
-    where: { id },
-    data: { name: data.name, bio: data.bio, instruments: JSON.stringify(data.instruments), emailNotifications: data.emailNotifications },
+/**
+ * @param also 同じトランザクションで一緒に行う更新。前の名前を受け取る
+ * @returns also の結果
+ */
+export function updateOwnProfile<T>(id: string, data: ProfileInput, also: (tx: Prisma.TransactionClient, previousName: string | null) => Promise<T>): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    const { name: previousName } = await tx.user.findUniqueOrThrow({ where: { id }, select: { name: true } })
+    await tx.user.update({
+      where: { id },
+      data: { name: data.name, bio: data.bio, instruments: JSON.stringify(data.instruments), emailNotifications: data.emailNotifications },
+    })
+    return also(tx, previousName)
   })
 }
 

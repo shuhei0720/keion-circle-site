@@ -20,6 +20,7 @@ import {
   deleteSongPoll,
   findSongPollDetail,
   findSongPolls,
+  renameParts,
   replaceVotes,
   setSongPollStatus,
   updateCandidate,
@@ -222,6 +223,15 @@ export function removeSongPart(actor: Actor, pollId: string, partId: string): Pr
     assertOwnerOrAdmin(actor, part.addedBy)
     await deletePart(tx, partId)
   })
+}
+
+/**
+ * 名前を変えた本人が、曲の投票に自分で入れた担当を、新しい名前にする。ほかの人が入れた担当は変えない。
+ * 決まった投票も変える（前の名前が残ると、受付を再開して決め直したときに、前の名前の担当がライブに増える）
+ * @returns 変えた担当の数
+ */
+export function renameOwnSongParts(actor: Actor, tx: Parameters<typeof renameParts>[0], from: string, to: string): Promise<number> {
+  return renameParts(tx, actor.id, from, to)
 }
 
 // ---------- お知らせメール ----------

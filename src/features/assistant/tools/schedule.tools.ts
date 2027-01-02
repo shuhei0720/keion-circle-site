@@ -4,6 +4,7 @@ import { isAdminRole } from '@/lib/roles'
 import { addDays, formatPeriod, formatWallClock, instantToWallClock, isPastDay, parseWallClock, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
+import { guestsStillUnregistered } from '@/features/polls/guests.logic'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { afterPartyState } from '@/features/schedule/after-party.logic'
 import { STATUS_LABEL, attendanceLabel, isAttendanceStatus, isScheduleKind, schedulePath, splitUpcomingPast, unansweredAttendance } from '@/features/schedule/schedule.logic'
@@ -90,7 +91,7 @@ export const scheduleTools: AssistantTool[] = [
         songs: describeSongs(item.songs),
         attendees: item.attendees.map((a) => ({ name: displayName(a.user), status: STATUS_LABEL[a.status] })),
         // 日程調整に、サイトへ登録せずに答えていた人。出欠はサイトで変えられないので、答えたときのまま
-        without_login: guests.map((guest) => ({ name: guest.name, status: STATUS_LABEL[guest.status] })),
+        without_login: guestsStillUnregistered(guests, members, item.attendees).map((guest) => ({ name: guest.name, status: STATUS_LABEL[guest.status] })),
         // 終わった予定では出さない。いまの名簿と比べるので、あとから入った人まで未回答になる
         not_answered: item.date && isPastDay(item.date, now) ? null : unansweredAttendance(members, item.attendees).map(displayName),
         tasks: tasks.map((task) => ({ title: task.title, assignee: task.assignee ? displayName(task.assignee) : '未定', done: Boolean(task.doneAt) })),

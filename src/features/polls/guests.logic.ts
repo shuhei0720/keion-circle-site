@@ -42,6 +42,15 @@ export function guestsAsMembers<T extends NamedMember>(members: T[], poll: Answe
   })
 }
 
+/**
+ * 予定に出す、登録していない人の回答。日程が決まったあとに、同じ名前で登録して出欠を答えた人は、2人に数えないように除く
+ * @param attendees その予定に、出欠を答えたメンバー
+ */
+export function guestsStillUnregistered<T extends { name: string }>(guests: T[], members: NamedMember[], attendees: { user: { id: string } }[]): T[] {
+  const answered = new Set(attendees.map(({ user }) => user.id))
+  return guests.filter(({ name }) => !answered.has(onlyMemberNamed(members, name)?.id ?? ''))
+}
+
 type OwnAnswer = { answers: Record<string, AnswerValue>; comment: string | null; guest: PollGuestRow | null }
 
 /** その人のいまの回答。ログインせずに自分の名前で答えていたら、それも本人の回答として返す（guest に元の行が入る） */

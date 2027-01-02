@@ -11,7 +11,7 @@ import { ID_SCHEMA, INSTRUMENT_SCHEMA, KEEPS_PARTS, optionalText, readTool, requ
 export const eventSongTools: AssistantTool[] = [
   readTool({
     name: 'list_played_songs',
-    description: 'これまでに終わったライブで演奏した曲を、新しい順に調べる。いつ・どのライブで・だれがどの楽器で演奏したかが分かる。',
+    description: 'きのうまでのライブで演奏した曲を、新しい順に調べる（きょうのライブの曲は、あした入る）。いつ・どのライブで・だれがどの楽器で演奏したかが分かる。',
     properties: { query: { type: 'string', description: '曲名・メンバーの名前・ライブの名前で絞り込む言葉。省略すると全部' } },
     status: '演奏した曲を確認中',
     read: async ({ now }, input) => {
