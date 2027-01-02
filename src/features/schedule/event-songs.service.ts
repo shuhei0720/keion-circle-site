@@ -6,8 +6,8 @@ import type { Actor } from '@/lib/session'
 import { instantToWallClock, isPastDay, startOfDay } from '@/lib/wallclock'
 import { listActiveMembers } from '@/features/members/members.service'
 import { displayName } from '@/features/members/members.types'
-import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher } from './event-songs.logic'
-import { changeEventSongs, findEventsFrom, findEventsWithSongs, findNextEventSongs, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
+import { eventForDay, groupPlayedSongs, isSameSong, joinPart, leavePart, mergeSongs, ownSongs, playerMatcher, renamePlayer } from './event-songs.logic'
+import { changeEventSongs, findEventsFrom, findEventsWithSongs, findNextEventSongs, findSongsFrom, findSongsOf, saveEventSongs, type EventSongsTx } from './event-songs.repository'
 import { loggedInstrument, songInstrument } from './schedule.logic'
 import type { AddedSong, EventWithSongs, OwnSongs, PlayedSong, Song, SongRef } from './schedule.types'
 
@@ -99,4 +99,16 @@ export async function joinEventSong(actor: Actor, eventId: string, ref: SongRef,
 export async function leaveEventSong(actor: Actor, eventId: string, ref: SongRef, instrument: string, now: Date): Promise<void> {
   await changeOwnPart(actor, eventId, now, (songs, player) => leavePart(songs, ref, instrument, player))
   log.info('schedule.song.leave', { eventId, userId: actor.id, song: ref.index, instrument: loggedInstrument(instrument) })
+}
+
+/**
+ * 名前を変えた本人の、これからのライブの担当を、新しい名前にする。終わったライブの担当は、管理者だけが直せるので変えない。
+ * ほかの人の担当にも読める名前でないかは、呼ぶ側（名前の保存）が確かめる。ライブの更新時刻は変えない（管理者の編集を断らないため）
+ * @returns 担当を変えたライブの数
+ */
+export async function renameOwnEventParts(tx: EventSongsTx, from: string, to: string, now: Date): Promise<number> {
+  const rename = (songs: Song[]) => renamePlayer(songs, from, to)
+  const events = (await findSongsFrom(tx, startOfDay(instantToWallClock(now)))).filter(({ songs }) => rename(songs))
+  for (const { id } of events) await changeEventSongs(tx, id, rename, { keepsUpdatedAt: true })
+  return events.length
 }

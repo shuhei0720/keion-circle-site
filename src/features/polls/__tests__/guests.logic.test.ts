@@ -1,5 +1,5 @@
 import { ValidationError } from '@/lib/errors'
-import { earlyAnswerNote, guestsAsMembers, ownAnswer, parseGuestName } from '../guests.logic'
+import { earlyAnswerNote, guestsAsMembers, guestsStillUnregistered, ownAnswer, parseGuestName } from '../guests.logic'
 
 const member = (id: string, name: string | null) => ({ id, name })
 const guest = (name: string) => ({ id: `g-${name}`, name, comment: null, answers: {} })
@@ -44,6 +44,14 @@ describe('guestsAsMembers', () => {
   it('名前の無いメンバーは、だれの回答ともみなさない', () => {
     expect(pairs([member('u1', null)], { responses: [], guests: [guest('佐藤')] })).toEqual([])
   })
+})
+
+it('guestsStillUnregistered: 日程が決まったあとに、同じ名前で登録して出欠を答えた人だけを除く', () => {
+  const members = [member('a', '佐藤 健'), member('b', '鈴木'), member('c', '田中'), member('d', '田中')]
+  const names = (...answered: string[]) => guestsStillUnregistered([guest('佐藤健'), guest('鈴木'), guest('田中'), guest('部の外の人')], members, answeredBy(...answered)).map(({ name }) => name)
+  expect(names()).toEqual(['佐藤健', '鈴木', '田中', '部の外の人'])
+  // 同じ名前のメンバーが2人いるとき（田中）は、どちらのことか決められないので残す
+  expect(names('a', 'c', 'd')).toEqual(['鈴木', '田中', '部の外の人'])
 })
 
 describe('ownAnswer', () => {

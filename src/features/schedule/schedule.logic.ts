@@ -151,6 +151,9 @@ export function unansweredAttendance<T extends { id: string }>(members: T[], att
   return members.filter((member) => !answered.has(member.id))
 }
 
+/** 出欠を聞く予定か。始まった予定は聞かない（その日のうちは答えられる） */
+export const asksAttendance = (item: Pick<ScheduleSummary, 'date'>, now: Date): boolean => item.date === null || !hasPassed(item.date, now)
+
 /** 開催時刻を過ぎていて、まだ報告（下書きを含まない）が無い予定か */
 export function isAwaitingReport(item: Pick<ScheduleSummary, 'date' | 'reportPostId'>, now: Date): boolean {
   return Boolean(item.date) && hasPassed(item.date!, now) && !item.reportPostId

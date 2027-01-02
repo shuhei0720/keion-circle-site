@@ -7,6 +7,7 @@ import { requireAdminUser, requireUser } from '@/lib/session'
 import { toTimeInput, toWallClockInput } from '@/lib/wallclock'
 import { KeepInput } from '@/components/KeepInput'
 import { listActiveMembers } from '@/features/members/members.service'
+import { guestsStillUnregistered } from '@/features/polls/guests.logic'
 import { listScheduleGuests } from '@/features/polls/guests.service'
 import { PostForm } from '@/features/posts/components/PostForm'
 import { listVideoTitles } from '@/features/posts/post-songs.service'
@@ -38,7 +39,7 @@ const loadSchedule = cache(getSchedule)
 export async function ScheduleDetailPage({ kind, id }: { kind: ScheduleKind; id: string }) {
   const user = await requireUser(schedulePath(kind, id))
   const [schedule, members, tasks, guests] = await Promise.all([orNotFound(loadSchedule(user, kind, id)), listActiveMembers(), listScheduleTasks(user, { kind, id }), listScheduleGuests({ kind, id })])
-  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} tasks={tasks} guests={guests} />
+  return <ScheduleDetailView schedule={schedule} viewer={user} members={members} tasks={tasks} guests={guestsStillUnregistered(guests, members, schedule.attendees)} />
 }
 
 /** 個別ページの題名（ブラウザのタブに出る） */

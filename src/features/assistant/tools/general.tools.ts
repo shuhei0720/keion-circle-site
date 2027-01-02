@@ -4,7 +4,8 @@ import { instrumentMark } from '@/lib/instruments'
 import { isAdminRole, roleLabel } from '@/lib/roles'
 import { listFeeSheets } from '@/features/fees/fees.service'
 import { buildHomeView } from '@/features/home/home.logic'
-import { getOwnProfile, listMemberProfiles, saveOwnProfile } from '@/features/members/members.service'
+import { getOwnProfile, listMemberProfiles } from '@/features/members/members.service'
+import { saveOwnProfile } from '@/features/members/profile.service'
 import { OWN_INSTRUMENTS_MAX, OWN_INSTRUMENT_MAX, parseProfileInput } from '@/features/members/members.logic'
 import { INSTRUMENT_CHOICES, OTHER_CHOICE, displayName } from '@/features/members/members.types'
 import { listPolls } from '@/features/polls/polls.service'
@@ -110,7 +111,8 @@ export const generalTools: AssistantTool[] = [
     },
     status: 'プロフィールの変更を準備中',
     writes: true,
-    prepare: async ({ actor }, input) => {
+    prepare: async (ctx, input) => {
+      const { actor } = ctx
       const current = await getOwnProfile(actor)
       const next = parseProfileInput({
         name: optionalText(input, 'name') ?? current.name ?? '',
@@ -132,7 +134,9 @@ export const generalTools: AssistantTool[] = [
       return {
         confirm: { title: '自分のプロフィールを変更する', rows, warnings: [] },
         run: async () => {
-          await saveOwnProfile(actor, next)
+          await saveOwnProfile(actor, next, ctx.now)
+          // 同じ頼みの中で、このあと担当に入るときは、新しい名前で入る
+          ctx.actor = { ...actor, name: next.name }
           return { result: { ok: true }, done: { label: 'プロフィールを変更しました', href: '/profile' } }
         },
       }

@@ -161,6 +161,11 @@ export async function createPart(tx: SongTx, part: { candidateId: string; instru
   await tx.songPart.create({ data: part })
 }
 
+/** この人が曲の投票に入れた担当の名前を変える */
+export async function renameParts(tx: SongTx, userId: string, from: string, to: string): Promise<number> {
+  return (await tx.songPart.updateMany({ where: { userId, player: from }, data: { player: to } })).count
+}
+
 export async function deletePart(tx: SongTx, id: string): Promise<void> {
   await tx.songPart.delete({ where: { id } })
 }

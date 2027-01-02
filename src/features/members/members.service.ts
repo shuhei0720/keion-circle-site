@@ -17,11 +17,10 @@ import {
   findOwnProfile,
   findUserRole,
   updateAvatarUrl,
-  updateOwnProfile,
   updateUserNotifications,
   updateUserRole,
 } from './members.repository'
-import { isOwnAvatarUrl, parseProfileInput, sortMembers } from './members.logic'
+import { isOwnAvatarUrl, sortMembers } from './members.logic'
 import type { MemberAdminRow, MemberProfile, PersonRef } from './members.types'
 
 /** 出欠表・参加者の選択に使うメンバーの一覧 */
@@ -95,10 +94,6 @@ export async function removeUser(actor: Actor, userId: string): Promise<{ movedP
   const movedPosts = await deleteUserKeepingPosts(userId, actor.id)
   if (movedPosts === null) throw new ValidationError(LAST_SITE_ADMIN)
   return { movedPosts, avatarUrl }
-}
-
-export async function saveOwnProfile(actor: Actor, raw: Parameters<typeof parseProfileInput>[0]): Promise<void> {
-  await updateOwnProfile(actor.id, parseProfileInput(raw))
 }
 
 /**

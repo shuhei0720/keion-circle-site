@@ -1178,6 +1178,16 @@ it('プロフィールの楽器に、一覧に無い楽器の名前を足せる'
   expect(JSON.parse((await prisma.user.findUniqueOrThrow({ where: { id: member.id } })).instruments!)).toEqual(['ベース', 'タンバリン', 'カズー'])
 })
 
+it('名前を変えたあと、続けて担当に入ると、新しい名前で入る', async () => {
+  const member = await createTestUser('member')
+  const event = await prisma.event.create({ data: { title: 'AI改名のライブ', content: '', date: new Date('2099-05-10T18:00:00Z'), songs: JSON.stringify([{ title: 'AI改名の曲', sheetUrl: '', youtubeUrl: '', parts: [] }]), userId: member.id } })
+  const chat = openChat(member)
+  const name = `${member.name} 葵`
+  const { confirm } = await chat.say('名前を変えて、次のライブのベースにも入れて', [{ tools: [{ name: 'update_my_profile', input: { name } }] }])
+  await chat.approve(confirm, [{ tools: [{ name: 'join_event_song', input: { id: event.id, title: 'AI改名の曲', instrument: 'bass' } }] }, { text: '入れました' }])
+  expect((await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).songs).toContain(JSON.stringify({ instrument: 'bass', player: name }))
+})
+
 describe('集金', () => {
   const entries = async (title: string) => (await prisma.feeSheet.findFirstOrThrow({ where: { title }, include: { entries: { orderBy: { createdAt: 'asc' } } } })).entries
 

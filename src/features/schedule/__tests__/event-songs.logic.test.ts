@@ -1,4 +1,4 @@
-import { canRenameInVideos, copiedParts, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, partRowKeys, playerMatcher, renamedSongs, scheduleVersion, withMemberChanges } from '../event-songs.logic'
+import { canRenameInVideos, copiedParts, eventForDay, filterPlayedSongs, groupPlayedSongs, joinPart, leavePart, mergeSongs, nextInstrument, ownSongs, parseSongRows, partRowKeys, playerMatcher, renamePlayer, renamedSongs, scheduleVersion, withMemberChanges } from '../event-songs.logic'
 import { parseSongs } from '../schedule.logic'
 import type { EventWithSongs, Song, SongPart } from '../schedule.types'
 
@@ -216,6 +216,29 @@ describe('担当の名前が、だれのことか', () => {
     expect(match(['Rintaro'], 'Rin')).toEqual([])
     expect(match(['相川空', null, ' '], '')).toEqual([])
     expect(match(['相川空', null], '名前未設定')).toEqual([])
+  })
+})
+
+describe('renamePlayer（メンバーが名前を変えたときの担当）', () => {
+  const songs = (...parts: SongPart[]) => [song('曲A', { parts })]
+
+  it('前の名前の担当だけを、新しい名前にする。空白や全角・半角だけが違う担当も変え、名字だけの担当は変えない', () => {
+    const before = songs(filled({ instrument: 'drums', player: '佐藤 健' }), { instrument: 'bass', player: '佐藤健' }, { instrument: 'vocal', player: '佐藤' }, { instrument: 'piano', player: '' })
+    expect(renamePlayer(before, '佐藤 健', '山田 健')).toEqual(songs(filled({ instrument: 'drums', player: '山田 健' }), { instrument: 'bass', player: '山田 健' }, { instrument: 'vocal', player: '佐藤' }, { instrument: 'piano', player: '' }))
+  })
+
+  it('空白だけを直したときも、新しい書き方にそろえる。当てはまる担当が無ければ null', () => {
+    expect(renamePlayer(songs({ instrument: 'bass', player: '佐藤健' }), '佐藤健', '佐藤 健')).toEqual(songs({ instrument: 'bass', player: '佐藤 健' }))
+    expect(renamePlayer(songs({ instrument: 'bass', player: '佐藤 健' }), '佐藤健', '佐藤 健')).toBeNull()
+    expect(renamePlayer(songs({ instrument: 'bass', player: '鈴木' }, { instrument: 'drums', player: '' }), '佐藤健', '山田健')).toBeNull()
+  })
+
+  it('新しい名前で同じ楽器にもう入っていれば、2つにしない。空きに入った担当なら、空きに戻す', () => {
+    const joined = { instrument: 'vocal', player: '佐藤健' }
+    expect(renamePlayer(songs(joined, { instrument: 'vocal', player: 'Ken' }, { instrument: 'bass', player: 'Ken' }), 'Ken', '佐藤健')).toEqual(songs(joined, { instrument: 'bass', player: '佐藤健' }))
+    expect(renamePlayer(songs(joined, filled({ instrument: 'vocal', player: 'Ken' })), 'Ken', '佐藤健')).toEqual(songs(joined, { instrument: 'vocal', player: '' }))
+    // 前の名前が、書き方だけ違う形で2つ並んでいた
+    expect(renamePlayer(songs(joined, { instrument: 'vocal', player: '佐藤 健' }), '佐藤健', '山田健')).toEqual(songs({ instrument: 'vocal', player: '山田健' }))
   })
 })
 

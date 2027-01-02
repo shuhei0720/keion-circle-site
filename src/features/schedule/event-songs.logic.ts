@@ -105,6 +105,25 @@ export function leavePart(songs: Song[], ref: SongRef, instrument: string, playe
 const plain = (text: string) => evenWidth(text).toLowerCase().replace(/\s+/g, '')
 
 /**
+ * 担当の名前を変える（メンバーが名前を変えたとき）。空白や全角・半角だけが違う担当も、その人のものとして変える。当てはまる担当が無ければ null。
+ * 同じ曲の同じ楽器に、新しい名前が2つ並ばないようにする（もう入っていれば、前の名前のほうを外す）
+ */
+export function renamePlayer(songs: Song[], from: string, to: string): Song[] | null {
+  const isOld = ({ player }: SongPart) => player !== to && plain(player) === plain(from)
+  if (!songs.some(({ parts }) => parts.some(isOld))) return null
+  return songs.map((song) => {
+    const joined = new Set(song.parts.filter(({ player }) => player === to).map(({ instrument }) => instrument))
+    const parts = song.parts.flatMap((part) => {
+      if (!isOld(part)) return [part]
+      if (joined.has(part.instrument)) return emptied(part)
+      joined.add(part.instrument)
+      return [{ ...part, player: to }]
+    })
+    return { ...song, parts }
+  })
+}
+
+/**
  * 演奏した曲を、曲ごとにまとめる。新しく演奏した順に並べる。題名の無い曲はとばす。
  * @param events 新しい順のライブ
  */

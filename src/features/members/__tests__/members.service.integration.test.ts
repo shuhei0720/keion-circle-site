@@ -15,8 +15,8 @@ import {
   unusedAvatars,
   removeUser,
   saveOwnAvatar,
-  saveOwnProfile,
 } from '../members.service'
+import { saveOwnProfile } from '../profile.service'
 
 afterAll(async () => {
   await cleanUpTestData()
@@ -96,7 +96,7 @@ describe('メンバーの管理（サイト管理者だけ）', () => {
 describe('自分のプロフィール', () => {
   it('名前・自己紹介・楽器・お知らせメールを保存できる', async () => {
     const member = await createTestUser('member')
-    await saveOwnProfile(member, { name: ' 新しい名前 ', bio: 'よろしくお願いします', instruments: ['その他', 'ドラム'], otherInstruments: [' カスタネット ', ''], emailNotifications: true })
+    await saveOwnProfile(member, { name: ' 新しい名前 ', bio: 'よろしくお願いします', instruments: ['その他', 'ドラム'], otherInstruments: [' カスタネット ', ''], emailNotifications: true }, new Date())
     // 一覧に無い楽器は、書いた名前のまま、一覧の楽器のうしろに残る
     expect(await getOwnProfile(member)).toMatchObject({ name: '新しい名前', bio: 'よろしくお願いします', instruments: ['ドラム', 'カスタネット'], emailNotifications: true, email: member.email })
   })
@@ -110,7 +110,7 @@ describe('自分のプロフィール', () => {
     const on = await createTestUser('member')
     const off = await createTestUser('member')
     const unverified = await createTestUser('member', { verified: false })
-    await saveOwnProfile(on, { name: 'ON の人', bio: '', instruments: [], emailNotifications: true })
+    await saveOwnProfile(on, { name: 'ON の人', bio: '', instruments: [], emailNotifications: true }, new Date())
     await prisma.user.update({ where: { id: unverified.id }, data: { emailNotifications: true } })
 
     const emails = (await listNotificationRecipients()).map((r) => r.email)
