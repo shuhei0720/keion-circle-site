@@ -11,7 +11,10 @@ it('20件ずつに分けて頼む。1件も無ければ頼まない', () => {
   expect(discard).not.toHaveBeenCalled()
 })
 
-it('消せなくても、画面は止まらない', async () => {
-  discardInBatches(async () => Promise.reject(new Error('通信が切れた')), urls(1))
-  await Promise.resolve()
+it('消せなくても、失敗は受け止める（投げっぱなしにすると、画面のエラーとして記録される）', async () => {
+  const discard = jest.fn(async () => Promise.reject(new Error('通信が切れた')))
+  discardInBatches(discard, urls(21))
+  // 受け止めていない失敗は、ここで待っている間に Jest が見つけて、このテストを落とす
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(discard).toHaveBeenCalledTimes(2)
 })

@@ -2,7 +2,8 @@ import { LOGIN_FAILURES_PER_ACCOUNT, LOGIN_FAILURES_PER_ADDRESS, LOGIN_WINDOW_MS
 import { prisma } from '@/lib/prisma'
 import { addUsage, clearRateLimit, countRateLimit, isRateLimited, rateLimitKey, readUsage, returnUsage } from '@/lib/rate-limit'
 
-const now = new Date('2027-01-10T03:00:00Z')
+// 古い行は本当の時刻で片付けられるので、本当の時刻が追い付かない先の日にする
+const now = new Date('2037-01-10T03:00:00Z')
 const later = (ms: number) => new Date(now.getTime() + ms)
 const MINUTE = 60 * 1000
 

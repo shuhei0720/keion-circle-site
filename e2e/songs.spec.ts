@@ -789,15 +789,11 @@ test.describe('課題曲の担当と、演奏した曲', () => {
     await expect(page.getByRole('button', { name: '担当に入る' })).toHaveCount(0)
 
     // 遅い回線で、画面の準備が終わる前に入れた文字でも絞り込む
-    let ready = () => {}
-    const waiting = new Promise<void>((resolve) => (ready = resolve))
-    await page.route('**/_next/static/**/*.js*', async (route) => {
-      await waiting
-      await route.continue()
-    })
+    const release = await holdScripts(page)
     await page.goto('/songs', { waitUntil: 'commit' })
-    await page.getByLabel('演奏した曲を絞り込む').fill(player)
-    ready()
+    const search = page.getByLabel('演奏した曲を絞り込む')
+    await search.fill(player)
+    await release(search)
     await expect(played).toHaveCount(1)
   })
 })
