@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, booking, copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, replaceClipboard, uniqueTitle } from './helpers'
+import { askBox, booking, copiedText, escapeRegExp, holdScripts, loginAsAdminRole, loginAsNewMember, newPageAs, pressAndAgree, pressByKey, replaceClipboard, tapAt, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -180,7 +180,7 @@ test.describe('日程調整', () => {
     await decide.click()
     await expect(askBox(page)).toContainText(`${dayLabel(17)} 19:00`)
     await expect(askBox(page)).toContainText('メンバーにお知らせメールが届きます')
-    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: 'キャンセル' }))
     await expect(askBox(page)).toHaveCount(0)
     await expect(page).toHaveURL(/\/decide$/)
     await pressAndAgree(decide)
@@ -259,6 +259,35 @@ test.describe('日程調整', () => {
     await pressAndAgree(page.getByRole('button', { name: '回答を取り消す' }))
     await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
     await expect(page.getByText('回答を保存しました')).toHaveCount(0)
+  })
+
+  test('確認の窓を続けて2回押しても、2回目は、入れ替わって出た別のボタンを押したことにならない', async ({ page }) => {
+    await loginAsNewMember(page)
+    const pollUrl = await createPoll(page, uniqueTitle('続けて2回'))
+    await answer(page, pollUrl, ['yes', 'yes'])
+    await expect(page.getByRole('heading', { name: '出欠を変更する' })).toBeVisible()
+    const open = page.getByRole('button', { name: '回答を取り消す' })
+    const [yes, no] = ['取り消す', '取り消さない'].map((name) => askBox(page).getByRole('button', { name, exact: true }))
+    // 窓の後ろにある送信ボタン。取り消したあとは「入力する」に変わる
+    const behind = page.getByRole('button', { name: /^(変更する|入力する)$/ })
+    await waitReady(open)
+    const start = await page.evaluate(() => performance.now())
+
+    // 開いた指の2回目が、窓の中のボタンに当たっても、進みも閉じもしない
+    await tapAt(open, start)
+    expect(await tapAt(yes, start + 200)).toBe(false)
+    expect(await tapAt(no, start + 400)).toBe(false)
+    await expect(askBox(page)).toBeVisible()
+    // 「取り消さない」の2回目が、後ろのボタンに当たっても、送らない
+    expect(await tapAt(no, start + 20_000)).toBe(true)
+    await expect(askBox(page)).toBeHidden()
+    expect(await tapAt(behind, start + 20_300)).toBe(false)
+    expect(await tapAt(open, start + 20_600)).toBe(false)
+    // 「取り消す」の2回目が、後ろのボタンに当たっても、取り消した回答をまた保存しない
+    await tapAt(open, start + 40_000)
+    expect(await tapAt(yes, start + 60_000)).toBe(true)
+    expect(await tapAt(behind, start + 60_300)).toBe(false)
+    await expect(page.getByRole('heading', { name: '出欠を入力する' })).toBeVisible()
   })
 
   test('中止すると回答できなくなり、再開するとまた答えられる。削除もできる（画面のエラーも出ない）', async ({ page }) => {
@@ -694,13 +723,16 @@ test.describe('日程調整', () => {
     await expect(whole).toBeHidden()
     await table.getByRole('button', { name: '相川 さんのコメントの続き' }).click()
     await expect(whole.getByText('終わりの一言です。')).toBeInViewport()
-    await whole.getByRole('button', { name: '閉じる' }).click()
+    // 「閉じる」を続けて2回押して、2回目が後ろのボタンに当たっても、回答を送らない
+    const later = (await page.evaluate(() => performance.now())) + 20_000
+    await tapAt(whole.getByRole('button', { name: '閉じる' }), later)
     await expect(whole).toBeHidden()
+    expect(await tapAt(page.getByRole('button', { name: SAVE }), later + 300)).toBe(false)
 
     // 短いコメントを長く直して保存しても、読み込み直さずに収まる
     for (const comment of ['短い', '17日は仕事のあとに行くので、19時を過ぎると思います。先に始めてください']) {
       await page.getByLabel('コメント', { exact: true }).fill(comment)
-      await page.getByRole('button', { name: SAVE }).click()
+      await pressByKey(page.getByRole('button', { name: SAVE }))
       await expect(table.locator('.board-comment').filter({ hasText: comment })).toBeVisible()
       expect(await overlapped(page)).toEqual([])
     }
@@ -983,7 +1015,7 @@ test.describe('日程調整', () => {
     await expect(guest.getByRole('heading', { name: '出欠を変更する' })).toBeInViewport()
     await expect(guest.getByLabel('名前')).toHaveValue('体験の佐藤')
     await guest.getByRole('radiogroup').nth(0).getByRole('radio', { name: '未定', exact: true }).check()
-    await guest.getByRole('button', { name: SAVE }).click()
+    await pressByKey(guest.getByRole('button', { name: SAVE }))
     await expect.poll(() => marksOf(guest, '体験の佐藤')).toEqual(['未定', '参加'])
     await guest.goto(guestUrl)
     await expect(own).toHaveAttribute('href', secondHref)
@@ -1158,7 +1190,7 @@ test.describe('日程調整', () => {
     const reopen = admin.getByRole('button', { name: '受付中に戻す' })
     await reopen.click()
     await expect(askBox(admin)).toContainText('回答はそのまま残り、日程を決め直せます。')
-    await askBox(admin).getByRole('button', { name: 'キャンセル' }).click()
+    await pressByKey(askBox(admin).getByRole('button', { name: 'キャンセル' }))
     await expect(admin.getByText('予定は削除されました。')).toBeVisible()
     await pressAndAgree(reopen)
     await expect(admin.getByText('予定は削除されました。')).toHaveCount(0)
@@ -1300,7 +1332,7 @@ test.describe('日程調整', () => {
 
     // 入れ直して保存すると、「保存しました」だけになる
     await guest.getByLabel('名前').fill('体験の佐藤')
-    await guest.getByRole('button', { name: SAVE }).click()
+    await pressByKey(guest.getByRole('button', { name: SAVE }))
     await expect(saved).toBeVisible()
     await expect(gone).toHaveCount(0)
 

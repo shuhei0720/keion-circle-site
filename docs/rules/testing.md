@@ -67,6 +67,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - 1回しか使えないもの（メールのリンク）と、1人あたりの回数に上限のある操作（日程調整の作成）を試すテストは、固定の利用者を使わず、
   テストの中で使い捨ての利用者を作る（`e2e/temp-users.ts` の `createLinkUser()`、`e2e/helpers.ts` の `loginAsNewMember(page)`）。
   CI はブラウザ3種類（Chrome・Firefox・Android に見立てた Chrome）を同じデータベースに流すので、使い回すと2つ目からと、失敗したときのやり直しが落ちる
+- 同じ場所に入れ替わって出たボタンをすぐに押すときは、`e2e/helpers.ts` の `pressByKey` を使う（`click()` だと、続けて2回押したと見なされて、効かないことがある。`src/components/double-tap.ts`）。続けて2回押したときの動きは `tapAt` で確かめる
 - ログインは `e2e/helpers.ts` の `loginAs(page, キー)`（または `loginAsMember` など）を使う。テスト内にメールアドレスやパスワードを直書きしない。
   2人目以降の利用者は `newPageAs(browser, キー)` で別のブラウザとして開く
 - `test` は `e2e/test.ts` から読み込む。テストの中で開いた別の人の画面を、終わったら自動で閉じる（残すと、あとのテストの間も裏で動き続ける）

@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { addDays, formatWallClock, instantToWallClock, startOfDay } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, booking, clearButton, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, booking, clearButton, clearTime, escapeRegExp, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, logOut, pressAndAgree, pressByKey, tapAt, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -248,10 +248,16 @@ test.describe('入力の途中で画面が読み直されても、続きから�
     // 変えた欄があるので、消す前に確かめる。やめれば、画面も続きも残る
     const cancel = page.getByRole('link', { name: 'キャンセル' })
     await cancel.click()
-    await askBox(page).getByRole('button', { name: '書き続ける' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: '書き続ける' }))
     await expect(place).toHaveValue('スタジオ続き')
     expect(await kept(page)).not.toEqual([])
-    await pressAndAgree(cancel)
+    // 「キャンセル」を続けて2回押して、2回目が「消して戻る」に当たっても、消さない
+    const start = await page.evaluate(() => performance.now())
+    await tapAt(cancel, start)
+    const discard = askBox(page).getByRole('button', { name: '消して戻る' })
+    await tapAt(discard, start + 300)
+    await expect(discard).toBeVisible()
+    await tapAt(discard, start + 20_000)
     await page.waitForURL(url)
     expect(await kept(page)).toEqual([])
   })

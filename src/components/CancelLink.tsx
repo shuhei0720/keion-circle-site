@@ -24,7 +24,7 @@ export function CancelLink({ href }: { href: string }) {
     // 送っている途中は聞かない（聞いている間に保存が済んで、移った先に窓が残る）
     if (!written() || pending) return finish()
     event.preventDefault()
-    if (!(await ask(DISCARD_QUESTION))) return
+    if (!(await ask(DISCARD_QUESTION, event))) return
     finish()
     router.push(href)
   }

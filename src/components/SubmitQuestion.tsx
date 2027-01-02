@@ -2,6 +2,7 @@
 
 import type { MouseEvent, ToggleEvent } from 'react'
 import { NO, splitQuestion, type Question } from './ask'
+import { isDoubleTap } from './double-tap'
 
 type Props = {
   /** 窓を開くボタンの popoverTarget に渡すもの */
@@ -35,6 +36,7 @@ export function SubmitQuestion({ id, question, name, value, disabled }: Props) {
     if (event.newState === 'open') event.currentTarget.querySelector<HTMLButtonElement>('button[type="button"]')?.focus()
   }
   const proceed = (event: MouseEvent<HTMLButtonElement>) => {
+    if (isDoubleTap(event)) return event.preventDefault()
     const box = event.currentTarget.closest<HTMLElement>('[popover]')!
     // 欄の Enter で送ろうとすると、ブラウザは、フォームの最初の送信ボタン（閉じた窓の中の、このボタン）を押したことにする。送らずに、窓を開いて聞く
     if (!isOpen(box)) {
@@ -47,6 +49,10 @@ export function SubmitQuestion({ id, question, name, value, disabled }: Props) {
     }
     toggleWithoutPopover(id)
   }
+  const stay = (event: MouseEvent<HTMLButtonElement>) => {
+    if (isDoubleTap(event)) return event.preventDefault()
+    toggleWithoutPopover(id)
+  }
 
   return (
     <span id={id} popover="auto" role="alertdialog" aria-label={title} className="ask-cover" onToggle={focusCancel}>
@@ -57,7 +63,7 @@ export function SubmitQuestion({ id, question, name, value, disabled }: Props) {
           <button type="submit" className="btn btn-primary" name={name} value={value} disabled={disabled} onClick={proceed}>
             {question.yes}
           </button>
-          <button type="button" className="btn" popoverTarget={id} popoverTargetAction="hide" onClick={() => toggleWithoutPopover(id)}>
+          <button type="button" className="btn" popoverTarget={id} popoverTargetAction="hide" onClick={stay}>
             {question.no ?? NO}
           </button>
         </span>

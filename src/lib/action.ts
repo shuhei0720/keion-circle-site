@@ -1,17 +1,19 @@
 // Server Action の共通処理（サーバー専用。画面側のコンポーネントから import しない）。
 import { revalidatePath } from 'next/cache'
 import { unstable_rethrow } from 'next/navigation'
-import { AppError } from '@/lib/errors'
+import { AppError, OutdatedScreenError } from '@/lib/errors'
 import type { FormState } from '@/lib/form-state'
 import { log } from '@/lib/logging/logger'
 
 /**
  * Server Action の catch で呼ぶ。
  * 利用者に見せてよいエラー（AppError）は文面を返し、それ以外は記録して決まった文面を返す。
+ * 画面が古かったために断ったとき（OutdatedScreenError）は、画面も新しくする。
  */
 export function actionError(name: string, err: unknown): FormState {
   // redirect() / notFound() は例外で実現されているので、そのまま通す
   unstable_rethrow(err)
+  if (err instanceof OutdatedScreenError) refreshSite()
   if (err instanceof AppError) return { error: err.message }
   log.error(name, err)
   return { error: 'エラーが起きました。時間をおいてやり直してください。' }

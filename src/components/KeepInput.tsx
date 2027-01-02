@@ -1,7 +1,7 @@
 'use client'
 
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Fragment, createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { putChanged, readChanged } from '@/lib/changed-fields'
 import { loadUnsavedInput, removeUnsavedInput, saveUnsavedInput, type InputPlace } from '@/lib/unsaved-input'
 import { ask } from './ask'
@@ -138,8 +138,8 @@ function KeptForm({ name, userId, page: pageName, notice, formId, children }: Pr
     if (JSON.stringify(now) !== typed) setStart((start) => ({ ...start, resumed: true }))
   }
 
-  async function startOver() {
-    if (!(await ask(NOTICES[notice!].question))) return
+  async function startOver(event: MouseEvent) {
+    if (!(await ask(NOTICES[notice!].question, event))) return
     forget('untouched')
     setStart((start) => ({ count: start.count + 1, resumed: false }))
   }

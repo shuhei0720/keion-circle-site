@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { withDatabase } from './database'
-import { askBox, loginAsAdminRole, loginAsNewMember, pressAndAgree, uniqueTitle } from './helpers'
+import { askBox, loginAsAdminRole, loginAsNewMember, pressAndAgree, pressByKey, uniqueTitle } from './helpers'
 import { test } from './test'
 
 /** 取り直しの分（? が付く）も含む */
@@ -45,7 +45,8 @@ test('削除を押すと、確認の窓が出る。キャンセル・Esc・前�
   // どれを選んでも残っている。「削除する」で消える
   await page.getByRole('link', { name: title }).click()
   await page.waitForURL(url)
-  await pressAndAgree(remove)
+  await pressByKey(remove)
+  await box.getByRole('button', { name: '削除する' }).click()
   await page.waitForURL('/songs')
   await expect(page.getByRole('link', { name: title })).toHaveCount(0)
 })

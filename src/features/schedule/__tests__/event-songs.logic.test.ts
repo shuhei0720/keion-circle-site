@@ -69,6 +69,7 @@ describe('担当に入る・外れる', () => {
   it('曲の順番か題名が、画面を開いたときと違えば断る。別の曲の担当を変えない', () => {
     for (const ref of [{ index: 0, title: '曲B' }, { index: 5, title: '曲A' }, { index: NaN, title: '曲A' }, { index: 'length' } as never, null as never]) expect(() => joinPart(songs, ref, 'bass', '花子')).toThrow('課題曲が変わっています')
     expect(() => leavePart(songs, { index: 1, title: '曲A' }, 'bass', '太郎')).toThrow('課題曲が変わっています')
+    expect(() => joinPart([], { index: 0, title: '曲A' }, 'bass', '花子')).toThrow('課題曲が消されています')
     expect(() => joinPart(songs, { index: -1, title: '' }, 'bass', '花子')).toThrow('曲を選んでください')
   })
 

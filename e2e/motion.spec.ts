@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { expect, type Page } from '@playwright/test'
-import { askBox, loginAsAdminRole, newPageAs, pressAndAgree, uniqueTitle } from './helpers'
+import { askBox, loginAsAdminRole, newPageAs, pressAndAgree, pressByKey, uniqueTitle } from './helpers'
 import { test } from './test'
 
 const PHOTO = fileURLToPath(new URL('./fixtures/photo.jpg', import.meta.url))
@@ -169,9 +169,9 @@ test('出欠といいねは、押した瞬間に変わり、読み込み直し�
   // 圏外で押したら、元に戻して知らせる。エラー画面に変わらず、書きかけのコメントも残る
   await member.getByLabel('コメント', { exact: false }).first().fill('書きかけの文章')
   await member.context().setOffline(true)
-  await like.click({ noWaitAfter: true })
+  await pressByKey(like)
   await expect(askBox(member)).toContainText('保存できませんでした')
-  await askBox(member).getByRole('button', { name: '閉じる' }).click()
+  await pressByKey(askBox(member).getByRole('button', { name: '閉じる' }))
   await expect(like).toHaveAttribute('aria-pressed', 'true')
   await expect(member.getByLabel('コメント', { exact: false }).first()).toHaveValue('書きかけの文章')
   await member.context().setOffline(false)

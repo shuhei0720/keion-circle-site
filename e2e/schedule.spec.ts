@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { instantToWallClock } from '@/lib/wallclock'
 import { deleteByTitle, withDatabase } from './database'
-import { clearButton, clearTime, copiedText, expectBelowMenu, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { clearButton, clearTime, copiedText, expectBelowMenu, holdScripts, loginAsAdminRole, loginAsNewMember, loginWith, newPageAs, pressAndAgree, pressByKey, slowActions, tapAt, uniqueTitle, waitReady } from './helpers'
 import { createTempMember } from './temp-users'
 import { test } from './test'
 import { E2E_PASSWORD, E2E_USERS } from './users'
@@ -209,6 +209,36 @@ test.describe('予定と出欠', () => {
     await page.waitForURL('/events')
   })
 
+  test('返事が遅いときに続けて2回押しても、2回目は、同じ場所に来た別の予定の出欠にならない', async ({ page }) => {
+    const title = uniqueTitle('続けて押す出欠')
+    await withDatabase(async (prisma) => {
+      const { id: userId } = await prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.siteAdmin.email }, select: { id: true } })
+      await prisma.activitySchedule.createMany({ data: [1, 2].map((n) => ({ title: `${title} ${n}`, date: new Date(`2031-07-0${n}T19:00:00Z`), userId })) })
+    })
+    await loginAsNewMember(page)
+    await page.goto('/activity-schedules')
+    const join = (n: number) => page.getByRole('group', { name: `${title} ${n}の出欠` }).getByRole('button', { name: /○/ })
+    await waitReady(join(1))
+    await slowActions(page, '**/activity-schedules', 900)
+    const start = await page.evaluate(() => performance.now())
+    await tapAt(join(1), start)
+    await expect(join(1)).toHaveAttribute('aria-pressed', 'true')
+    await expect(join(1)).toBeEnabled()
+    // 押しまちがえて、すぐ隣を押し直したときは効く
+    const no = page.getByRole('group', { name: `${title} 1の出欠` }).getByRole('button', { name: /×/ })
+    expect(await tapAt(no, start + 1_200)).toBe(true)
+    // 返事を待つ間に押した分は、数えない（止まっているボタンでも、中の字に当たると囲みまで届く）
+    await expect(no).toBeDisabled()
+    await tapAt(no.locator('.mark'), start + 1_500)
+    await expect(no).toHaveAttribute('aria-pressed', 'true')
+    await expect(no).toBeEnabled()
+    expect(await tapAt(join(2), start + 2_200)).toBe(false)
+    // 間を空ければ、答えられる
+    expect(await tapAt(join(2), start + 20_000)).toBe(true)
+    await expect(join(2)).toHaveAttribute('aria-pressed', 'true')
+    await expect(join(2)).toBeEnabled()
+  })
+
   test('管理者が登録した予定に、メンバーが一覧から出欠を答えられる', async ({ page, browser }) => {
     const title = uniqueTitle('定期練習')
     await loginAsAdminRole(page)
@@ -274,7 +304,7 @@ test.describe('予定と出欠', () => {
     await expect(page.getByLabel('終わりの時刻')).toHaveValue('23:30')
     await clearTime(page.getByLabel('終わりの時刻'))
     await page.getByRole('radiogroup', { name: '懇親会' }).getByRole('radio', { name: '未定' }).check()
-    await page.getByRole('button', { name: '更新する' }).click()
+    await pressByKey(page.getByRole('button', { name: '更新する' }))
     await expect(page.getByRole('row', { name: /^日時/ })).toContainText(/21:03(?!〜)/)
     await expect(page.getByRole('row', { name: /^懇親会/ })).toHaveCount(0)
     await pressAndAgree(page.getByRole('button', { name: 'この予定を削除' }))
@@ -309,7 +339,7 @@ test.describe('予定と出欠', () => {
     await clear.click()
     await expect(end).toHaveValue('')
     expect(await end.evaluate((input: HTMLInputElement) => input.validity.badInput)).toBe(false)
-    await page.getByRole('button', { name: '更新する' }).click()
+    await pressByKey(page.getByRole('button', { name: '更新する' }))
     await expect(page.getByRole('row', { name: /^日時/ })).toContainText(/13:00(?!〜)/)
     await withDatabase((prisma) => deleteByTitle(prisma, { startsWith: title }))
   })
@@ -599,7 +629,7 @@ test.describe('予定と出欠', () => {
     await page.getByRole('link', { name: 'この予定をもとに登録' }).click()
     await expect(page.getByLabel('題名')).toHaveValue(title)
     await page.getByLabel('日時').fill('2031-08-02T18:00')
-    await page.getByRole('button', { name: '登録する' }).click()
+    await pressByKey(page.getByRole('button', { name: '登録する' }))
     await page.waitForURL((url) => /\/events\/c[a-z0-9]{20,}$/.test(url.pathname) && !url.pathname.endsWith(id))
     expect(await savedParts(new URL(page.url()).pathname.split('/').at(-1)!)).toEqual([[part], [part]])
   })
@@ -789,12 +819,22 @@ test.describe('予定と出欠', () => {
     await expectBelowMenu(member.getByRole('heading', { name: '準備', exact: true }))
     await expect(member.getByText('準備を足す')).toHaveCount(0)
     await expect(member.getByRole('button', { name: '「スタジオの予約」を済みにする' })).toHaveCount(0)
-    await member.getByRole('button', { name: '「写真の撮影」を済みにする' }).click()
+    // 続けて2回押して、2回目が、同じ場所に入れ替わって出た「取り消す」「外れる」に当たっても、押したことにならない
+    const finish = member.getByRole('button', { name: '「写真の撮影」を済みにする' })
+    await waitReady(finish)
+    await slowActions(member, url, 900)
+    const start = await member.evaluate(() => performance.now())
+    await tapAt(finish, start)
     await expect(row(member, '写真の撮影')).toContainText('済み')
+    // 返事が遅いときは、返事が来てから数える
+    expect(await tapAt(member.getByRole('button', { name: '「写真の撮影」の済みを取り消す' }), start + 1_200)).toBe(false)
+    await member.unroute(url)
     // 空いている準備には、自分で入れて、外れられる
-    await member.getByRole('button', { name: '「スタジオの予約」の担当に入る' }).click()
+    await tapAt(member.getByRole('button', { name: '「スタジオの予約」の担当に入る' }), start + 20_000)
     await expect(row(member, 'スタジオの予約')).toContainText(`担当: ${name}`)
-    await member.getByRole('button', { name: '「スタジオの予約」の担当から外れる' }).click()
+    const leave = member.getByRole('button', { name: '「スタジオの予約」の担当から外れる' })
+    expect(await tapAt(leave, start + 20_400)).toBe(false)
+    expect(await tapAt(leave, start + 40_000)).toBe(true)
     await expect(row(member, 'スタジオの予約')).toContainText('担当: 未定')
     await member.goto('/')
     await expect(member.getByRole('heading', { name: 'ホーム' })).toBeVisible()
@@ -862,7 +902,7 @@ test.describe('予定と出欠', () => {
     await expect(page.getByLabel('日時')).toHaveValue('')
     await page.getByLabel('日時').fill('2031-07-19T18:00')
     await page.getByLabel('場所', { exact: true }).fill('ライブハウス難波')
-    await page.getByRole('button', { name: '登録する' }).click()
+    await pressByKey(page.getByRole('button', { name: '登録する' }))
     await page.waitForURL((url) => /\/events\/c[a-z0-9]{20,}$/.test(url.pathname) && url.href !== original)
     await expect(page.getByText('2031年7月19日(土) 18:00').first()).toBeVisible()
     await expect(page.getByRole('main').getByRole('link', { name: '地図' })).toHaveAttribute('href', new RegExp(encodeURIComponent('ライブハウス難波')))

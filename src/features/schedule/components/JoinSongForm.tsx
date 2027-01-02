@@ -21,7 +21,8 @@ type Props = {
 /** 課題曲の担当に、自分が入るフォーム */
 export function JoinSongForm({ action, titles, usual, own }: Props) {
   const [state, form] = useFormAction<JoinSongState>(action, { error: null })
-  // 入れたら、楽器の欄を作り直す（count を変える）。書いた楽器の名前を、次に入る曲へ持ち越さない
+  // 入れたら、楽器の欄を作り直す（count を変える）。書いた楽器の名前を、次に入る曲へ持ち越さない。
+  // usual が変わっただけでは作り直さない（断られて画面が新しくなったときに、選んだ楽器が別のものに変わる）
   const [count, setCount] = useState(0)
   return (
     <form {...form} className="join-song" onReset={() => setCount((n) => n + 1)}>
@@ -35,13 +36,14 @@ export function JoinSongForm({ action, titles, usual, own }: Props) {
         <select name="song" aria-label="担当に入る曲" required defaultValue={titles.length === 1 ? `0:${titles[0]}` : ''}>
           <option value="">曲を選ぶ</option>
           {titles.map((title, index) => (
-            <option key={index} value={`${index}:${title}`}>
+            // 題名も key に入れる。課題曲が変わったときに、選んでいた番号の、別の曲を選んだままにしない
+            <option key={`${index}:${title}`} value={`${index}:${title}`}>
               {title || '（曲名なし）'}
             </option>
           ))}
         </select>
         {/* 以前のデータに残っている値は、新しくは選べない */}
-        <InstrumentField key={`${usual}:${count}`} name="instrument" label="楽器" required empty="楽器を選ぶ" initial={usual} />
+        <InstrumentField key={count} name="instrument" label="楽器" required empty="楽器を選ぶ" initial={usual} />
         <SubmitButton className="btn btn-small">担当に入る</SubmitButton>
       </div>
     </form>

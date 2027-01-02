@@ -5,6 +5,7 @@ import { useFormStatus } from 'react-dom'
 import { SoundBars } from './SoundBars'
 import { SubmitQuestion, toggleWithoutPopover } from './SubmitQuestion'
 import type { Question } from './ask'
+import { isDoubleTap, useCountFromReply } from './double-tap'
 
 type Props = {
   children: React.ReactNode
@@ -23,6 +24,7 @@ type Props = {
 /** フォームの送信ボタン。送信中は押せなくして、二重送信を防ぐ */
 export function SubmitButton({ children, className = 'btn', pendingLabel, confirm, name, value, disabled, ariaLabel }: Props) {
   const { pending } = useFormStatus()
+  useCountFromReply(pending)
   const boxId = useId()
   const look = { className, disabled: pending || disabled, 'aria-label': ariaLabel }
   const label =
@@ -36,7 +38,7 @@ export function SubmitButton({ children, className = 'btn', pendingLabel, confir
 
   if (!confirm) {
     return (
-      <button type="submit" name={name} value={value} {...look}>
+      <button type="submit" name={name} value={value} onClick={(event) => isDoubleTap(event) && event.preventDefault()} {...look}>
         {label}
       </button>
     )
@@ -47,6 +49,7 @@ export function SubmitButton({ children, className = 'btn', pendingLabel, confir
         type="button"
         popoverTarget={boxId}
         onClick={(event) => {
+          if (isDoubleTap(event)) return event.preventDefault()
           // 必須の欄が空のまま「はい」と答えさせない。先に、ブラウザの知らせを出す（窓は開かない）
           if (event.currentTarget.form?.reportValidity() === false) return event.preventDefault()
           toggleWithoutPopover(boxId)

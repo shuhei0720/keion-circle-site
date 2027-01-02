@@ -2,6 +2,7 @@
 
 import { useOptimistic } from 'react'
 import { useFormStatus } from 'react-dom'
+import { isDoubleTap, useCountFromReply } from '@/components/double-tap'
 import { keepPageOnFailure } from '@/components/keepPageOnFailure'
 import { STATUS_LABEL, STATUS_MARK } from '../schedule.logic'
 import { ATTENDANCE_STATUSES, type AttendanceStatus } from '../schedule.types'
@@ -16,10 +17,27 @@ type Props = {
 
 function Buttons({ current, label }: Pick<Props, 'current' | 'label'>) {
   const { pending } = useFormStatus()
+  useCountFromReply(pending)
   return (
-    <span className="att slide" data-chosen={current ?? undefined} role="group" aria-label={`${label}の出欠`}>
+    <span
+      className="att slide"
+      data-chosen={current ?? undefined}
+      role="group"
+      aria-label={`${label}の出欠`}
+      // ボタンではなく囲みで見分ける。止めるのは、入れ替わって来た別の予定だけ。押しまちがえて、すぐ隣を押し直したときは止めない
+      // 送信中に押した分は、覚えさせない（覚えると、返事が来たときから数え直せない）
+      onClick={(event) => !pending && isDoubleTap(event) && event.preventDefault()}
+    >
       {ATTENDANCE_STATUSES.map((status) => (
-        <button key={status} type="submit" name="status" value={status} disabled={pending} aria-pressed={current === status} className={current === status ? 'on' : undefined}>
+        <button
+          key={status}
+          type="submit"
+          name="status"
+          value={status}
+          disabled={pending}
+          aria-pressed={current === status}
+          className={current === status ? 'on' : undefined}
+        >
           <span className="mark">{STATUS_MARK[status]}</span> {STATUS_LABEL[status]}
         </button>
       ))}

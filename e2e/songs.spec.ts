@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Request, type Route } from '@playwright/test'
 import { addDays, instantToWallClock, toWallClockInput } from '@/lib/wallclock'
 import { withDatabase } from './database'
-import { askBox, clearButton, copiedText, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, clearButton, copiedText, holdScripts, loginAsAdminRole, loginAsMember, loginAsNewMember, newPageAs, pressAndAgree, pressByKey, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 import { E2E_USERS } from './users'
 
@@ -54,7 +54,7 @@ test.describe('曲の投票', () => {
     await save(member)
     await member.getByRole('button', { name: `${songA}（仮のバンド） の担当と投票した人` }).click()
     await member.getByLabel('楽器').selectOption('bass')
-    await member.getByRole('button', { name: '担当に入れる' }).click()
+    await pressByKey(member.getByRole('button', { name: '担当に入れる' }))
     await expect(row(member, songA).getByRole('listitem').filter({ has: member.getByRole('img', { name: 'ベース' }) })).toContainText(E2E_USERS.member.name)
 
     // 読み込み直しても、票は残っている。投票したので、ホームの「やること」からは消える
@@ -75,7 +75,7 @@ test.describe('曲の投票', () => {
     const decide = page.getByRole('button', { name: 'この曲に決める' })
     await decide.click()
     await expect(askBox(page)).toContainText('1曲に決めますか？')
-    await askBox(page).getByRole('button', { name: 'キャンセル' }).click()
+    await pressByKey(askBox(page).getByRole('button', { name: 'キャンセル' }))
     await expect(page).toHaveURL(/\/decide$/)
     await pressAndAgree(decide)
     await page.waitForURL(/\/events\//)
@@ -283,6 +283,25 @@ test.describe('曲の投票', () => {
     await expect(mine('曲ア', '◎')).toBeEnabled()
   })
 
+  test('ほかの画面でもう入れた担当を断ったときは、曲の投票の一覧も新しくなる。選んだ楽器は変わらない', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('古い画面の曲の担当'), ['曲ア', '曲イ'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const other = await page.context().newPage()
+    await other.goto(path)
+    const join = async (on: Page, song: string, instrument: string, label: string) => {
+      await on.getByRole('button', { name: `${song} の担当と投票した人` }).click()
+      await on.getByLabel('楽器', { exact: true }).selectOption(instrument)
+      await on.getByRole('button', { name: '担当に入れる' }).click()
+      await expect(row(on, song).getByRole('img', { name: label, exact: true })).toBeVisible()
+    }
+    await join(other, '曲ア', 'bass', 'ベース')
+    await join(other, '曲イ', 'drums', 'ドラム')
+    await join(page, '曲ア', 'bass', 'ベース')
+    await expect(page.getByRole('alert').filter({ hasText: 'もう担当に入っています' })).toBeInViewport()
+    await expect(page.getByLabel('楽器', { exact: true })).toHaveValue('bass')
+  })
+
   test('曲の投票の担当にも、一覧に無い楽器を名前で入れられる', async ({ page }) => {
     const path = await seedPoll(uniqueTitle('その他の担当'), ['曲ア'])
     await loginAsMember(page)
@@ -357,6 +376,22 @@ test.describe('曲の投票', () => {
     await save(page)
     await expect(points(page, '曲ア')).toContainText('3点')
     await expect(points(page, '曲イ')).toContainText('2点')
+  })
+
+  test('ほかの画面でもう足した曲を断ったときは、一覧も新しくなる。書いた曲名は残る', async ({ page }) => {
+    const path = await seedPoll(uniqueTitle('古い画面の候補'), ['曲ア'])
+    await loginAsMember(page)
+    await page.goto(path)
+    const other = await page.context().newPage()
+    await other.goto(path)
+    const song = uniqueTitle('曲イ')
+    for (const on of [other, page]) {
+      await on.getByLabel('曲名', { exact: true }).fill(song)
+      await on.getByRole('button', { name: '候補に足す' }).click()
+      await expect(row(on, song)).toBeVisible()
+    }
+    await expect(page.getByRole('alert').filter({ hasText: 'もう候補にあります' })).toBeInViewport()
+    await expect(page.getByLabel('曲名', { exact: true })).toHaveValue(song)
   })
 
   test('候補の入力: 閉じた欄の誤りは、開いて知らせる。遅れて見つかった動画を、次の曲に付けない', async ({ page }) => {
@@ -560,6 +595,39 @@ test.describe('課題曲の担当と、演奏した曲', () => {
         select: { id: true },
       })
     )
+
+  test('ほかの画面でもう入った担当を断ったときは、課題曲の表も新しくなる。選んだ楽器は変わらない', async ({ page }) => {
+    const { id } = await seedEvent(uniqueTitle('古い画面の担当'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [] }])
+    await loginAsMember(page)
+    await page.goto(`/events/${id}`)
+    const other = await page.context().newPage()
+    await other.goto(`/events/${id}`)
+    const join = async (on: Page, song: string, instrument: string) => {
+      await on.getByLabel('担当に入る曲').selectOption({ label: song })
+      await on.getByLabel('楽器').selectOption(instrument)
+      await on.getByRole('button', { name: '担当に入る' }).click()
+      await expect(on.getByRole('row').filter({ hasText: song })).toContainText(E2E_USERS.member.name)
+    }
+    await join(other, '曲ア', 'bass')
+    await join(other, '曲イ', 'drums')
+    await join(page, '曲ア', 'bass')
+    await expect(page.getByRole('alert').filter({ hasText: 'もう担当に入っています' })).toBeInViewport()
+    await expect(page.getByLabel('楽器')).toHaveValue('bass')
+  })
+
+  test('選んでいる間に課題曲が変わったら、断って、選び直してもらう（同じ番号の、別の曲を選んだままにしない）', async ({ page }) => {
+    const song = (title: string) => ({ title, sheetUrl: '', youtubeUrl: '', parts: [] })
+    const { id } = await seedEvent(uniqueTitle('途中で変わる曲'), 10, [song('曲ア'), song('曲イ')])
+    await loginAsMember(page)
+    await page.goto(`/events/${id}`)
+    await page.getByLabel('担当に入る曲').selectOption({ label: '曲イ' })
+    await page.getByLabel('楽器').selectOption('bass')
+    await withDatabase((prisma) => prisma.event.update({ where: { id }, data: { songs: JSON.stringify([song('曲ア'), song('曲ウ'), song('曲イ')]) } }))
+    await page.getByRole('button', { name: '担当に入る' }).click()
+    await expect(page.getByRole('alert').filter({ hasText: '課題曲が変わっています' })).toBeInViewport()
+    await expect(page.getByLabel('担当に入る曲').getByRole('option')).toHaveText(['曲を選ぶ', '曲ア', '曲ウ', '曲イ'])
+    await expect(page.getByLabel('担当に入る曲')).toHaveValue('')
+  })
 
   test('メンバーが、ライブの課題曲の担当に入り、外れる。画面の準備が終わる前に押しても入れる', async ({ page, browser }) => {
     const { id } = await seedEvent(uniqueTitle('担当のライブ'), 10, [{ title: '曲ア', parts: [] }, { title: '曲イ', parts: [{ instrument: 'vocal', player: '歌う人' }] }, { title: '曲ウ', parts: [{ instrument: 'drums', player: '' }] }])

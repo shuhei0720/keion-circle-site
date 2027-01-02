@@ -1,5 +1,5 @@
 // ライブの課題曲に曲や担当を足すとき・編集画面の入力に、開いたあとの担当の出入りを重ねるとき・演奏した曲をまとめるときの決まり（純粋関数）。
-import { ValidationError } from '@/lib/errors'
+import { OutdatedScreenError, ValidationError } from '@/lib/errors'
 import { evenWidth, searchText, searchWords } from '@/lib/text'
 import type { PersonRef } from '@/features/members/members.types'
 import { instrumentName, parseParts, songInstrument } from './schedule.logic'
@@ -73,9 +73,11 @@ export function mergeSongs(songs: Song[], added: AddedSong[]): Song[] {
 /** 担当を変える曲を探す。課題曲には ID が無いので、順番と題名の両方が、画面を開いたときと同じものだけを使う */
 function songAt(songs: Song[], ref: SongRef): Song {
   if (ref?.index === -1) throw new ValidationError('曲を選んでください')
+  // 1曲も無いと、画面を新しくしたときに、欄が断った理由ごと消える
+  if (songs.length === 0) throw new ValidationError('課題曲が消されています。ページを読み込み直してください')
   // 番号と題名は、利用者が書き換えて送れる。数字でないものを、配列の名前（length など）として読まない
   const song = Number.isInteger(ref?.index) ? songs[ref.index] : undefined
-  if (!song || song.title !== ref.title) throw new ValidationError('課題曲が変わっています。ページを読み込み直してください')
+  if (!song || song.title !== ref.title) throw new OutdatedScreenError('課題曲が変わっています。曲を選び直してください')
   return song
 }
 
@@ -85,7 +87,7 @@ export const ownPartKey = ({ index, title }: SongRef, instrument: string) => `${
 /** 担当に入れる。名前の入っていない同じ楽器の担当があれば、そこに入れる */
 export function joinPart(songs: Song[], ref: SongRef, instrument: string, player: string): Song[] {
   const { parts } = songAt(songs, ref)
-  if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new ValidationError('もう担当に入っています')
+  if (parts.some((part) => part.instrument === instrument && part.player === player)) throw new OutdatedScreenError('もう担当に入っています')
   const vacant = parts.findIndex((part) => part.instrument === instrument && !part.player)
   if (vacant === -1 && parts.length >= MAX_PARTS) throw new ValidationError(`担当は1曲に${MAX_PARTS}人までです`)
   const next = vacant === -1 ? [...parts, { instrument, player }] : fillVacant(parts, vacant, { instrument, player })
