@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, type Locator, type Page, type Request } from '@playwright/test'
 import sharp from 'sharp'
 import { withDatabase } from './database'
-import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, uniqueTitle } from './helpers'
+import { logOut, loginAsAdminRole, loginAsMember, loginAsSiteAdmin, pressAndAgree, pressByKey, uniqueTitle } from './helpers'
 import { attachOldVideo, keepOriginal } from './old-video'
 import { test } from './test'
 import { resetYouTube } from './youtube-state'
@@ -357,7 +357,8 @@ test.describe('YouTube の限定公開に動画を置く', () => {
 
     // YouTube の上限でも、写真は変わる。YouTube には、あとで付く
     await page.request.post(`${YOUTUBE}/dev/refuse/${id}`)
-    await page.getByRole('button', { name: 'この動画の写真 1に変える' }).click()
+    // 知らせが出て画面が動き、さっき押した写真3と同じ場所に、写真1が来ることがある
+    await pressByKey(page.getByRole('button', { name: 'この動画の写真 1に変える' }))
     await expect(page.getByText('YouTube のほうは 毎日 朝4時ごろの処理で変わります', { exact: false })).toBeInViewport({ ratio: 1, timeout: 20_000 })
     await expect(page.getByRole('button', { name: 'この動画の写真 1（いまの写真）' })).toBeDisabled()
     expect((await thumbnailOf(page, id))!.equals(second)).toBe(true)
