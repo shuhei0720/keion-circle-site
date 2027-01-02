@@ -21,7 +21,8 @@ description: テスト駆動開発で機能追加・バグ修正を実装する�
 
 選んだ1件のテストを書き、対象テストだけを実行して失敗を確認する。
 
-- 単体・結合：`npx jest <テストファイルのパス>`
+- 単体：`npx jest <テストファイルのパス>`
+- 結合：`npm run test:integration -- <テストファイルのパス>`（ローカル DB 必須）
 - E2E：`npx playwright test e2e/<機能>.spec.ts --project=chromium`
 
 未実装の振る舞いが原因で失敗する状態にする（コンパイルエラーは Red ではない）。

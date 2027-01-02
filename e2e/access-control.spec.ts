@@ -4,7 +4,7 @@ import { loginAsAdminRole, loginAsMember, loginAsSiteAdmin, uniqueTitle } from '
 import { test } from './test'
 import { E2E_USERS } from './users'
 
-const ADMIN_PAGES = ['/posts/new', '/posts/drafts', '/activity-schedules/new', '/events/new']
+const ADMIN_PAGES = ['/posts/new', '/posts/drafts', '/posts/videos', '/activity-schedules/new', '/events/new']
 
 test.describe('メンバーの権限', () => {
   test('管理者用のメニューが出ず、管理者用のページを開いてもホームへ戻される', async ({ page }) => {

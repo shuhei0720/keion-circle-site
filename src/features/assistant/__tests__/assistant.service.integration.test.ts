@@ -29,7 +29,8 @@ jest.mock('@/lib/backup-storage', () => ({
 const mockMail = jest.fn(async () => ({ error: null }))
 jest.mock('resend', () => ({ Resend: jest.fn().mockImplementation(() => ({ emails: { send: () => mockMail() } })) }))
 
-const now = new Date('2027-04-01T03:00:00Z')
+// 使用量は本当の時刻でも片付けられるので、本当の時刻が追い付かない先の日にする
+const now = new Date('2038-04-01T03:00:00Z')
 
 /** output は、この返事に使ったトークンの数（省くと0）。during は、返事が届く前に起きること */
 type Turn = { text?: string; tools?: { name: string; input: Record<string, unknown> }[]; stop?: string; output?: number; during?: (onTokens: (tokens: ReplyTokens) => void) => Promise<void> | void }
@@ -103,11 +104,11 @@ function lastResults(seen: { messages: HistoryMessage[] }[]) {
   return content.flatMap((block) => (block.type === 'tool_result' ? [{ content: String(block.content), isError: block.is_error === true }] : []))
 }
 
-async function createActivity(actor: Actor, title: string, date = '2027-04-10T19:00:00Z') {
+async function createActivity(actor: Actor, title: string, date = '2038-04-10T19:00:00Z') {
   return prisma.activitySchedule.create({ data: { title, content: '新曲を合わせます', date: new Date(date), location: 'スタジオ梅田', userId: actor.id }, select: { id: true } })
 }
 
-const pollInput = (title: string) => ({ title, kind: 'activity', options: ['2027-05-01T13:00', '2027-05-02T13:00'], location: 'スタジオ難波' })
+const pollInput = (title: string) => ({ title, kind: 'activity', options: ['2038-05-01T13:00', '2038-05-02T13:00'], location: 'スタジオ難波' })
 
 afterAll(async () => {
   const keys = [...usedCounters, ...usedToolIds.map(({ actorId, id }) => rateLimitKey('assistant-run', actorId, id))]
@@ -128,7 +129,7 @@ describe('自分の出欠', () => {
       { text: '参加にしました。' },
     ])
     expect(confirm).toBeUndefined()
-    expect(done).toEqual(['「AI出欠の練習」（2027年4月10日(土) 19:00）の出欠を「参加」にしました'])
+    expect(done).toEqual(['「AI出欠の練習」（2038年4月10日(土) 19:00）の出欠を「参加」にしました'])
     expect(await prisma.activityParticipant.findMany({ where: { activityScheduleId: id }, select: { userId: true, status: true } })).toEqual([{ userId: member.id, status: 'yes' }])
     // 予定を調べた結果が、AI に渡っている
     expect(JSON.stringify(seen[1].messages)).toContain('AI出欠の練習')
@@ -158,7 +159,7 @@ describe('自分の出欠', () => {
 
   it('終わった予定は変えられず、理由が AI に返る', async () => {
     const admin = await createTestUser('admin')
-    const { id } = await createActivity(admin, 'AI終わった練習', '2027-03-01T19:00:00Z')
+    const { id } = await createActivity(admin, 'AI終わった練習', '2038-03-01T19:00:00Z')
     const { seen, done } = await openChat(admin).say('この前の練習、参加で', [{ tools: [{ name: 'answer_attendance', input: { kind: 'activity', id, status: 'yes' } }] }, { text: '変えられませんでした' }])
     expect(done).toEqual([])
     expect(lastResults(seen)).toEqual([{ content: '終わった予定の出欠は変更できません', isError: true }])
@@ -224,7 +225,7 @@ describe('動画に付ける曲', () => {
   it('選べる曲と、付いている曲を調べて足す。始まりの位置が読めない・選べない曲は、確認の枠を出さずに断る', async () => {
     const admin = await createTestUser('admin')
     const songs = JSON.stringify(['AIの曲A', 'AIの曲B'].map((title) => ({ title, sheetUrl: '', youtubeUrl: '', parts: [] })))
-    const event = await prisma.event.create({ data: { title: 'AI曲のライブ', content: '', date: new Date('2027-05-01T18:00:00Z'), songs, userId: admin.id }, select: { id: true } })
+    const event = await prisma.event.create({ data: { title: 'AI曲のライブ', content: '', date: new Date('2038-05-01T18:00:00Z'), songs, userId: admin.id }, select: { id: true } })
     const videoUrl = 'https://youtu.be/aaaaaaaaaaa'
     const { id } = await prisma.post.create({
       data: { title: 'AI曲の報告', content: '', status: 'published', youtubeUrls: [videoUrl], userId: admin.id, eventId: event.id, songs: { create: { title: 'AIの曲A', videoUrl, startSeconds: 5, eventId: event.id } } },
@@ -238,7 +239,7 @@ describe('動画に付ける曲', () => {
     expect(JSON.parse(results[0].content)).toMatchObject({
       videos_list: [{ label: song.video, songs: [{ title: 'AIの曲A', start: '0:05' }] }],
       song_choices: ['AIの曲A', 'AIの曲B'],
-      song_choices_from: { title: 'AI曲のライブ', date: '2027年5月1日(土)', path: `/events/${event.id}` },
+      song_choices_from: { title: 'AI曲のライブ', date: '2038年5月1日(土)', path: `/events/${event.id}` },
       edit_path: `/posts/${id}/edit`,
     })
     expect(results.slice(1).map(({ isError }) => isError)).toEqual([true, true, true, true])
@@ -293,7 +294,7 @@ describe('ほかの人の出欠', () => {
   it('終わった予定と、もうその答えになっている人は、確認の枠を出さずに断る。メンバーには使えない', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
-    const past = await createActivity(admin, 'AI代わりの終わった練習', '2027-03-01T19:00:00Z')
+    const past = await createActivity(admin, 'AI代わりの終わった練習', '2038-03-01T19:00:00Z')
     const next = await createActivity(admin, 'AI代わりの次の練習')
     await prisma.activityParticipant.create({ data: { activityScheduleId: next.id, userId: member.id, status: 'yes' } })
     const ask = async (actor: Actor, id: string) => {
@@ -349,7 +350,7 @@ describe('権限', () => {
   it('メンバーには管理者用の道具を渡さず、名前を挙げて呼ばれても断る', async () => {
     const member = await createTestUser('member')
     const chat = openChat(member)
-    const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2027-05-01T19:00' } }] }, { text: 'できませんでした' }])
+    const { seen, confirm } = await chat.say('予定を登録して', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI権限なし', date: '2038-05-01T19:00' } }] }, { text: 'できませんでした' }])
     expect(seen[0].tools).toContain('create_poll')
     for (const name of ['create_schedule', 'update_schedule', 'set_member_attendance', 'create_report', 'update_post', 'add_video_songs', 'list_report_drafts', 'list_videos', 'get_backup', 'take_backup', 'create_song_poll', 'update_song_poll', 'decide_songs', 'reopen_song_poll', 'create_fee_sheet']) expect(seen[0].tools).not.toContain(name)
     expect(confirm).toBeUndefined()
@@ -382,7 +383,7 @@ describe('権限', () => {
   it('ほかの人が作った日程調整は、確認の枠も出さずに断る', async () => {
     const owner = await createTestUser('member')
     const other = await createTestUser('member')
-    const poll = await prisma.poll.create({ data: { title: 'AI他人の日程調整', kind: 'activity', userId: owner.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } }, select: { id: true } })
+    const poll = await prisma.poll.create({ data: { title: 'AI他人の日程調整', kind: 'activity', userId: owner.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }] } }, select: { id: true } })
     const { seen, confirm } = await openChat(other).say('中止して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'cancel' } }] }, { text: 'できませんでした' }])
     expect(confirm).toBeUndefined()
     expect(lastResults(seen)[0]).toEqual({ content: 'この日程調整を変更できるのは作った人と管理者だけです', isError: true })
@@ -423,7 +424,7 @@ describe('確認の枠', () => {
     expect(first.confirm!.type === 'confirm' && first.confirm!.items[0].rows).toEqual(
       expect.arrayContaining([
         { label: '題名', value: title },
-        { label: '候補', value: '2027年5月1日(土) 13:00\n2027年5月2日(日) 13:00' },
+        { label: '候補', value: '2038年5月1日(土) 13:00\n2038年5月2日(日) 13:00' },
       ])
     )
     expect(await countPolls(title)).toBe(0)
@@ -494,20 +495,20 @@ describe('確認の枠', () => {
       return confirm.items[0].rows
     }
     const title = 'AI何時から何時'
-    expect(await approve({ name: 'create_poll', input: { ...pollInput(title), options: ['2027-05-01T13:00/17:00', '2027-05-02T22:00/01:00'] } })).toContainEqual({ label: '候補', value: '2027年5月1日(土) 13:00〜17:00\n2027年5月2日(日) 22:00〜翌1:00' })
+    expect(await approve({ name: 'create_poll', input: { ...pollInput(title), options: ['2038-05-01T13:00/17:00', '2038-05-02T22:00/01:00'] } })).toContainEqual({ label: '候補', value: '2038年5月1日(土) 13:00〜17:00\n2038年5月2日(日) 22:00〜翌1:00' })
     const poll = await prisma.poll.findFirstOrThrow({ where: { title }, include: { options: { orderBy: { startsAt: 'asc' } } } })
-    expect(poll.options.map(({ endsAt }) => endsAt?.toISOString())).toEqual(['2027-05-01T17:00:00.000Z', '2027-05-03T01:00:00.000Z'])
+    expect(poll.options.map(({ endsAt }) => endsAt?.toISOString())).toEqual(['2038-05-01T17:00:00.000Z', '2038-05-03T01:00:00.000Z'])
     await prisma.pollAnswer.create({ data: { optionId: poll.options[0].id, value: 'yes', responseId: (await prisma.pollResponse.create({ data: { pollId: poll.id, userId: admin.id } })).id } })
-    expect(await approve({ name: 'update_poll', input: { id: poll.id, options: ['2027-05-01T13:00/18:00', '2027-05-02T22:00/01:00'] } })).toEqual([{ label: '候補', value: expect.stringContaining('2027年5月1日(土) 13:00〜17:00 → 2027年5月1日(土) 13:00〜18:00') }])
+    expect(await approve({ name: 'update_poll', input: { id: poll.id, options: ['2038-05-01T13:00/18:00', '2038-05-02T22:00/01:00'] } })).toEqual([{ label: '候補', value: expect.stringContaining('2038年5月1日(土) 13:00〜17:00 → 2038年5月1日(土) 13:00〜18:00') }])
     expect(await prisma.pollAnswer.count({ where: { optionId: poll.options[0].id } })).toBe(1)
-    const refused = await chat.say('始まりを変えて', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2027-05-01T14:00/18:00', '2027-05-02T22:00/01:00'] } }] }, { text: 'できませんでした' }])
+    const refused = await chat.say('始まりを変えて', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2038-05-01T14:00/18:00', '2038-05-02T22:00/01:00'] } }] }, { text: 'できませんでした' }])
     expect(refused.confirm).toBeUndefined()
 
-    await approve({ name: 'create_schedule', input: { kind: 'activity', title: `${title}の予定`, date: '2027-05-08T13:00', end_time: '17:00' } })
+    await approve({ name: 'create_schedule', input: { kind: 'activity', title: `${title}の予定`, date: '2038-05-08T13:00', end_time: '17:00' } })
     const made = await prisma.activitySchedule.findFirstOrThrow({ where: { title: `${title}の予定` } })
-    expect(made.endsAt?.toISOString()).toBe('2027-05-08T17:00:00.000Z')
-    expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, end_time: '18:00' } })).toEqual([{ label: '日時', value: '2027年5月8日(土) 13:00〜17:00 → 2027年5月8日(土) 13:00〜18:00' }])
-    expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).endsAt?.toISOString()).toBe('2027-05-08T18:00:00.000Z')
+    expect(made.endsAt?.toISOString()).toBe('2038-05-08T17:00:00.000Z')
+    expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, end_time: '18:00' } })).toEqual([{ label: '日時', value: '2038年5月8日(土) 13:00〜17:00 → 2038年5月8日(土) 13:00〜18:00' }])
+    expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).endsAt?.toISOString()).toBe('2038-05-08T18:00:00.000Z')
   })
 
   it('締切と終わりの時刻は、空文字で無くせる（画面の「消す」と同じ）', async () => {
@@ -520,21 +521,21 @@ describe('確認の枠', () => {
       return confirm.items[0].rows
     }
     const title = 'AI締切を無くす'
-    await approve({ name: 'create_poll', input: { ...pollInput(title), deadline: '2027-04-20' } })
+    await approve({ name: 'create_poll', input: { ...pollInput(title), deadline: '2038-04-20' } })
     const poll = await prisma.poll.findFirstOrThrow({ where: { title } })
     expect(poll.deadline).not.toBeNull()
-    expect(await approve({ name: 'update_poll', input: { id: poll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2027年4月20日(火) → （なし）' }])
+    expect(await approve({ name: 'update_poll', input: { id: poll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2038年4月20日(火) → （なし）' }])
     expect((await prisma.poll.findUniqueOrThrow({ where: { id: poll.id } })).deadline).toBeNull()
 
-    await approve({ name: 'create_song_poll', input: { title: `${title}（曲）`, deadline: '2027-04-20' } })
+    await approve({ name: 'create_song_poll', input: { title: `${title}（曲）`, deadline: '2038-04-20' } })
     const songPoll = await prisma.songPoll.findFirstOrThrow({ where: { title: `${title}（曲）` } })
     expect(songPoll.deadline).not.toBeNull()
-    expect(await approve({ name: 'update_song_poll', input: { id: songPoll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2027年4月20日(火) → （なし）' }])
+    expect(await approve({ name: 'update_song_poll', input: { id: songPoll.id, deadline: '' } })).toEqual([{ label: '締切', value: '2038年4月20日(火) → （なし）' }])
     expect((await prisma.songPoll.findUniqueOrThrow({ where: { id: songPoll.id } })).deadline).toBeNull()
 
-    await approve({ name: 'create_schedule', input: { kind: 'activity', title: `${title}の予定`, date: '2027-05-08T13:00', end_time: '17:00' } })
+    await approve({ name: 'create_schedule', input: { kind: 'activity', title: `${title}の予定`, date: '2038-05-08T13:00', end_time: '17:00' } })
     const made = await prisma.activitySchedule.findFirstOrThrow({ where: { title: `${title}の予定` } })
-    expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, end_time: '' } })).toEqual([{ label: '日時', value: '2027年5月8日(土) 13:00〜17:00 → 2027年5月8日(土) 13:00' }])
+    expect(await approve({ name: 'update_schedule', input: { kind: 'activity', id: made.id, end_time: '' } })).toEqual([{ label: '日時', value: '2038年5月8日(土) 13:00〜17:00 → 2038年5月8日(土) 13:00' }])
     expect((await prisma.activitySchedule.findUniqueOrThrow({ where: { id: made.id } })).endsAt).toBeNull()
   })
 
@@ -564,11 +565,11 @@ describe('確認の枠', () => {
   it('過ぎた日に決めるときは、スタジオの予約を渡されても使わず、準備を作っていないと AI へ返す', async () => {
     const admin = await createTestUser('admin')
     const poll = await prisma.poll.create({
-      data: { title: '終わった練習', kind: 'activity', location: 'スタジオ梅田', userId: admin.id, options: { create: { startsAt: new Date('2027-03-20T13:00:00Z') } } },
+      data: { title: '終わった練習', kind: 'activity', location: 'スタジオ梅田', userId: admin.id, options: { create: { startsAt: new Date('2038-03-20T13:00:00Z') } } },
       select: { id: true, options: { select: { id: true } } },
     })
     const chat = openChat(admin)
-    const at = new Date('2027-03-21T03:00:00Z')
+    const at = new Date('2038-03-21T03:00:00Z')
     const { confirm } = await chat.say('決めて。予約はこれから', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: poll.options[0].id, studio_booking: 'todo' } }] }], [], { at })
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていない')
     expect(confirm.items[0].rows.map((row) => row.label)).not.toContain('スタジオの予約')
@@ -596,7 +597,7 @@ describe('確認の枠', () => {
     const { confirm } = await chat.say('場所を変えて、自分は未定で', [{ tools }])
     expect(confirm).toMatchObject({
       items: [{ title: '予定「AI同時の練習」を変更する', rows: [{ label: '場所', value: 'スタジオ梅田 → スタジオ天王寺' }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
-      also: ['「AI同時の練習」（2027年4月10日(土) 19:00）の出欠を「未定」にする'],
+      also: ['「AI同時の練習」（2038年4月10日(土) 19:00）の出欠を「未定」にする'],
     })
     expect(await prisma.activityParticipant.count({ where: { activityScheduleId: id } })).toBe(0)
 
@@ -612,16 +613,16 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
     const { id } = await createActivity(admin, 'AI二重の変更')
     const chat = openChat(admin)
     const change = (input: Record<string, unknown>) => ({ name: 'update_schedule', input: { kind: 'activity', id, ...input } })
-    const { confirm } = await chat.say('20時からにして、場所は難波に', [{ tools: [change({ date: '2027-04-10T20:00' }), change({ location: 'スタジオ難波' })] }])
+    const { confirm } = await chat.say('20時からにして、場所は難波に', [{ tools: [change({ date: '2038-04-10T20:00' }), change({ location: 'スタジオ難波' })] }])
     const { done } = await chat.approve(confirm, [{ text: '変えました' }])
     expect(done).toHaveLength(2)
-    expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id }, select: { date: true, location: true } })).toEqual({ date: new Date('2027-04-10T20:00:00Z'), location: 'スタジオ難波' })
+    expect(await prisma.activitySchedule.findUniqueOrThrow({ where: { id }, select: { date: true, location: true } })).toEqual({ date: new Date('2038-04-10T20:00:00Z'), location: 'スタジオ難波' })
   })
 
   it('候補ごとに分けた回答は、すべて残る', async () => {
     const member = await createTestUser('member')
     const poll = await prisma.poll.create({
-      data: { title: 'AI分けた回答', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }, { startsAt: new Date('2027-05-02T13:00:00Z') }] } },
+      data: { title: 'AI分けた回答', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }, { startsAt: new Date('2038-05-02T13:00:00Z') }] } },
       select: { id: true, options: { select: { id: true }, orderBy: { startsAt: 'asc' } } },
     })
     const answer = (option: { id: string }, value: string) => ({ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: option.id, value }] } })
@@ -632,7 +633,7 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
 
   it('日程調整のコメントは、AI からは消せない（確認の枠を出さずに断る）', async () => {
     const member = await createTestUser('member')
-    const poll = await prisma.poll.create({ data: { title: 'AIコメント', kind: 'activity', userId: member.id, options: { create: { startsAt: new Date('2027-05-01T13:00:00Z') } } }, select: { id: true, options: { select: { id: true } } } })
+    const poll = await prisma.poll.create({ data: { title: 'AIコメント', kind: 'activity', userId: member.id, options: { create: { startsAt: new Date('2038-05-01T13:00:00Z') } } }, select: { id: true, options: { select: { id: true } } } })
     await prisma.pollResponse.create({ data: { pollId: poll.id, userId: member.id, comment: '遅れます', answers: { create: { optionId: poll.options[0].id, value: 'yes' } } } })
     // 画面に出ない文字（幅の無い空白）だけのコメントも、消すのと同じ
     for (const comment of ['', '  ', null, '\u200b', ' \u200b\u3000']) {
@@ -658,7 +659,7 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
 
   it('何も変わらない回答と、受付の終わった日程調整への回答は、確認の枠を出さずに断る。画面に出ない文字だけのコメントは、保存しない', async () => {
     const member = await createTestUser('member')
-    const poll = await prisma.poll.create({ data: { title: 'AI変わらない回答', kind: 'activity', userId: member.id, options: { create: { startsAt: new Date('2027-05-01T13:00:00Z') } } }, select: { id: true, options: { select: { id: true } } } })
+    const poll = await prisma.poll.create({ data: { title: 'AI変わらない回答', kind: 'activity', userId: member.id, options: { create: { startsAt: new Date('2038-05-01T13:00:00Z') } } }, select: { id: true, options: { select: { id: true } } } })
     await prisma.pollResponse.create({ data: { pollId: poll.id, userId: member.id, answers: { create: { optionId: poll.options[0].id, value: 'yes' } } } })
     const refused = async (input: Record<string, unknown>, reason: string) => {
       const { seen, confirm } = await openChat(member).say('お願い', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, ...input } }] }, { text: 'できません' }])
@@ -688,7 +689,7 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
       expect(confirm).toBeUndefined()
       expect(lastResults(seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining(reason) })
     }
-    await refused('create_poll', { ...pollInput('AI過ぎた候補'), options: ['2020-05-01T19:00', '2027-05-02T13:00'] }, '過ぎた日時は入れられません')
+    await refused('create_poll', { ...pollInput('AI過ぎた候補'), options: ['2020-05-01T19:00', '2038-05-02T13:00'] }, '過ぎた日時は入れられません')
     await refused('create_poll', { ...pollInput('AI過ぎた締切'), deadline: '2020-05-01' }, '過ぎた日は選べません')
     await refused('create_song_poll', { title: 'AI過ぎた締切（曲）', deadline: '2020-05-01' }, '過ぎた日は選べません')
     expect(await prisma.poll.count({ where: { title: { startsWith: 'AI過ぎた' } } })).toBe(0)
@@ -697,7 +698,7 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
 
   it('直す頼みも、足す過ぎた候補と、過ぎた日へ変える締切は、確認の枠を出さずに断る。前からある過ぎた候補と、変えていない締切は、そのまま直せる', async () => {
     const admin = await createTestUser('admin')
-    const [oldOption, comingOption] = ['2020-05-01T19:00', '2027-05-02T13:00']
+    const [oldOption, comingOption] = ['2020-05-01T19:00', '2038-05-02T13:00']
     const poll = await prisma.poll.create({
       data: { title: 'AI前から過ぎた日程調整', kind: 'activity', userId: admin.id, deadline: new Date('2020-04-20T23:59:00Z'), options: { create: [oldOption, comingOption].map((at) => ({ startsAt: new Date(`${at}:00Z`) })) } },
       select: { id: true },
@@ -727,11 +728,11 @@ describe('同じものへの操作が、1回の返事に2つ並んだとき', ()
 
   it('日程調整を直すときは、保存のときも、確認の枠を作ったときと同じ時刻で、過ぎた日を確かめる', async () => {
     const admin = await createTestUser('admin')
-    const poll = await prisma.poll.create({ data: { title: 'AI昔の時刻で直す', kind: 'activity', userId: admin.id, options: { create: { startsAt: new Date('2027-05-02T13:00:00Z') } } }, select: { id: true } })
+    const poll = await prisma.poll.create({ data: { title: 'AI昔の時刻で直す', kind: 'activity', userId: admin.id, options: { create: { startsAt: new Date('2038-05-02T13:00:00Z') } } }, select: { id: true } })
     // 会話の時刻では先の日で、実際の時計では過ぎた日。保存が実際の時計で確かめると、確認させたあとで断ることになる
     const at = new Date('2020-01-01T03:00:00Z')
     const chat = openChat(admin)
-    const { confirm } = await chat.say('候補を足して', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2027-05-02T13:00', '2020-06-01T19:00'] } }] }], [], { at })
+    const { confirm } = await chat.say('候補を足して', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2038-05-02T13:00', '2020-06-01T19:00'] } }] }], [], { at })
     if (confirm?.type !== 'confirm') throw new Error('確認の枠が出ていない')
     await chat.send({ type: 'decision', approved: true, digest: confirm.digest }, [{ text: '足しました' }], { at })
     expect(await prisma.pollOption.count({ where: { pollId: poll.id } })).toBe(2)
@@ -763,7 +764,7 @@ describe('実行の結果が画面に届かなかったとき', () => {
 
   it('決まりに合わずに断られた操作は、送り直しても同じ理由が返る（実行済みとは答えない）', async () => {
     const member = await createTestUser('member')
-    for (let i = 0; i < 5; i++) await createPollAsMember(member, { title: `AI上限 ${i}`, kind: 'activity', options: ['2027-05-01T13:00'], description: '', location: '', locationUrl: '', deadline: '' }, now)
+    for (let i = 0; i < 5; i++) await createPollAsMember(member, { title: `AI上限 ${i}`, kind: 'activity', options: ['2038-05-01T13:00'], description: '', location: '', locationUrl: '', deadline: '' }, now)
     const chat = openChat(member)
     const { confirm } = await chat.say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: pollInput('AI6件目') }] }])
     const before = structuredClone(chat.history)
@@ -790,14 +791,14 @@ describe('確認の枠に出る内容', () => {
     const row = { label: '地図の URL', value: url }
     const poll = await openChat(admin).say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: { ...pollInput('AI地図'), location_url: url } }] }])
     expect(poll.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([row]) }] })
-    const schedule = await openChat(admin).say('予定を入れて', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI地図', date: '2027-05-01T19:00', location: 'スタジオ', location_url: url } }] }])
+    const schedule = await openChat(admin).say('予定を入れて', [{ tools: [{ name: 'create_schedule', input: { kind: 'activity', title: 'AI地図', date: '2038-05-01T19:00', location: 'スタジオ', location_url: url } }] }])
     expect(schedule.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([row]) }] })
   })
 
   it('日程調整の場所だけを変えると地図も変わる。地図の URL も渡せば、前と同じ URL でも残す', async () => {
     const admin = await createTestUser('admin')
     const map = 'https://maps.example/building'
-    const { id } = await prisma.poll.create({ data: { title: 'AI部屋', kind: 'activity', location: 'A室', locationUrl: map, userId: admin.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } }, select: { id: true } })
+    const { id } = await prisma.poll.create({ data: { title: 'AI部屋', kind: 'activity', location: 'A室', locationUrl: map, userId: admin.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }] } }, select: { id: true } })
     const update = async (input: object) => {
       const chat = openChat(admin)
       const { confirm } = await chat.say('場所を変えて', [{ tools: [{ name: 'update_poll', input: { id, ...input } }] }])
@@ -816,7 +817,7 @@ describe('確認の枠に出る内容', () => {
       { title: 'AI曲2', sheetUrl: '', youtubeUrl: '', parts: [] },
       { title: 'AI曲3', sheetUrl: '', youtubeUrl: '', parts: [] },
     ]
-    const { id } = await prisma.event.create({ data: { title: 'AI曲順のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const { id } = await prisma.event.create({ data: { title: 'AI曲順のライブ', content: '', date: new Date('2038-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
     const chat = openChat(admin)
     const reorder = { kind: 'event', id, songs: [{ title: 'AI曲2', parts: [{ instrument: 'bass', player: 'AIベースの人' }] }, { title: 'AI曲1 ' }, { title: 'AI曲4' }] }
     const { confirm } = await chat.say('2を先に、3は外して、4を足して', [{ tools: [{ name: 'update_schedule', input: reorder }] }])
@@ -830,7 +831,7 @@ describe('確認の枠に出る内容', () => {
     const admin = await createTestUser('admin')
     const old = [{ instrument: 'guitar', player: 'AIギターの人' }, { instrument: 'タンバリン', player: 'AIタンバリンの人' }]
     const songs = [{ title: 'AI楽器の曲', sheetUrl: '', youtubeUrl: '', parts: old }]
-    const { id } = await prisma.event.create({ data: { title: 'AI楽器のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const { id } = await prisma.event.create({ data: { title: 'AI楽器のライブ', content: '', date: new Date('2038-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
     const change = (instrument: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI楽器の曲', parts: [...old, { instrument, player: 'AI足した人' }] }] } }] })
     const chat = openChat(admin)
     // 書き忘れたときと、名前が長すぎるとき。書き忘れを「その他」として保存しない
@@ -840,7 +841,7 @@ describe('確認の枠に出る内容', () => {
       expect(lastResults(wrong.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining(reason) })
     }
     // 前のライブと同じ担当で登録するときも、以前の値「ギター」と、書いた楽器の名前を使える
-    const next = { tools: [{ name: 'create_schedule', input: { kind: 'event', title: 'AI楽器の次のライブ', date: '2037-05-10T18:00', songs: [{ title: 'AI楽器の曲', parts: old }] } }] }
+    const next = { tools: [{ name: 'create_schedule', input: { kind: 'event', title: 'AI楽器の次のライブ', date: '2048-05-10T18:00', songs: [{ title: 'AI楽器の曲', parts: old }] } }] }
     const copied = await chat.say('同じ担当で次のライブも', [next])
     expect(JSON.stringify(copied.confirm)).toContain('🎸ギター')
     expect(JSON.stringify(copied.confirm)).toContain('🎵タンバリン')
@@ -854,7 +855,7 @@ describe('確認の枠に出る内容', () => {
   it('課題曲の題名を直すと、担当と、報告の動画に付いた曲が残る。無い題名からは直せない', async () => {
     const admin = await createTestUser('admin')
     const songs = [{ title: 'AI誤字の曲', sheetUrl: '', youtubeUrl: 'https://youtu.be/bbbbbb', parts: [{ instrument: 'drums', player: 'AIドラムの人' }] }, { title: 'AIほかの曲', sheetUrl: '', youtubeUrl: '', parts: [] }]
-    const { id } = await prisma.event.create({ data: { title: 'AI改名のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const { id } = await prisma.event.create({ data: { title: 'AI改名のライブ', content: '', date: new Date('2038-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
     const videoUrl = 'https://youtu.be/dddddddddd1'
     const post = await prisma.post.create({ data: { title: 'AI改名の報告', content: '', status: 'published', youtubeUrls: [videoUrl], userId: admin.id, eventId: id, songs: { create: { title: 'AI誤字の曲', videoUrl, startSeconds: 5, eventId: id } } }, select: { id: true } })
     const rename = (from: string) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: [{ title: 'AI正しい曲', renamed_from: from }, { title: 'AIほかの曲' }] } }] })
@@ -888,7 +889,7 @@ describe('確認の枠に出る内容', () => {
     const admin = await createTestUser('admin')
     const twice = ['AI前半の人', 'AI後半の人'].map((player) => ({ title: 'AI同じ曲', sheetUrl: '', youtubeUrl: '', parts: [{ instrument: 'drums', player }] }))
     const songs = [{ title: 'AI一度の曲', sheetUrl: '', youtubeUrl: 'https://youtu.be/bbbbbb', parts: [{ instrument: 'drums', player: 'AIドラムの人' }] }, ...twice]
-    const { id } = await prisma.event.create({ data: { title: 'AI二度やるライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
+    const { id } = await prisma.event.create({ data: { title: 'AI二度やるライブ', content: '', date: new Date('2038-05-10T18:00:00Z'), songs: JSON.stringify(songs), userId: admin.id }, select: { id: true } })
     const change = (next: unknown) => ({ tools: [{ name: 'update_schedule', input: { kind: 'event', id, songs: next } }] })
     const cleared = await openChat(admin).say('動画と担当を消して', [change([{ title: 'AI一度の曲', youtube_url: null, parts: [] }])])
     expect(cleared.confirm).toMatchObject({ items: [{ rows: [{ label: '前の課題曲' }, { label: '新しい課題曲', value: 'AI一度の曲' }] }] })
@@ -912,7 +913,7 @@ describe('確認の枠に出る内容', () => {
   it('まだ答えていない人は、終わった予定では出さない', async () => {
     const [admin, member] = [await createTestUser('admin'), await createTestUser('member')]
     const at = (date: string) => prisma.activitySchedule.create({ data: { title: 'AI未回答の練習', content: '', date: new Date(date), userId: admin.id }, select: { id: true } })
-    const [next, past] = [await at('2027-05-10T18:00:00Z'), await at('2020-05-10T18:00:00Z')]
+    const [next, past] = [await at('2038-05-10T18:00:00Z'), await at('2020-05-10T18:00:00Z')]
     const { seen } = await openChat(member).say('答えてない人は？', [{ tools: [next, past].map(({ id }) => ({ name: 'get_schedule', input: { kind: 'activity', id } })) }, { text: '答えます' }])
     const [upcoming, finished] = lastResults(seen).map(({ content }) => JSON.parse(content))
     expect(upcoming.not_answered).toContain(member.name)
@@ -923,10 +924,10 @@ describe('確認の枠に出る内容', () => {
     const admin = await createTestUser('admin')
     const none = (label: string) => ({ label, value: '（なし）' })
     const create = (kind: string, date?: string) => ({ tools: [{ name: 'create_schedule', input: { kind, title: 'AI任意なし', ...(date ? { date } : {}) } }] })
-    const event = await openChat(admin).say('ライブを入れて', [create('event', '2027-05-01T19:00')])
+    const event = await openChat(admin).say('ライブを入れて', [create('event', '2038-05-01T19:00')])
     expect(event.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所'), none('課題曲')] }] })
     // 練習には課題曲の欄が無いので、出さない
-    const activity = await openChat(admin).say('練習を入れて', [create('activity', '2027-05-01T19:00')])
+    const activity = await openChat(admin).say('練習を入れて', [create('activity', '2038-05-01T19:00')])
     expect(activity.confirm).toMatchObject({ items: [{ rows: [{ label: '種類' }, { label: '題名' }, { label: '日時' }, none('場所')] }] })
     const poll = await openChat(admin).say('日程調整を作って', [{ tools: [{ name: 'create_poll', input: { ...pollInput('AI任意なし'), location: undefined } }] }])
     expect(poll.confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([none('締切'), none('場所')]) }] })
@@ -936,14 +937,14 @@ describe('確認の枠に出る内容', () => {
     const past = await openChat(admin).say('先月の練習を登録して', [create('activity', '2020-05-01T19:00')])
     expect(past.confirm).toMatchObject({ items: [{ warnings: ['過ぎた日付です'] }] })
     // 日の変わり目: きのうの終わりは「過ぎた日付」、きょうの 0:00 は「もう始まった予定」
-    const yesterday = await openChat(admin).say('きのうの練習を登録して', [create('activity', '2027-03-31T23:59')])
+    const yesterday = await openChat(admin).say('きのうの練習を登録して', [create('activity', '2038-03-31T23:59')])
     expect(yesterday.confirm).toMatchObject({ items: [{ warnings: ['過ぎた日付です'] }] })
     // きょうの、もう始まった予定（ちょうども）は、メールが届かない。届くと言わない。1分あとなら届く
-    for (const time of ['2027-04-01T00:00', '2027-04-01T09:00', '2027-04-01T12:00']) {
+    for (const time of ['2038-04-01T00:00', '2038-04-01T09:00', '2038-04-01T12:00']) {
       const started = await openChat(admin).say('きょうの練習を登録して', [create('activity', time)])
       expect(started.confirm).toMatchObject({ items: [{ warnings: ['もう始まった予定なので、お知らせメールは届きません'] }] })
     }
-    const soon = await openChat(admin).say('きょうの練習を登録して', [create('activity', '2027-04-01T12:01')])
+    const soon = await openChat(admin).say('きょうの練習を登録して', [create('activity', '2038-04-01T12:01')])
     expect(soon.confirm).toMatchObject({ items: [{ warnings: ['メンバー全員にお知らせメールが届きます'] }] })
 
     const undated = await openChat(admin).say('練習を入れて', [create('activity'), { text: '日時をください' }])
@@ -971,9 +972,9 @@ describe('確認の枠に出る内容', () => {
   it.each([
     ['長すぎる楽器の名前', 'update_my_profile', { instruments: ['あ'.repeat(21)] }, '楽器の名前は20文字以内'],
     ['長すぎる名前', 'update_my_profile', { name: 'あ'.repeat(41) }, '40文字以内'],
-    ['時刻の無い候補', 'create_poll', { title: 'AI時刻なし', kind: 'activity', options: ['2027-05-01'] }, '時刻まで指定してください'],
+    ['時刻の無い候補', 'create_poll', { title: 'AI時刻なし', kind: 'activity', options: ['2038-05-01'] }, '時刻まで指定してください'],
     ['「いいね」の型違い', 'like_post', { id: 'x', liked: 'true' }, ''],
-    ['実在しない日付での検索', 'list_schedules', { to: '2027-02-29' }, '実在する日付'],
+    ['実在しない日付での検索', 'list_schedules', { to: '2038-02-29' }, '実在する日付'],
   ])('%s は、確認を出さずに理由を返す', async (_label, name, input, reason) => {
     const member = await createTestUser('member')
     const { seen, confirm, done } = await openChat(member).say('お願い', [{ tools: [{ name, input }] }, { text: 'できませんでした' }])
@@ -988,7 +989,7 @@ describe('日程調整から活動報告まで', () => {
     const admin = await createTestUser('admin', { name: 'AI進行の管理者' })
     const member = await createTestUser('member', { name: 'AI進行のメンバー' })
     const poll = await prisma.poll.create({
-      data: { title: 'AI通しの練習', kind: 'activity', location: 'スタジオ梅田', userId: admin.id, options: { create: [{ startsAt: new Date('2027-03-20T13:00:00Z') }, { startsAt: new Date('2027-03-21T13:00:00Z') }] } },
+      data: { title: 'AI通しの練習', kind: 'activity', location: 'スタジオ梅田', userId: admin.id, options: { create: [{ startsAt: new Date('2038-03-20T13:00:00Z') }, { startsAt: new Date('2038-03-21T13:00:00Z') }] } },
       select: { id: true, options: { select: { id: true }, orderBy: { startsAt: 'asc' } } },
     })
     const [first, second] = poll.options
@@ -1021,7 +1022,7 @@ describe('日程調整から活動報告まで', () => {
 
     const chat = openChat(admin)
     // スタジオの予約がこれからか済みかは、推測で決めずに、聞いてもらう（練習の前の日に決める）
-    const at = new Date('2027-03-19T03:00:00Z')
+    const at = new Date('2038-03-19T03:00:00Z')
     const unasked = await chat.say('1つ目に決めて', [{ tools: [{ name: 'decide_poll', input: { id: poll.id, option_id: first.id } }] }, { text: 'スタジオの予約は？' }], [], { at })
     expect(unasked.confirm).toBeUndefined()
     expect(lastResults(unasked.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('利用者に聞いてから、studio_booking を付けて') })
@@ -1071,8 +1072,8 @@ describe('予定の、活動報告の状態', () => {
   it('下書きのある予定は「まだ書いていない」に入れず、下書きに、もとの予定を付ける。下書きは、メンバーには知らせない', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
-    const drafted = await createActivity(admin, 'AI下書きのある練習', '2027-03-30T19:00:00Z')
-    const blank = await createActivity(admin, 'AI報告の無い練習', '2027-03-29T19:00:00Z')
+    const drafted = await createActivity(admin, 'AI下書きのある練習', '2038-03-30T19:00:00Z')
+    const blank = await createActivity(admin, 'AI報告の無い練習', '2038-03-29T19:00:00Z')
     const draft = (title: string, activityScheduleId?: string) => prisma.post.create({ data: { title, content: '', youtubeUrls: [], videoUrls: [], images: [], status: 'draft', userId: admin.id, activityScheduleId }, select: { id: true } })
     const post = await draft('AI書きかけの報告', drafted.id)
     const alone = await draft('AI予定の無い下書き')
@@ -1084,11 +1085,11 @@ describe('予定の、活動報告の状態', () => {
       id: post.id,
       title: 'AI書きかけの報告',
       edit_path: `/posts/${post.id}/edit`,
-      schedule: { kind: 'activity', id: drafted.id, path: `/activity-schedules/${drafted.id}`, title: 'AI下書きのある練習', date: '2027年3月30日(火) 19:00' },
+      schedule: { kind: 'activity', id: drafted.id, path: `/activity-schedules/${drafted.id}`, title: 'AI下書きのある練習', date: '2038年3月30日(火) 19:00' },
     })
     expect(overview.report_drafts).toContainEqual({ id: alone.id, title: 'AI予定の無い下書き', edit_path: `/posts/${alone.id}/edit`, schedule: null })
 
-    const range = { period: 'past', from: '2027-03-29', to: '2027-03-30' }
+    const range = { period: 'past', from: '2038-03-29', to: '2038-03-30' }
     const forAdmin = (await read(admin, 'list_schedules', range)).schedules
     expect(find(forAdmin, drafted)).toMatchObject({ report: '下書きがある', report_draft: { id: post.id, edit_path: `/posts/${post.id}/edit` } })
     expect(find(forAdmin, blank)).toMatchObject({ report: 'まだ書かれていない' })
@@ -1112,16 +1113,16 @@ describe('予定の、活動報告の状態', () => {
   it('きょう始まった予定は、past を調べたときも別に返し、どこまで進んだかを付ける', async () => {
     const admin = await createTestUser('admin')
     // now は、日本時間の 4月1日 12:00
-    const started = await createActivity(admin, 'AIきょう始まった練習', '2027-04-01T10:00:00Z')
-    const later = await createActivity(admin, 'AIきょうこれからの練習', '2027-04-01T19:00:00Z')
+    const started = await createActivity(admin, 'AIきょう始まった練習', '2038-04-01T10:00:00Z')
+    const later = await createActivity(admin, 'AIきょうこれからの練習', '2038-04-01T19:00:00Z')
     const progress = 'きょう、もう始まった（終わりの時刻は無い）'
 
-    const past = await read(admin, 'list_schedules', { period: 'past', from: '2027-03-31' })
+    const past = await read(admin, 'list_schedules', { period: 'past', from: '2038-03-31' })
     expect(ids(past.schedules)).not.toContain(started.id)
     expect(find(past.started_today, started)).toMatchObject({ progress, report: 'まだ書かれていない' })
     expect(ids(past.started_today)).not.toContain(later.id)
 
-    const today = await read(admin, 'list_schedules', { from: '2027-04-01', to: '2027-04-01' })
+    const today = await read(admin, 'list_schedules', { from: '2038-04-01', to: '2038-04-01' })
     expect(find(today.schedules, started)).toMatchObject({ progress })
     expect(find(today.schedules, later)).not.toHaveProperty('progress')
     expect(today).not.toHaveProperty('started_today')
@@ -1229,10 +1230,10 @@ describe('曲の投票', () => {
   it('作る → メンバーが候補を出して投票し、担当に入る → 決めると、ライブの課題曲に入る', async () => {
     const admin = await createTestUser('admin')
     const member = await createTestUser('member')
-    const event = await prisma.event.create({ data: { title: 'AI春のライブ', content: '', date: new Date('2027-05-10T18:00:00Z'), userId: admin.id }, select: { id: true } })
+    const event = await prisma.event.create({ data: { title: 'AI春のライブ', content: '', date: new Date('2038-05-10T18:00:00Z'), userId: admin.id }, select: { id: true } })
 
     const forAdmin = openChat(admin)
-    const asked = await forAdmin.say('春のライブの曲を投票で決めたい', [{ tools: [{ name: 'create_song_poll', input: { title: 'AI春の曲', event_id: event.id, deadline: '2027-04-20' } }] }])
+    const asked = await forAdmin.say('春のライブの曲を投票で決めたい', [{ tools: [{ name: 'create_song_poll', input: { title: 'AI春の曲', event_id: event.id, deadline: '2038-04-20' } }] }])
     expect(asked.confirm).toMatchObject({
       items: [{ rows: [{ label: '題名', value: 'AI春の曲' }, { label: 'ライブ', value: expect.stringContaining('AI春のライブ') }, { label: '締切', value: expect.stringContaining('4月20日') }], warnings: ['メンバー全員にお知らせメールが届きます'] }],
     })
@@ -1328,11 +1329,11 @@ describe('貼り付け用の文面', () => {
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id })).toEqual({ text: null, note: 'まだなのは頼んだ本人だけなので、催促は要らない' })
     await prisma.activityParticipant.create({ data: { activityScheduleId: id, userId: admin.id, status: 'yes' } })
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id })).toEqual({ text: null, note: '全員が回答済みなので、催促は要らない' })
-    const past = await createActivity(admin, 'AI催促の終わった練習', '2027-03-01T19:00:00Z')
+    const past = await createActivity(admin, 'AI催促の終わった練習', '2038-03-01T19:00:00Z')
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: past.id })).toEqual({ text: null, note: 'もう始まった予定なので、催促は要らない' })
     expect(await share(admin, { target: 'schedule', kind: 'activity', id: past.id })).toEqual({ text: null, note: '終わった予定なので、案内は要らない' })
     // きょうの予定は、始まる時刻ちょうどから催促を作らない。1分前なら作る。案内は、その日のうちは作る
-    const [started, soon] = [await createActivity(admin, 'AI催促の始まった練習', '2027-04-01T12:00:00Z'), await createActivity(admin, 'AI催促のもうすぐの練習', '2027-04-01T12:01:00Z')]
+    const [started, soon] = [await createActivity(admin, 'AI催促の始まった練習', '2038-04-01T12:00:00Z'), await createActivity(admin, 'AI催促のもうすぐの練習', '2038-04-01T12:01:00Z')]
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: started.id })).toEqual({ text: null, note: 'もう始まった予定なので、催促は要らない' })
     expect(await share(admin, { target: 'schedule', kind: 'activity', id: started.id })).toMatchObject({ text: expect.stringContaining('AI催促の始まった練習') })
     expect(await share(admin, { target: 'schedule_reminder', kind: 'activity', id: soon.id })).toMatchObject({ text: expect.stringContaining('【出欠のお願い】') })
@@ -1340,13 +1341,13 @@ describe('貼り付け用の文面', () => {
 
   it('日程調整の催促には、あとから足された候補だけ答えていない人も入る。頼んだ本人は入れない', async () => {
     const [member, partly, waiting] = [await createTestUser('member'), await createTestUser('member'), await createTestUser('member')]
-    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const dates = ['2038-05-01T13:00:00Z', '2038-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
     const poll = await prisma.poll.create({ data: { title: 'AI足した候補', kind: 'activity', userId: member.id, options: { create: dates } }, select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } } })
     const answer = async (actor: Actor, options: { id: string }[]) =>
       openChat(actor).say('参加で', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, answers: options.map((option) => ({ option_id: option.id, value: 'yes' })) } }] }, { text: '答えました' }])
     await answer(member, poll.options)
     await answer(partly, poll.options)
-    const added = await prisma.pollOption.create({ data: { pollId: poll.id, startsAt: new Date('2027-05-03T13:00:00Z') }, select: { id: true } })
+    const added = await prisma.pollOption.create({ data: { pollId: poll.id, startsAt: new Date('2038-05-03T13:00:00Z') }, select: { id: true } })
     await answer(member, [added])
 
     const { text } = (await share(member, { target: 'poll_reminder', id: poll.id })) as { text: string }
@@ -1376,7 +1377,7 @@ describe('貼り付け用の文面', () => {
 
   it('決まった日程調整は、予定のいまの日時を「決定」として返す。予定の日時を直したら、もとの候補には印を付けない', async () => {
     const member = await createTestUser('member')
-    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const dates = ['2038-05-01T13:00:00Z', '2038-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
     const schedule = await prisma.activitySchedule.create({ data: { title: 'AI決定の練習', date: dates[0].startsAt, userId: member.id }, select: { id: true } })
     const poll = await prisma.poll.create({
       data: { title: 'AI決定', kind: 'activity', status: 'decided', userId: member.id, activityScheduleId: schedule.id, options: { create: dates } },
@@ -1387,15 +1388,15 @@ describe('貼り付け用の文面', () => {
       const { seen } = await openChat(member).say('いつに決まった？', [{ tools: [{ name: 'get_poll', input: { id: poll.id } }] }, { text: 'お答えします' }])
       return JSON.parse(lastResults(seen)[0].content) as { title: string; decided: string | null; schedule_deleted: boolean; options: { decided: boolean }[] }
     }
-    expect(await read()).toMatchObject({ title: 'AI決定の練習', decided: '2027年5月1日(土) 13:00', schedule_deleted: false, options: [{ decided: true }, { decided: false }] })
+    expect(await read()).toMatchObject({ title: 'AI決定の練習', decided: '2038年5月1日(土) 13:00', schedule_deleted: false, options: [{ decided: true }, { decided: false }] })
 
     // 予定を、候補に無い日時に直す
-    await prisma.activitySchedule.update({ where: { id: schedule.id }, data: { date: new Date('2027-05-08T14:00:00Z'), endsAt: new Date('2027-05-08T17:00:00Z') } })
-    expect(await read()).toMatchObject({ decided: '2027年5月8日(土) 14:00〜17:00', options: [{ decided: false }, { decided: false }] })
+    await prisma.activitySchedule.update({ where: { id: schedule.id }, data: { date: new Date('2038-05-08T14:00:00Z'), endsAt: new Date('2038-05-08T17:00:00Z') } })
+    expect(await read()).toMatchObject({ decided: '2038年5月8日(土) 14:00〜17:00', options: [{ decided: false }, { decided: false }] })
 
     // 予定が消されたら、選んだ候補の日時に戻り、消されたことが分かる
     await prisma.activitySchedule.delete({ where: { id: schedule.id } })
-    expect(await read()).toMatchObject({ title: 'AI決定', decided: '2027年5月1日(土) 13:00', schedule: null, schedule_deleted: true, options: [{ decided: true }, { decided: false }] })
+    expect(await read()).toMatchObject({ title: 'AI決定', decided: '2038年5月1日(土) 13:00', schedule: null, schedule_deleted: true, options: [{ decided: true }, { decided: false }] })
     // 一覧でも、消されたことが分かる
     const { seen } = await openChat(member).say('決まっている日程は？', [{ tools: [{ name: 'list_polls', input: {} }] }, { text: 'お答えします' }])
     const listed = JSON.parse(lastResults(seen)[0].content) as { polls?: { id: string }[] } | { id: string }[]
@@ -1404,7 +1405,7 @@ describe('貼り付け用の文面', () => {
 
   it('ログインせずに答えた本人が、1日だけ直しても、ほかの日の回答とコメントは残る', async () => {
     const member = await createTestUser('member')
-    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const dates = ['2038-05-01T13:00:00Z', '2038-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
     const poll = await prisma.poll.create({ data: { title: 'AI答え直し', kind: 'activity', userId: member.id, options: { create: dates } }, select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } } })
     const [first, second] = poll.options.map((option) => option.id)
     await prisma.pollGuest.create({ data: { pollId: poll.id, name: member.name!, comment: '20時から', answers: { create: [first, second].map((optionId) => ({ optionId, value: 'yes' })) } } })
@@ -1421,7 +1422,7 @@ describe('貼り付け用の文面', () => {
 
   it('ログインせずに入れた回答を、そのまま自分の回答にする頼みは、何も指定しなくても、確認の枠を出して引き継ぐ', async () => {
     const member = await createTestUser('member')
-    const poll = await prisma.poll.create({ data: { title: 'AIそのまま引き継ぐ', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } }, select: { id: true, options: { select: { id: true } } } })
+    const poll = await prisma.poll.create({ data: { title: 'AIそのまま引き継ぐ', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }] } }, select: { id: true, options: { select: { id: true } } } })
     await prisma.pollGuest.create({ data: { pollId: poll.id, name: member.name!, comment: '20時から', answers: { create: [{ optionId: poll.options[0].id, value: 'yes' }] } } })
     const chat = openChat(member)
     const { confirm } = await chat.say('名前だけで答えた分を、自分の回答にして', [{ tools: [{ name: 'answer_poll', input: { id: poll.id } }] }])
@@ -1433,7 +1434,7 @@ describe('貼り付け用の文面', () => {
 
   it('日程調整の詳しい内容には、候補ごとの名前と、頼んだ人の回答が分けて入る', async () => {
     const [me, other] = [await createTestUser('member'), await createTestUser('member')]
-    const dates = ['2027-05-01T13:00:00Z', '2027-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
+    const dates = ['2038-05-01T13:00:00Z', '2038-05-02T13:00:00Z'].map((date) => ({ startsAt: new Date(date) }))
     const poll = await prisma.poll.create({ data: { title: 'AI回答の内訳', kind: 'activity', userId: me.id, options: { create: dates } }, select: { id: true, options: { orderBy: { startsAt: 'asc' }, select: { id: true } } } })
     const [first, second] = poll.options.map((option) => option.id)
     await prisma.pollResponse.create({ data: { pollId: poll.id, userId: other.id, comment: '遅れるかも', answers: { create: [{ optionId: first, value: 'yes' }, { optionId: second, value: 'no' }] } } })
@@ -1455,7 +1456,7 @@ describe('貼り付け用の文面', () => {
     // 催促の文面には、頼んだ本人を入れない。まだ答えていない人が、ほかにも1人いるようにする
     await createTestUser('member')
     const poll = await prisma.poll.create({
-      data: { title: 'AIリンクで回答', kind: 'activity', userId: admin.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }] } },
+      data: { title: 'AIリンクで回答', kind: 'activity', userId: admin.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }] } },
       select: { id: true, shareKey: true, options: { select: { id: true } } },
     })
     const optionId = poll.options[0].id
@@ -1474,7 +1475,7 @@ describe('貼り付け用の文面', () => {
     }
 
     // 答えた人が、登録していない人だけでも、候補は外せない
-    const refused = await openChat(admin).say('日を変えて', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2027-05-08T13:00'] } }] }, { text: 'できませんでした' }])
+    const refused = await openChat(admin).say('日を変えて', [{ tools: [{ name: 'update_poll', input: { id: poll.id, options: ['2038-05-08T13:00'] } }] }, { text: 'できませんでした' }])
     expect(refused.confirm).toBeUndefined()
     expect(lastResults(refused.seen)[0]).toMatchObject({ isError: true, content: expect.stringContaining('候補は外せません') })
     const stop = await openChat(admin).say('中止して', [{ tools: [{ name: 'change_poll_status', input: { id: poll.id, action: 'cancel' } }] }])
@@ -1681,7 +1682,7 @@ describe('会話の中で選んだ写真と動画', () => {
 
   it('写真と動画を付けて、活動報告を公開する。URL は AI に渡さず、確認の枠に写真を並べる', async () => {
     const admin = await createTestUser('admin')
-    const { id } = await createActivity(admin, 'AI写真つきの練習', '2027-03-20T19:00:00Z')
+    const { id } = await createActivity(admin, 'AI写真つきの練習', '2038-03-20T19:00:00Z')
     const chat = openChat(admin)
     await chat.say('この前の報告を書いて', [{ text: '当日の様子と、写真・動画をください。' }])
     const input = { schedule_kind: 'activity', schedule_id: id, story: '新曲を通しで合わせた。', songs: ['AIの新曲', ' '], guests: ['AI見学の人', ''], photos: ['写真1〜写真2'], videos: ['動画1'], publish: true }
@@ -1697,7 +1698,7 @@ describe('会話の中で選んだ写真と動画', () => {
     const { done } = await chat.approve(confirm, [{ text: '公開しました' }])
     expect(done).toEqual([expect.stringContaining('を公開しました')])
     // 書く画面と同じ見出しになる。中身の無い見出しは付かない
-    const content = '📅 日時: 2027年3月20日(土) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI見学の人\n🎵 練習した曲\n1. AIの新曲\n\n📝 当日の様子\n新曲を通しで合わせた。'
+    const content = '📅 日時: 2038年3月20日(土) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI見学の人\n🎵 練習した曲\n1. AIの新曲\n\n📝 当日の様子\n新曲を通しで合わせた。'
     expect(await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id } })).toMatchObject({ status: 'published', content, images: [photo(1).url, photo(2).url], videoUrls: [video.url] })
     expect(chat.deferred).toEqual(['post.syncVideos', 'post.notify'])
   })
@@ -1718,20 +1719,20 @@ describe('会話の中で選んだ写真と動画', () => {
 
   it('予定の無い報告でも、言われた日時と場所が同じ見出しに入る', async () => {
     const chat = openChat(await createTestUser('admin'))
-    const input = { title: 'AI予定の無い報告', date: '2026年12月20日(日)', place: 'AIのスタジオ', story: '集まった。', next_time: '曲を決める。' }
+    const input = { title: 'AI予定の無い報告', date: '2037年12月20日(日)', place: 'AIのスタジオ', story: '集まった。', next_time: '曲を決める。' }
     await chat.say('下書きして', [{ tools: [{ name: 'create_report', input }] }, { text: '作りました' }])
     const { content } = await prisma.post.findFirstOrThrow({ where: { title: 'AI予定の無い報告' } })
-    expect(content).toMatch(/^📅 日時: 2026年12月20日\(日\)\n📍 場所: AIのスタジオ\n[^]*📝 当日の様子\n集まった。\n\n💭 次回に向けて\n曲を決める。$/)
+    expect(content).toMatch(/^📅 日時: 2037年12月20日\(日\)\n📍 場所: AIのスタジオ\n[^]*📝 当日の様子\n集まった。\n\n💭 次回に向けて\n曲を決める。$/)
   })
 
   it('予定と違う日時と場所を本文に入れる。登録済みの人を「登録していない人」に入れても、参加者として記録する', async () => {
     const [admin, going, added] = [await createTestUser('admin'), await createTestUser('member', { name: 'AI行くと答えた人' }), await createTestUser('member', { name: 'AIあとから来た人' })]
-    const { id } = await createActivity(admin, 'AI日時の違う練習', '2027-03-22T19:00:00Z')
+    const { id } = await createActivity(admin, 'AI日時の違う練習', '2038-03-22T19:00:00Z')
     await prisma.activityParticipant.create({ data: { activityScheduleId: id, userId: going.id, status: 'yes' } })
     const chat = openChat(admin)
-    const { confirm } = await chat.say('20時からだった。公開して', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, date: '2027年3月22日(月) 20:00', place: 'AI別のスタジオ', guests: ['AIあとから来た人', 'AI見学'], publish: true } }] }])
+    const { confirm } = await chat.say('20時からだった。公開して', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, date: '2038年3月22日(月) 20:00', place: 'AI別のスタジオ', guests: ['AIあとから来た人', 'AI見学'], publish: true } }] }])
     // 本文の名前と記録する人が違うときは、両方を見せる
-    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '予定', value: 'AI日時の違う練習、2027年3月22日(月) 19:00' }, { label: '日時', value: '2027年3月22日(月) 20:00' }, { label: '場所', value: 'AI別のスタジオ' }, { label: '参加メンバー', value: 'AI行くと答えた人、AIあとから来た人、AI見学', names: true }, { label: '登録済みの人', value: 'AI行くと答えた人、AIあとから来た人', names: true }]) }] })
+    expect(confirm).toMatchObject({ items: [{ rows: expect.arrayContaining([{ label: '予定', value: 'AI日時の違う練習、2038年3月22日(月) 19:00' }, { label: '日時', value: '2038年3月22日(月) 20:00' }, { label: '場所', value: 'AI別のスタジオ' }, { label: '参加メンバー', value: 'AI行くと答えた人、AIあとから来た人、AI見学', names: true }, { label: '登録済みの人', value: 'AI行くと答えた人、AIあとから来た人', names: true }]) }] })
     await chat.approve(confirm, [{ text: '公開しました' }])
     const post = await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id }, include: { participants: true } })
     expect(post.participants.map(({ userId }) => userId).sort()).toEqual([going.id, added.id].sort())
@@ -1739,7 +1740,7 @@ describe('会話の中で選んだ写真と動画', () => {
 
   it('参加した人だけを変えると、本文の名前も変わる（つめた名前で伝えられても見つける）。空の見出しが消えるだけなら「短くなる」と言わない', async () => {
     const [admin, singer] = [await createTestUser('admin'), await createTestUser('member', { name: 'AI残る 人' }), await createTestUser('member', { name: 'AI外す人' })]
-    const { id } = await createActivity(admin, 'AI参加者の練習', '2027-03-21T19:00:00Z')
+    const { id } = await createActivity(admin, 'AI参加者の練習', '2038-03-21T19:00:00Z')
     const chat = openChat(admin)
     await chat.say('下書きして', [{ tools: [{ name: 'create_report', input: { schedule_kind: 'activity', schedule_id: id, participants: ['AI残る 人', 'AI外す人'], guests: ['AI見学'] } }] }, { text: '作りました' }])
     const post = await prisma.post.findFirstOrThrow({ where: { activityScheduleId: id } })
@@ -1752,7 +1753,7 @@ describe('会話の中で選んだ写真と動画', () => {
     expect(confirm).toMatchObject({ items: [{ rows: expect.not.arrayContaining([expect.objectContaining({ label: '下書きから消える行' })]) }] })
     await chat.approve(confirm, [{ text: '公開しました' }])
     const saved = await prisma.post.findUniqueOrThrow({ where: { id: post.id }, include: { participants: true } })
-    expect(saved.content).toBe('📅 日時: 2027年3月21日(日) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI残る人　AI見学')
+    expect(saved.content).toBe('📅 日時: 2038年3月21日(日) 19:00\n📍 場所: スタジオ梅田\n👥 参加メンバー\n  AI残る人　AI見学')
     expect(saved.participants.map(({ userId }) => userId)).toEqual([singer.id])
   })
 
@@ -1924,7 +1925,7 @@ describe('サイトそのものの操作', () => {
 
   it('バックアップは、確認してから足すだけ。期限の切れた控えも消さない', async () => {
     const admin = await createTestUser('site_admin')
-    for (let day = 2; day <= 12; day++) mockBackups.push({ key: backupKey(new Date(Date.UTC(2026, 10, day, 19)), 'auto', '0123456789abcdef'), size: 2048 })
+    for (let day = 2; day <= 12; day++) mockBackups.push({ key: backupKey(new Date(Date.UTC(2037, 10, day, 19)), 'auto', '0123456789abcdef'), size: 2048 })
     const chat = openChat(admin)
     const state = await chat.say('バックアップは動いてる？', [{ tools: [{ name: 'get_backup', input: {} }] }, { text: '止まっています' }])
     expect(JSON.parse(lastResults(state.seen)[0].content)).toMatchObject({ auto: '止まっている', total: 11, latest: { kind: '自動' } })
@@ -1935,7 +1936,7 @@ describe('サイトそのものの操作', () => {
     expect(taken.done).toEqual(['バックアップを保存しました'])
     expect(mockBackups).toHaveLength(12)
     // 直前に調べた「最新」と見比べられるように、保存した時刻と大きさ、見る画面を返す
-    expect(JSON.parse(lastResults(taken.seen)[0].content)).toEqual({ ok: true, at: expect.stringContaining('2027年4月1日'), size: expect.any(String), path: '/backup' })
+    expect(JSON.parse(lastResults(taken.seen)[0].content)).toEqual({ ok: true, at: expect.stringContaining('2038年4月1日'), size: expect.any(String), path: '/backup' })
     expect(deleteBackup).not.toHaveBeenCalled()
     // 画面の「今すぐ保存」なら、同じ状態で期限切れを片付ける
     await takeBackupNow(admin, now)
@@ -1962,14 +1963,14 @@ describe('サイトそのものの操作', () => {
 describe('消えると戻せないもの', () => {
   it('回答の集まった日程調整からは、候補を外せない。足すことはできる', async () => {
     const member = await createTestUser('member')
-    const poll = await prisma.poll.create({ data: { title: 'AI候補を外す', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2027-05-01T13:00:00Z') }, { startsAt: new Date('2027-05-02T13:00:00Z') }] } }, select: { id: true, options: { select: { id: true } } } })
+    const poll = await prisma.poll.create({ data: { title: 'AI候補を外す', kind: 'activity', userId: member.id, options: { create: [{ startsAt: new Date('2038-05-01T13:00:00Z') }, { startsAt: new Date('2038-05-02T13:00:00Z') }] } }, select: { id: true, options: { select: { id: true } } } })
     const chat = openChat(member)
     await chat.say('1つ目は参加', [{ tools: [{ name: 'answer_poll', input: { id: poll.id, answers: [{ option_id: poll.options[0].id, value: 'yes' }] } }] }, { text: '答えました' }])
     const update = (options: string[]) => ({ tools: [{ name: 'update_poll', input: { id: poll.id, options } }] })
-    const removing = await chat.say('2日を外して', [update(['2027-05-01T13:00']), { text: 'できませんでした' }])
+    const removing = await chat.say('2日を外して', [update(['2038-05-01T13:00']), { text: 'できませんでした' }])
     expect(removing.confirm).toBeUndefined()
     expect(lastResults(removing.seen).at(-1)).toMatchObject({ content: expect.stringContaining('候補は外せません'), isError: true })
-    const adding = await chat.say('3日も足して', [update(['2027-05-01T13:00', '2027-05-02T13:00', '2027-05-03T13:00'])])
+    const adding = await chat.say('3日も足して', [update(['2038-05-01T13:00', '2038-05-02T13:00', '2038-05-03T13:00'])])
     // 前からある候補は並べず、足す日だけを見せる
     expect(adding.confirm).toMatchObject({ items: [{ rows: [{ label: '候補', value: expect.stringMatching(/^足す: .*5月3日.*13:00$/) }], warnings: [] }] })
     await chat.decline(adding.confirm, [{ text: 'やめました' }])

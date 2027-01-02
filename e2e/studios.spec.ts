@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { addDays, dayKey, instantToWallClock, parseWallClock } from '@/lib/wallclock'
 import { STUDIOS } from '@/features/studios/studio-list'
 import { withDatabase } from './database'
-import { askBox, booking, cutActions, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
+import { askBox, booking, cutActions, holdScripts, loginAsNewMember, pressAndAgree, uniqueTitle, waitReady } from './helpers'
 import { test } from './test'
 
 /** 自分の日程調整を作り、「日程を決める」画面の URL を返す。候補は、10日後の 13:00〜17:00 と、17日後の 19:00（終わりは無し） */
@@ -226,17 +226,13 @@ test.describe('スタジオの空き', () => {
 
   test('遅い回線で、画面の準備が終わる前に選んだ日時の空きが出る', async ({ page }) => {
     const url = await pollToDecide(page, uniqueTitle('遅い回線'))
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route('**/_next/static/**/*.js*', async (route) => {
-      await held
-      await route.continue()
-    })
+    const release = await holdScripts(page)
     await page.goto(url, { waitUntil: 'commit' })
-    await page.getByRole('radio', { name: /19:00/ }).check()
-    release()
+    const time = page.getByRole('radio', { name: /19:00/ })
+    await time.check()
+    await release(time)
     await expect(page.getByText(/19:00 の空き$/)).toBeVisible()
     await expect(usual(page, 'スタジオ246 JUSO').getByText('空き', { exact: true })).toBeVisible()
-    await expect(page.getByRole('radio', { name: /19:00/ })).toBeChecked()
+    await expect(time).toBeChecked()
   })
 })

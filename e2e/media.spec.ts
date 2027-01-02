@@ -266,12 +266,6 @@ test.describe('写真と動画', () => {
     await expect.poll(async () => (await page.request.get(videoUrl)).status(), { timeout: 15_000 }).toBe(404)
   })
 
-  test('メンバーは「動画の管理」を開けない', async ({ page }) => {
-    await loginAsMember(page)
-    await page.goto('/posts/videos')
-    await expect(page.getByRole('heading', { name: '動画の管理' })).toHaveCount(0)
-  })
-
   test('写真でないファイルは断られる', async ({ page }) => {
     await loginAsAdminRole(page)
     await page.goto('/posts/new')

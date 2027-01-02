@@ -399,16 +399,11 @@ test.describe('日程調整', () => {
     await page.getByRole('button', { name: '更新する' }).click()
     await expect(page).toHaveURL(pollUrl)
 
-    let release = () => {}
-    const held = new Promise<void>((resolve) => (release = resolve))
-    await page.route('**/_next/static/**/*.js*', async (route) => {
-      await held
-      await route.continue()
-    })
+    const release = await holdScripts(page)
     await page.goto(`${pollUrl}/edit`, { waitUntil: 'commit' })
     const description = page.getByLabel('説明')
     await description.fill('持ち物: 楽譜と弦')
-    release()
+    await release(description)
     // 日を押して候補が増えたら、準備は終わっている
     await timeButtons(page).getByRole('checkbox').first().check()
     await addDayOnceReady(page, dayLabel(12))

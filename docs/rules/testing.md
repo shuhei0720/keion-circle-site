@@ -14,7 +14,7 @@ paths:
 | 種別 | ツール | 置き場所 | 実行 | 何を守るか |
 | --- | --- | --- | --- | --- |
 | 単体 | Jest | 対象ファイルの隣の `__tests__/<名前>.test.ts(x)` | `npx jest <パス>` / `npm run test:unit` | ロジックの境界値・異常系 |
-| 結合 | Jest | 対象ファイルの隣の `__tests__/<名前>.integration.test.ts` | `npm run test:integration` | service と DB をまたぐ制御フロー |
+| 結合 | Jest | 対象ファイルの隣の `__tests__/<名前>.integration.test.ts` | `npm run test:integration`（1ファイルだけなら、後ろに ` -- <パス>`） | service と DB をまたぐ制御フロー |
 | E2E | Playwright | `e2e/<機能>.spec.ts` | `npm run test:e2e` | 主要フロー・認可・状態遷移 |
 
 - `npm test` は watch モードで終了しない。エージェントと CI は使わない
@@ -72,7 +72,7 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - `test` は `e2e/test.ts` から読み込む。テストの中で開いた別の人の画面を、終わったら自動で閉じる（残すと、あとのテストの間も裏で動き続ける）
 - 落ちたテストの報告には「返事の来ていない通信」が付く。始まってから何秒もたっているものがあれば、いっしょに出るサーバーとデータベースの様子で、どこで止まったかを見る。
   載るのは `page` の画面の通信だけ（`newPageAs` などで開いた画面の分は載らない）
-- はじめて流す前と、`@playwright/test` の版が上がったあとに、`npx playwright install chromium` でテスト用のブラウザを入れる（Mac は macOS 14 以上）
+- はじめて流す前と、`@playwright/test` の版が上がったあとに、`npx playwright install chromium firefox` でテスト用のブラウザを入れる（Mac は macOS 14 以上）
 - iPhone の Safari と同じ仕組みのブラウザ（WebKit）は、CI の別のジョブで流す。手元で流すときは `npx playwright install webkit` のあと
   `E2E_IPHONE=1 npm run test:e2e -- --project="iPhone youtube"`（YouTube 以外のテストも先に流れる）
 - 写真を選ぶ画面や「戻る」の位置など、WebKit でも分からない iPhone の動きは、シミュレータのジョブ（`.github/workflows/iphone.yml`。台本は `scripts/iphone/`）で確かめる。
@@ -95,6 +95,8 @@ E2E は、固定のシードデータを入れたデータベースに対して�
 - `afterAll` で `cleanUpTestData()` を呼ぶ。作った利用者と、その利用者にひもづくデータだけを消す
 - 利用者にひもづかない行（回数制限の `RateLimit` など）を作るテストは、自分が作ったキーを控えておき、それだけを消す
   （開発中のデータを巻き込まない）
+- 回数や使用量（`RateLimit`）を数えるテストで、「いま」を決まった日にするときは、2037年以降の日にする。期限の切れた行は、
+  ほかの行を巻き込まないように本当の時刻で片付けるので、近い日にすると、その日を過ぎたときに落ちる
 - メールの中身を確かめるときは、`resend` だけを代役にする（`jest.mock('resend')`）。それ以外（DB・自分のコード）は本物を使う
 - AI（Claude の API）は、結合テストでは `runAssistant` の `ask` に決まった返事を渡し、E2E では代役（`scripts/dev-ai.js`）を使う。本物の API を呼ぶテストは書かない（料金がかかり、結果も毎回変わる）
 - 外部サービス（メール送信・保存先・YouTube）へは実際に出ていかない設定で走る。出ていく処理を足したら、結合テストでは差し替える
