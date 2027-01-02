@@ -3,31 +3,24 @@
 //   node scripts/create-admin.js <メールアドレス> <パスワード> [名前]
 //
 // ローカル以外のデータベースに対しては、接続先のホスト名を --confirm-host で指定しないと実行しない
-// （手元の設定が本番を指したまま、うっかり実行するのを防ぐ）。
+// （手元の設定が本番を指したまま、うっかり実行するのを防ぐ）。指定した名前と違えば、ローカルでも止まる。
 //   node scripts/create-admin.js <メールアドレス> <パスワード> [名前] --confirm-host=<DATABASE_URL のホスト名>
 import { PrismaClient } from '@prisma/client'
 import bcrypt from 'bcryptjs'
-import { databaseHostOf, isLocalDatabaseUrl } from './lib/assert-local-database.js'
+import { confirmDatabase } from './lib/assert-local-database.js'
 
-const confirmArg = process.argv.slice(2).find((arg) => arg.startsWith('--confirm-host='))
+const CONFIRM = '--confirm-host='
+const options = process.argv.slice(2).filter((arg) => arg.startsWith('--'))
 const [email, password, nameArg] = process.argv.slice(2).filter((arg) => !arg.startsWith('--'))
 const name = nameArg || 'Admin User'
 
-if (!email || !password) {
+if (!email || !password || options.some((arg) => !arg.startsWith(CONFIRM))) {
   console.error('使い方: node scripts/create-admin.js <メールアドレス> <パスワード> [名前] [--confirm-host=<ホスト名>]')
   process.exit(1)
 }
 
-const databaseHost = databaseHostOf(process.env.DATABASE_URL)
-if (!databaseHost) {
-  console.error('DATABASE_URL が設定されていません')
-  process.exit(1)
-}
-console.log(`データベース: ${databaseHost}`)
-if (!isLocalDatabaseUrl(process.env.DATABASE_URL) && confirmArg !== `--confirm-host=${databaseHost}`) {
-  console.error(`ローカル以外のデータベースです。実行するには --confirm-host=${databaseHost} を付けてください`)
-  process.exit(1)
-}
+const database = confirmDatabase(process.env.DATABASE_URL, options[0]?.slice(CONFIRM.length) ?? null)
+console.log(`データベース: ${database}`)
 
 const prisma = new PrismaClient()
 

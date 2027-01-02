@@ -247,8 +247,13 @@ YouTube とつないだあとは、軽くする代わりに YouTube へ移す（
 `scripts/create-admin.js` は、ローカル以外のデータベースに対しては、接続先のホスト名を確かめないと動かないようにした。
 
 ```bash
-node scripts/create-admin.js <メールアドレス> <パスワード> [名前] --confirm-host=<DATABASE_URL のホスト名>
+( printf '接続文字列: '; read -rs DATABASE_URL; printf '\n新しいパスワード: '; read -rs NEW_PASSWORD; echo; export DATABASE_URL
+  node scripts/create-admin.js <メールアドレス> "$NEW_PASSWORD" --confirm-host=<DATABASE_URL のホスト名> )
 ```
+
+接続文字列は、利用者名（`postgres.<プロジェクトの ID>`）が本番のプロジェクトのものかを、貼る前に確かめる（打ち終わると、すぐに書き込む）。
+どちらも引用符は付けない。「新しいパスワード:」と出るのを待ってから、パスワードを打つ（打ったものは、画面にも、コマンドの履歴にも残らない）。
+接続文字列を `.env` や `.env.local` に書かない（残しておくと、手元のつもりで流したコマンドが本番につながる）。
 
 パスワードを入れ直すと、その人の、それより前のログインは無効になる。
 

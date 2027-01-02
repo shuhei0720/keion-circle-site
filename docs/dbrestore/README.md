@@ -35,10 +35,13 @@ R2 の API トークンが「管理者」の種類でなければ、サイトは
 3. 手元の、使い捨てのデータベースで試す（`.env.local` は手元を指していること）
 
    ```bash
-   node scripts/restore-backup.js <ファイル>                                 # 足せる行を数えるだけ
-   node scripts/restore-backup.js <ファイル> --only=Post,PostParticipant     # 戻すものを絞る
-   node scripts/restore-backup.js <ファイル> --only=… --apply                # 手元に足して、画面で確かめる
+   node scripts/restore-backup.js <ファイル> --env .env.local
+   node scripts/restore-backup.js <ファイル> --env .env.local --only=Post,PostParticipant
+   node scripts/restore-backup.js <ファイル> --env .env.local --only=… --apply
    ```
+
+   1行目は、足せる行を数えるだけ。2行目は、戻すものを絞る。3行目で手元に足して、画面で確かめる
+   （`--env` を付けないと、`.env` の接続先が先に使われる）
 
 4. 本番に行う。最初に出る「データベース:」の利用者名（`postgres.<プロジェクトの ID>`）が、本番のプロジェクトのものか確かめる。接続情報を入れたファイル `.env.restore` を用意し、まず数えるだけ、次に `--apply` を付ける
    （`.env.production.local` という名前にしない。手元でサイトを動かしたときに自動で読まれ、本番につながってしまう）
@@ -50,8 +53,22 @@ R2 の API トークンが「管理者」の種類でなければ、サイトは
 
 5. サイトで確かめたあと、ダウンロードしたファイル・`.env.restore`・手元の試し用のデータベースを消す
 
-データベースを丸ごと失ったとき（新しい Supabase のプロジェクトを作るとき）は、先に空のテーブルを作ってから（`npx prisma db push`）、同じ手順で、`--only` を付けず `--with-users` を付けて戻す。
-そのあと `docs/release/2026-12-renewal.md` の 1.4 に沿って、行レベルセキュリティを有効にする。
+データベースを丸ごと失ったとき（新しい Supabase のプロジェクトを作るとき）は、次の順に行う。
+
+1. `.env.restore` に、新しいプロジェクトの `DATABASE_URL` と `DIRECT_URL` を、単一引用符（`'`）で囲んで書く。形は `.env.example` の「本番」の説明のとおり。どちらにも、新しいプロジェクトの ID が入っているか確かめる
+2. 空のテーブルを作る（`npx prisma db push` とだけ打つと、手元の `.env` の接続先につながる）
+
+   ```bash
+   ( set -a; . ./.env.restore && : "${DATABASE_URL:?}" "${DIRECT_URL:?}" && npx prisma db push )
+   ```
+
+3. `docs/release/2026-12-renewal.md` の 1.4 の、1 と 2 の SQL で、行レベルセキュリティを有効にする（メンバーの情報を戻す前に、外から読めないようにする）。
+   まだ空なので、サイトの表示はここでは確かめない。**表示されなくても、無効には戻さない**
+4. 控えのファイルを、上の「消えたデータを戻す」の手順4のコマンドで戻す。`--only` を付けず、`--with-users` を付ける
+5. Supabase の Storage で、`avatars` という名前の公開（Public）のバケットを作る。前の写真は戻らない（控えに入っているのは、データベースの内容だけ）
+6. 戻し終わってから、Vercel の `DATABASE_URL`・`DIRECT_URL`・`NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_ANON_KEY`・`SUPABASE_SERVICE_ROLE_KEY` を新しいプロジェクトのものに替えて、もう一度デプロイする
+   （先に替えて、だれかが同じメールアドレスで登録すると、その人の分が戻らない）
+7. サイトで確かめたあと、ダウンロードしたファイルと `.env.restore` を消す
 
 ## 以前の形のバックアップ
 

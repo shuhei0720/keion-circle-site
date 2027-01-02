@@ -1,4 +1,4 @@
-import { assertLocalDatabase, databaseHostOf, isLocalDatabaseUrl } from '../assert-local-database.js'
+import { assertLocalDatabase, confirmDatabase, databaseHostOf, isLocalDatabaseUrl } from '../assert-local-database.js'
 
 describe('isLocalDatabaseUrl', () => {
   it.each([
@@ -53,5 +53,30 @@ describe('assertLocalDatabase', () => {
 
   it('未設定でも黙って通さない', () => {
     expect(() => assertLocalDatabase(undefined)).toThrow('ローカル')
+  })
+})
+
+describe('confirmDatabase', () => {
+  const LOCAL = 'postgresql://user:pw@localhost:5432/app'
+  const REMOTE = 'postgresql://postgres.abc:pw@db.example.com:5432/app'
+
+  it.each([
+    [LOCAL, null, 'localhost/app（利用者: user）'],
+    [LOCAL, 'localhost', 'localhost/app（利用者: user）'],
+    [REMOTE, 'db.example.com', 'db.example.com/app（利用者: postgres.abc）'],
+  ])('%s に %p を指定すると通り、接続先を返す', (url, confirmHost, database) => {
+    expect(confirmDatabase(url, confirmHost)).toBe(database)
+  })
+
+  it.each([
+    [REMOTE, null, '--confirm-host=db.example.com'],
+    [REMOTE, 'other.example.com', '違います'],
+    // 渡したつもりの接続先が使われず、手元につながっているとき
+    [LOCAL, 'db.example.com', '違います'],
+    [LOCAL, '', '違います'],
+    [undefined, null, 'DATABASE_URL'],
+    [`"${REMOTE}"`, 'db.example.com', 'DATABASE_URL'],
+  ])('%s に %p を指定すると止める', (url, confirmHost, message) => {
+    expect(() => confirmDatabase(url, confirmHost)).toThrow(message)
   })
 })
